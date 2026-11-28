@@ -7,10 +7,14 @@ const LEVEL = {
   name: 'Level bar (code)',
   shared: '.tlmbench/widgets/level-bar',
   by: 'j.kim',
-  code: `{
+  // as a folder's widget.js is written by hand: a module (the owner's rc.3 test plan 7.2 hit "Unexpected keyword
+  // 'export'" on make.py's); what the editor keeps, a bare object, runs as before
+  code: `// build(el, info) once, update(el, x) per frame
+export default {
   build(el, info) { el.innerHTML = '<b class="t"></b><i class="n"></i>'; el.querySelector('.n').textContent = info.name; },
-  update(el, x) { el.querySelector('.t').textContent = x.txt; }
-}`,
+  update(el, x) { el.querySelector('.t').textContent = x.txt; },
+};
+`,
 };
 
 run(
@@ -39,6 +43,13 @@ run(
     await p.click(`${card('current_a')} [data-trustw]`);
     await p.click('#trustDlg [data-trust]');
     check('trusting runs it in a sandboxed frame', await until(() => document.querySelector('#stack [data-gw="current_a"] iframe.gcodefr')?.getAttribute('sandbox') === 'allow-scripts' || null, null, 8000));
+    const drawn = async () => {
+      const f = p.frames().find((x) => /host\.html/.test(x.url()));
+      return f ? f.evaluate(() => [document.querySelector('.n')?.textContent ?? null, document.getElementById('w')?.textContent ?? '']).catch(() => null) : null;
+    };
+    let shown = null;
+    for (let k = 0; k < 50 && shown?.[0] !== 'current_a'; k++) (shown = await drawn()), shown?.[0] !== 'current_a' && (await wait(100));
+    check('...and it draws (a module-style widget.js runs, no "Widget error")', shown?.[0] === 'current_a' && !/Widget error/.test(shown[1]), shown);
     check('the folder is remembered', ((await settingsLS()).trustedWidgetSources ?? []).includes('.tlmbench/widgets/level-bar'), (await settingsLS()).trustedWidgetSources);
 
     // Settings › Run code widgets off (D-gauge-03): trusted code stops, the card stays a value card and nothing asks
