@@ -1863,9 +1863,10 @@ async function openPathNow(path: string, part?: string): Promise<void> {
       for (const k of o.skipped ?? []) note(`Recipe ${k.name} doesn't apply to ${nameOf(path)}: ${k.why}`);
       notes = (o.info.notes ?? []).map((n) => `${nameOf(path)}: ${n}`);
       building = o.status.state === 'built' ? null : { done: 0, total: o.info.samples, until: null };
-      // progress that came before the reply (a small file is read by then) is where the build stands, not the reply's status
+      // progress that came before a reply still building (a small file is read by then) is where the build stands; a reply
+      // that says built is the last word (browser-only mode says "0 of n" before reading a file whole, and nothing after)
       const came = early as Progress | null; // set by the channel's handler, which TypeScript doesn't follow
-      if (came && !came.error) building = buildingOf(came);
+      if (came && !came.error && o.status.state !== 'built') building = buildingOf(came);
     }
     const n = file.info.channels.length - file.derived.length;
     tabData.set(key, {

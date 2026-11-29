@@ -34,6 +34,13 @@ run(
     await until(() => window.__tlmApp.building()?.done === 50000);
     await app('addToTab', '/data/b.tlm');
     check('progress that came before the reply is the tab\'s: no hatching, no "Reading" left', await until(() => window.__tlmApp.building() === null && !/Reading/.test(document.querySelector('#status')?.textContent ?? '')), [await app('building'), await p.$eval('#status', (e) => e.textContent)]);
+
+    // a built file whose "0 of n" came before its reply (browser-only mode reads a file whole before it answers): the
+    // reply's built is the last word (rc.4 browser plan A1.2–A1.4: "Reading 0%" stayed on every file it opened)
+    await fake(() => (window.__tlmFake.files['/data/d.tlm'] = { zeroFirst: true, samples: 50000 }));
+    await fake(() => window.__tlmFake.drop(['/data/d.tlm']));
+    await until(() => /d\.tlm/.test(document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent ?? ''));
+    check('a built file\'s reply outweighs the "0 of n" that came before it: no "Reading" left', await until(() => window.__tlmApp.building() === null && !/Reading/.test(document.querySelector('#status')?.textContent ?? '')), [await app('building'), await p.$eval('#status', (e) => e.textContent)]);
   },
   {
     files: { '/data/a.tlm': { built: false }, '/data/b.tlm': { samples: 100000 } },

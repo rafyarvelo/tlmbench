@@ -4,7 +4,7 @@
 //
 // Loaded before the page (an init script), it installs window.__TAURI_INTERNALS__ the way Tauri's mockIPC does.
 // Tests drive it through window.__tlmFake: `files` (path → recording), `launch` (a file opened at start), `pick`
-// (what Open… returns; a file spec's `cold` makes exact views slow, `exactMs` of them, 800 by default; `built: false, readByReply: true` sends its whole build's progress before the reply), `drop(paths)`, `build(path, fraction)` (build progress; a tab of several files hears when its last file is read), `groupReadByReply` (a tab's whole build progress sent before `group_set`'s reply), `calls` (commands seen).
+// (what Open… returns; a file spec's `cold` makes exact views slow, `exactMs` of them, 800 by default; `built: false, readByReply: true` sends its whole build's progress before the reply; `zeroFirst` sends "0 of n" before a built file's reply, as browser-only mode does), `drop(paths)`, `build(path, fraction)` (build progress; a tab of several files hears when its last file is read), `groupReadByReply` (a tab's whole build progress sent before `group_set`'s reply), `calls` (commands seen).
 // In Node, require() it for the encoder alone (globalThis.__tlmFakeCore).
 (() => {
   'use strict';
@@ -698,6 +698,8 @@
         r.built = true;
         send(ch, { done: r.samples, total: r.samples, builtUntil: String(timeAt(r, r.samples - 1)), error: null });
       }
+      // `zeroFirst`: browser-only mode's way: "0 of n" before reading the file whole, a reply that says built, nothing after
+      if (spec.zeroFirst && ch) send(ch, { done: 0, total: r.samples, builtUntil: null, error: null });
       return out;
     },
     // derived channels: the library (`recipes`), the recipes each open or apply was given, and what a check or spectrum was asked
