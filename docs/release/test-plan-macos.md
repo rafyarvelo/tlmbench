@@ -181,6 +181,8 @@ Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result
 **7.1** A Gauges pane: add widgets; ⋯ › Range… asks for "min, max" in the app's dialog and the widget follows.
 Result: Pass. Maybe a little confusing that the input uses a comma separator (",") but the automatic range shows a "-" separator 
 
+FAIL - Checks pane is visibly too simple and grows in height much too quickly for many channels and is not collapsible or some other way to mitigate height. When empty is shows all checks which is a good default but the "Empty Pane." message doesn't go away making the use think it's an error. When creating checks they all go to a new set which is a fine default but there's no simple way to move checks in between sets.
+
 **7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result: Pass for asking, but FAIL on the code widget itself with the error: Widget error: Unexpected keyword 'export'
 
 **7.3** Your widgets ▸ › New or edit widgets…: add an SVG and a code widget, rename one, add an input, Duplicate,

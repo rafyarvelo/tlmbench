@@ -28,23 +28,23 @@ builds don't do" (the one list): a control left out there is expected to be miss
 ### A1. Opening files
 
 **A1.1** The start page shows **Open recording…**; in Chromium also **Open folder…**; in Safari and Firefox it says once
-that this browser can't open folders. No Live, Layouts or Rules & checks in the rail. Result:
+that this browser can't open folders. No Live, Layouts or Rules & checks in the rail. Result: Works in Chrome, not in Safari or VSCode.
 
 **A1.2** Open recording… › `flights/flight-1.csv`: the import dialog shows the columns with time detected; open it.
-Charts appear, the tab is named after the file. Result:
+Charts appear, the tab is named after the file. Result: FAIL. I didn't see an import dialog, and got an error with "reset_app is not available here" when I tried to reset. Also the first pane always shows Reading 0% on first open
 
-**A1.3** Drop `browser/bench.tlm` on the page: it opens in a tab of its own. Result:
+**A1.3** Drop `browser/bench.tlm` on the page: it opens in a tab of its own. Result: Pass, but same "Reading 0%" bug as mentioned above.
 
-**A1.4** Open a Parquet file from `browser/`: it opens (the Parquet reader loads the first time). Result:
+**A1.4** Open a Parquet file from `browser/`: it opens (the Parquet reader loads the first time). Result: Pass, but same "Reading 0%" bug as mentioned above.
 
-**A1.5** Reload the page: the files that were open come back, without the import dialog. Result:
+**A1.5** Reload the page: the files that were open come back, without the import dialog. Result: Pass
 
 **A1.6** Settings › Clear cache, reload: the files have to be chosen again. Settings ends with this release's version.
 Result:
 
 ### A2. Looking at data
 
-**A2.1** Chart: pan, zoom (wheel, trackpad, + −), Fit; cursors A and B with their readouts. Result:
+**A2.1** Chart: pan, zoom (wheel, trackpad, + −), Fit; cursors A and B with their readouts. Result: FAIL. Double click does not reset zoom, clicking and dragging panes noticeably has the as outline of the pane drawn incorrectly
 
 **A2.2** Table (a pane's view menu › Table): rows page smoothly; click a column to sort, again to reverse; a filter
 (`> 13` on `battery_v`) leaves only those rows, and ▲ ▼ step through the matches. *(known on rc.2: sort and filter do
