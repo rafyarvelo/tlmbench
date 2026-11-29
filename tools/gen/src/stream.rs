@@ -282,3 +282,46 @@ fn verify_tailed(
     );
     Ok(ok)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sender_descriptor_has_a_sequence_and_a_field_per_channel_at_the_right_offsets() {
+        let d = descriptor(3, 500);
+        assert_eq!(d.sequence.as_deref(), Some("seq"));
+        assert_eq!(d.record_size, 8 + 12);
+        let names: Vec<_> = d.fields.iter().map(|f| (f.name.as_str(), f.offset)).collect();
+        assert_eq!(names, [("seq", 0), ("signal_0", 8), ("signal_1", 12), ("signal_2", 16)]);
+        assert!(matches!(d.time, TimeSpec::Rate { rate_hz, t0_ns: 0 } if rate_hz == 500.0));
+        // the TOML round-trips, so a receiver's --descriptor can read it
+        assert_eq!(Descriptor::parse(&d.to_toml()).unwrap(), d);
+    }
+
+    #[test]
+    fn a_record_is_its_sequence_number_then_the_channels_as_f32() {
+        let mut sig = Signal::new(1, 2, 100);
+        let (mut vals, mut out) = (vec![0f32; 2], Vec::new());
+        record(&mut sig, 7, &mut vals, &mut out);
+        assert_eq!(out.len(), 16);
+        assert_eq!(u64::from_le_bytes(out[..8].try_into().unwrap()), 7);
+        assert_eq!(f32::from_le_bytes(out[8..12].try_into().unwrap()), vals[0]);
+        assert_eq!(f32::from_le_bytes(out[12..16].try_into().unwrap()), vals[1]);
+    }
+
+    #[test]
+    fn a_csv_row_has_microsecond_time_and_four_decimals_per_channel() {
+        let mut sig = Signal::new(1, 2, 3);
+        let (mut vals, mut out) = (vec![0f32; 2], Vec::new());
+        csv_row(&mut sig, 1, 3, &mut vals, &mut out);
+        let s = String::from_utf8(out).unwrap();
+        assert!(s.starts_with("0.333333,"), "{s}");
+        assert!(s.ends_with('\n'));
+        let cols: Vec<_> = s.trim_end().split(',').collect();
+        assert_eq!(cols.len(), 3);
+        for c in &cols[1..] {
+            assert_eq!(c.split('.').nth(1).unwrap().len(), 4, "{c}");
+        }
+    }
+}

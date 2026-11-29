@@ -470,3 +470,114 @@ fn main() -> io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fixed4(v: f32) -> String {
+        let mut b = Vec::new();
+        push_fixed4(&mut b, v);
+        String::from_utf8(b).unwrap()
+    }
+
+    #[test]
+    fn counts_take_k_m_and_g_suffixes_in_either_case() {
+        assert_eq!(parse_count("250"), Ok(250));
+        assert_eq!(parse_count("10K"), Ok(10_000));
+        assert_eq!(parse_count("2m"), Ok(2_000_000));
+        assert_eq!(parse_count(" 3G "), Ok(3_000_000_000));
+    }
+
+    #[test]
+    fn counts_that_are_not_whole_numbers_are_refused_with_the_text() {
+        for bad in ["", "K", "1.5M", "-3", "abc"] {
+            let e = parse_count(bad).unwrap_err();
+            assert!(e.contains(&format!("{:?}", bad.trim())), "{e}");
+        }
+    }
+
+    #[test]
+    fn four_decimals_are_rounded_signed_and_padded() {
+        assert_eq!(fixed4(0.0), "0.0000");
+        assert_eq!(fixed4(1.5), "1.5000");
+        assert_eq!(fixed4(-12.3456), "-12.3456");
+        assert_eq!(fixed4(0.00004), "0.0000");
+        assert_eq!(fixed4(0.00006), "0.0001");
+        assert_eq!(fixed4(25.0), "25.0000");
+        assert_eq!(fixed4(-0.5), "-0.5000");
+    }
+
+    #[test]
+    fn push_uint_writes_every_digit_including_zero_and_the_largest_value() {
+        let s = |n| {
+            let mut b = Vec::new();
+            push_uint(&mut b, n);
+            String::from_utf8(b).unwrap()
+        };
+        assert_eq!(s(0), "0");
+        assert_eq!(s(1_000_100), "1000100");
+        assert_eq!(s(u64::MAX), u64::MAX.to_string());
+    }
+
+    #[test]
+    fn the_random_unit_stays_in_zero_to_one_and_the_same_seed_repeats() {
+        let (mut a, mut b) = (Rng(12345), Rng(12345));
+        for _ in 0..1000 {
+            let u = a.unit();
+            assert!((0.0..1.0).contains(&u));
+            assert_eq!(u.to_bits(), b.unit().to_bits());
+        }
+    }
+
+    #[test]
+    fn a_signal_repeats_per_seed_and_differs_between_seeds() {
+        let run = |seed| {
+            let mut s = Signal::new(seed, 2, 100);
+            let mut out = [0f32; 2];
+            (0..50)
+                .flat_map(|i| {
+                    s.sample(i, &mut out);
+                    out
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(run(1), run(1));
+        assert_ne!(run(1), run(2));
+    }
+
+    #[test]
+    fn channels_follow_a_sine_of_amplitude_ten_with_noise_of_half_a_unit() {
+        let mut s = Signal::new(1, 2, 100);
+        let mut out = [0f32; 2];
+        // 7.5 s in: a quarter of channel 0's 30 s period (sin = 1), an eighth of channel 1's 60 s period
+        s.sample(750, &mut out);
+        assert!((out[0] - 10.0).abs() <= 0.5 + 1e-4, "{out:?}");
+        let want = 10.0 * (std::f64::consts::TAU * 7.5 / 60.0).sin();
+        assert!((out[1] as f64 - want).abs() <= 0.5 + 1e-4, "{out:?}");
+    }
+
+    #[test]
+    fn a_spike_adds_or_subtracts_25_and_a_gap_is_reported_where_it_starts() {
+        let mut s = Signal::new(1, 1, 100);
+        let (spike_at, gap_at) = (s.next_spike, s.next_gap);
+        let mut out = [0f32; 1];
+        assert!(!s.sample(spike_at.saturating_sub(1), &mut out) || spike_at == 0);
+        s.sample(spike_at, &mut out);
+        let plain = 10.0 * (std::f64::consts::TAU * spike_at as f64 / 100.0 / 30.0).sin();
+        assert!((out[0] as f64 - plain).abs() > 24.0, "{} vs {plain}", out[0]);
+        assert!(s.next_spike > spike_at);
+        assert!(s.sample(gap_at, &mut out));
+        assert!(s.next_gap > gap_at);
+    }
+
+    #[test]
+    fn only_packet_formats_have_a_compression() {
+        assert_eq!(Format::Tlm.compression(), None);
+        assert_eq!(Format::Csv.compression(), None);
+        assert_eq!(Format::Packets.compression(), Some(Compression::None));
+        assert_eq!(Format::Zstd.compression(), Some(Compression::Zstd));
+        assert_eq!(Format::Lz4.compression(), Some(Compression::Lz4));
+        assert_eq!(Format::Gzip.compression(), Some(Compression::Gzip));
+    }
+}
