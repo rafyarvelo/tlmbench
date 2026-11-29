@@ -5820,12 +5820,16 @@ const CHECKED: Record<string, () => boolean> = {
   perf: () => settings.showPerf,
 };
 const inTextField = (): boolean => !!document.activeElement?.closest('input, textarea, [contenteditable]');
-/** The command a key press just ran, so a menu click for the same key a moment later is ignored. */
+/** The command a key press or a menu click just ran: one key can come as both (the menu's accelerator and the page's
+ *  key event), in either order, and the second is ignored (CI, Nov 29: menu first, then the key, toggled twice). */
 let lastKey: { id: string; at: number } | null = null;
+let lastMenu: { id: string; at: number } | null = null;
+const just = (r: { id: string; at: number } | null, id: string) => r?.id === id && performance.now() - r.at < 250;
 
 function runCommand(id: string, fromMenu = false): void {
-  if (fromMenu && lastKey?.id === id && performance.now() - lastKey.at < 250) return;
+  if (fromMenu && just(lastKey, id)) return;
   if (ENABLED[id] && !ENABLED[id]()) return;
+  if (fromMenu) lastMenu = { id, at: performance.now() };
   RUN[id]?.();
 }
 
@@ -5869,6 +5873,7 @@ window.addEventListener('keydown', (e) => {
     if (popup && cmd.id !== 'open') return;
     if (ENABLED[cmd.id] && !ENABLED[cmd.id]()) return;
     e.preventDefault();
+    if (just(lastMenu, cmd.id)) return;
     lastKey = { id: cmd.id, at: performance.now() };
     return RUN[cmd.id]?.();
   }

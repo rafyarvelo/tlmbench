@@ -38,8 +38,14 @@ run(
     const f0 = await p.evaluate(() => window.__tlmApp.focusOn());
     await p.keyboard.press(`${cmd}+.`);
     await fake(() => window.__tlmFake.menuClick('focus'));
+    await p.waitForTimeout(300);
     check('a shortcut and its menu click right after it run once', (await p.evaluate(() => window.__tlmApp.focusOn())) === !f0, await p.evaluate(() => window.__tlmApp.focusOn()));
+    // the other order: the menu's click first, then the key it came from (a native menu can see the key first; CI, Nov 29:
+    // both ran and the toggle undid itself)
+    await fake(() => window.__tlmFake.menuClick('focus'));
     await p.keyboard.press(`${cmd}+.`);
+    await p.waitForTimeout(300);
+    check('...and a menu click with its key right after it, once too', (await p.evaluate(() => window.__tlmApp.focusOn())) === f0, await p.evaluate(() => window.__tlmApp.focusOn()));
 
     // ⌘Z in a text field is the field's own undo; the menu's Undo sends it there
     await p.click('#b-more');
