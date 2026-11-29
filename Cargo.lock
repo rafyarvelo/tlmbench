@@ -5435,6 +5435,7 @@ version = "1.0.0-rc.3"
 dependencies = [
  "clap",
  "serde_json",
+ "tempfile",
  "tlmbench-core",
  "tlmbench-decode",
  "tlmbench-live",
