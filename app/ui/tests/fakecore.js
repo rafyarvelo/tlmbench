@@ -4,7 +4,7 @@
 //
 // Loaded before the page (an init script), it installs window.__TAURI_INTERNALS__ the way Tauri's mockIPC does.
 // Tests drive it through window.__tlmFake: `files` (path → recording), `launch` (a file opened at start), `pick`
-// (what Open… returns; a file spec's `cold` makes exact views slow, `exactMs` of them, 800 by default; `built: false, readByReply: true` sends its whole build's progress before the reply), `drop(paths)`, `build(path, fraction)` (build progress), `calls` (commands seen).
+// (what Open… returns; a file spec's `cold` makes exact views slow, `exactMs` of them, 800 by default; `built: false, readByReply: true` sends its whole build's progress before the reply), `drop(paths)`, `build(path, fraction)` (build progress; a tab of several files hears when its last file is read), `groupReadByReply` (a tab's whole build progress sent before `group_set`'s reply), `calls` (commands seen).
 // In Node, require() it for the encoder alone (globalThis.__tlmFakeCore).
 (() => {
   'use strict';
@@ -410,11 +410,22 @@
     recording,
     /** Moves `path`'s pyramid build to `fraction` (1 finishes it), sending progress like the core. */
     build(path, fraction) {
-      for (const [, o] of fake.open) {
+      for (const [id, o] of fake.open) {
         if (o.r.path !== path || !o.progress) continue;
         o.r.done = Math.round(o.r.samples * Math.min(1, fraction));
         o.r.built = o.r.done >= o.r.samples;
         send(o.progress, { done: o.r.done, total: o.r.samples, builtUntil: o.r.done ? String(timeAt(o.r, o.r.done - 1)) : null, error: null });
+        // a tab of several files whose build waited for this one goes on once it is read, as the core's does: then the
+        // files after it, already read here, at once (the core says nothing while it waits)
+        if (!o.r.built) continue;
+        for (const [, g] of fake.open) {
+          if (!g.groupProgress || !g.group.members.some((m) => m.file === id)) continue;
+          const rs = g.group.members.map((m) => fake.open.get(m.file).r);
+          if (rs.every((r) => r.built !== false)) {
+            const total = rs.reduce((a, r) => a + r.samples, 0);
+            send(g.groupProgress, { done: total, total, builtUntil: null, error: null });
+          }
+        }
       }
     },
     /** Another window saved these shared settings (the event the core sends the others). */
@@ -857,15 +868,22 @@
       }
       return buf;
     },
-    group_set({ group, members }) {
+    group_set({ group, members, progress }) {
       const rs = members.map((m) => fake.open.get(m.file)?.r);
       if (rs.some((r) => !r)) throw 'that file is not open';
       const chans = rs.flatMap((r, i) => r.chans.map((c) => ({ ...c, name: i ? `${c.name}·${i + 1}` : c.name })));
       const comp = Object.assign(Object.create(rs[0]), { chans });
       const id = group ?? nextFile++;
-      const o = { r: comp, group: { members: members.map((m) => ({ file: m.file, knots: m.knots })) } };
+      // `groupProgress`: the tab's build progress over its files (as the core's thread sends it); `groupReadByReply`: all
+      // of it before the reply, as for a tab whose files were read by then
+      const ch = progress && { id: progress.id ?? Number(String(progress).replace(/\D/g, '')), next: 0 };
+      const o = { r: comp, group: { members: members.map((m) => ({ file: m.file, knots: m.knots })) }, ...(ch ? { groupProgress: ch } : {}) };
       fake.open.set(id, o);
       fake.groupSets.push(members.map((m) => m.file));
+      if (fake.groupReadByReply && ch) {
+        const total = rs.reduce((a, r) => a + r.samples, 0);
+        send(ch, { done: total, total, builtUntil: null, error: null });
+      }
       return groupOut(id, o);
     },
     group_state({ group }) {

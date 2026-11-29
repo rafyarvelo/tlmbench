@@ -2939,6 +2939,29 @@ function buildingOf(p: Progress): TabData['building'] {
   return p.done >= p.total ? null : { done: p.done, total: p.total, until: p.builtUntil != null ? BigInt(p.builtUntil) : null };
 }
 
+/** A file's own progress where it is one of a tab's several files: the core's build of the tab waits for that file's
+ *  build, saying nothing meanwhile, so the tab takes it from the file (counted over the tab's files as the core counts
+ *  them) and never goes back (rc.4: the tab kept its first file's percentage from when it became a tab of two). */
+function memberProgress(file: number, p: Progress): void {
+  const groups = new Set<OpenFile>();
+  for (const t of tabs.list) {
+    const f = fileOf(t.key);
+    if (f?.members?.some((m) => m.id === file)) groups.add(f);
+  }
+  for (const g of groups) {
+    const ms = g.members!;
+    const k = ms.findIndex((m) => m.id === file);
+    const total = ms.reduce((a, m) => a + m.info.samples, 0);
+    const before = ms.slice(0, k).reduce((a, m) => a + m.info.samples, 0);
+    const n = ms[k].info.samples;
+    const done = before + Math.floor((Math.min(p.done, p.total) * n) / Math.max(1, p.total));
+    const now = state.file === g ? state.building : [...tabData.values()].find((d) => d.file === g)?.building;
+    // only forward, and only while the tab is still building (the core's own progress wins for the files after it)
+    if (!now || done <= now.done) continue;
+    onProgress(g.id, { done, total, builtUntil: null, error: null });
+  }
+}
+
 let progressRefresh = 0;
 function onProgress(file: number, p: Progress): void {
   if (p.error) {
@@ -2953,7 +2976,7 @@ function onProgress(file: number, p: Progress): void {
     const d = tabData.get(t.key);
     if (t.key !== tabs.active && d?.file.id === file) d.building = building;
   }
-  if (state.file?.id !== file) return;
+  if (state.file?.id !== file) return void memberProgress(file, p);
   state.building = building;
   if (!done) ui.perf = `Reading ${Math.floor((100 * p.done) / Math.max(1, p.total))}%`;
   // new summaries: fill in the panes (at most four times a second)
@@ -4278,7 +4301,6 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
   progress.onmessage = (p) => (gid == null ? (early = p) : onProgress(gid, p));
   const g = await invoke<GroupOpened>('group_set', { group: had ? f.id : null, members: order.map((m) => ({ file: m.id, knots: m.knots })), progress });
   gid = g.id;
-  if (early) onProgress(gid, early);
   const to = (n: number): number | undefined => {
     const m = old.find((m) => n >= m.first && n < m.first + m.count);
     const k = m ? order.findIndex((o) => o.id === m.id) : -1;
@@ -4296,6 +4318,9 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
   f.info = g.info;
   [f.first, f.last] = g.range ? [BigInt(g.range[0]), BigInt(g.range[1])] : [f.first, f.last];
   f.members = order;
+  // progress that came before the reply, once the tab's file has the group's id (handed on before, it went to no tab and
+  // a percentage stayed: rc.4, found with the stuck "Reading 0%")
+  if (early) onProgress(g.id, early);
   f.derived = order.flatMap((m) => m.derived.map((d) => ({ ...d, channel: d.channel + m.first })));
   f.missing = order.flatMap((m) => m.missing.map((x) => ({ ...x, channel: x.channel + m.first })));
   for (const t of tabs.list) {
