@@ -452,7 +452,9 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
             Ok(()) => break,
             Err(TryLockError::WouldBlock) => {
                 if let Ok(Some(l)) = Loaded::open_built(&final_dir, rec) {
+                    // the other process finished it: the caller hears that it is done
                     set(l);
+                    progress(n as u64, n as u64);
                     return Ok(true);
                 }
                 if let Some(p) = read_json::<Progress>(&building.join("progress.json"))
@@ -472,7 +474,9 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
 
     match Loaded::open_built(&final_dir, rec) {
         Ok(Some(l)) => {
+            // built by another process before the lock was ours
             set(l);
+            progress(n as u64, n as u64);
             return Ok(true);
         }
         Ok(None) => {}

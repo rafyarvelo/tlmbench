@@ -89,8 +89,8 @@ fn building_a_joined_recording_builds_both_parts_and_counts_them_together() {
     assert!(!seen.is_empty() && seen.iter().all(|&(d, t)| t == 3000 && d <= t), "{seen:?}");
     assert!(seen.iter().any(|&(d, _)| d <= 1500), "the base counts first");
     assert!(seen.iter().any(|&(d, _)| d > 1500), "then the derived channels");
-    // built already: nothing more is done
-    let mut again = 0;
-    joined.build(&mut |_, _| again += 1).unwrap();
-    assert_eq!(again, 0);
+    // built already: nothing more is done, and the caller hears once that it is done
+    let mut again = Vec::new();
+    joined.build(&mut |d, t| again.push((d, t))).unwrap();
+    assert_eq!(again, vec![(3000, 3000)]);
 }

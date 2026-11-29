@@ -826,11 +826,16 @@ fn a_build_waits_for_another_process_and_follows_it() {
     assert!(!root.path().join("pyr/v2").join(o.key()).join("manifest.json").exists());
     drop(o);
 
-    // the other process finishes: the entry appears whole, and the waiting build takes it as built
+    // the other process finishes: the entry appears whole, and the waiting build takes it as built and says it is done
+    // (it said nothing, so a tab kept the last percentage it was told)
     let o = Arc::new(Store::new(Some(root.path())).open(&path, None).unwrap());
+    let n = o.recording().info().samples as u64;
     let waiter = {
         let o = o.clone();
-        std::thread::spawn(move || o.build(&mut |_, _| {}))
+        std::thread::spawn(move || {
+            let mut last = None;
+            o.build(&mut |d, t| last = Some((d, t))).map(|_| last)
+        })
     };
     std::thread::sleep(std::time::Duration::from_millis(300));
     let dest = root.path().join("pyr/v2").join(o.key());
@@ -838,9 +843,25 @@ fn a_build_waits_for_another_process_and_follows_it() {
     for f in ["c0.pyr", "c1.pyr", "gaps.bin", "times.bin", "manifest.json"] {
         fs::copy(reference.join(f), dest.join(f)).unwrap();
     }
-    waiter.join().unwrap().unwrap();
+    let last = waiter.join().unwrap().unwrap();
     assert_eq!(o.status(), tlmbench_store::Status::Built);
+    assert_eq!(last, Some((n, n)), "the last progress says it is done");
     drop(lock);
+}
+
+/// A build of a file that is built already (another thread built it while this one waited) hears that it is done: a
+/// tab of several files waited so for its first file, and kept that file's last percentage.
+#[test]
+fn a_build_of_a_built_file_says_it_is_done() {
+    let data = cache();
+    let path = uneven_csv(data.path());
+    let root = cache();
+    let o = Arc::new(Store::new(Some(root.path())).open(&path, None).unwrap());
+    let n = o.recording().info().samples as u64;
+    o.build(&mut |_, _| {}).unwrap();
+    let mut seen = Vec::new();
+    o.build(&mut |d, t| seen.push((d, t))).unwrap();
+    assert_eq!(seen, vec![(n, n)]);
 }
 
 // ---- groups --------------------------------------------------------------------------------------------------

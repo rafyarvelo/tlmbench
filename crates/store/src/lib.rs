@@ -587,6 +587,10 @@ impl Opened {
     pub fn build(&self, progress: &mut dyn FnMut(u64, u64)) -> Result<()> {
         let _one = self.building.lock().unwrap();
         if self.status() == Status::Built {
+            // built while this waited for the lock (another thread's build): the caller still hears that it is done, or a
+            // tab waiting on it keeps the last percentage it was told (rc.4, found with the stuck "Reading 0%")
+            let n = self.rec.info().samples as u64;
+            progress(n, n);
             return Ok(());
         }
         if let Some((base, derived)) = &self.joined {
