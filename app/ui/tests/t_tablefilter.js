@@ -48,6 +48,16 @@ run('tablefilter', async ({ p, check, text, until, settingsLS, wait, fake }) => 
   check('cursor A is on the match', await until((t) => window.__tlmApp.cursors().A === t, String(T0 + BigInt(hits[0][0]) * 1000000n)), [await p.evaluate(() => window.__tlmApp.cursors().A), hits[0]]);
   await p.click(`${T} [data-fstep="-1"]`);
   check('▲ steps back, wrapping to the last', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `${hits.length.toLocaleString()} of ${hits.length.toLocaleString()}`), await text(`${T} [data-fpos]`));
+  // a step places cursor A, which ran the query again and lost the step: ▼ a moment later landed on the first match again
+  // (rc.4: the table's ▲ after ▼ on CI). Each step goes on from the last, however long after it comes
+  await p.waitForTimeout(800);
+  await p.click(`${T} [data-fstep="1"]`);
+  check('▼ a moment after ▲ goes on from there, wrapping to the first', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `1 of ${hits.length.toLocaleString()}`), await text(`${T} [data-fpos]`));
+  await p.waitForTimeout(800);
+  await p.click(`${T} [data-fstep="1"]`);
+  check('...and ▼ again goes to the second match', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `2 of ${hits.length.toLocaleString()}`), await text(`${T} [data-fpos]`));
+  await p.waitForTimeout(800);
+  check('...and stays there (the query doesn\'t run again for a cursor)', (await text(`${T} [data-fpos]`)) === `2 of ${hits.length.toLocaleString()}`, await text(`${T} [data-fpos]`));
 
   // the matches are marked on the charts (those in the view)
   check('the charts mark the matches', await until(() => (window.__tlmApp.marks()?.hits ?? 0) > 0 && window.__tlmApp.marks().excluded === 0), await p.evaluate(() => window.__tlmApp.marks()));

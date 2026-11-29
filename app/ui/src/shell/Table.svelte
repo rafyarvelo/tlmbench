@@ -129,10 +129,17 @@
   /** Whether a sort or a valid filter is set, so the rows come from a query. */
   const querying = $derived(sort.length > 0 || Object.entries(filters).some(([id, t]) => t.trim() && !errors[id]));
 
+  /** The view's file and times as values: `ui.view` is a new object whenever a cursor moves, and a query, mask or marks
+   *  run again for it lost the match ▼ had stepped to (rc.4: ▼ a moment later landed on the first match again). */
+  const vFile = $derived(ui.view.file);
+  const vT0 = $derived(ui.view.t0);
+  const vT1 = $derived(ui.view.t1);
+  const vFirst = $derived(ui.view.first);
+  const vEnd = $derived(ui.view.end);
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    const f = ui.view.file;
-    const spec = whole ? { t0: ui.view.first, t1: ui.view.end } : { t0: ui.view.t0, t1: ui.view.t1 };
+    const f = vFile;
+    const spec = whole ? { t0: vFirst, t1: vEnd } : { t0: vT0, t1: vT1 };
     const texts = { ...filters };
     const keys = sort.map((k) => ({ col: k.col, desc: k.desc }));
     clearTimeout(timer);
@@ -176,7 +183,7 @@
   let masked = false;
   let maskTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    const f = ui.view.file;
+    const f = vFile;
     const on = !!tfilt.apply && good.length > 0;
     const filtersNow = good;
     clearTimeout(maskTimer);
@@ -218,8 +225,8 @@
   // what the charts mark: the matches (unless Apply to charts took the other rows away) and the rows left out
   let marksTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    const f = ui.view.file;
-    const [t0, t1] = [ui.view.t0, ui.view.t1];
+    const f = vFile;
+    const [t0, t1] = [vT0, vT1];
     const token = q?.token;
     const apply = !!tfilt.apply;
     const overviewToo = whole && !apply;
