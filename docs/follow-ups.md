@@ -40,6 +40,13 @@ deleted at the release tag (R8).
   profile, or for any file with its channels, is to be computed for every open tab it applies to when it's saved (today
   only the tab in front, the others on reopening). Its channel joins their channel lists; their panes stay. The design's
   Derived channels text could say so once it's built.
+- **Nov 29, the last ledger rows (owner).** Accepted as built for v1, after v1 in `docs/post-v1.md`: live views are
+  whole views at 30 Hz while following (D-live-09; the design's changed buckets only); UI tests check state and the
+  owner's passes check pixels (D-test-02; the design's golden images); the app is built against each webview in CI and
+  launched by the install smoke test, the UI tests run in Chromium (D-test-05). Built: widgets update in turns (half of
+  those on screen per frame) when a frame would take over 4 ms (D-gauge-04, as the design says); stored output for the
+  CLI's `convert`, `check` and `derive`, which the Python bindings' output matches byte for byte (D-test-04). The
+  design's Live, Testing and Risks text could say what v1 does.
 - **Nov 28, for rc.4 (owner).** The pane stack shows its scrollbar always when the layout is taller than the window.
   A simple check (one channel against a number) gets **Set as limit**, writing that channel's warn or alarm limit (the
   reverse of + From limits). The Report shows several sets' results at once (as `tlmbench check --set a --set b`), not one
