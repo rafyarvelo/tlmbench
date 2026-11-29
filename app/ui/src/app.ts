@@ -68,6 +68,7 @@ import { applyProfile, type Profile, fmtRate, imp, prefixFor, profileOf, type In
 import { type ExportContext, exp, FORMATS, html, img } from './exports.svelte';
 import { derive, type DerivedInfo, manager, type SavedProfile, quoteName, type Recipe, recipes, TEMPLATES, TEMPLATES2 } from './derive.svelte';
 import { SvgContext, svg } from './svgctx';
+import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
 import { pluginsState, readPlugins } from './plugins.svelte';
@@ -4952,17 +4953,40 @@ async function resetApp(what: string[]): Promise<void> {
   note(`Reset: ${what.length} ${what.length === 1 ? 'item' : 'items'}. Files open as if for the first time where their import settings went.`);
 }
 
-/** Where each pane to save sits on the overlay: its plot with the margins for the axis labels. */
-function imagePanes(): { i: number; box: Rect; plot: Rect }[] {
+/** What Save the view as an image… pictures: the panes to save as they are laid out on screen (rows, columns, sizes and
+ * every view, not only charts: rc.3 test plan 10.4), as the part of the page they cover, in client pixels. A layout
+ * taller than the window is pictured as far as the stack shows it (`cut`). */
+function imageRegion(): { panes: number[]; x: number; y: number; w: number; h: number; cut: boolean } | null {
   const which = settings.exportImage.what === 'sel' ? [stack.sel] : stack.panes.map((_, i) => i);
-  return which.filter((i) => hasPlot(i)).map((i) => {
-    const plot = plotRect(i);
-    return { i, plot, box: { x: plot.x - PAD.left, y: plot.y - 4, w: plot.w + PAD.left + rightPad(), h: plot.h + 4 + (labelled(i) ? PAD.timeLabels : 4) } };
-  });
+  const rects = which.map((i) => stackEl.querySelector(`section.pane[data-pane="${i}"]`)?.getBoundingClientRect()).filter((r): r is DOMRect => !!r && r.width > 0 && r.height > 0);
+  if (!rects.length) return null;
+  const v = stackEl.getBoundingClientRect();
+  const l = Math.min(...rects.map((r) => r.left));
+  const t = Math.min(...rects.map((r) => r.top));
+  const r = Math.max(...rects.map((q) => q.right));
+  const btm = Math.max(...rects.map((q) => q.bottom));
+  const x = Math.max(l, v.left);
+  const y = Math.max(t, v.top);
+  const x1 = Math.min(r, v.right);
+  const y1 = Math.min(btm, v.bottom);
+  if (x1 <= x || y1 <= y) return null;
+  return { panes: which, x: Math.floor(x), y: Math.floor(y), w: Math.ceil(x1 - Math.floor(x)), h: Math.ceil(y1 - Math.floor(y)), cut: x > l + 0.5 || y > t + 0.5 || x1 < r - 0.5 || y1 < btm - 0.5 };
 }
+type ImageRegion = NonNullable<ReturnType<typeof imageRegion>>;
 
-const IMAGE_LEGEND = 22;
-const IMAGE_GAP = 8;
+/** The stack's elements an image leaves out: panes not saved, the drop gaps, and the buttons that show on selection or
+ * under the pointer (a pane's actions, a chip's ×, a widget's menu). */
+const imageSkip = (panes: number[]) => (el: Element) =>
+  (el.matches('section.pane') && !panes.includes(Number((el as HTMLElement).dataset.pane))) || el.matches('.dropgap, .tip, [role="tooltip"], .pmore, .cx, .gwt');
+
+/** The page's own background behind the panes. */
+function imageBg(): string {
+  for (let el: Element | null = stackEl; el; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor;
+    if (c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c)) return c;
+  }
+  return tokens()['--bg'];
+}
 
 /** Opens Save the view as an image…. */
 function imageOpen(): void {
@@ -4971,29 +4995,29 @@ function imageOpen(): void {
   Object.assign(img, { open: true, busy: false, error: '', result: '', panes: stack.panes.length, sel: stack.sel, base: exportBase(f) });
 }
 
-/** The panes as a PNG: the plot canvases as they are drawn now (traces, axes, cursors, markers), a legend over each. */
-function imagePng(boxes: ReturnType<typeof imagePanes>, scale: number): Promise<Uint8Array> {
-  const tk = tokens();
-  const dpr = window.devicePixelRatio || 1;
-  const gl = $<HTMLCanvasElement>('gl');
-  const width = Math.max(...boxes.map((b) => b.box.w));
-  const height = boxes.reduce((a, b) => a + IMAGE_LEGEND + b.box.h + IMAGE_GAP, 0) - IMAGE_GAP;
+/** The image as a PNG: the panes' elements painted as on screen, and the chart canvases over them as they are drawn now
+ * (traces, axes, cursors, markers). */
+async function imagePng(g: ImageRegion, scale: number): Promise<Uint8Array> {
+  const origin = { x: g.x, y: g.y };
+  const skip = imageSkip(g.panes);
+  const images = await preloadSvg(stackEl, origin, skip);
   const out = document.createElement('canvas');
-  out.width = Math.round(width * scale);
-  out.height = Math.round(height * scale);
+  out.width = Math.round(g.w * scale);
+  out.height = Math.round(g.h * scale);
   const c = out.getContext('2d')!;
-  c.fillStyle = tk['--plot-bg'];
-  c.fillRect(0, 0, out.width, out.height);
   c.scale(scale, scale);
+  c.fillStyle = imageBg();
+  c.fillRect(0, 0, g.w, g.h);
+  paintDom(stackEl, origin, new CanvasPainter(c, images), skip);
+  const gl = $<HTMLCanvasElement>('gl');
   draw(); // the GL canvas is only readable in the task that drew it
-  let y = 0;
-  for (const { i, box } of boxes) {
-    drawLegend(c, panes()[i], 0, y, tk);
-    const src = [box.x * dpr, box.y * dpr, box.w * dpr, box.h * dpr] as const;
-    c.drawImage(gl, ...src, 0, y + IMAGE_LEGEND, box.w, box.h);
-    c.drawImage(overlay, ...src, 0, y + IMAGE_LEGEND, box.w, box.h);
-    y += IMAGE_LEGEND + box.h + IMAGE_GAP;
+  for (const cv of [gl, overlay]) {
+    const r = cv.getBoundingClientRect();
+    if (!r.width || !r.height) continue;
+    const k = cv.width / r.width;
+    c.drawImage(cv, (g.x - r.left) * k, (g.y - r.top) * k, g.w * k, g.h * k, 0, 0, g.w, g.h);
   }
+  (window as unknown as { __tlmImage?: HTMLCanvasElement }).__tlmImage = out;
   return new Promise((ok, no) =>
     out.toBlob((b) => {
       if (b) void b.arrayBuffer().then((a) => ok(new Uint8Array(a)));
@@ -5002,103 +5026,74 @@ function imagePng(boxes: ReturnType<typeof imagePanes>, scale: number): Promise<
   );
 }
 
-/** A pane's channels as a legend row: a swatch, the name and unit of each. */
-function drawLegend(c: CanvasRenderingContext2D, chans: number[], x: number, y: number, tk: Record<string, string>): void {
-  c.save();
-  c.font = `12px ${tk['--font-ui']}`;
-  c.textBaseline = 'middle';
-  let at = x + PAD.left;
-  for (const ch of chans) {
-    const info = state.file?.info.channels[ch];
-    if (!info) continue;
-    c.fillStyle = colorOf(ch);
-    c.fillRect(at, y + IMAGE_LEGEND / 2 - 4, 8, 8);
-    c.fillStyle = tk['--fg'];
-    const label = info.unit ? `${info.name} (${info.unit})` : info.name;
-    c.fillText(label, at + 13, y + IMAGE_LEGEND / 2);
-    at += 13 + c.measureText(label).width + 16;
-  }
-  c.restore();
-}
-
-/** The panes as SVG: the same axes and cursors the screen draws (recorded from the same functions), and each trace
- * as a line from the points the core sent. */
-function imageSvg(boxes: ReturnType<typeof imagePanes>): string {
+/** The image as SVG: the panes' elements as SVG elements where they sit, and over each chart the axes and cursors the
+ * screen draws (recorded from the same functions) with each trace as a line from the points the core sent. */
+function imageSvg(g: ImageRegion): string {
   const tk = tokens();
   const style: AxesStyle = { grid: tk['--grid'], muted: tk['--fg-muted'], mono: tk['--font-data'], timeLabels: false };
   const span = Number(state.t1 - state.t0);
-  const width = Math.max(...boxes.map((b) => b.box.w));
-  const height = boxes.reduce((a, b) => a + IMAGE_LEGEND + b.box.h + IMAGE_GAP, 0) - IMAGE_GAP;
-  const parts: string[] = [svg.rect(0, 0, width, height, tk['--plot-bg'])];
-  let y = 0;
-  boxes.forEach(({ i, box, plot }, k) => {
+  const painter = new SvgPainter('k');
+  painter.fill({ x: 0, y: 0, w: g.w, h: g.h }, 0, imageBg());
+  paintDom(stackEl, { x: g.x, y: g.y }, painter, imageSkip(g.panes));
+  const parts: string[] = [...painter.out];
+  const c = center.getBoundingClientRect();
+  g.panes.filter((i) => hasPlot(i)).forEach((i, k) => {
     const inner: string[] = [];
-    // legend
-    let at = PAD.left;
-    for (const ch of panes()[i]) {
-      const info = state.file?.info.channels[ch];
-      if (!info) continue;
-      const label = info.unit ? `${info.name} (${info.unit})` : info.name;
-      inner.push(svg.rect(at, IMAGE_LEGEND / 2 - 4, 8, 8, colorOf(ch)), svg.text(label, at + 13, IMAGE_LEGEND / 2, tk['--fg'], 12));
-      at += 13 + label.length * 6.6 + 16;
-    }
-    // the plot, in its own coordinates: the box's corner is the origin
-    const r: Rect = { x: plot.x - box.x, y: plot.y - box.y + IMAGE_LEGEND, w: plot.w, h: plot.h };
+    const plot = plotRect(i);
+    // the plot in the picture's coordinates
+    const r: Rect = { x: plot.x + c.left - g.x, y: plot.y + c.top - g.y, w: plot.w, h: plot.h };
     const ctx = new SvgContext();
     const ranges = paneY[i];
-    if (ranges) {
-      drawAxes(ctx as unknown as CanvasRenderingContext2D, r, { t0: state.t0, t1: state.t1, left: ranges.u0, right: ranges.u1 }, { ...style, timeLabels: labelled(i) });
-      const main = state.layers[i];
-      const keys = ranges.u1 ? ['u0', 'u1'] : ['u0'];
-      const keyOf = new Map(panes()[i].map((ch) => [ch, keys.length > 1 ? axisKey(i, ch) : 'u0']));
-      inner.push(...ctx.out);
-      if (main && span > 0) {
-        const clipId = `clip${k}`;
-        const lines: string[] = [];
-        for (const ch of panes()[i]) {
-          const t = main.traces.get(ch);
-          const yr = ranges[keyOf.get(ch) ?? 'u0'];
-          if (!t || !yr || t.log !== !!yr.log) continue;
-          const xa = (2 * main.xScaleNs) / span;
-          const xb = (2 * Number(main.originNs - state.t0)) / span - 1;
-          const ya = 2 / (yr.max - yr.min);
-          const yb = (-2 * yr.min) / (yr.max - yr.min) - 1;
-          let run: string[] = [];
-          const flush = () => {
-            if (run.length > 1) lines.push(svg.polyline(run.join(' '), colorOf(ch), LINE_WIDTH * lineOf(ch).width, lineOf(ch).dash));
-            run = [];
-          };
-          for (let p = 0; p < t.x.length; p++) {
-            const yv = t.y[p];
-            if (!Number.isFinite(yv)) {
-              flush();
-              continue;
-            }
-            const px = r.x + ((xa * t.x[p] + xb + 1) / 2) * r.w;
-            const py = r.y + (1 - (ya * yv + yb + 1) / 2) * r.h;
-            run.push(`${Math.round(px * 100) / 100},${Math.round(py * 100) / 100}`);
+    if (!ranges) return;
+    drawAxes(ctx as unknown as CanvasRenderingContext2D, r, { t0: state.t0, t1: state.t1, left: ranges.u0, right: ranges.u1 }, { ...style, timeLabels: labelled(i) });
+    const main = state.layers[i];
+    const keys = ranges.u1 ? ['u0', 'u1'] : ['u0'];
+    const keyOf = new Map(panes()[i].map((ch) => [ch, keys.length > 1 ? axisKey(i, ch) : 'u0']));
+    inner.push(...ctx.out);
+    if (main && span > 0) {
+      const lines: string[] = [];
+      for (const ch of panes()[i]) {
+        const t = main.traces.get(ch);
+        const yr = ranges[keyOf.get(ch) ?? 'u0'];
+        if (!t || !yr || t.log !== !!yr.log) continue;
+        const xa = (2 * main.xScaleNs) / span;
+        const xb = (2 * Number(main.originNs - state.t0)) / span - 1;
+        const ya = 2 / (yr.max - yr.min);
+        const yb = (-2 * yr.min) / (yr.max - yr.min) - 1;
+        let run: string[] = [];
+        const flush = () => {
+          if (run.length > 1) lines.push(svg.polyline(run.join(' '), colorOf(ch), LINE_WIDTH * lineOf(ch).width, lineOf(ch).dash));
+          run = [];
+        };
+        for (let p = 0; p < t.x.length; p++) {
+          const yv = t.y[p];
+          if (!Number.isFinite(yv)) {
+            flush();
+            continue;
           }
-          flush();
+          const px = r.x + ((xa * t.x[p] + xb + 1) / 2) * r.w;
+          const py = r.y + (1 - (ya * yv + yb + 1) / 2) * r.h;
+          run.push(`${Math.round(px * 100) / 100},${Math.round(py * 100) / 100}`);
         }
-        inner.push(svg.group(0, 0, lines, [r.x, r.y, r.w, r.h], clipId));
+        flush();
       }
-      const cur = new SvgContext();
-      drawCursors(cur as unknown as CanvasRenderingContext2D, r, tk);
-      inner.push(...cur.out);
+      inner.push(svg.group(0, 0, lines, [r.x, r.y, r.w, r.h], `clip${k}`));
     }
-    parts.push(svg.group(0, y, inner));
-    y += IMAGE_LEGEND + box.h + IMAGE_GAP;
+    const cur = new SvgContext();
+    drawCursors(cur as unknown as CanvasRenderingContext2D, r, tk);
+    inner.push(...cur.out);
+    parts.push(svg.group(0, 0, inner));
   });
-  return svg.doc(width, height, parts);
+  return svg.doc(g.w, g.h, parts);
 }
 
 /** Save: asks where, then writes the image the core gives no part in: the page makes it and the core writes the bytes. */
 async function imageGo(): Promise<void> {
   const o = settings.exportImage;
   if (img.busy) return;
-  const boxes = imagePanes();
-  if (!boxes.length) {
-    img.error = 'No pane with a chart to save.';
+  const region = imageRegion();
+  if (!region) {
+    img.error = 'No pane on screen to save.';
     return;
   }
   img.error = '';
@@ -5108,9 +5103,11 @@ async function imageGo(): Promise<void> {
   if (!path) return;
   img.busy = true;
   try {
-    const bytes = o.format === 'png' ? await imagePng(boxes, o.scale) : new TextEncoder().encode(imageSvg(boxes));
+    const g = region;
+    const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
+    const n = g.panes.length;
     await invoke('save_file', { path, bytes: Array.from(bytes) });
-    img.result = `Saved ${nameOf(path)} (${boxes.length} pane${boxes.length === 1 ? '' : 's'}).`;
+    img.result = `Saved ${nameOf(path)} (${n} pane${n === 1 ? '' : 's'}${g.cut ? ', as far as the window shows them' : ''}).`;
     img.open = false;
     note(img.result, () => void invoke('reveal_path', { path }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
     ui.noteOk = true;

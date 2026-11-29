@@ -60,5 +60,53 @@ run(
     check('cancelling writes nothing', (await saved()).length === 3);
     await p.keyboard.press('Escape');
     check('Escape closes it', !(await visible('#imageDlg')));
+
+    // the image is the layout as on screen, every view (rc.3 test plan 10.4: Gauges were left out and the charts stacked):
+    // pane 2 as Gauges beside pane 1, pane 3 under both
+    const ps = await p.evaluate(() => window.__tlmApp.panes());
+    await p.evaluate((ps) => window.__tlmApp.setPanes([{ channels: ps[0] }, { channels: ps[1], beside: true, mode: 'gauges' }, { channels: ps[2] }]), ps);
+    check('(set up: Gauges beside a chart)', await until(() => document.querySelectorAll('#stack [data-pane="1"] [data-gw] svg').length > 0), await text('#stack [data-pane="1"]'));
+    const want = await p.evaluate(() => {
+      const r = [0, 1, 2].map((i) => document.querySelector(`#stack section.pane[data-pane="${i}"]`).getBoundingClientRect());
+      const g = document.querySelector('#stack [data-pane="1"] [data-gw] svg').getBoundingClientRect();
+      const x0 = Math.min(...r.map((q) => q.left));
+      const y0 = Math.min(...r.map((q) => q.top));
+      return { w: Math.max(...r.map((q) => q.right)) - x0, h: Math.max(...r.map((q) => q.bottom)) - y0, gauge: { x: g.left - x0, y: g.top - y0, w: g.width, h: g.height }, beside: r[1].left - x0 };
+    });
+    const openImage = async () => {
+      await p.click('#b-export');
+      await p.click('.exportmenu [data-xm="image"]');
+      await until(() => !!document.querySelector('#imageDlg'));
+    };
+    await openImage();
+    await p.selectOption('#imFormat', 'png');
+    await p.selectOption('#imWhat', 'all');
+    await fake(() => (window.__tlmFake.savePick = '/out/layout.png'));
+    await p.click('#imGo');
+    await until(() => window.__tlmFake.saved_files.length === 4);
+    const png = await p.evaluate(() => ({ w: window.__tlmImage.width, h: window.__tlmImage.height }));
+    const scale = (await settingsLS()).exportImage?.scale ?? 2;
+    check('the PNG is the panes\' area as laid out: two rows, not three panes stacked', Math.abs(png.w - want.w * scale) <= 2 * scale && Math.abs(png.h - want.h * scale) <= 2 * scale, [png, want, scale]);
+    const inked = await p.evaluate(({ gauge, scale }) => {
+      const c = window.__tlmImage.getContext('2d');
+      const d = c.getImageData(Math.round(gauge.x * scale), Math.round(gauge.y * scale), Math.max(1, Math.round(gauge.w * scale)), Math.max(1, Math.round(gauge.h * scale))).data;
+      const seen = new Set();
+      for (let k = 0; k < d.length; k += 4) seen.add(`${d[k]},${d[k + 1]},${d[k + 2]}`);
+      return seen.size;
+    }, { gauge: want.gauge, scale });
+    check('and the Gauges pane is drawn where it sits (a widget\'s pixels are not blank)', inked > 8, inked);
+    await openImage();
+    await p.selectOption('#imFormat', 'svg');
+    await fake(() => (window.__tlmFake.savePick = '/out/layout.svg'));
+    await p.click('#imGo');
+    await until(() => window.__tlmFake.saved_files.length === 5);
+    f = (await saved())[4];
+    const nested = [...f.text.matchAll(/<svg [^>]*\bx="([\d.]+)" y="([\d.]+)"/g)].map((m) => +m[1]);
+    const gauges = await p.evaluate(() => document.querySelectorAll('#stack [data-pane="1"] [data-gw] svg').length);
+    check('the SVG has the Gauges pane\'s widgets, beside the chart', nested.filter((x) => x >= want.beside - 1).length >= gauges, [nested, gauges, want.beside]);
+    check('...the two charts as lines (four traces)', (f.text.match(/<polyline/g) ?? []).length === 4, (f.text.match(/<polyline/g) ?? []).length);
+    check('...and the panes\' headers as text', (await p.evaluate(() => window.__tlmApp.panes()[2].map((ch) => document.querySelector(`#stack [data-pane="2"] .chip[data-ch="${ch}"]`)?.firstChild?.textContent?.trim()))).every((n) => n && f.text.includes(`>${n}</text>`)), f.text.length);
+    const dims = /^<svg [^>]*width="([\d.]+)" height="([\d.]+)"/.exec(f.text);
+    check('...sized as the layout', !!dims && Math.abs(+dims[1] - want.w) <= 2 && Math.abs(+dims[2] - want.h) <= 2, [dims?.slice(1), want]);
   },
 );
