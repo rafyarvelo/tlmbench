@@ -283,6 +283,10 @@ export const actions = {
   refreshMeasure: () => {},
   /** Places cursor A or B at a time (a table row). */
   placeCursor: (_which: 'A' | 'B', _t: bigint) => {},
+  /** The pane and time under the pointer on a chart's plot (its right-click menu); null off every plot. */
+  timeAt: (_x: number, _y: number): { pane: number; t: bigint } | null => null,
+  /** A time as the readouts write it. */
+  timeText: (_t: bigint): string => '',
   /** Centres the time view on a time, keeping its span. */
   centreOn: (_t: bigint) => {},
   /** Sets the time view (an XY pane's Alt-drag); refused while the view is locked. */

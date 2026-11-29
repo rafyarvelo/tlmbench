@@ -5235,6 +5235,13 @@ function paneAt(e: { clientX: number; clientY: number }): { i: number; r: Rect; 
   return null;
 }
 
+/** The time under the pointer on a chart's plot, for its right-click menu; null off every plot. */
+function timeAtPointer(clientX: number, clientY: number): { pane: number; t: bigint } | null {
+  const hit = paneAt({ clientX, clientY });
+  if (!hit || hit.x < hit.r.x || hit.x > hit.r.x + hit.r.w) return null;
+  return { pane: hit.i, t: tAt(hit.r, hit.x) };
+}
+
 function nearCursor(r: Rect, x: number): 'A' | 'B' | null {
   let best: 'A' | 'B' | null = null;
   let bd = 7;
@@ -5691,6 +5698,14 @@ function onChannelContext(e: MouseEvent): void {
 }
 $('side').addEventListener('contextmenu', onChannelContext);
 stackEl.addEventListener('contextmenu', onChannelContext);
+// the desktop window shows no menu of the webview's own (it offered Reload wherever the app had none: owner, Nov 28);
+// text fields keep theirs (cut, copy, paste) and so does text selected to copy
+if (!ui.viewer && !ui.browserOnly)
+  window.addEventListener('contextmenu', (e) => {
+    const el = e.target as HTMLElement | null;
+    if (e.defaultPrevented || el?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]') || !!window.getSelection()?.toString()) return;
+    e.preventDefault();
+  });
 document.addEventListener('pointerdown', (e) => {
   if (popup && !(e.target as HTMLElement).closest('.menu, .dlg')) closePopup();
 });
@@ -6112,6 +6127,8 @@ Object.assign(actions, {
   clearCursors,
   refreshMeasure: () => void refreshMeasure(),
   placeCursor,
+  timeAt: timeAtPointer,
+  timeText: (t: bigint) => readoutTime(t, Number(state.t1 - state.t0)),
   saveAs,
   saveWs,
   revertWs,

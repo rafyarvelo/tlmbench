@@ -9,6 +9,7 @@
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
   import { movePanel, setPanelOpen, settings, sideOf } from '../settings.svelte';
   import { actions, ui } from '../ui.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
 
   // a table's event tag pointed here: scroll to the event and mark it for a moment
   $effect(() => {
@@ -76,6 +77,22 @@
     events.closed = [...new Set(events.list.map(keyOf))];
   }
   /** A rule's or check's event opens its row in the editor. */
+  /** A right-click on an event: what its row does (show it), and edit or delete where it can be changed here. */
+  let evMenu = $state<null | { e: TlmEvent; at: { x: number; y: number } }>(null);
+  const evItems = (e: TlmEvent): MenuItem[] => {
+    const edits = !ui.viewer && !ui.browserOnly;
+    return [
+      { label: 'Show on the charts', data: { em: 'show' }, run: () => actions.eventShow(e.id) },
+      ...(edits && e.source === 'user'
+        ? [
+            { label: 'Edit…', data: { em: 'edit' }, run: () => (events.editing = e.id) },
+            { label: 'Delete', data: { em: 'delete' }, run: () => actions.eventDelete(e.id) },
+          ]
+        : edits && (e.source === 'rule' || e.source === 'check')
+          ? [{ label: `Edit its ${e.source}…`, data: { em: 'edit' }, run: () => editRow(e) }]
+          : []),
+    ];
+  };
   function editRow(e: TlmEvent) {
     for (const s of checks.sets) {
       const i = s.check.findIndex((k) => k.name === e.name && k.kind === (e.source === 'rule' ? 'rule' : 'check'));
@@ -140,7 +157,7 @@
       {/if}
       <div class="evsum" id="evSum">{shown.length === events.list.length ? `${events.list.length} ${events.list.length === 1 ? 'event' : 'events'}` : `${shown.length} of ${events.list.length} events`}{#if events.auto.length}{' · '}{events.mine.length} yours, {events.auto.filter((e) => e.source === 'rule').length} from rules, {events.auto.filter((e) => e.source === 'check').length} from checks{/if}{#if events.checking}{' · '}checking rules…{/if}</div>
       {#snippet row(e: TlmEvent)}
-        <div class="evitem" class:editing={events.editing === e.id}>
+        <div class="evitem" class:editing={events.editing === e.id} role="presentation" oncontextmenu={(ev) => (ev.preventDefault(), (evMenu = { e, at: { x: ev.clientX, y: ev.clientY } }))}>
           <button class="ev" class:revealed={events.reveal === e.id} data-ev={e.id} style="--c: {catColor(e.category)}" data-tip="{catName(e.category)}{e.source === 'user' ? (e.by ? ` · added by ${e.by}` : ' · added by you') : e.source === 'shared' ? ` · shared${e.by ? ` by ${e.by}` : ''}` : e.source === 'rule' ? ' · from a rule' : e.source === 'check' ? ' · a check failed' : ''}" onclick={() => actions.eventShow(e.id)}>
             <i></i><span class="evname">{e.name}</span>{#if e.file && ui.slots.length > 1}<span class="evfilelbl" data-evfilelbl>{e.file}</span>{/if}<span class="evwhen num">{when(e)}<small>{lasts(e)}</small></span>
           </button>
@@ -186,6 +203,9 @@
     {/if}
   {/if}
 </div>
+{#if evMenu}
+  <Menu class="evmenu" label={evMenu.e.name} at={evMenu.at} onclose={() => (evMenu = null)} items={evMenu ? evItems(evMenu.e) : []} />
+{/if}
 
 <style>
   .evin {

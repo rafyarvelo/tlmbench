@@ -57,6 +57,11 @@ deleted at the release tag (R8).
   or hover are left out, a code widget's frame (which the page can't read) is drawn as a note, and a layout taller than
   the window is pictured as far as the window shows it. SVG keeps charts as vectors. In the browser builds Save… is a
   download. The design's Export text ("writes every pane or the selected one") could say "as laid out".
+- **Nov 28, right-click menus (owner).** Every spot in a pane or a list that has actions has a right-click menu: a chart's
+  plot (the pointer's time: Set cursor A or B here, Marker here, Clear cursors, Fit, Back; then the pane's menu), a gauge
+  (its widget's menu), a table's column header (its ▾ menu), an event (Show on the charts, Edit…, Delete), any other
+  view's body (the pane's menu). The desktop window shows no menu of the webview's own outside text fields. The
+  design's UI text could say so.
 - **Nov 28, smaller rc.4 fixes (owner's rc.3 notes).** A channel folded into a pane header's +N list has a × (on hover)
   and a right-click menu (Display settings…, Take out of this pane). Gauges' Range… writes every range as "min, max". An
   export's viewer has no + Marker at A, + Range A–B or Rules… (they did nothing). Browser-only mode's Export offers only

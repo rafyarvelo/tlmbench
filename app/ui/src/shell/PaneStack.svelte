@@ -87,7 +87,9 @@
     n.focus();
     n.select();
   };
-  let menu = $state<null | { i: number; anchor?: HTMLElement; at?: { x: number; y: number } }>(null);
+  /** The pane's menu (its ⋯, a right-click on its title or body); `pre`: what a right-click on a chart's plot adds at the
+   *  pointer's time, above the pane's own items. */
+  let menu = $state<null | { i: number; anchor?: HTMLElement; at?: { x: number; y: number }; pre?: MenuItem[] }>(null);
   let views = $state<null | { i: number; anchor: HTMLElement }>(null);
   let axes = $state<null | { i: number; x: number; y: number }>(null);
   const VIEWS = [
@@ -377,7 +379,7 @@
     VIEWS.map((v) => ({ label: v.label, note: v.hint, icon: VIEW_ICON[v.mode], checked: (stack.panes[i]?.mode ?? 'chart') === v.mode, radio: true, data: { vm: v.mode }, run: () => setMode(i, v.mode) }));
 
   let menuAt: { x: number; y: number } | null = null;
-  function open(i: number, how: { anchor?: HTMLElement; at?: { x: number; y: number } }) {
+  function open(i: number, how: { anchor?: HTMLElement; at?: { x: number; y: number }; pre?: MenuItem[] }) {
     stack.sel = i;
     views = null;
     menu = { i, ...how };
@@ -394,6 +396,33 @@
       axes = null;
       e.stopPropagation();
     }
+  }
+  /** A right-click on a pane's body (owner, Nov 28: the webview's own menu, Reload, showed there): on a chart's plot the
+   *  time under the pointer (cursors, a marker, Fit, Back), then the pane's own menu; on another view, the pane's menu.
+   *  What has a menu of its own (a chip, a table's row or header, a widget) opened it first. */
+  function bodyContext(e: MouseEvent, i: number) {
+    const el = e.target as HTMLElement;
+    if (e.defaultPrevented || el.closest('.phead, [data-ch], input, textarea, select')) return;
+    e.preventDefault();
+    const at = { x: e.clientX, y: e.clientY };
+    const mode = stack.panes[i]?.mode ?? 'chart';
+    const hit = mode === 'chart' || mode === 'both' ? actions.timeAt(e.clientX, e.clientY) : null;
+    const pre: MenuItem[] = [];
+    if (hit && hit.pane === i) {
+      const t = hit.t;
+      pre.push(
+        { heading: actions.timeText(t) },
+        { label: 'Set cursor A here', data: { pc: 'a' }, run: () => actions.placeCursor('A', t) },
+        { label: 'Set cursor B here', data: { pc: 'b' }, run: () => actions.placeCursor('B', t) },
+        ...(ui.viewer || ui.browserOnly ? [] : [{ label: 'Marker here', data: { pc: 'marker' }, tip: 'Adds a marker at this time (cursor A moves here)', run: () => (actions.placeCursor('A', t), actions.eventAdd(false)) } as MenuItem]),
+        { label: 'Clear cursors', kbd: 'Esc', data: { pc: 'clear' }, disabled: !ui.anyCursor, run: actions.clearCursors },
+        { sep: true },
+        { label: 'Fit', kbd: 'F', data: { pc: 'fit' }, disabled: lk, tip: lk ? 'Unlock to change the view' : undefined, run: actions.fit },
+        { label: 'Back', kbd: '⌥←', data: { pc: 'back' }, disabled: lk || !ui.canBack, tip: lk ? 'Unlock to change the view' : undefined, run: actions.back },
+      );
+    }
+    if (!pre.length && lk) return;
+    open(i, { at, pre });
   }
   function context(e: MouseEvent, i: number) {
     // a chip's right-click is the channel's menu (app.ts); elsewhere on the title, the pane's
@@ -454,7 +483,7 @@
         <div class="pcol">
           {#each col as i (i)}
             {@const p = stack.panes[i]}
-            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} role="presentation">
+            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
               <div
                 class="phead"
                 use:fitChips={i}
@@ -665,7 +694,7 @@
 {/if}
 
 {#if menu}
-  <Menu class="panemenu" label="Pane {(menu?.i ?? 0) + 1}" anchor={menu?.anchor} at={menu?.at} onclose={() => (menu = null)} items={menu ? items(menu.i) : []} />
+  <Menu class="panemenu" label="Pane {(menu?.i ?? 0) + 1}" anchor={menu?.anchor} at={menu?.at} onclose={() => (menu = null)} items={menu ? [...(menu.pre ?? []), ...(menu.pre?.length && !lk ? [{ heading: `Pane ${menu.i + 1}` }] : []), ...(menu.pre?.length && lk ? [] : items(menu.i))] : []} />
 {/if}
 
 <style>

@@ -550,7 +550,7 @@
     setTable(i, { widths });
   }
 
-  type Pop = null | { kind: 'autofit' | 'cols' | 'head'; anchor: HTMLElement; col?: Col };
+  type Pop = null | { kind: 'autofit' | 'cols' | 'head'; anchor: HTMLElement | null; at?: { x: number; y: number }; col?: Col };
   let pop = $state<Pop>(null);
   const popAt = (kind: 'autofit' | 'cols' | 'head', e: Event, col?: Col) => {
     e.stopPropagation();
@@ -742,6 +742,7 @@
                 tabindex="-1"
                 data-tip={col.id === 'n' ? undefined : settings.tableClickSort ? 'Sort. Click again to reverse, once more to clear. Shift-click adds a column. Ctrl/⌘-click selects.' : 'Select this column. Shift-click selects a range, Ctrl/⌘-click adds. Sort from the ▾ menu.'}
                 onclick={(e) => headClick(e, col)}
+                oncontextmenu={(e) => col.id !== 'e' && (e.preventDefault(), (pop = { kind: 'head', anchor: null, at: { x: e.clientX, y: e.clientY }, col }))}
                 onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), headClick(e as unknown as MouseEvent, col))}
               >
                 {#if col.ch != null}<i style="background: {chCss(col.ch)}"></i>{/if}
@@ -872,9 +873,9 @@
 {/if}
 
 {#if pop?.kind === 'autofit'}
-  <Menu class="colmenu" anchor={pop.anchor} onclose={() => (pop = null)} items={autofitItems} label="Autofit" />
+  <Menu class="colmenu" anchor={pop?.anchor ?? null} onclose={() => (pop = null)} items={autofitItems} label="Autofit" />
 {:else if pop?.kind === 'head' && pop.col}
-  <Menu class="colmenu" anchor={pop.anchor} onclose={() => (pop = null)} items={headItems(pop.col)} label="Column {pop.col.label}" />
+  <Menu class="colmenu" anchor={pop?.anchor ?? null} at={pop?.at ?? null} onclose={() => (pop = null)} items={pop?.col ? headItems(pop.col) : []} label="Column {pop?.col?.label ?? ''}" />
 {:else if pop?.kind === 'cols'}
   <Menu class="colpop" anchor={pop.anchor} onclose={() => (pop = null)} label="Columns">
     <div class="cphead"><b>Columns · pane {i + 1}</b><button class="cpx" aria-label="Close" onclick={() => (pop = null)}>{@html ICON.close}</button></div>

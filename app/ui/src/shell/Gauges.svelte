@@ -333,7 +333,8 @@
   const setParam = (name: string, v: string) => inputsFor && setWidget(i, inputsFor.name, { params: { ...(inputCfg?.params ?? {}), [name]: v } });
 
   // ---------- the widget's menu ----------
-  let menu = $state<null | { ch: number; anchor: HTMLElement; yours?: boolean }>(null);
+  /** A widget's menu: its ⋯, or a right-click on the widget (`at`). */
+  let menu = $state<null | { ch: number; anchor: HTMLElement | null; at?: { x: number; y: number }; yours?: boolean }>(null);
   const SIZES: [WidgetCfg['size'] | undefined, string][] = [
     ['S', 'Small'],
     [undefined, 'Medium'],
@@ -420,6 +421,7 @@
         role="button"
         aria-label="{chName(ch)}: click to set limits"
         onclick={(ev) => !(ev.target as HTMLElement).closest('[data-gwt]') && openChannelEditor(ch, 'limits')}
+        oncontextmenu={(ev) => (ev.preventDefault(), (menu = { ch, anchor: null, at: { x: ev.clientX, y: ev.clientY } }))}
         onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && !(ev.target as HTMLElement).closest('[data-gwt]') && (ev.preventDefault(), openChannelEditor(ch, 'limits'))}
       >
         <div class="gwh">
@@ -473,7 +475,7 @@
 
 {#if menu}
   <!-- read through ?. : the menu's props are read once more while it closes, after `menu` is null -->
-  <Menu class="widgetmenu chmenu" label="Widget for {menu ? chName(menu.ch) : ''}" anchor={menu?.anchor} onclose={() => (menu = null)} items={menu ? (menu.yours ? yours(menu.ch) : items(menu.ch)) : []} />
+  <Menu class="widgetmenu chmenu" label="Widget for {menu ? chName(menu.ch) : ''}" anchor={menu?.anchor} at={menu?.at ?? null} onclose={() => (menu = null)} items={menu ? (menu.yours ? yours(menu.ch) : items(menu.ch)) : []} />
 {/if}
 
 <style>

@@ -132,6 +132,10 @@ it to scroll. The wheel over a chart still zooms the chart. Result:
 **4.10** Narrow the window until a pane's header shows "+N". Click it: point at a channel in the list and click its ×;
 right-click another › Take out of this pane. Each leaves the pane. Result:
 
+**4.11** Right-click a chart's plot: a menu with the time there (Set cursor A here, Marker here, Fit…) and the
+pane's items. Right-click a gauge, a table's column header, an event in the Events list: each has its own menu. Nowhere
+does the system's menu with Reload show (a text field still offers Cut, Copy, Paste). Result:
+
 ## 5. Channels, events, checks
 
 **5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result:
