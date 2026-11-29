@@ -3,7 +3,8 @@ name: Release
 # A tag v<version> builds every artefact of a release and attaches them to a draft GitHub Release for the owner to read
 # and publish: the app's installers (macOS universal .dmg, Windows NSIS and MSI plus a portable zip, Linux AppImage and
 # .deb), the CLI archives (also Linux arm64) and its Docker image, the Python wheels (published to PyPI for a final tag, not a candidate),
-# the browser-only site, SHA256SUMS and a build-provenance attestation for each file. Every installer is installed on a
+# the browser-only site, the software bill of materials (sbom.cdx.json), SHA256SUMS and a build-provenance attestation for
+# each file. Every installer is installed on a
 # runner of its OS and smoke-tested from where it was installed (tools/smoke.mjs), never from the build tree.
 #
 # A tag v1.0.0-rc.N is a dry run of 1.0.0: the same build, a draft marked as a pre-release, nothing published to PyPI.
@@ -409,6 +410,11 @@ jobs:
         with:
           path: files
           merge-multiple: true
+      - name: The software bill of materials (CycloneDX; `just lint` holds it current with the dependencies)
+        run: |
+          v=${{ needs.version.outputs.version }}
+          grep -q "\"version\": \"$v\"" sbom.cdx.json || { echo "::error::sbom.cdx.json isn't for $v (python3 tools/third_party.py)"; exit 1; }
+          cp sbom.cdx.json "files/TelemetryBench-$v-sbom.cdx.json"
       - name: Checksums
         # docker/build-push-action uploads a build record (*.dockerbuild) as an artifact: not a release file (rc.1's draft had two)
         run: cd files && rm -f *.dockerbuild && sha256sum * > SHA256SUMS && cat SHA256SUMS

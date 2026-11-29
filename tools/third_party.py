@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Writes THIRD_PARTY_LICENSES.md (UTF-8, the same bytes on every OS): every crate and npm package the shipped code is built from, with its licence and the
-licence texts it ships. Plain Python 3; needs `cargo` and the UI's node_modules (npm ci in app/ui).
+"""Writes THIRD_PARTY_LICENSES.md and sbom.cdx.json (UTF-8, the same bytes on every OS): every crate and npm package the
+shipped code is built from, with its licence and the licence texts it ships, and the same list as a software bill of
+materials (CycloneDX 1.6 JSON: package URLs, versions, SPDX licence expressions, repositories). Plain Python 3; needs
+`cargo` and the UI's node_modules (npm ci in app/ui).
 
-    python3 tools/third_party.py           write it
-    python3 tools/third_party.py --check   fail if the file is out of date (a dependency changed)
+    python3 tools/third_party.py           write them
+    python3 tools/third_party.py --check   fail if either is out of date (a dependency changed)
 
 Crates: what the workspace's members (the app, the CLI, the core crates) and the WASM crates (crates/web,
 crates/web-parquet: the viewer and browser-only mode) and the Python extension reach through normal dependencies, on any
@@ -11,12 +13,14 @@ platform; build scripts' and tests' dependencies are not shipped. npm: the UI's 
 the app, the viewer and the browser page), with what they depend on.
 """
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "THIRD_PARTY_LICENSES.md"
+SBOM = ROOT / "sbom.cdx.json"
 NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")
 
 
@@ -78,11 +82,55 @@ def npm() -> dict:
     return out
 
 
-def render() -> str:
+def shipped() -> tuple[dict, dict]:
     rust = {}
     for manifest in ("Cargo.toml", "crates/web/Cargo.toml", "crates/web-parquet/Cargo.toml", "python/Cargo.toml"):
         rust.update(crates(ROOT / manifest))
-    js = npm()
+    return rust, npm()
+
+
+def spdx(lic: str) -> str:
+    """Cargo's older `MIT/Apache-2.0` as the SPDX expression it means."""
+    return " OR ".join(p.strip() for p in lic.split("/")) if "/" in lic else lic
+
+
+def sbom(rust: dict, js: dict) -> str:
+    """The shipped packages as a CycloneDX 1.6 bill of materials (no timestamp or serial number: the same bytes for the
+    same dependencies, so `--check` can hold it current)."""
+    version = re.search(r'\[workspace\.package\][^\[]*?^version = "([^"]+)"', (ROOT / "Cargo.toml").read_text(encoding="utf-8"), re.M).group(1)
+
+    def lic(l: str) -> list:
+        return [{"license": {"name": l}}] if l == "see its texts" else [{"expression": spdx(l)}]
+
+    def comp(purl: str, n: str, v: str, l: str, repo: str) -> dict:
+        c = {"type": "library", "bom-ref": purl, "name": n, "version": v, "purl": purl, "licenses": lic(l)}
+        if repo:
+            c["externalReferences"] = [{"type": "vcs", "url": repo.removeprefix("git+")}]
+        return c
+
+    comps = [comp(f"pkg:cargo/{n}@{v}", n, v, l, r) for (n, v), (l, r, _) in sorted(rust.items())]
+    comps += [comp(f"pkg:npm/{n.replace('@', '%40', 1) if n.startswith('@') else n}@{v}", n, v, l, r) for (n, v), (l, r, _) in sorted(js.items())]
+    bom = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "version": 1,
+        "metadata": {
+            "tools": {"components": [{"type": "application", "name": "tools/third_party.py"}]},
+            "component": {
+                "type": "application",
+                "bom-ref": f"pkg:github/rafyarvelo/tlmbench@v{version}",
+                "name": "TelemetryBench",
+                "version": version,
+                "licenses": [{"expression": "MIT OR Apache-2.0"}],
+                "externalReferences": [{"type": "vcs", "url": "https://github.com/rafyarvelo/tlmbench"}],
+            },
+        },
+        "components": comps,
+    }
+    return json.dumps(bom, indent=1, ensure_ascii=False) + "\n"
+
+
+def render(rust: dict, js: dict) -> str:
     lines = [
         "# Third-party licences",
         "",
@@ -110,14 +158,17 @@ def render() -> str:
 
 
 def main() -> int:
-    text = render()
+    rust, js = shipped()
+    files = {OUT: render(rust, js), SBOM: sbom(rust, js)}
     if "--check" in sys.argv:
-        if not OUT.exists() or OUT.read_bytes().decode("utf-8") != text:
-            print("THIRD_PARTY_LICENSES.md is out of date: python3 tools/third_party.py")
+        stale = [p.name for p, text in files.items() if not p.exists() or p.read_bytes().decode("utf-8") != text]
+        if stale:
+            print(f"{' and '.join(stale)} out of date: python3 tools/third_party.py")
             return 1
         return 0
-    OUT.write_bytes(text.encode("utf-8"))  # UTF-8 and \n on every OS
-    print(f"wrote {OUT.relative_to(ROOT)}")
+    for p, text in files.items():
+        p.write_bytes(text.encode("utf-8"))  # UTF-8 and \n on every OS
+        print(f"wrote {p.relative_to(ROOT)}")
     return 0
 
 

@@ -1,7 +1,7 @@
 # Installing TelemetryBench
 
 Every release on the [Releases page](https://github.com/rafyarvelo/tlmbench/releases) has the app for macOS, Windows and
-Linux, the `tlmbench` command line on its own, and a `SHA256SUMS` file. `<version>` below is the release's number, for
+Linux, the `tlmbench` command line on its own, a software bill of materials and a `SHA256SUMS` file. `<version>` below is the release's number, for
 example `1.0.0`.
 
 | You have | Download |
@@ -14,7 +14,29 @@ example `1.0.0`.
 | Python | `pip install tlmbench` |
 | No install at all | `tlmbench-<version>-browser-site.zip`: browser-only mode, served from any static host ([browser-only.md](browser-only.md)) |
 
-The app carries the command line too: Help › Install command-line tool… puts `tlmbench` on your PATH.
+The app carries the command line too: the Windows installers and the `.deb` put `tlmbench` on your PATH; elsewhere,
+Help › Install command-line tool… does.
+
+## System requirements
+
+| | Needs |
+| --- | --- |
+| **macOS** | macOS 12 (Monterey) or later, Apple silicon or Intel (one universal app). Nothing else to install. |
+| **Windows** | Windows 10 or 11, x64. Microsoft Edge WebView2, which Windows 11 and an up-to-date Windows 10 already have; the setup.exe fetches it if not. |
+| **Linux** | x86_64 with glibc 2.35 or later and WebKitGTK 4.1 with libsoup 3: Ubuntu 22.04 or Debian 12 or later. The `.deb` installs what it needs. |
+| **Command line only** | The same systems, plus Linux arm64 (glibc 2.35 or later). No other libraries. |
+| **Python** | Python 3.10 or later and numpy 2; pyarrow 20 for `to_arrow()` (`pip install tlmbench[arrow]`). Wheels for macOS (universal2), Windows x64 and Linux (manylinux 2_28, x86_64). |
+| **Browser-only mode and HTML exports** | A current Chrome, Edge, Firefox or Safari, served from a web address (not `file://`). Open folder… needs a Chromium browser. |
+| **Graphics** | WebGL 2 where there is one; without it (old drivers, remote desktops) charts draw with Canvas 2D, slower but the same. |
+| **Memory and disk** | Measured on an 8 GB MacBook Air. Recordings aren't loaded into memory: the app maps them and keeps summaries in its cache, about 11% of a recording's size, capped at 20 GB by default (Settings › Cache). |
+
+## What it's built from
+
+[`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) lists every open-source package the app, the command line, the
+Python package and the browser builds ship, with its version and licence (and the app carries it). The same list is a
+software bill of materials, [`sbom.cdx.json`](../sbom.cdx.json) (CycloneDX 1.6: package URLs, versions, licences), for
+scanners and audits; each release has it as `TelemetryBench-<version>-sbom.cdx.json`. Both are written from the lock
+files by `tools/third_party.py`, and CI fails if either falls behind a dependency.
 
 ## macOS
 

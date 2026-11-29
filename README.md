@@ -7,7 +7,7 @@ vehicles and test benches. Pan and zoom over billions of samples at 60 fps, read
 run the same views, rules and checks from a command line in CI. It never writes next to your data: everything it
 learns about a file lives in its own cache, so a read-only network share works as well as a local disk.
 
-**[User Manual](https://rafyarvelo.github.io/tlmbench/manual/)** · [Try it in your browser](https://rafyarvelo.github.io/tlmbench/app/) · [A sample export](https://rafyarvelo.github.io/tlmbench/sample/) · [Install](docs/install.md) · [Developers guide](docs/developers/README.md)
+**[User Manual](https://rafyarvelo.github.io/tlmbench/manual/)** · [Try it in your browser](https://rafyarvelo.github.io/tlmbench/app/) · [A sample export](https://rafyarvelo.github.io/tlmbench/sample/) · [Install](docs/install.md) · [System requirements](docs/install.md#system-requirements) · [Developers guide](docs/developers/README.md)
 
 ![TelemetryBench with the Explorer open, three panes of a recording and the overview strip below](docs/images/app.png)
 
@@ -38,6 +38,10 @@ macOS (Apple silicon and Intel), an installer, `.msi` or portable zip for Window
 command line comes with the app (Help › Install command-line tool…) and on its own for each OS; Python is
 `pip install tlmbench`. v1 isn't notarised by Apple or signed for Windows yet, so the first open needs one extra click:
 [`docs/install.md`](docs/install.md) says where, for each OS, and how to check a download.
+
+**[System requirements](docs/install.md#system-requirements)** · **[What it's built from](docs/install.md#what-its-built-from)**:
+every third-party package with its licence ([`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)) and as a CycloneDX
+software bill of materials ([`sbom.cdx.json`](sbom.cdx.json)).
 
 ## Why it's fast, and why you can trust what it draws
 
