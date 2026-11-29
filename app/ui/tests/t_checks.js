@@ -137,6 +137,18 @@ run(
     check('changing a value previews again', await until((n) => window.__tlmFake.checkPreviews.length > n, n0, 6000));
     // an earlier debounced preview can land after the change's: wait for the newest one
     check('with the new expression', await until(() => window.__tlmFake.checkPreviews.at(-1)?.expect === 'battery_v > 23', null, 6000), await fake(() => window.__tlmFake.checkPreviews.slice(-3).map((x) => x.expect)));
+    // Set as limit (owner, Nov 28): a simple check's number becomes the channel's limit, alarm for Fail and warn for Warn
+    check('a simple check offers Set as limit; one written as an expression of more does not', !!(await p.$(`${r2} [data-ksetlim]`)) && !(await p.$('#recDlg .ckrow[data-k="2"] [data-ksetlim]')));
+    await p.click(`${r2} [data-ksetlim]`);
+    check('Set as limit on "battery_v > 23" (Fail) makes 23 its low alarm limit, its warn limit kept', JSON.stringify((await settingsLS()).limits?.battery_v) === JSON.stringify({ wl: 22.2, al: 23 }), (await settingsLS()).limits);
+    check('...and says so in the row', /Limit set\. battery_v: alarm ≤ 23 · warn ≤ 22\.2/.test(await text(`${r2} [data-kp]`)), await text(`${r2} [data-kp]`));
+    await p.selectOption(`${r2} [data-kf="sev"]`, 'warn');
+    await p.selectOption(`${r2} [data-xp="op"]`, '<');
+    await p.click(`${r2} [data-ksetlim]`);
+    check('a Warn check "battery_v < 23" sets the high warn limit', JSON.stringify((await settingsLS()).limits?.battery_v) === JSON.stringify({ wl: 22.2, al: 23, wh: 23 }), (await settingsLS()).limits);
+    await p.selectOption(`${r2} [data-xp="op"]`, '>');
+    await p.selectOption(`${r2} [data-kf="sev"]`, 'fail');
+    check('...and the note goes once the check changes', !/Limit set/.test(await text(`${r2} [data-kp]`)), await text(`${r2} [data-kp]`));
     // to text, with autocomplete
     await p.click(`${r2} [data-xm="expect"]`);
     const inp = `${r2} [data-xt="expect"]`;

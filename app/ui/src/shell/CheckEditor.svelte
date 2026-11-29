@@ -5,12 +5,12 @@
 <script lang="ts">
   import { askText } from '../ask.svelte';
   import { duration, readoutTime } from '../axes';
-  import { buildPick, type Agg, type Op, type Pick, parsePick } from '../checkexpr';
+  import { buildPick, limitOfCheck, type Agg, type Op, type Pick, parsePick } from '../checkexpr';
   import { type Check, checks, FIELD_HELP, KIND_HELP, newCheck, type Outcome } from '../checks.svelte';
   import { FUNCTION_NAMES, quoteName, recipes } from '../derive.svelte';
   import { events } from '../events.svelte';
   import { ICON } from '../icons';
-  import { limitsOf } from '../display.svelte';
+  import { limitsOf, limitText, setLimits } from '../display.svelte';
   import { setSetting, settings } from '../settings.svelte';
   import { tabs } from '../tabs.svelte';
   import { actions, ui } from '../ui.svelte';
@@ -73,6 +73,23 @@
     }
     error = n ? '' : 'No channel in this file has alarm limits to check against.';
   }
+  /** Set as limit (owner, Nov 28): a simple check's number becomes its channel's alarm limit (Fail) or warn limit (Warn),
+   * the reverse of + From limits; the channel's other limits stay. */
+  let limSaid = $state<{ i: number; text: string; was: string } | null>(null);
+  const said = (i: number) => (limSaid?.i === i && limSaid.was === `${ed!.set.check[i].expect}|${ed!.set.check[i].severity}` ? limSaid.text : null);
+  function setAsLimit(i: number) {
+    const row = ed!.set.check[i];
+    const l = limitOfCheck(row.expect, row.severity, row.when);
+    if (!l) return;
+    const lim = { ...limitsOf(l.ch), [l.key]: l.v };
+    setLimits(l.ch, lim);
+    limSaid = { i, text: `${l.ch}: ${limitText(lim)}`, was: `${row.expect}|${row.severity}` };
+  }
+  const limTip = (i: number) => {
+    const row = ed!.set.check[i];
+    const l = limitOfCheck(row.expect, row.severity, row.when);
+    return l ? `Make ${l.v} the ${l.key[1] === 'l' ? 'low' : 'high'} ${l.key[0] === 'a' ? 'alarm' : 'warn'} limit of ${l.ch}, as charts, values and gauges show it` : '';
+  };
   const move = (i: number, d: number) => {
     const rows = ed!.set.check;
     if (i + d < 0 || i + d >= rows.length) return;
@@ -340,7 +357,8 @@
             <label class="lvg" data-tip={FIELD_HELP.grace}>Grace <input class="sel num" data-kf="grace" type="number" min="0" step="any" bind:value={row.grace} /> s</label>
             {#if row.when !== undefined}<label class="lvg" data-tip={FIELD_HELP.settle}>Settle <input class="sel num" data-kf="settle" type="number" min="0" step="any" bind:value={row.settle} /> s</label>{/if}
             {#if row.kind === 'check'}<label class="lvg" data-tip={FIELD_HELP.missing}><input type="checkbox" data-kf="missing" checked={row.missing === 'fail'} onchange={(e) => (row.missing = e.currentTarget.checked ? 'fail' : undefined)} /> Missing values fail</label>{/if}
-            <span class="kp muted" data-kp>{prev[i] ?? 'Checking on the open file…'}</span>
+            {#if row.kind === 'check' && limitOfCheck(row.expect, row.severity, row.when)}<button class="linkbtn" data-ksetlim data-tip={limTip(i)} onclick={() => setAsLimit(i)}>Set as limit</button>{/if}
+            <span class="kp muted" data-kp>{said(i) ? `Limit set. ${said(i)}` : (prev[i] ?? 'Checking on the open file…')}</span>
           </div>
         </div>
       {/each}

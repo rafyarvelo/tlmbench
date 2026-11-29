@@ -49,3 +49,16 @@ export function buildPick(p: Pick): string {
       return `${p.agg === 'each' ? c : `${p.agg}(${c})`} ${p.op} ${p.v === '' ? 0 : p.v}`;
   }
 }
+
+/** The channel limit a simple check means (owner, Nov 28: Set as limit): one channel's every sample against a number,
+ * with no When. Expecting `battery_v > 21` means the low limit is 21; `temp < 50` the high one. A Fail check is the
+ * alarm limit, a Warn check the warn limit. Null for anything else. */
+export function limitOfCheck(expect: string | undefined, severity: 'fail' | 'warn', when: string | undefined): { ch: string; key: 'al' | 'ah' | 'wl' | 'wh'; v: number } | null {
+  if (when !== undefined && when.trim() !== '') return null;
+  const p = parsePick(expect ?? '');
+  if (!p || p.agg !== 'each' || !['<', '<=', '>', '>='].includes(p.op)) return null;
+  const v = Number(p.v);
+  if (!Number.isFinite(v)) return null;
+  const low = p.op === '>' || p.op === '>=';
+  return { ch: p.ch, key: `${severity === 'warn' ? 'w' : 'a'}${low ? 'l' : 'h'}` as 'al' | 'ah' | 'wl' | 'wh', v };
+}
