@@ -78,9 +78,15 @@ run(
     await p.click(`${card('battery_v')} [data-gwt]`);
     await p.click('.widgetmenu [data-wt="range"]');
     check('Range… asks in the app\'s dialog (WKWebView has no prompt)', await until(() => /Range for battery_v/.test(document.querySelector('#askDlg')?.getAttribute('aria-label') ?? '')));
+    // the range reads as it is typed, "min, max", everywhere (rc.3 test plan 7.1: the automatic one read with a dash)
+    check('the automatic range is shown as "min, max" too', /automatic \(now -?[\d.]+, -?[\d.]+\)/.test(await text('#askDlg')) && !/\d – /.test(await text('#askDlg')), await text('#askDlg'));
     await p.fill('#askDlg input', '-10, 10');
     await p.click('#askDlg [data-ask-ok]');
     check('a range is drawn on the widget', await until(() => /10/.test(document.querySelector('#stack [data-gw="battery_v"]')?.textContent ?? '')), await text(card('battery_v')));
+    await p.hover(card('battery_v'));
+    await p.click(`${card('battery_v')} [data-gwt]`);
+    check('and the menu shows it the same way', /^Range… \(-10, 10\)$/.test((await text('.widgetmenu [data-wt="range"]')).trim()), await text('.widgetmenu [data-wt="range"]'));
+    await p.keyboard.press('Escape');
 
     // a group can be taken apart and a pair put together again
     await p.hover(card('esc_temp_1'));

@@ -375,11 +375,12 @@
     for (const [k, t] of SIZES) out.push({ label: t, checked: (cfg.size ?? undefined) === k, data: { size: k ?? 'M' }, run: () => set({ size: k }) });
     out.push({ sep: true });
     out.push({
-      label: `Range… ${cfg.min != null && cfg.max != null ? `(${cfg.min} – ${cfg.max})` : '(automatic)'}`,
+      // written as it is typed, "min, max", everywhere (rc.3 test plan 7.1: the automatic range read with a dash)
+      label: `Range… ${cfg.min != null && cfg.max != null ? `(${cfg.min}, ${cfg.max})` : '(automatic)'}`,
       data: { wt: 'range' },
       run: async () => {
         const r = rangeOf(ranges[ch] ?? null, chLimits(ch), {});
-        const s = await askText(`Range for ${c.name}`, cfg.min != null ? `${cfg.min}, ${cfg.max}` : '', `As "min, max". Leave empty for automatic (${+r[0].toFixed(3)} – ${+r[1].toFixed(3)}).`);
+        const s = await askText(`Range for ${c.name}`, cfg.min != null ? `${cfg.min}, ${cfg.max}` : '', `As "min, max". Leave empty for automatic (now ${+r[0].toFixed(3)}, ${+r[1].toFixed(3)}).`);
         if (s == null) return;
         const m = s.split(/[,;\s]+/).map(Number).filter(Number.isFinite);
         set(m.length === 2 && m[1] > m[0] ? { min: m[0], max: m[1] } : { min: undefined, max: undefined });
