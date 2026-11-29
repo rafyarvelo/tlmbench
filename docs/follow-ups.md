@@ -40,6 +40,12 @@ deleted at the release tag (R8).
   profile, or for any file with its channels, is to be computed for every open tab it applies to when it's saved (today
   only the tab in front, the others on reopening). Its channel joins their channel lists; their panes stay. The design's
   Derived channels text could say so once it's built.
+- **Nov 29, the Checks pane and moving checks (owner's rc.4 notes).** The Checks pane keeps its own height (a grip,
+  240 px to start) and scrolls inside; a set's or a group's heading folds it to one line with its counts (2 fail · 1 warn ·
+  5 pass), kept with the pane; with no channels its header says "Every check. Drag a channel here to show only the checks
+  that read it." In Rules & checks a check's right-click has Move to set ▸ (with Undo); new checks still go to a new set.
+  The design's Checks pane and Rules & checks text could say so. Also: a double-click on a plot fits again (it did
+  nothing), and browser-only mode's Reset app leaves out import profiles (a tab keeps none).
 - **Nov 29, the last ledger rows (owner).** Built as the design says: widgets update in turns (half of those on screen
   per frame) when a frame would take over 4 ms (D-gauge-04); stored output for the CLI's `convert`, `check` and
   `derive`, which the Python bindings match byte for byte (D-test-04); following live, a pane asks only for what changed

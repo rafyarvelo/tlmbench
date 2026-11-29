@@ -167,6 +167,13 @@ the battery_v chart shows its alarm line at that number. Result:
 **5.9** In the Report tab, Sets ▾: tick a second set. Both show side by side (each set over its groups); Run again;
 Results as CSV… has a set column. Untick one: the other shows alone. Result:
 
+**5.10** Make a Checks pane (a pane's view menu › Checks) with no channels: its header says "Every check". It keeps its
+height and scrolls (drag the grip under it to resize); click a set's or a group's heading: it folds to one line with its
+counts, and stays folded after switching tabs and back. Result:
+
+**5.11** In Rules & checks, right-click a check › Move to set ▸ › another set: it moves there (and runs there); the
+note's Undo puts it back where it was. Result:
+
 ## 6. Two files in one tab
 
 **6.1** Right-click `flight-2.csv` › Add to this tab (with flight-1 open): channels read `name·2`; Alignment offers
@@ -180,8 +187,6 @@ Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result
 
 **7.1** A Gauges pane: add widgets; ⋯ › Range… asks for "min, max" in the app's dialog and the widget follows.
 Result: Pass. Maybe a little confusing that the input uses a comma separator (",") but the automatic range shows a "-" separator 
-
-FAIL - Checks pane is visibly too simple and grows in height much too quickly for many channels and is not collapsible or some other way to mitigate height. When empty is shows all checks which is a good default but the "Empty Pane." message doesn't go away making the use think it's an error. When creating checks they all go to a new set which is a fine default but there's no simple way to move checks in between sets.
 
 **7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result: Pass for asking, but FAIL on the code widget itself with the error: Widget error: Unexpected keyword 'export'
 

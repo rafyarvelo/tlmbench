@@ -167,6 +167,13 @@ the battery_v chart shows its alarm line at that number. Result:
 **5.9** In the Report tab, Sets ▾: tick a second set. Both show side by side (each set over its groups); Run again;
 Results as CSV… has a set column. Untick one: the other shows alone. Result:
 
+**5.10** Make a Checks pane (a pane's view menu › Checks) with no channels: its header says "Every check". It keeps its
+height and scrolls (drag the grip under it to resize); click a set's or a group's heading: it folds to one line with its
+counts, and stays folded after switching tabs and back. Result:
+
+**5.11** In Rules & checks, right-click a check › Move to set ▸ › another set: it moves there (and runs there); the
+note's Undo puts it back where it was. Result:
+
 ## 6. Two files in one tab
 
 **6.1** Right-click `flight-2.csv` › Add to this tab (with flight-1 open): channels read `name·2`; Alignment offers
