@@ -53,6 +53,9 @@ The tests that start their own browser (the browser-only, viewer and real-core t
 | Nov 25, third pass (R6c.3, decode; Sonnet) | 79.5% (decode 97.1%: parquet_pages 99.2%, lib 100%, reference 100%, plugin 100%, backwards 100%, payload 99.0%, fixed 98.8%, profile 98.6%, parquet_core 98.6%, parquet 98.1%; live 93.8%, store 89.4%, core 94.3%, expr 95.3%, export 88.5%, plugin 81.4%, cli 79.9%, app 27.6%, tools 0%) | |
 | Nov 26, `93fa262` (R6c.3, live and store; Sonnet) | 81.5% (live 99.3%, store 93.9%: adjust, joined, events, widgets, xy, config_core, error, chunks, sys 100%; group 97.5%, lib 96.1%, live 95.8%, trigger 96.9%, derived 91.8%, pyr 91.8%, recipes 92.9%, checks 92.0%, align 93.6%, config 87.8%; decode 97.2%) | |
 | Nov 26, `6f497e4` (R6c.3, store and export; Sonnet) | 83.0% (store 98.8%: group, joined, events, widgets, xy, trigger, adjust, chunks, sys, config_core 100%; checks 99.1%, config 99.1%, lib 98.1%, pyr 98.8%, live 98.9%, align 97.8%, recipes 97.6%, derived 95.9%; export 97.2%: csv, widgets 100%, html 98.1%, hdf 96.4%, lib 94.0%, columnar 92.0%; core 95.1%, expr 96.1%, live 99.3%, decode 97.3%, plugin 81.4%, cli 79.9%, app 27.6%) | |
+| Nov 29, `7150672` (measured again before the next pass) | 83.0% (core 95.0%, expr 96.1%, plugin 81.4%, cli 79.9%, app 27.5%, tools 0%) | |
+| Nov 29, `f3265ab` (R6c.3, core, expr, plugin, cli; Sonnet; bugs fixed by Opus) | 85.3% (expr 99.3%, live 99.3%, store 98.8%, core 98.7%, export 97.6%, decode 97.4%, cli 96.7%, plugin 88.7%, app 27.5%, tools 0%) | |
+| Nov 29, `89f821a` (R6c.3, tools/gen; Sonnet) | 87.3% (tools/gen: main 97.4%, stream 98.8%; the rest as above) | |
 
 ## What is measured
 
@@ -159,3 +162,28 @@ Left in `export` (1,343 lines, 37 not reached): `columnar.rs` 34-36, 106-115, 14
 354-356, 433-458, 502-505, 579-597, 633-645, 659, 680-681, `lib.rs` 57-59, 242, 266, 293-347, `csv.rs` 72, 142, 158 and
 `widgets.rs` 110: the `?` of a file that can't be created, written, renamed or read, the `unreachable!` for formats that have
 their own writers, the `Format::extension` arms for HDF5 and MAT (called by the CLI), and closing braces.
+
+## Done in `core`, `expr`, `plugin` and `cli` (R6c.3, Nov 29)
+
+Sonnet wrote the tests (`62772a6`, `201e040`, `eba9092`, `1ba0e7c`, `f3265ab`); Opus fixed what they found. **Two bugs,
+fixed with their tests:** a time map with a step down as steep as the knots allow overflowed below (`baf45e3`: debug
+builds panicked, release wrapped; an estimator plugin can return such knots), and a relative time before the start read
+`+-5 s`, a negative duration `00:-1:-30`, in the CLI's `info` range and check reports (`d620d0b`).
+
+What is left on purpose:
+
+- **core** (98.7%): the ignored release-only timing test in `table.rs`; `Recording::missing_mask`'s default body (every
+  implementer overrides it); guards in `pyramid.rs` that a real sample always passes; test helpers' unused arms; the
+  golden test's `TLMBENCH_BLESS` branch.
+- **expr** (99.3%): the `?` after `elementwise(..)` and some `walk(..)` calls, which can't fail (dropping them would be a
+  cleanup), the lexer's "isn't a number" (it only hands over digits), the parser's `(` after a function name (the lexer
+  guarantees it), three `unreachable!`.
+- **plugin** (88.7%): a native plugin that misbehaves (null strings, other dtype codes, an ABI mismatch, missing
+  symbols, a failing `next`: `test-native` always behaves), types and errors the template and hostile plugins never
+  return, a sniff instance rebuilt after a trap, the monotonic clock and clock resolutions, a file changing under a plugin.
+- **cli** (96.7%): what needs a terminal (`record`'s live line, `cache build`'s progress), an interrupted build, a closed
+  stdout, a sort past its row limit, an untrusted `--config` folder (they are always trusted), a payload recording with
+  no samples, OS errors.
+- **app** (27.5%): the Tauri commands, which the UI tests drive against a fake core and the self-test drives in the real
+  window (`just app-selftest`); neither is counted here.
+- **tools/gen** (97–99%, `56d3033`): its progress line on stderr and I/O errors (a full disk, a broken pipe).
