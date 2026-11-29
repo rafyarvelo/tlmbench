@@ -84,6 +84,28 @@ run('chips', async ({ p, check, wait, until, text, visible }) => {
   check('a channel of the +N list drags to another pane (the list fades while it does)', moved.faded && after[1].includes(moved.ch) && !after[0].includes(moved.ch) && before[0].includes(moved.ch), [moved, before, after]);
   check('and the list closes when the drag ends', await until(() => !document.querySelector('.chanlist')));
   await p.keyboard.press('Escape');
+  // a channel in the +N list can be taken out of the pane: its × (on hover) and its right-click menu (rc.3 test plan 6.2)
+  {
+    await p.click('#stack [data-pane="0"] [data-more-chips]');
+    const n = (await p.$$('.chanlist .mi')).length;
+    const last = await p.$eval('.chanlist .mi:last-child', (e) => Number(e.dataset.listch));
+    const hidden = !(await p.isVisible(`.chanlist [data-list-x="${last}"]`));
+    await p.hover(`.chanlist [data-listch="${last}"]`);
+    check('a channel in the +N list has a × that shows on hover', hidden && (await p.isVisible(`.chanlist [data-list-x="${last}"]`)));
+    await p.click(`.chanlist [data-list-x="${last}"]`);
+    check('the × takes it out of the pane, and the list stays open without it', await until(([ch, n]) => !window.__tlmApp.panes()[0].includes(ch) && document.querySelectorAll('.chanlist .mi').length === n - 1, [last, n]), await p.evaluate(() => window.__tlmApp.panes()));
+    const next = await p.$eval('.chanlist .mi:last-child', (e) => Number(e.dataset.listch));
+    await p.click(`.chanlist [data-listch="${next}"]`, { button: 'right' });
+    const labels = await p.$$eval('.listchmenu .mi', (e) => e.map((x) => x.textContent.trim()));
+    check('right-click on one offers Display settings… and Take out of this pane', labels.join('|') === 'Display settings…|Take out of this pane', labels);
+    await p.click('.listchmenu [data-lm="remove"]');
+    check('and Take out of this pane takes it out', await until((ch) => !window.__tlmApp.panes()[0].includes(ch), next), await p.evaluate(() => window.__tlmApp.panes()));
+    await p.keyboard.press('Escape');
+    // ⌘Z twice puts both back
+    for (let k = 0; k < 2; k++) await p.keyboard.press('ControlOrMeta+z');
+    check('...and undo brings both back', await until(([a, b]) => window.__tlmApp.panes()[0].includes(a) && window.__tlmApp.panes()[0].includes(b), [last, next]), await p.evaluate(() => window.__tlmApp.panes()));
+    await wait(300);
+  }
   // a press on a chip holds the chips as they are until it ends (Safari dropped the drag when they were laid out again under
   // the press; owner, Nov 16): widening the window mid-press changes nothing, letting go does
   const hiddenNow = () => p.evaluate(() => [...document.querySelectorAll('#stack [data-pane="0"] .chip')].map((c) => c.hidden).join());

@@ -257,6 +257,12 @@
   /** Panes whose header can't show every chip: how many are folded into "+N", and the open list. */
   let folded = $state<Record<number, number>>({});
   let chanList = $state<null | { i: number; anchor: HTMLElement }>(null);
+  /** A right-click on a channel in the +N list: its display settings, or out of the pane. */
+  let listMenu = $state<null | { ch: number; i: number; at: { x: number; y: number } }>(null);
+  const listItems = (ch: number, i: number): MenuItem[] => [
+    { label: 'Display settings…', run: () => ((chanList = null), openChannelEditor(ch)), data: { lm: 'edit' } },
+    { label: 'Take out of this pane', run: () => removeChannel(ch, i), disabled: viewLocked(), tip: viewLocked() ? LOCKED : undefined, data: { lm: 'remove' } },
+  ];
   /** A channel dragged out of the +N list: the list fades and lets the drag through to the panes under it. */
   let listDrag = $state(false);
   /** Hides the chips that don't fit the header, from the last, and counts them. */
@@ -648,9 +654,14 @@
           e.dataTransfer?.setData('text/plain', ui.channels[ch]?.name ?? String(ch));
           listDrag = true;
         }}
-        ondragend={() => ((listDrag = false), (chanList = null))}><span class="sw8" style="background: var(--c)"></span><span class="nm">{chName(ch)}</span>{#if chUnit(ch)}<span class="hint">{chUnit(ch)}</span>{/if}<span class="hint num">{stack.values[ch] ?? stack.resting[ch] ?? ''}</span></div>
+        ondragend={() => ((listDrag = false), (chanList = null))}
+        oncontextmenu={(e) => (e.preventDefault(), (listMenu = { ch, i: chanList?.i ?? 0, at: { x: e.clientX, y: e.clientY } }))}><span class="sw8" style="background: var(--c)"></span><span class="nm">{chName(ch)}</span>{#if chUnit(ch)}<span class="hint">{chUnit(ch)}</span>{/if}<span class="hint num">{stack.values[ch] ?? stack.resting[ch] ?? ''}</span
+        ><!-- as a chip's ×: a channel folded into +N can be taken out too (rc.3 test plan 6.2) --><button class="cx" data-list-x={ch} disabled={viewLocked()} aria-label="Take {ui.channels[ch]?.name ?? ch} out of pane {(chanList?.i ?? 0) + 1}" data-tip={viewLocked() ? LOCKED : 'Take out of this pane'} onclick={(e) => (e.stopPropagation(), removeChannel(ch, chanList?.i ?? 0))}>{@html ICON.close}</button></div>
     {/each}
   </Menu>
+{/if}
+{#if listMenu}
+  <Menu class="listchmenu" label={ui.channels[listMenu.ch]?.name ?? 'Channel'} at={listMenu.at} onclose={() => (listMenu = null)} items={listMenu ? listItems(listMenu.ch, listMenu.i) : []} />
 {/if}
 
 {#if menu}
@@ -665,6 +676,16 @@
   }
   :global(.chanlist .mi[draggable='true']) {
     cursor: grab;
+  }
+  :global(.chanlist .mi .cx) {
+    flex: none;
+    margin-right: -4px;
+    visibility: hidden;
+    display: inline-grid;
+  }
+  :global(.chanlist .mi:hover .cx),
+  :global(.chanlist .mi .cx:focus-visible) {
+    visibility: visible;
   }
   .chkdot {
     display: inline-block;
