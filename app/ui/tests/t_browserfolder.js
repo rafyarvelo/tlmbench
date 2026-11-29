@@ -161,8 +161,11 @@ try {
       await p.click('.exmenu [data-ex="refresh"]');
       check('a file its pattern names lists as openable', await until(() => !!document.querySelector('#explorer .row.file[data-path="local://runs/bench.demo"]')));
       // the refreshed list can render again just after the row appears, and a double-click on the row it replaces is lost
-      // (CI, Nov 25: no tab, no note, nothing opened): open it again until it does; opening an open file shows its tab
-      const opened = () => until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.demo') || !!document.querySelector('#wsNote')?.textContent, null, 10000);
+      // (CI, Nov 25: no tab, no note, nothing opened): open it again until it does; opening an open file shows its tab.
+      // Only a tab or a new note counts: the note from before trust ("…waits for your OK") was still showing, so a lost
+      // double-click counted as an answer and was never tried again (rc.4: the flake on CI)
+      const noteBefore = await p.evaluate(() => document.querySelector('#wsNote')?.textContent ?? '');
+      const opened = () => until((was) => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.demo') || ((document.querySelector('#wsNote')?.textContent ?? '') !== '' && document.querySelector('#wsNote').textContent !== was), noteBefore, 10000);
       let shown = false;
       for (let k = 0; k < 6 && !shown; k++) {
         await p.dblclick('#explorer .row.file[data-path="local://runs/bench.demo"]').catch(() => {});
