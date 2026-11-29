@@ -84,6 +84,8 @@ try {
   await p.click('[data-rail="checks"]');
   check('the checks summary shows the set and its failure', await until(() => /Test limits/.test(document.querySelector('#checksBody')?.textContent ?? '') && /1 failed/.test(document.querySelector('#checksBody')?.textContent ?? '')), await p.$eval('#checksBody', (b) => b.textContent).catch(() => null));
   check('without the buttons that make sets', !(await p.isVisible('[data-cnew]')));
+  await p.click('[data-rail="events"]');
+  check('the Events panel shows the file\'s events without + Marker at A, + Range A–B or Rules… (rc.3 test plan 10.3: they did nothing)', await until(() => !!document.querySelector('#eventsPanel #evQ')) && !(await p.$('#evMarker')) && !(await p.$('#evRange')) && !(await p.$('#evRules')), await p.$eval('#eventsPanel', (e) => e.innerText).catch(() => null));
   check('no page errors', errs.length === 0, errs);
 
   // Play, cursors and Measure work in the viewer as in the app (D-cli-09): they are the app's own code over the core in WASM
