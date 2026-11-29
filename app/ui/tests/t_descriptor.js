@@ -87,6 +87,16 @@ run(
     check('+ Add field starts after the last field', added.join() === 'field_10,18', added);
     await p.evaluate(() => [...document.querySelectorAll('#dscDlg [data-fi]')].pop().querySelector('[data-fdel]').click());
     check('and × removes it', (await p.$$('#dscDlg [data-fi]')).length === 9);
+    // added and removed within one frame: the new field's focus doesn't go to another field's name (it did, and the next
+    // thing typed renamed that field)
+    const focused = await p.evaluate(async () => {
+      document.getElementById('dscAdd').click();
+      await new Promise((r) => setTimeout(r, 0));
+      [...document.querySelectorAll('#dscDlg [data-fi]')].pop().querySelector('[data-fdel]').click();
+      for (let f = 0; f < 3; f++) await new Promise((r) => requestAnimationFrame(r));
+      return document.activeElement?.getAttribute('data-ff') ?? null;
+    });
+    check('a field removed before its first frame leaves no other field\'s name focused', focused !== 'name', focused);
 
     // a bitfield: the descriptor the form sends has it, and text that isn't a bit range is left alone
     const st = await p.evaluate(() => [...document.querySelectorAll('#dscDlg [data-fi]')].findIndex((r) => r.querySelector('[data-ff="name"]').value === 'status'));

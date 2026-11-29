@@ -89,11 +89,15 @@
     let n = d.fields.length + 1;
     while (d.fields.some((f) => f.name === `field_${n}`)) n++;
     d.fields.push({ name: `field_${n}`, type: 'u16', offset: end });
+    const added = d.fields[d.fields.length - 1];
     if (!dsc.autoSize && end + 2 > d.record_size + (d.packets?.header_size ?? 0)) dsc.autoSize = true;
+    // its name, ready to type over, once drawn; not another field's, if this one went in the meantime
     requestAnimationFrame(() => {
-      const last = document.querySelector<HTMLInputElement>('#dscDlg .dscf:last-child [data-ff="name"]');
-      last?.focus();
-      last?.select();
+      const k = d.fields.indexOf(added);
+      if (k < 0) return;
+      const name = document.querySelector<HTMLInputElement>(`#dscDlg [data-fi="${k}"] [data-ff="name"]`);
+      name?.focus();
+      name?.select();
     });
   }
   const int = (v: string, min = 0) => Math.max(min, Math.round(+v || 0));
