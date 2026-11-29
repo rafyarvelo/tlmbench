@@ -81,6 +81,8 @@ try {
     await p.keyboard.press('Escape');
     return gone;
   })());
+  // a chip doesn't offer display settings: an export's viewer has none
+  check('a chip\'s tip offers no display settings (a viewer has none)', !/display settings/.test((await p.getAttribute('#stack section.pane .chip', 'data-tip')) ?? '') && /Unlock to move it/.test((await p.getAttribute('#stack section.pane .chip', 'data-tip')) ?? ''), await p.getAttribute('#stack section.pane .chip', 'data-tip'));
   // Save the view as an image: a viewer can't ask where, so the image is a download (it had no command to write with)
   await p.click('#b-more');
   await p.click('.moremenu [data-more="exportimage"]');

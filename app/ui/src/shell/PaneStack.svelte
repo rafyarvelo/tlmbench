@@ -503,7 +503,7 @@
                   <span
                     class="chip"
                     data-ch={ch}
-                    data-tip={lk ? 'Click for its display settings. Unlock to move it' : `Click for its display settings. Drag to another pane to move it; hold ${COPY_KEY} to copy`}
+                    data-tip={(__VIEWER__ ? '' : 'Click for its display settings. ') + (lk ? 'Unlock to move it' : `Drag to another pane to move it; hold ${COPY_KEY} to copy`)}
                     style="--c: {chCss(ch)}"
                     draggable={lk ? undefined : 'true'}
                     role="presentation"

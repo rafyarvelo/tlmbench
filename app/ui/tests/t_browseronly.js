@@ -237,6 +237,11 @@ try {
   // the start page shows over the restored tabs at launch
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
   await until(() => !document.querySelector('#startPage.overlay'));
+  // a channel's display settings have no Scale, Offset or missing values: the page's core can't open a file again with them
+  // (they said "adjust_apply is not available here")
+  await p.click('#stack [data-pane="0"] .chip');
+  check('a channel\'s settings leave out Scale, Offset and Treat as missing (after v1 in a tab)', await until(() => !!document.querySelector('#chEditor [data-d="unit"]')) && !(await p.$('#chEditor [data-d="scale"]')) && !(await p.$('#chEditor [data-m="vals"]')) && !(await p.$('#chEditor [data-m="when"]')));
+  await p.keyboard.press('Escape');
   check('the rail has no Layouts, Rules & checks or Events (Explorer, Measure and Settings stay; owner, Nov 16)', (await none('[data-rail="layouts"]')) && (await none('[data-rail="checks"]')) && (await none('[data-rail="live"]')) && (await none('[data-rail="events"]')) && !!(await p.$('[data-rail="explorer"]')) && !!(await p.$('[data-rail="measure"]')) && !!(await p.$('[data-rail="settings"]')), await p.$$eval('[data-rail]', (e) => e.map((x) => x.dataset.rail)));
   check('Explorer has no Derive button', await none('#exDerive'));
   await p.click('#explorer .tree .row.chan');
@@ -361,7 +366,7 @@ try {
   await p.click('[data-rail="settings"]');
   check('Settings leaves out what needs the app: browser access, live recording, shared configuration', await p.evaluate(() => !document.querySelector('#browserSet, #liveSet, #sharedSet')));
   check('and its Plugins take WASM plugins only, added to this browser (no plugins folder to open; t_browserplugin)', await p.evaluate(() => !!document.querySelector('#pluginSet #pluginsAdd') && !document.querySelector('#pluginsOpen')));
-  check('and keeps the cache, which a tab has', await p.evaluate(() => !!document.querySelector('#settings .cache, .cache')));
+  check('and keeps the cache, which a tab has, with no cache folder to show', await p.evaluate(() => !!document.querySelector('#settings .cache, .cache') && !document.querySelector('#cacheOpen')));
   check('no page errors', errs.length === 0, errs);
 } catch (e) {
   bad++;

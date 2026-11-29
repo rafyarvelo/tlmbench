@@ -107,6 +107,8 @@
         <label class="lvf"><span>Unit label</span>
           <input class="sel" data-d="unit" value={d.unit ?? ''} placeholder={info.unit ?? 'none'} onchange={(e) => set({ unit: e.currentTarget.value.trim() })} /></label>
       </div>
+      <!-- scale, offset and missing values open the file again in the core: the browser builds' core can't (after v1) -->
+      {#if !ui.browserOnly && !ui.viewer}
       <div class="lvrow">
         <label class="lvf"><span>Scale</span>
           <input class="sel" type="number" step="any" data-d="scale" value={d.scale ?? ''} placeholder="1" onchange={(e) => set({ scale: num(e.currentTarget.value) })} /></label>
@@ -125,8 +127,9 @@
       <label class="lvf"><span>Missing when</span>
         <input class="sel" data-m="when" value={miss.when ?? ''} placeholder="gps_fix < 3 || status == 'ERR'" spellcheck="false" onchange={(e) => setMiss('when', e.currentTarget.value)} />
         <small>Values, range and condition use the stored numbers, before scale. A condition can use any channel of the file.</small></label>
-      {#if editor.error}<p class="hint err" id="chErr">⚠ {editor.error}</p>{/if}
       <p class="hint">Missing values become gaps everywhere: charts, autoscale, tables, statistics, derived channels and exports.{#if info.missing} <b>{info.missing.toLocaleString()}</b> are missing in this file now.{/if}</p>
+      {/if}
+      {#if editor.error}<p class="hint err" id="chErr">⚠ {editor.error}</p>{/if}
       <div class="lvrow">
         <label class="lvf"><span>Line width</span>
           <select class="sel" data-d="width" value={d.width == null ? '' : String(d.width)} onchange={(e) => set({ width: num(e.currentTarget.value) })}>
