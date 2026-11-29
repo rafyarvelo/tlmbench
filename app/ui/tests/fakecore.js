@@ -242,10 +242,17 @@
       for (let i = a; i <= b; i++) [t[t.length], y[y.length]] = [timeAt(r, i), valueAt(r, ch, i)];
       return { kind: 'raw', t, y };
     }
-    const per = (b - a + 1) / vp.widthPx;
-    for (let c = 0; c < vp.widthPx; c++) {
-      const i0 = a + Math.floor(c * per);
-      const i1 = Math.min(b, a + Math.floor((c + 1) * per) - 1);
+    // buckets on the global grid (floor(t / bucket)), whole, as the core's: a view that moves at a fixed zoom keeps them
+    const bw = (BigInt(vp.t1) - BigInt(vp.t0)) / BigInt(vp.widthPx) || 1n;
+    const fdiv = (x, d) => (x >= 0n ? x / d : -((-x + d - 1n) / d));
+    const dt = dtNs(r);
+    const first = (t) => {
+      const d = t - (r.t0 ?? T0);
+      return Math.min(lim, d <= 0n ? 0 : Number((d + dt - 1n) / dt));
+    };
+    for (let k = fdiv(BigInt(vp.t0), bw); k <= fdiv(BigInt(vp.t1) - 1n, bw); k++) {
+      const i0 = first(k * bw);
+      const i1 = first((k + 1n) * bw) - 1;
       if (i1 < i0) continue;
       let lo = i0;
       let hi = i0;
@@ -260,6 +267,23 @@
   }
 
   /** The fake's one time jump, as the core shows it: a NaN before the jump, or the line joined and the join listed. */
+  /** Following live (`since`, D-live-09): only the points from the start of since's bucket on (raw: from since), as the
+   *  core's `m4::tail_from`. */
+  function tail(e, tr) {
+    if (e.since == null) return tr;
+    const bw = (BigInt(e.t1) - BigInt(e.t0)) / BigInt(e.widthPx) || 1n;
+    const s = BigInt(e.since);
+    const cut = tr.kind === 'm4' ? (s >= 0n ? s / bw : -((-s + bw - 1n) / bw)) * bw : s;
+    const k = tr.t.findIndex((t) => BigInt(t) >= cut);
+    const from = k < 0 ? tr.t.length : k;
+    return { ...tr, t: tr.t.slice(from), y: tr.y.slice(from), dashed: tr.dashed?.filter((d) => d >= from).map((d) => d - from) };
+  }
+  /** The whole view of one channel (no `since`), as the core would reduce it now: for comparing with what a pane holds. */
+  function wholeView(file, ch, t0, t1, widthPx) {
+    const r = fake.open.get(file).r;
+    const tr = gaps(r, { t0, t1, widthPx }, reduce(r, ch, { t0, t1, widthPx }, r.done || 0));
+    return { kind: tr.kind, t: tr.t.map(String), y: Array.from(tr.y) };
+  }
   function gaps(r, e, tr) {
     if (fake.gapAt == null) return tr;
     const at = timeAt(r, fake.gapAt);
@@ -318,6 +342,9 @@
     queriesRun: [],
     /** The precision each `view` asked for. */
     precisions: [],
+    /** Each pane's part of each view call: its span, width, `since` (following live) and the points sent. */
+    views: [],
+    wholeView,
     /** A time jump the fake recording has (a sample index: the line breaks before it), and each view entry's connectGaps. */
     gapAt: null,
     connectAsked: [],
@@ -948,7 +975,9 @@
       const parts = entries.map((e) => {
         const traces = e.channels
           .filter((ch) => ch < r.chans.length)
-          .map((ch) => ({ channel: ch, coarse, fromPyramid: true, reduceUs: 5, ...gaps(r, e, reduce(r, ch, e, r.done || 0)) }));
+          .map((ch) => ({ channel: ch, coarse, fromPyramid: true, reduceUs: 5, ...tail(e, gaps(r, e, reduce(r, ch, e, r.done || 0))) }));
+        fake.views.push({ id: e.id, since: e.since ?? null, t0: e.t0, t1: e.t1, widthPx: e.widthPx, points: traces.reduce((a, t) => a + t.t.length, 0) });
+        if (fake.views.length > 400) fake.views.shift();
         return [e.id, encode(generation, e, builtUntil, traces)];
       });
       return encodeBatch(generation, parts);

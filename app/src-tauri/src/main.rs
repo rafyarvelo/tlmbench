@@ -24,6 +24,7 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tlmbench_core::gaps::DEFAULT_FACTOR;
+use tlmbench_core::m4::{self, Trace};
 use tlmbench_core::table::{self, Col, Filter, SortKey};
 use tlmbench_core::timemap::TimeMap;
 use tlmbench_core::{RecordingInfo, Viewport, wire};
@@ -1871,6 +1872,10 @@ struct ViewEntry {
     /// Connect lines across gaps (dashed) instead of breaking them (Settings → Gaps in lines).
     #[serde(default)]
     connect_gaps: bool,
+    /// Following live at the zoom of the last reply (D-live-09): the time of the UI's newest real point. Only the
+    /// points from the start of its bucket on are sent (`m4::tail_from`); the UI keeps the ones before.
+    #[serde(default)]
+    since: Option<String>,
 }
 
 /// Every pane of a tab and the overview, each reduced over its own span and width under one generation, as a
@@ -1890,7 +1895,9 @@ async fn view(
     let n = g.as_ref().map_or_else(|| o.recording().info().channels.len(), |g| g.info().channels.len());
     let mut ids = Vec::with_capacity(entries.len());
     let mut requests = Vec::with_capacity(entries.len());
+    let mut since = Vec::with_capacity(entries.len());
     for e in entries {
+        since.push(e.since.as_deref().map(parse_time).transpose()?);
         let vp = Viewport {
             t0: parse_time(&e.t0)?,
             t1: parse_time(&e.t1)?,
@@ -1919,17 +1926,22 @@ async fn view(
             .iter()
             .zip(&requests)
             .zip(&batch)
-            .map(|((&id, r), views)| {
+            .zip(&since)
+            .map(|(((&id, r), views), since)| {
                 let built_until = views.first().and_then(|v| v.built_until);
+                // following: only the points from `since`'s bucket on
+                let tails: Vec<Option<(Trace, Vec<u32>)>> =
+                    views.iter().map(|v| since.map(|s| m4::tail_from(&v.trace, &v.dashed, s))).collect();
                 let outs: Vec<_> = views
                     .iter()
-                    .map(|v| wire::Out {
+                    .zip(&tails)
+                    .map(|(v, tail)| wire::Out {
                         channel: v.channel as u32,
-                        trace: &v.trace,
+                        trace: tail.as_ref().map_or(&v.trace, |t| &t.0),
                         reduce_us: us,
                         coarse: v.coarse,
                         from_pyramid: v.from_pyramid,
-                        dashed: &v.dashed,
+                        dashed: tail.as_ref().map_or(&v.dashed, |t| &t.1),
                     })
                     .collect();
                 (id, wire::encode(generation, r.vp, built_until, &outs))

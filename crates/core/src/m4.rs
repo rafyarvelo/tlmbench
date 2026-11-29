@@ -90,6 +90,27 @@ pub fn connect_gaps(trace: &Trace) -> (Trace, Vec<u32>) {
     (out, dashed)
 }
 
+/// Where a follow-up view's trace starts (D-live-09): while a live view follows at a fixed zoom, the UI already holds
+/// every point up to `since` (its newest real point: not a gap's), and data only grows forward in time, so a reduced trace changes only from
+/// the start of the bucket that holds `since` (buckets sit on the global grid); a raw trace from `since` itself.
+pub fn tail_cut(kind: TraceKind, bucket_ns: i64, since: Timestamp) -> Timestamp {
+    match kind {
+        TraceKind::M4 => since.div_euclid(bucket_ns.max(1)).saturating_mul(bucket_ns.max(1)),
+        TraceKind::Raw => since,
+    }
+}
+
+/// The points of `trace` from [`tail_cut`] on, with the `dashed` indexes (see [`connect_gaps`]) that fall in them,
+/// renumbered: what the core sends while following. The UI keeps its own points before the cut and appends these.
+pub fn tail_from(trace: &Trace, dashed: &[u32], since: Timestamp) -> (Trace, Vec<u32>) {
+    let cut = tail_cut(trace.kind, trace.bucket_ns, since);
+    let k = trace.t.iter().position(|&t| t >= cut).unwrap_or(trace.t.len());
+    let tail =
+        Trace { kind: trace.kind, bucket_ns: trace.bucket_ns, t: trace.t[k..].to_vec(), y: trace.y[k..].to_vec() };
+    let dashed = dashed.iter().filter(|&&d| d as usize >= k).map(|&d| d - k as u32).collect();
+    (tail, dashed)
+}
+
 /// What the reduction emits, before times and values are looked up.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Emit {
@@ -450,6 +471,35 @@ mod tests {
             }
             let (lo, hi) = (*w.iter().min().unwrap(), *w.iter().max().unwrap());
             prop_assert_eq!(min_max(&w, w[0]), (lo, hi));
+        }
+
+        /// D-live-09: a live view following at a fixed zoom, after the data grew and the view moved on: the points the UI
+        /// held before the cut and the tail the core sends are the whole new view (from its first bucket; the sample
+        /// before it only runs the line to the left edge).
+        #[test]
+        fn a_tail_after_held_points_is_the_whole_view(
+            (times, values) in series(), vp in viewport(), keep in 0.0f64..1.0, slide in 0i64..4000,
+        ) {
+            let n1 = ((times.len() as f64) * keep) as usize;
+            let (old_t, old_v) = (&times[..n1], &values[..n1]);
+            let a = m4(old_t, old_v, vp);
+            let vb = Viewport { t0: vp.t0 + slide, t1: vp.t1 + slide, ..vp };
+            let b = m4(&times, &values, vb);
+            // the UI's `since`: its newest real point (a gap point after it may lie past buckets that still fill)
+            let since = a.t.iter().zip(&a.y).rev().find(|(_, y)| !y.is_nan()).map(|(&t, _)| t);
+            prop_assume!(since.is_some() && a.kind == b.kind);
+            let since = since.unwrap();
+            let (tail, _) = tail_from(&b, &[], since);
+            let cut = tail_cut(b.kind, b.bucket_ns, since);
+            let from = match b.kind { TraceKind::M4 => vb.t0.div_euclid(vb.bucket_ns()) * vb.bucket_ns(), TraceKind::Raw => vb.t0 };
+            let pts = |t: &[Timestamp], y: &[f32]| t.iter().zip(y).map(|(&t, &y)| (t, y.to_bits())).collect::<Vec<_>>();
+            let mut got: Vec<_> = pts(&a.t, &a.y).into_iter().filter(|&(t, _)| t >= from && t < cut).collect();
+            got.extend(pts(&tail.t, &tail.y).into_iter().filter(|&(t, _)| t >= from));
+            let want: Vec<_> = pts(&b.t, &b.y).into_iter().filter(|&(t, _)| t >= from).collect();
+            // a run of empty buckets is one gap at its start: a view that begins inside it begins with that gap, which
+            // the held points have earlier (drawn alike: the line is broken up to the first point either way)
+            let lead = |v: Vec<(Timestamp, u32)>| v.into_iter().skip_while(|&(_, y)| f32::from_bits(y).is_nan()).collect::<Vec<_>>();
+            prop_assert_eq!(lead(got), lead(want));
         }
 
         /// The pixel-exactness argument: every bucket's min and max survive the reduction.
