@@ -153,6 +153,8 @@ fuzz-smoke secs="30":
     #!/usr/bin/env bash
     set -euo pipefail
     shopt -s nullglob
+    # two build jobs in CI: the fuzz build was killed for memory (exit 137) on the Linux runner
+    if [ -n "${CI:-}" ]; then export CARGO_BUILD_JOBS=2; fi
     dirs=(crates/*/fuzz)
     [ ${#dirs[@]} -gt 0 ] || { echo "fuzz-smoke: no fuzz targets yet, skipping"; exit 0; }
     for d in "${dirs[@]}"; do
