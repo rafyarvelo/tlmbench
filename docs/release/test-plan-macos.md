@@ -127,13 +127,20 @@ on by default? Write yes or no in the note. Result: Note (yes/no): Pass, off by 
 
 **4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result: Pass
 
+**4.9** Add panes until they don't all fit: a scroll bar shows at the right of the panes without scrolling first; drag
+it to scroll. The wheel over a chart still zooms the chart. Result:
+
+**4.10** Narrow the window until a pane's header shows "+N". Click it: point at a channel in the list and click its ×;
+right-click another › Take out of this pane. Each leaves the pane. Result:
+
 ## 5. Channels, events, checks
 
 **5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result: Pass
 
 **5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result: Pass. As a question, Does this automatically apply by channel name to all files or only files with the same header names?
 
-**5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. Result: Pass. Note - When applying to files with the same import profile, it worked but only after closing and re-opening open tabs. Do you think it's "safe" to also apply to open tabs with the same import profile (or channels with the same name if that option is selected)?
+**5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. With `flight-2.csv` open in another tab, derive
+one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result: Pass. Note - When applying to files with the same import profile, it worked but only after closing and re-opening open tabs. Do you think it's "safe" to also apply to open tabs with the same import profile (or channels with the same name if that option is selected)?
 
 **5.4** Events: add an event by hand; the flight-1 events from the folder (Takeoff, Hard turn) show with a tag saying
 they're from the folder, and say why they can't be edited. Result: Pass
@@ -146,6 +153,12 @@ sort by pass rate, click a point: that file opens. Quit and reopen: the Report t
 
 **5.7** Edit a check set: + New category… asks for a name in the app's dialog and picks it; Delete set asks first and
 No keeps it. Result: Pass
+
+**5.8** Edit "Flight limits": on the battery check (`battery_v > …`), click **Set as limit**. The row says the limit is set;
+the battery_v chart shows its alarm line at that number. Result:
+
+**5.9** In the Report tab, Sets ▾: tick a second set. Both show side by side (each set over its groups); Run again;
+Results as CSV… has a set column. Untick one: the other shows alone. Result:
 
 ## 6. Two files in one tab
 
@@ -165,7 +178,7 @@ Result: Pass. Maybe a little confusing that the input uses a comma separator (",
 
 **7.3** Your widgets ▸ › New or edit widgets…: add an SVG and a code widget, rename one, add an input, Duplicate,
 Delete, Edit as JSON and back, Save; the preview follows. Result: Pass, but a weird render issue on the preview of the widget as it spills off the dialog
- 
+
 **7.4** Settings › Icons: paste an SVG; a preview shows. Result: Pass
 
 ## 8. Live
@@ -196,9 +209,10 @@ Result: Pass
 **10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result: Pass (only tested CSV and parquet)
 
 **10.3** Export to HTML (Light, one file): open the `.html` in a browser by double-click: the viewer opens Locked,
-Unlock lets you rearrange. Result: Pass, but FAIL when opening the exported single HTML, the event buttons "+ Marker at A", and "+ Range A-B" are visible and clickable but don't do anything.
+Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result: Pass, but FAIL when opening the exported single HTML, the event buttons "+ Marker at A", and "+ Range A-B" are visible and clickable but don't do anything.
 
-**10.4** Save image (PNG): the image matches the pane. Result: Fail, it skipped gauges and ignore the layout. It should look like the app
+**10.4** Make Gauges beside a chart, and a chart below both. Save image (PNG): the image looks like the panes on screen,
+the layout and every view (the Gauges too), each pane's header included. Result: Fail, it skipped gauges and ignore the layout. It should look like the app
 
 **10.5** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead

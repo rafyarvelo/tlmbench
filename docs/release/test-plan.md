@@ -148,6 +148,9 @@ on by default? Write yes or no in the note. Result: Note (yes/no):
 **4.9** Add panes until they don't all fit: a scroll bar shows at the right of the panes without scrolling first; drag
 it to scroll. The wheel over a chart still zooms the chart. Result:
 
+**4.10** Narrow the window until a pane's header shows "+N". Click it: point at a channel in the list and click its ×;
+right-click another › Take out of this pane. Each leaves the pane. Result:
+
 ## 5. Channels, events, checks
 
 **5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result:
@@ -224,9 +227,10 @@ Result:
 **10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result:
 
 **10.3** Export to HTML (Light, one file): open the `.html` in a browser by double-click: the viewer opens Locked,
-Unlock lets you rearrange. Result:
+Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result:
 
-**10.4** Save image (PNG): the image matches the pane. Result:
+**10.4** Make Gauges beside a chart, and a chart below both. Save image (PNG): the image looks like the panes on screen,
+the layout and every view (the Gauges too), each pane's header included. Result:
 
 **10.5 mac** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead

@@ -44,6 +44,25 @@ deleted at the release tag (R8).
   A simple check (one channel against a number) gets **Set as limit**, writing that channel's warn or alarm limit (the
   reverse of + From limits). The Report shows several sets' results at once (as `tlmbench check --set a --set b`), not one
   set from a dropdown. The design's Panes, Limits and Report text could say so once they're built.
+- **Nov 28, built for rc.4.** The scroll bar: the stack's own, 10 px, drawn while the layout doesn't fit. **Set as
+  limit** sits on a simple check's row in the set editor (one channel's every sample against a number, no When): a Fail
+  check sets the alarm limit, a Warn check the warn limit, low for `>` and high for `<`; the channel's other limits stay.
+  **The Report** has a Sets menu (tick several; at least one stays); the grid heads each set over its groups and a file's
+  result is the worst of its sets'; pass rates and the group filter name the set; the CSV gains a `set` column
+  (`file,set,group,check,kind,verdict,count,seconds`); one Run opens each file once for every set; results stay kept per
+  set. A recipe for **files with this import profile** reaches the open files of that header at once (rc.3 test plan 5.3).
+  The design's Derived channels text could say the last.
+- **Nov 28, Save the view as an image (owner, rc.3 test plan 10.4).** The image is the panes as laid out on screen, every
+  view (charts, tables, values, gauges, XY, Spectrum), each pane's header included; the buttons that show on selection
+  or hover are left out, a code widget's frame (which the page can't read) is drawn as a note, and a layout taller than
+  the window is pictured as far as the window shows it. SVG keeps charts as vectors. In the browser builds Save… is a
+  download. The design's Export text ("writes every pane or the selected one") could say "as laid out".
+- **Nov 28, smaller rc.4 fixes (owner's rc.3 notes).** A channel folded into a pane header's +N list has a × (on hover)
+  and a right-click menu (Display settings…, Take out of this pane). Gauges' Range… writes every range as "min, max". An
+  export's viewer has no + Marker at A, + Range A–B or Rules… (they did nothing). Browser-only mode's Export offers only
+  the image, and a channel's settings leave out Scale, Offset and missing values (after v1 there). The manual's browser
+  chapter is the one list of what the browser builds don't do. A table's ▲ ▼ go on from the last match however long
+  after. Bug fixes; nothing for the design beyond the browser list.
 - **Nov 26, table sort and filter in the browser builds (D-ui-62).** In browser-only mode and in an HTML export's
   viewer, a table's sort, filter, ▲ ▼ and Apply to charts did nothing: the page's core (`crates/web`) had none of the
   table query commands. It now answers them as the app does, and Apply to charts leaves the rows out of the page's
