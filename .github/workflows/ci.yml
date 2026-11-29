@@ -93,6 +93,7 @@ jobs:
           path: |
             prototype/tests/out/
             prototype/tests/fail_*.png
+            app/ui/tests/out/
 
   # Core tests and the app build against the other two WebViews (WKWebView, WebView2)
   native:
