@@ -1,9 +1,11 @@
 <!-- The Checks pane view: what the rules and checks found on the open file, as a pane, so a layout can carry it. With
-     channels in the pane it shows only the checks that read them; with none, every set that ran, by group. -->
+     channels in the pane it shows only the checks that read them; with none, every set that ran, by group. It keeps its
+     height (the grip under it) and scrolls; a set or a group folds to a line with its counts, kept with the pane (owner,
+     Nov 29: it grew too tall for many checks). -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
   import { checks, ICONCH, outcomeText, WORD } from '../checks.svelte';
-  import { stack } from '../stack.svelte';
+  import { setFold, stack } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
 
   let { i }: { i: number } = $props();
@@ -24,50 +26,93 @@
       }))
       .filter((x) => x.rows.length),
   );
+  const fold = $derived(new Set(stack.panes[i]?.fold ?? []));
+  /** A folded heading's line: how many of its checks failed, warned, passed or couldn't run. */
+  function counts(rows: { o?: { verdict: string } }[]): string {
+    const n = (v: string) => rows.filter((x) => (x.o?.verdict ?? 'na') === v).length;
+    const parts: [number, string][] = [[n('fail'), 'fail'], [n('warn'), 'warn'], [n('pass'), 'pass'], [n('cant') + n('na'), "can't run"]];
+    return parts.filter(([k]) => k).map(([k, w]) => `${k} ${w}`).join(' · ');
+  }
 </script>
 
-<div class="fchecks" data-fchecks>
+<div class="fchecks" data-fchecks style:height="{stack.panes[i]?.h ?? 240}px">
   {#if !ui.path}
     <p class="note">Open a recording to see its checks.</p>
   {:else if !shown.length}
     <p class="note">{names.length ? 'No checks use these channels.' : 'No checks ran on this file. Attach a set in Rules & checks.'}</p>
   {/if}
   {#each shown as { set, r, rows } (set.name)}
+    {@const sk = `s:${set.name}`}
     <section class="cps" data-cps={set.name}>
-      <h4><span class="cv {r.rollup.verdict}">{ICONCH[r.rollup.verdict]}</span> {set.name}</h4>
+      <button class="cph" data-cpfold={sk} aria-expanded={!fold.has(sk)} data-tip={fold.has(sk) ? 'Show its checks' : 'Fold to one line'} onclick={() => setFold(i, sk, !fold.has(sk))}
+        ><span class="tw">{fold.has(sk) ? '▸' : '▾'}</span><span class="cv {r.rollup.verdict}">{ICONCH[r.rollup.verdict]}</span> <b>{set.name}</b>{#if fold.has(sk)}<span class="muted cpc" data-cpcount>{counts(rows)}</span>{/if}</button>
+      {#if !fold.has(sk)}
       {#each [...new Set(rows.map((x) => x.k.group))] as g (g)}
-        <div class="cpg">{g}{#if set.info_groups.includes(g)} <span class="muted">info only</span>{/if}</div>
-        {#each rows.filter((x) => x.k.group === g) as { k, o, n } (n)}
+        {@const gk = `g:${set.name} › ${g}`}
+        {@const gr = rows.filter((x) => x.k.group === g)}
+        <button class="cpg" data-cpfold={gk} aria-expanded={!fold.has(gk)} data-tip={fold.has(gk) ? 'Show its checks' : 'Fold to one line'} onclick={() => setFold(i, gk, !fold.has(gk))}
+          ><span class="tw">{fold.has(gk) ? '▸' : '▾'}</span>{g}{#if set.info_groups.includes(g)} <span class="muted">info only</span>{/if}{#if fold.has(gk)}<span class="muted cpc" data-cpcount>{counts(gr)}</span>{/if}</button>
+        {#if !fold.has(gk)}
+        {#each gr as { k, o, n } (n)}
           <button class="cpr" onclick={() => (o?.runs[0] ? actions.checkShow(o.runs[0].start, o.runs[0].end) : actions.checkEditor(set.name, n))}>
             <span class="cv {o?.verdict ?? 'na'}" data-tip={WORD[o?.verdict ?? 'na']}>{ICONCH[o?.verdict ?? 'na']}</span>
             <span class="cpn">{k.name}</span>
             <span class="muted cpd">{o ? outcomeText(o, at, secs) : ''}</span>
           </button>
         {/each}
+        {/if}
       {/each}
+      {/if}
     </section>
   {/each}
 </div>
 
 <style>
   .fchecks {
-    flex: 1;
-    min-height: 120px;
+    flex: none;
+    min-height: 60px;
     padding: 8px 12px;
     overflow: auto;
     font-size: 12px;
   }
+  /* a set's and a group's heading fold what is under them */
+  .cph,
+  .cpg {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fg);
+    text-align: left;
+  }
+  .cph {
+    margin: 6px 0 2px;
+    font: 13px var(--font-ui);
+  }
+  .cph:hover,
+  .cpg:hover {
+    background: var(--raised);
+  }
+  .tw {
+    width: 12px;
+    color: var(--fg-muted);
+    font-size: 11px;
+  }
+  .cpc {
+    margin-left: auto;
+    font-size: 11px;
+  }
   .note {
     color: var(--fg-muted);
   }
-  h4 {
-    margin: 6px 0 2px;
-    font-size: 13px;
-  }
   .cpg {
-    margin: 6px 0 2px;
+    margin: 4px 0 2px;
     color: var(--fg-muted);
-    font-size: 11.5px;
+    font: 11.5px var(--font-ui);
   }
   .cpr {
     display: flex;

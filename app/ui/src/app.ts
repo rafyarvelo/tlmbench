@@ -6486,6 +6486,8 @@ export const gateApi = {
   panes: () => panes().map((p) => [...p]),
   layout: () => stack.panes.map((p) => (p.beside ? 'beside' : p.under ? 'under' : 'row')),
   modes: () => stack.panes.map((p) => p.mode ?? 'chart'),
+  /** A Checks pane's folded headings. */
+  paneFold: (i: number) => [...(stack.panes[i]?.fold ?? [])],
   /** Each pane's axes as last drawn (log axes in log10 units). */
   axes: () => paneY.map((r) => r && JSON.parse(JSON.stringify(r))),
   sel: () => stack.sel,

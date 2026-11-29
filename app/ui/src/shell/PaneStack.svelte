@@ -612,6 +612,7 @@
                 <Spectrum {i} />
               {:else if p.mode === 'checks'}
                 <ChecksPane {i} />
+                {@render heightGrip(i, p.h ?? 240, 'Checks height', 'Drag to resize the list (double-click resets, ↑ ↓ step)')}
               {:else if p.mode === 'gauges'}
                 <Gauges {i} />
               {:else if p.mode === 'xy'}

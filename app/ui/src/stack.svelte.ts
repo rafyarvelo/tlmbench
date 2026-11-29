@@ -32,8 +32,10 @@ export interface Pane {
   axis?: Partial<Record<AxisKey, AxisSettings>>;
   /** Table column widths by column id ('n', 't', 'c<channel>'), where resized. */
   widths?: Record<string, number>;
-  /** The chart's plot height in px, where dragged (a row's panes share it). */
+  /** The chart's plot height in px, where dragged (a row's panes share it); a Checks pane's height. */
   h?: number;
+  /** A Checks pane's folded headings: `s:<set>` for a set, `g:<set> › <group>` for a group in it. */
+  fold?: string[];
   /** The table's height under a chart ('both'), where dragged. */
   tableH?: number;
   /** Table sort keys in order, by column id ('t', 'c<channel>'; the sample column can't sort). */
@@ -657,6 +659,18 @@ export function setPlotH(i: number, h: number | undefined): void {
       if (h == null) delete stack.panes[k].h;
       else stack.panes[k].h = Math.round(Math.max(60, Math.min(800, h)));
     }
+  });
+}
+
+/** Folds or unfolds a heading of Checks pane `i` (`key`: `s:<set>` or `g:<set> › <group>`). */
+export function setFold(i: number, key: string, folded: boolean): void {
+  edit(() => {
+    const p = stack.panes[i];
+    if (!p) return;
+    const next = (p.fold ?? []).filter((k) => k !== key);
+    if (folded) next.push(key);
+    if (next.length) p.fold = next;
+    else delete p.fold;
   });
 }
 
