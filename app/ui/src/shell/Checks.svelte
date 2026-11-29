@@ -8,7 +8,7 @@
   import { ICON } from '../icons';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
-  import { newPaneBelowSelected, addChannels, stack } from '../stack.svelte';
+  import { newPaneBelowSelected, addChannels, note, stack } from '../stack.svelte';
   import { tabs } from '../tabs.svelte';
   import { actions, ui } from '../ui.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
@@ -106,8 +106,39 @@
         { sep: true },
         { label: `Open its ${n} channel${n === 1 ? '' : 's'} in a new chart`, disabled: !n, run: () => newPaneBelowSelected(chs) },
         { label: `Add its ${n} channel${n === 1 ? '' : 's'} to the selected pane`, disabled: !n || !stack.panes.length, run: () => addChannels(chs) },
+        { sep: true },
+        // the other sets, in place of this list (owner, Nov 29: no simple way to move a check between sets)
+        { label: 'Move to set ▸', data: { ckmove: '' }, keep: true, disabled: checks.sets.length < 2, tip: checks.sets.length < 2 ? 'There is no other set' : undefined, run: () => (menu = menu && { ...menu, label: 'Move to set', items: moveItems(set, i) }) },
       ],
     };
+  }
+  /** The sets a check can move to: every other set, in the panel's order. */
+  function moveItems(from: string, i: number): MenuItem[] {
+    return [{ heading: 'Move to set' }, ...checks.sets.filter((s) => s.name !== from).map((s) => ({ label: s.name, data: { ckto: s.name }, run: () => void moveCheck(from, i, s.name) }))];
+  }
+  /** Moves check `i` of set `from` to the end of set `to`, in its group: `to` is saved with it first, then `from` without
+   * it, so a failed save loses nothing. Undo puts it back where it was. */
+  async function moveCheck(from: string, i: number, to: string): Promise<void> {
+    const a = checks.sets.find((s) => s.name === from);
+    const b = checks.sets.find((s) => s.name === to);
+    const k = a?.check[i];
+    if (!a || !b || !k) return;
+    const copy = <T,>(v: T): T => structuredClone($state.snapshot(v)) as T;
+    const err = (await actions.checkSave({ ...copy(b), check: [...copy(b.check), copy(k)] }, b.name)) ?? (await actions.checkSave({ ...copy(a), check: copy(a.check).filter((_, n) => n !== i) }, a.name));
+    if (err) return note(`Couldn't move ${k.name}: ${err}`);
+    note(`Moved ${k.name} to ${to}`, () => void moveBack(to, from, i, k.name));
+  }
+  /** Undo of a move: the check (the last of `to` by that name) back to its place in `from`. */
+  async function moveBack(to: string, from: string, at: number, name: string): Promise<void> {
+    const b = checks.sets.find((s) => s.name === to);
+    const a = checks.sets.find((s) => s.name === from);
+    const j = b ? b.check.map((k) => k.name).lastIndexOf(name) : -1;
+    if (!a || !b || j < 0) return;
+    const copy = <T,>(v: T): T => structuredClone($state.snapshot(v)) as T;
+    const back = copy(a.check);
+    back.splice(at, 0, copy(b.check[j]));
+    const err = (await actions.checkSave({ ...copy(a), check: back }, a.name)) ?? (await actions.checkSave({ ...copy(b), check: copy(b.check).filter((_, n) => n !== j) }, b.name));
+    if (err) note(`Couldn't move ${name} back: ${err}`);
   }
   function attach(cpath: string, set: string) {
     const A = settings.checkAttach;
