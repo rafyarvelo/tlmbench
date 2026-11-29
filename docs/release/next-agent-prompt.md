@@ -18,7 +18,8 @@ coverage (R6c) if the disk allows it.
 2. `python3 ci/ledger_check.py`: Done 350, Partial 3, Missing 2, Diverged 1, Unverified 19, Owner pass 20 (395 rows).
 3. `git log origin/main..main`: only docs (this prompt, the status table) at the hand-off; they go up with the next code
    push.
-4. CI: the run on `8e45b98` (46225771885) is in the RC row with its result. If it needed a rerun, find why before rc.4.
+4. CI was green on `d05a877` on the first attempt (run 46232698602). The fuzz build's memory (exit 137) is still open
+   (the owner's OK on the job count); watch for it.
 
 ## Where things stand
 
