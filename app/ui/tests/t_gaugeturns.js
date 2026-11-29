@@ -59,12 +59,14 @@ run(
     // over the budget: half the widgets on screen per frame, then the other half, none off screen
     await g(() => (window.__tlmGauges.budgetMs = 0));
     await hover(0.4);
-    check('over the budget, a frame takes turns', await until(() => window.__tlmGauges.turns.filter((x) => x.on).length >= 2));
+    check('over the budget, a frame takes turns', await until((seen) => { const on = window.__tlmGauges.turns.filter((x) => x.on); return on.length >= 2 && seen.every((c) => on.some((x) => x.ch.includes(c))); }, seen));
     const log = (await g(() => window.__tlmGauges.turns)).filter((x) => x.on);
-    const [a, b] = log;
     const half = Math.ceil(seen.length / 2);
+    const a = log[0];
+    // a new reading can run the same half again before the other's turn: the other half is the next pass that differs
+    const b = log.find((x) => x.ch.some((c) => !a.ch.includes(c)));
     check('...the first updates half of the widgets on screen', Math.abs(a.ch.length - half) <= 1 && a.ch.every((c) => seen.includes(c)), [a.ch.length, seen.length]);
-    check('...the next one the other half', b.ch.every((c) => seen.includes(c)) && seen.every((c) => a.ch.includes(c) || b.ch.includes(c)), [a.ch, b.ch, seen]);
+    check('...and a later turn the other half', !!b && b.ch.every((c) => seen.includes(c)) && seen.every((c) => a.ch.includes(c) || b.ch.includes(c)), log.map((x) => x.ch));
     check('...and no widget off screen', log.every((x) => x.ch.every((c) => seen.includes(c))));
 
     // back to 0.7 in turns: what ends on screen is what it was without them

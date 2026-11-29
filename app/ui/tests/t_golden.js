@@ -2,7 +2,7 @@
 // the images stored in `golden/`. Only plot areas are compared (no text: fonts differ between systems), and the browser
 // draws with SwiftShader, the same software renderer on every system, as the app's quads (what a GPU draws; software GL
 // would otherwise pick one-pixel lines). A pixel differs when a channel is off by more than 40 of 255; an image matches
-// when under 0.3% of its pixels differ. `TLMBENCH_BLESS=1 ./run.sh t_golden` stores them again: look at each before
+// when under 1.5% of its pixels differ. `TLMBENCH_BLESS=1 ./run.sh t_golden` stores them again: look at each before
 // committing. A mismatch writes `out/golden_<name>_got.png` and `_diff.png` (differing pixels in magenta).
 import { run, DEFAULT_FILE } from './lib.js';
 import fs from 'node:fs';
@@ -13,7 +13,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const GOLD = path.join(here, 'golden');
 const BLESS = !!process.env.TLMBENCH_BLESS;
 const PIXEL = 40;
-const SHARE = 0.003;
+// 1.5%: anti-aliased edges differ by up to 0.44% between the Mac and Linux CI (CPU rounding); one-pixel lines instead of
+// the quads differ by 10%
+const SHARE = 0.015;
 
 run(
   'golden',
@@ -136,6 +138,7 @@ run(
       await until(() => document.querySelectorAll('#stack section.pane').length >= 3, null, 15000);
       await settle();
       const r = await compare('whole_0', await plot(0));
+      console.log(`  one-pixel lines against the stored quads: ${typeof r === 'number' ? (r * 100).toFixed(3) + '% of pixels differ' : JSON.stringify(r)}`);
       check('one-pixel lines don\'t pass for the stored quads (the comparison sees a change)', typeof r === 'number' && r > SHARE, r);
       fs.rmSync(path.join(here, 'out', 'golden_whole_0_got.png'), { force: true });
       fs.rmSync(path.join(here, 'out', 'golden_whole_0_diff.png'), { force: true });
