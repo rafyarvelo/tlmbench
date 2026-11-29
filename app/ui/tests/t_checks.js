@@ -211,6 +211,31 @@ run(
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [0] }]));
     check('a Checks pane with no channels shows every check', await until(() => /RPM below 7500/.test(document.querySelector('#stack [data-pane="0"] [data-fchecks]')?.innerText ?? '')), await text('#stack [data-pane="0"]'));
     check('...and its header says so, not "Empty pane."', !(await p.$('#stack [data-pane="0"] [data-empty-pane]')) && /^Every check/.test((await p.$eval('#stack [data-pane="0"] [data-every-check]', (e) => e.textContent).catch(() => '')) ?? ''), await text('#stack [data-pane="0"] .phead'));
+
+    // it keeps its height and scrolls; a set or a group folds to one line with its counts, kept with the pane (owner, Nov 29)
+    const pane0 = () => p.evaluate(() => { const e = document.querySelector('#stack [data-pane="0"] [data-fchecks]'); return { h: Math.round(e.getBoundingClientRect().height), rows: e.querySelectorAll('.cpr').length, text: e.innerText }; });
+    check('the Checks pane keeps a height of its own (240 px to start)', Math.abs((await pane0()).h - 240) <= 2, await pane0());
+    await p.click('#stack [data-pane="0"] [data-cpfold="s:Flight acceptance"]');
+    check('a set folds to one line with its counts', await until(() => /2 fail · 1 warn · \d+ pass/.test(document.querySelector('#stack [data-pane="0"] [data-cps="Flight acceptance"]')?.innerText ?? '') && !document.querySelector('#stack [data-pane="0"] [data-cps="Flight acceptance"] .cpr')), await pane0());
+    check('...kept with the pane', (await p.evaluate(() => window.__tlmApp.paneFold(0))).join() === 's:Flight acceptance', await p.evaluate(() => window.__tlmApp.paneFold(0)));
+    await p.click('#stack [data-pane="0"] [data-cpfold="s:Flight acceptance"]');
+    await p.click('#stack [data-pane="0"] [data-cpfold="g:Flight acceptance › Power"]');
+    check('a group folds the same way', await until(() => { const t = document.querySelector('#stack [data-pane="0"] [data-cps="Flight acceptance"]')?.innerText ?? ''; return /1 warn · \d+ pass/.test(t) && !/Battery above 21 V/.test(t) && /RPM below 7500/.test(t); }), await pane0());
+    await p.click('#stack [data-pane="0"] [data-cpfold="g:Flight acceptance › Power"]');
+
+    // Rules & checks: a check's right-click › Move to set ▸ moves it to another set, and Undo moves it back (owner, Nov 29)
+    await rail('checks');
+    const saves = await fake(() => window.__tlmFake.checkSetSaves.length);
+    await p.locator('#checksBody .crow', { hasText: 'Battery above 21 V' }).first().click({ button: 'right' });
+    await p.click('.chmenu [data-ckmove]');
+    check('Move to set ▸ lists the other sets', await until(() => [...document.querySelectorAll('.chmenu [data-ckto]')].map((x) => x.dataset.ckto).join() === 'Event rules,Weather station'), await p.$$eval('.chmenu .mi', (e) => e.map((x) => x.textContent)));
+    await p.click('.chmenu [data-ckto="Weather station"]');
+    const moved = await until((n) => { const s = window.__tlmFake.checkSetSaves.slice(n); return s.length >= 2 && s; }, saves);
+    check('the check is saved in its new set, then taken out of its old one', moved && moved[0].set.name === 'Weather station' && moved[0].set.check.at(-1).name === 'Battery above 21 V' && moved[1].set.name === 'Flight acceptance' && !moved[1].set.check.some((k) => k.name === 'Battery above 21 V'), moved);
+    check('...and says so, with Undo', await until(() => /Moved Battery above 21 V to Weather station/.test(document.querySelector('#wsNote')?.textContent ?? '')));
+    await p.click('#wsNote button.tbtn');
+    const back = await until((n) => { const s = window.__tlmFake.checkSetSaves.slice(n + 2); return s.length >= 2 && s; }, saves);
+    check('Undo puts it back where it was', back && back[0].set.name === 'Flight acceptance' && back[0].set.check[1]?.name === 'Battery above 21 V' && back[1].set.name === 'Weather station' && !back[1].set.check.some((k) => k.name === 'Battery above 21 V'), back);
   },
   {
     files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] } },
