@@ -76,7 +76,10 @@ run(
     check('Derive… with this profile puts the recipe in the profile', await until(() => (window.__tlmFake.saved.at(-1)?.profile.recipes ?? []).includes('Ratio') && window.__tlmFake.saved.at(-1).header.join() === 't,a,b'), await fake(() => window.__tlmFake.saved.at(-1)));
     // the open files of that header get it at once, not when opened again (owner, rc.3 test plan 5.3); others don't
     const appliedTo = (path) => fake((path) => { const f = window.__tlmFake; const id = [...f.open].find(([, o]) => o.r?.path === path)?.[0]; return id != null && f.derivedApplied.some((d) => d.file === id && d.recipes.includes('Ratio')); }, path);
-    check('the other open file with this header computes it now, in its tab behind', (await appliedTo('/data/solo2.csv')) && ((await settingsLS()).fileRecipes?.['/data/solo2.csv'] ?? []).includes('Ratio'), [await appliedTo('/data/solo2.csv'), (await settingsLS()).fileRecipes]);
+    // the open files are applied one after another: wait for it (CI, Nov 29: read once, it hadn't come yet)
+    let applied = false;
+    for (let k = 0; k < 100 && !applied; k++) (applied = await appliedTo('/data/solo2.csv')) || (await p.waitForTimeout(50));
+    check('the other open file with this header computes it now, in its tab behind', applied && ((await settingsLS()).fileRecipes?.['/data/solo2.csv'] ?? []).includes('Ratio'), [applied, (await settingsLS()).fileRecipes]);
     check('...and a file of another header does not get it', !((await settingsLS()).fileRecipes?.['/data/alpha_1.csv'] ?? []).includes('Ratio') && !(await appliedTo('/data/alpha_1.csv')));
     await p.click('#wsTabs .wstab .nm:text-is("solo2.csv")');
     check('...its channel list has it', await until(() => [...document.querySelectorAll('#explorer .row.chan[data-derived] .nm')].some((e) => e.textContent === 'Ratio')), await text('#explorer'));
