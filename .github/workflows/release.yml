@@ -229,12 +229,16 @@ jobs:
               # the .msi (per machine): installed, launched, its folder on the system PATH, and off it after the uninstall
               msi=$(cygpath -w "$(ls pkg/*.msi)")
               syspath() { powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine')" | tr -d '\r'; }
-              msiexec //i "$msi" //qn //norestart
-              mdir="$PROGRAMFILES/TelemetryBench"
+              # msiexec started from bash can return before it finishes: PowerShell waits for it
+              msi_run() { powershell -NoProfile -Command "\$p = Start-Process msiexec -ArgumentList '$1','\"$msi\"','/qn','/norestart' -Wait -PassThru; exit \$p.ExitCode"; }
+              msi_run /i
+              exe=$(find "$(cygpath -u "$PROGRAMFILES")" "$(cygpath -u "$LOCALAPPDATA")/Programs" -maxdepth 3 -iname tlmbench-app.exe 2>/dev/null | head -1)
+              [ -n "$exe" ] || { echo "::error::the .msi installed no tlmbench-app.exe under Program Files"; exit 1; }
+              mdir=$(dirname "$exe")
               node tools/smoke.mjs --app "$mdir/tlmbench-app.exe" --cli "$mdir/tlmbench.exe" --version "$v"
               mwin=$(cygpath -w "$mdir")
               syspath | tr ';' '\n' | sed 's/\\$//' | grep -Fxi "$mwin" || { echo "::error::the .msi didn't put $mwin on the system PATH"; syspath; exit 1; }
-              msiexec //x "$msi" //qn //norestart
+              msi_run /x
               ! syspath | tr ';' '\n' | sed 's/\\$//' | grep -Fxiq "$mwin" || { echo "::error::the .msi's uninstall left $mwin on the system PATH"; exit 1; }
               # the portable zip runs from where it is unpacked
               7z x -o"$RUNNER_TEMP/portable" pkg/*-portable.zip > /dev/null
