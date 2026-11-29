@@ -57,10 +57,11 @@ want them gone.
    your PC": click **More info**, then **Run anyway**.
 2. The installer adds TelemetryBench to the Start menu. It needs Microsoft Edge WebView2, which Windows 10 and 11
    already have; on an older system the installer fetches it.
-3. To use `tlmbench` in a terminal: Help › Install command-line tool… adds the app's folder to your user PATH. Open a
-   new terminal afterwards.
+3. The installer puts the app's folder on your user PATH, so a new terminal finds `tlmbench`; the uninstall takes it
+   off again. (With a user PATH over 1,000 characters it leaves PATH alone: Help › Install command-line tool… adds it.)
 
-The `.msi` installs the same app (for managed machines). The `-portable.zip` runs without installing: unpack it anywhere
+The `.msi` installs the same app for every user of the machine (for managed machines) and puts its folder on the system
+PATH. The `-portable.zip` runs without installing: unpack it anywhere
 and run `TelemetryBench.exe`; `tlmbench.exe` is beside it.
 
 **Uninstall:** Settings › Apps › TelemetryBench › Uninstall.

@@ -216,7 +216,25 @@ jobs:
               ./pkg/*-setup.exe //S
               dir="$LOCALAPPDATA/TelemetryBench"
               node tools/smoke.mjs --app "$dir/tlmbench-app.exe" --cli "$dir/tlmbench.exe" --version "$v"
+              # the installer put the app's folder on the user's PATH: a new shell finds tlmbench
+              userpath() { powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','User')" | tr -d '\r'; }
+              win=$(cygpath -w "$dir")
+              userpath | tr ';' '\n' | grep -Fxi "$win" || { echo "::error::the installer didn't put $win on the user PATH"; userpath; exit 1; }
+              powershell -NoProfile -Command "\$env:Path = [Environment]::GetEnvironmentVariable('Path','User'); tlmbench --version" | grep -F "$v"
               "$dir/uninstall.exe" //S
+              # the uninstall waits for its copy in %TEMP% to finish; then the folder is off the PATH again
+              for _ in $(seq 30); do userpath | tr ';' '\n' | grep -Fxiq "$win" || break; sleep 2; done
+              ! userpath | tr ';' '\n' | grep -Fxiq "$win" || { echo "::error::the uninstall left $win on the user PATH"; exit 1; }
+              # the .msi (per machine): installed, launched, its folder on the system PATH, and off it after the uninstall
+              msi=$(cygpath -w "$(ls pkg/*.msi)")
+              syspath() { powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine')" | tr -d '\r'; }
+              msiexec //i "$msi" //qn //norestart
+              mdir="$PROGRAMFILES/TelemetryBench"
+              node tools/smoke.mjs --app "$mdir/tlmbench-app.exe" --cli "$mdir/tlmbench.exe" --version "$v"
+              mwin=$(cygpath -w "$mdir")
+              syspath | tr ';' '\n' | sed 's/\\$//' | grep -Fxi "$mwin" || { echo "::error::the .msi didn't put $mwin on the system PATH"; syspath; exit 1; }
+              msiexec //x "$msi" //qn //norestart
+              ! syspath | tr ';' '\n' | sed 's/\\$//' | grep -Fxiq "$mwin" || { echo "::error::the .msi's uninstall left $mwin on the system PATH"; exit 1; }
               # the portable zip runs from where it is unpacked
               7z x -o"$RUNNER_TEMP/portable" pkg/*-portable.zip > /dev/null
               p=$(ls -d "$RUNNER_TEMP"/portable/*/)

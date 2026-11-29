@@ -32,7 +32,8 @@
       "entitlements": "entitlements.plist"
     },
     "windows": {
-      "nsis": { "installMode": "currentUser" }
+      "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" },
+      "wix": { "fragmentPaths": ["windows/path.wxs"], "componentRefs": ["TlmCliOnPath"] }
     },
     "linux": {
       "deb": { "section": "science" }
