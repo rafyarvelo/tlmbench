@@ -106,8 +106,10 @@
         readings = next;
         traces = tr;
         await tick();
+        const ms = performance.now() - t0;
+        costed(ms);
         const w = ((window as unknown as { __tlmGauges?: { renderMs: number[] } }).__tlmGauges ??= { renderMs: [] });
-        w.renderMs.push(performance.now() - t0);
+        w.renderMs.push(ms);
         if (w.renderMs.length > 200) w.renderMs.shift();
       }
       // the change over the last second, for the number widget
@@ -295,12 +297,73 @@
   let last = new Map<number, Card>();
   const snap = (c: Card): Card => ({ x: { ...c.x }, r: c.r ? { ...c.r } : null, members: c.members.map((m) => ({ ...m })), e: { ...c.e, xy: { ...c.e.xy } }, worst: c.worst, viol: c.viol });
   const order = $derived([...lay].map(([ch, L]) => ({ ch, L })));
+
+  // ---------- widgets in turns (D-gauge-04) ----------
+  /** When bringing every widget on screen up to a frame would take over 4 ms, a frame updates half of them (every other
+   * one, the halves taking turns) and the other half follows on the next animation frame; widgets off screen wait until
+   * they scroll into view. Nothing on screen says so, and there is no setting. */
+  const BUDGET_MS = 4;
+  /** The cards on screen, by channel. */
+  let seen = $state(new Set<number>());
+  /** Bumped to bring the other half up to date on the next animation frame. */
+  let turn = $state(0);
+  /** What one card cost to update in the last measured frame (ms), and how many cards that frame updated. */
+  let perCard = 0;
+  let patched = 0;
+  let turnRaf = 0;
+  onDestroy(() => cancelAnimationFrame(turnRaf));
+  function costed(ms: number): void {
+    if (patched > 0) perCard = ms / patched;
+  }
+  const budget = () => (window as unknown as { __tlmGauges?: { budgetMs?: number } }).__tlmGauges?.budgetMs ?? BUDGET_MS;
+  const io = typeof IntersectionObserver === 'function'
+    ? new IntersectionObserver((es) => {
+        const next = new Set(seen);
+        for (const e of es) {
+          const ch = Number((e.target as HTMLElement).dataset.gch);
+          if (e.isIntersecting) next.add(ch);
+          else next.delete(ch);
+        }
+        seen = next;
+      })
+    : null;
+  onDestroy(() => io?.disconnect());
+  /** Watches a card for being on screen. */
+  function watch(el: HTMLElement) {
+    io?.observe(el);
+    return { destroy: () => io?.unobserve(el) };
+  }
+
   $effect(() => {
     const t0 = performance.now();
-    const fresh = new Map([...lay].map(([ch, L]) => [ch, build(ch, L)] as const));
+    const k = turn;
+    const onScreen = io ? seen : null;
+    const all = [...lay];
+    const shown = onScreen ? all.filter(([ch]) => onScreen.has(ch)) : all;
+    const turns = perCard * shown.length > budget();
+    // in turns: every other card on screen (by its place among them), and any card not drawn yet
+    const due = turns ? new Set(shown.filter((_, q) => q % 2 === k % 2).map(([ch]) => ch)) : null;
+    const todo = due ? all.filter(([ch]) => due.has(ch) || !untrack(() => cards[ch])) : all;
+    const fresh = new Map(todo.map(([ch, L]) => [ch, build(ch, L)] as const));
     const tb = performance.now() - t0;
+    patched = fresh.size;
+    // for the tests: each pass, whether it took turns and the channels it brought up to date
+    const ws = window as unknown as { __tlmGauges?: { turns?: { on: boolean; ch: number[] }[] } };
+    const log = ((ws.__tlmGauges ??= { renderMs: [], deriveMs: [] } as never).turns ??= []);
+    log.push({ on: turns, ch: [...fresh.keys()] });
+    if (log.length > 50) log.shift();
+    // the other half on screen, next animation frame
+    cancelAnimationFrame(turnRaf);
+    if (due && shown.some(([ch]) => !due.has(ch)))
+      turnRaf = requestAnimationFrame(async () => {
+        const s0 = performance.now();
+        turn = k + 1;
+        await tick();
+        costed(performance.now() - s0);
+      });
     untrack(() => {
-      for (const ch of [...last.keys()]) if (!fresh.has(ch)) (delete cards[ch], last.delete(ch));
+      const live = new Set(all.map(([ch]) => ch));
+      for (const ch of [...last.keys()]) if (!live.has(ch)) (delete cards[ch], last.delete(ch));
       for (const [ch, c] of fresh) {
         const cur = cards[ch];
         const was = last.get(ch);
@@ -413,6 +476,8 @@
       <div
         class="gw{c.viol ? ' alarm chkviol' : c.worst ? ' ' + c.worst : ''}"
         data-gw={ui.channels[ch]?.name}
+        data-gch={ch}
+        use:watch
         data-gtype={L.type}
         data-gsize={pane?.widgets?.[ui.channels[ch]?.name ?? '']?.size ?? null}
         style:grid-column={!pane?.widgets?.[ui.channels[ch]?.name ?? '']?.size && L.type === 'group' && (L.members?.length ?? 0) >= 4 ? 'span 2' : null}
