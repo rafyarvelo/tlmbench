@@ -92,7 +92,8 @@ ITEM = re.compile(r"^\*\*(\d+\.\d+)((?: [a-z/]+)?)\*\*", re.M)
 def blocks(text):
     """The plan's paragraphs (split at blank lines), each with the item number it starts with, if any."""
     out = []
-    for b in text.split("\n\n"):
+    # a line of only spaces ends a paragraph too (an editor leaves them: the owner's 7.3 and 7.4 ran together, Nov 28)
+    for b in re.split(r"\n[ \t]*\n", text):
         m = ITEM.match(b)
         out.append((m.group(1) if m else None, m.group(2).strip() if m else "", b))
     return out
