@@ -291,11 +291,25 @@
     white-space: nowrap;
   }
   th {
-    position: sticky;
-    top: 0;
     background: var(--bg);
     color: var(--fg-muted);
     font-weight: 500;
+  }
+  /* the header stays as one block (with several sets it is two rows: each set over its groups), and in the grid the
+     file names stay while it scrolls sideways: many sets make it wider than the tab, and it scrolls rather than squeezes */
+  thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .cgrid tr > :first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--bg);
+  }
+  .cgrid thead tr > :first-child {
+    z-index: 3;
   }
   .sorth {
     padding: 0;

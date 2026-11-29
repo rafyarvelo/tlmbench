@@ -125,6 +125,22 @@ run(
     check('Run opens each file once for both sets', runs.length === 5 && runs.every((r) => r.sets.join() === 'Flight acceptance,Power check'), runs.map((r) => r.sets));
     const g2 = await p.evaluate(() => [...document.querySelectorAll('#reportTab .cgrid tbody tr')].map((tr) => [...tr.children].map((td) => td.innerText.replace(/\s+/g, ' ').trim()).join(' | ')));
     check("each file's row has both sets' groups; its result is the worst of them", g2.some((r) => /flight_0418\.tlm \| ✗ Fail \| ✗ Fail \| ✓ Pass \| ✗ Fail/.test(r)) && g2.some((r) => /flight_0412\.tlm \| ✓ Pass \| ✓ Pass \| ✓ Pass \| ✓ Pass/.test(r)), g2);
+    // many sets make the grid wider than the tab: it scrolls sideways, cells keep one line, the file names and the
+    // header (two rows: each set over its groups) stay in place
+    await p.setViewportSize({ width: 420, height: 900 });
+    const geo = () => p.evaluate(() => {
+      const box = document.querySelector('#reportTab .cgrid').closest('.fscroll');
+      const rows = [...document.querySelectorAll('#reportTab .cgrid thead tr')].map((r) => r.getBoundingClientRect());
+      const name = document.querySelector('#reportTab .cgrid tbody tr td').getBoundingClientRect();
+      const cell = document.querySelector('#reportTab .cgrid tbody td[data-cset="Power check"]').getBoundingClientRect();
+      return { scrolls: box.scrollWidth > box.clientWidth + 1, boxLeft: box.getBoundingClientRect().left, nameLeft: name.left, rowsApart: rows.length === 2 && rows[0].bottom <= rows[1].top + 0.5, oneLine: cell.height < 34 };
+    });
+    const g1 = await geo();
+    check('a grid wider than the tab scrolls sideways; its cells keep one line; the two header rows don\'t overlap', g1.scrolls && g1.oneLine && g1.rowsApart, g1);
+    await p.evaluate(() => (document.querySelector('#reportTab .cgrid').closest('.fscroll').scrollLeft = 10000));
+    const g3 = await geo();
+    check('...and scrolled right, the file names stay at the left', Math.abs(g3.nameLeft - g3.boxLeft) <= 1, g3);
+    await p.setViewportSize({ width: 1440, height: 900 });
     await p.click('#reportTab [data-ftab="report"]');
     const rr = await p.$$eval('#reportTab .creport tbody tr', (r) => r.map((tr) => `${tr.dataset.rset}: ${tr.dataset.rrow}`));
     check('pass rates list every set\'s checks, the set named with the group', rr.length === 3 && rr.includes('Power check: Battery above 22 V') && /Power check › Battery/.test(await text('#reportTab .creport')), rr);
