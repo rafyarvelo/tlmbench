@@ -548,7 +548,9 @@
                     ><button class="cx" data-chip-x={ch} disabled={lk} aria-label="Take {info?.name ?? ch} out of pane {i + 1}" data-tip={lk ? LOCKED : 'Take out of this pane'} onclick={(e) => (e.stopPropagation(), removeChannel(ch, i))}>{@html ICON.close}</button></span
                   >
                 {:else}
-                  <span class="mnote" data-empty-pane>Empty pane. Drag a channel here, or select this pane and click a channel.</span>
+                  <!-- a Checks pane with no channels isn't empty: it shows every check (owner, rc.4 plan 7.1's note) -->
+                  {#if p.mode === 'checks'}<span class="mnote" data-every-check>Every check. Drag a channel here to show only the checks that read it.</span>
+                  {:else}<span class="mnote" data-empty-pane>Empty pane. Drag a channel here, or select this pane and click a channel.</span>{/if}
                 {/each}
                 {#if folded[i]}
                   <button class="more" data-more-chips={i} aria-haspopup="menu" data-tip="Every channel in this pane, with its value" onclick={(e) => (chanList = chanList?.i === i ? null : { i, anchor: e.currentTarget as HTMLElement })}>+{folded[i]}</button>

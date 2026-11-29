@@ -206,6 +206,11 @@ run(
     check('prefilled from the channel', await p.evaluate(() => /battery_v/.test(document.querySelector('#recDlg .ckrow.focus [data-kf="name"]').value)));
     await p.click('#recDlg [data-x]');
     check('nothing was saved by the cancelled edits', (await fake(() => window.__tlmFake.checkSetSaves.length)) === 1);
+
+    // a Checks pane with no channels shows every check, and says so rather than "Empty pane." (owner, rc.4 plan 7.1's note)
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [0] }]));
+    check('a Checks pane with no channels shows every check', await until(() => /RPM below 7500/.test(document.querySelector('#stack [data-pane="0"] [data-fchecks]')?.innerText ?? '')), await text('#stack [data-pane="0"]'));
+    check('...and its header says so, not "Empty pane."', !(await p.$('#stack [data-pane="0"] [data-empty-pane]')) && /^Every check/.test((await p.$eval('#stack [data-pane="0"] [data-every-check]', (e) => e.textContent).catch(() => '')) ?? ''), await text('#stack [data-pane="0"] .phead'));
   },
   {
     files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] } },
