@@ -93,7 +93,9 @@ then features; then looks and copy); fix each with a test that you checked fails
 - **Lessons:** browser-only commands must be passed through in `browser-only.ts` (Gauges, XY, Spectrum and the table
   queries were missing until rc.3) and in `viewer.ts`; a test should check the result, not only that a frame or element
   appeared (the code widget's frame appeared while its code failed); tests wait on state, never a fixed time; never
-  `git stash`; add files by name; macOS `sed -i ''`; end commits with the attribution line your session's instructions
+  `git stash`; add files by name; headless Chromium draws no scroll bars and lays out as Chromium (WKWebView's layout bugs
+  don't show; Playwright's WebKit dies with a bus error on this Mac), so such fixes go to the owner's plan; a browser build
+  needs every command it can reach (`browser-only.ts`, `viewer.ts`): probe a control in the built page before trusting it; macOS `sed -i ''`; end commits with the attribution line your session's instructions
   give.
 
 ## Report when you stop
