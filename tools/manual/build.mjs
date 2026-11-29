@@ -27,7 +27,9 @@ const version = JSON.parse(readFileSync(join(ROOT, 'app/src-tauri/tauri.conf.jso
 const chapters = readdirSync(DIR).filter((f) => /^\d\d-.*\.md$/.test(f)).sort();
 if (!chapters.length) throw new Error('docs/manual has no chapters (NN-name.md)');
 
-const slug = (s) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
+// as GitHub makes them: tags and entities (Marked writes an apostrophe as &#39;) dropped, then anything but letters, digits
+// and dashes
+const slug = (s) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/&#?\w+;/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
 const problems = [];
 const anchors = new Set();
 const toc = [];
