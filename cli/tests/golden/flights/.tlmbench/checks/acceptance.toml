@@ -1,0 +1,26 @@
+schema = 1
+name = "Acceptance"
+runs_on_any_file = true
+info_groups = ["Info"]
+
+[[check]]
+name = "Battery above 12 V"
+group = "Power"
+expect = "battery_v > 12"
+grace = 0.5
+
+[[check]]
+name = "Power under 15 W"
+group = "Power"
+expect = "Power < 15"
+severity = "warn"
+
+[[check]]
+name = "Peak current"
+group = "Power"
+expect = "max(current_a) < 5"
+
+[[check]]
+name = "Altitude set"
+group = "Info"
+expect = "gps_alt > 0"

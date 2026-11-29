@@ -1,0 +1,93 @@
+{
+ "outcomes": [
+  {
+   "channels": [
+    "battery_v"
+   ],
+   "count": 1,
+   "name": "Battery above 12 V",
+   "runs": [
+    {
+     "end": "10000000000",
+     "start": "5000000000"
+    }
+   ],
+   "scope_secs": 20.0,
+   "secs": 5.0,
+   "verdict": "fail",
+   "worst": 11.0,
+   "worst_t": "5000000000"
+  },
+  {
+   "channels": [
+    "battery_v",
+    "current_a"
+   ],
+   "count": 1,
+   "name": "Power under 15 W",
+   "runs": [
+    {
+     "end": "20000000000",
+     "start": "0"
+    }
+   ],
+   "scope_secs": 20.0,
+   "secs": 20.0,
+   "verdict": "warn",
+   "worst": 75.0,
+   "worst_t": "15000000000"
+  },
+  {
+   "channels": [
+    "current_a"
+   ],
+   "count": 0,
+   "function": "max",
+   "limit": 5.0,
+   "name": "Peak current",
+   "runs": [],
+   "secs": 0.0,
+   "value": 6.0,
+   "verdict": "fail"
+  },
+  {
+   "channels": [],
+   "count": 0,
+   "message": "There's no channel called gps_alt",
+   "name": "Altitude set",
+   "runs": [],
+   "secs": 0.0,
+   "verdict": "cant"
+  }
+ ],
+ "rollup": {
+  "applies": true,
+  "events": 0,
+  "failed": 2,
+  "groups": [
+   {
+    "events": 0,
+    "failed": 2,
+    "info": false,
+    "name": "Power",
+    "passed": 0,
+    "total": 3,
+    "verdict": "fail",
+    "warned": 1
+   },
+   {
+    "events": 0,
+    "failed": 0,
+    "info": true,
+    "name": "Info",
+    "passed": 0,
+    "total": 1,
+    "verdict": "cant",
+    "warned": 0
+   }
+  ],
+  "verdict": "fail",
+  "warned": 1
+ },
+ "set": "Acceptance"
+}

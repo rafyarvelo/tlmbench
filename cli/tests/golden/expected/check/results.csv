@@ -1,0 +1,9 @@
+file,set,group,check,kind,severity,verdict,count,seconds,worst,worst_time,value,limit,first,message
+good.csv,Acceptance,Power,Battery above 12 V,check,fail,pass,0,0.000,,,,,,
+good.csv,Acceptance,Power,Power under 15 W,check,warn,warn,1,20.000,35.475,+1.9 s,,,+0 s,
+good.csv,Acceptance,Power,Peak current,check,fail,pass,0,0.000,,,2.75,5,,
+good.csv,Acceptance,Info,Altitude set,check,fail,cant,0,0.000,,,,,,There's no channel called gps_alt
+bad.csv,Acceptance,Power,Battery above 12 V,check,fail,fail,1,5.000,11,+5 s,,,+5 s,
+bad.csv,Acceptance,Power,Power under 15 W,check,warn,warn,1,20.000,75,+15 s,,,+0 s,
+bad.csv,Acceptance,Power,Peak current,check,fail,fail,0,0.000,,,6,5,,
+bad.csv,Acceptance,Info,Altitude set,check,fail,cant,0,0.000,,,,,,There's no channel called gps_alt

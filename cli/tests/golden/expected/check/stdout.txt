@@ -1,0 +1,15 @@
+good.csv
+  Acceptance · Warn
+    Power · Warn
+      Power under 15 W · Warn · 1× · 20 s · worst 35.475 at +1.9 s · first at +0 s
+    Info (info only) · Can't run
+      Altitude set · Can't run · There's no channel called gps_alt
+bad.csv
+  Acceptance · Fail
+    Power · Fail
+      Battery above 12 V · Fail · 1× · 5 s · worst 11 at +5 s · first at +5 s
+      Power under 15 W · Warn · 1× · 20 s · worst 75 at +15 s · first at +0 s
+      Peak current · Fail · max 6 (limit 5)
+    Info (info only) · Can't run
+      Altitude set · Can't run · There's no channel called gps_alt
+2 files · 2 failed · 2 warnings · 2 couldn't run

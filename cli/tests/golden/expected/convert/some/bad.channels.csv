@@ -1,0 +1,3 @@
+channel,unit,type,rate_hz,file
+battery_v,V,f64,,bad.csv
+Power,,f64,,bad.csv

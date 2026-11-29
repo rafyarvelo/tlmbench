@@ -189,3 +189,35 @@ def test_arrow_crosses_by_the_c_stream_interface(rec: tlmbench.Recording):
     assert rec.to_arrow(["temp"], until=1).equals(pa.table(rec.arrow_stream(["temp"], until=1)))
     with pytest.raises(IndexError):
         rec.arrow_stream([9])
+
+
+GOLDEN = ROOT / "cli/tests/golden"
+
+
+def _same(name: str, got: bytes) -> None:
+    """Compares with the stored file `name` (`cli/tests/golden/expected`); `TLMBENCH_BLESS=1` writes it."""
+    path = GOLDEN / "expected" / name
+    if os.environ.get("TLMBENCH_BLESS"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(got)
+        return
+    assert path.read_bytes() == got, f"{name} differs from the stored file"
+
+
+def test_golden_output_is_the_command_lines(tmp_path: Path):
+    """D-test-04: what the bindings write is what the command line wrote into the stored files, byte for byte."""
+    flights = GOLDEN / "flights"
+    good = tlmbench.open(flights / "good.csv", cache=str(tmp_path / "cache"))
+    for fmt in ("csv", "parquet"):
+        (tmp_path / fmt).mkdir()
+        out, _ = good.convert(str(tmp_path / fmt / f"good.{fmt}"), fmt)
+        _same(f"convert/{fmt}/good.{fmt}", Path(out).read_bytes())
+    # a derived column, two channels, a span: the CLI's `convert -c "battery*,Power" --from 2 --until 4 --expr ...`
+    bad = tlmbench.open(flights / "bad.csv", cache=str(tmp_path / "cache"))
+    (tmp_path / "some").mkdir()
+    out, _ = bad.derive("Power", "battery_v * current_a").convert(str(tmp_path / "some" / "bad.csv"), "csv", ["battery_v", "Power"], start=2, until=4)
+    _same("convert/some/bad.csv", Path(out).read_bytes())
+    # a check set by name from the folder, and a derived recording, as the bindings return them
+    _same("python/check_bad.json", (json.dumps(bad.check("Acceptance"), indent=1, sort_keys=True) + "\n").encode())
+    d = good.derive("Power", "battery_v * current_a", unit="W").read(["Power"], until=1)
+    _same("python/derive_power.json", (json.dumps({k: v.tolist() for k, v in d.items()}, indent=1) + "\n").encode())

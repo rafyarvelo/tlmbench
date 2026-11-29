@@ -8,6 +8,7 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 | Rust unit, property and doc tests | `just test` (`cargo nextest run --workspace`) | beside the code in each crate |
 | The WASM crates' tests, natively | `just test` | `crates/web`, `crates/web-parquet` |
 | Python binding tests, and the API reference check | `just test` | `python/tests` |
+| Golden output: `convert`, `check`, `derive` and the bindings, byte for byte (`TLMBENCH_BLESS=1` stores them again; read the diff) | `just test` | `cli/tests/golden.rs`, `cli/tests/golden/` |
 | The app's UI tests (Chromium, a fake core) | `just app-test [t_name …]` | `app/ui/tests` |
 | The UI against the real daemon | `t_browser` and the `t_*real*` tests, in the same run | `app/ui/tests` |
 | The prototype's tests | `just proto-test [t_name …]` | `prototype/tests` |

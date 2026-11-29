@@ -1,0 +1,7 @@
+schema = 1
+
+[[recipe]]
+name = "Power"
+expr = "battery_v * current_a"
+unit = "W"
+automatic = false

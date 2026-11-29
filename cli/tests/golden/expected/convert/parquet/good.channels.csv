@@ -1,0 +1,3 @@
+channel,unit,type,rate_hz,file
+battery_v,V,f64,,good.parquet
+current_a,A,f64,,good.parquet

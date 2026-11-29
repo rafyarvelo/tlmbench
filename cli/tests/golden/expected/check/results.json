@@ -1,0 +1,235 @@
+[
+  {
+    "error": null,
+    "file": "good.csv",
+    "sets": [
+      {
+        "checks": [
+          {
+            "group": "Power",
+            "kind": "check",
+            "result": {
+              "channels": [
+                "battery_v"
+              ],
+              "count": 0,
+              "name": "Battery above 12 V",
+              "runs": [],
+              "scope_secs": 20.0,
+              "secs": 0.0,
+              "verdict": "pass"
+            },
+            "severity": "fail"
+          },
+          {
+            "group": "Power",
+            "kind": "check",
+            "result": {
+              "channels": [
+                "battery_v",
+                "current_a"
+              ],
+              "count": 1,
+              "name": "Power under 15 W",
+              "runs": [
+                {
+                  "end": "20000000000",
+                  "start": "0"
+                }
+              ],
+              "scope_secs": 20.0,
+              "secs": 20.0,
+              "verdict": "warn",
+              "worst": 35.475,
+              "worst_t": "1900000000"
+            },
+            "severity": "warn"
+          },
+          {
+            "group": "Power",
+            "kind": "check",
+            "result": {
+              "channels": [
+                "current_a"
+              ],
+              "count": 0,
+              "function": "max",
+              "limit": 5.0,
+              "name": "Peak current",
+              "runs": [],
+              "secs": 0.0,
+              "value": 2.75,
+              "verdict": "pass"
+            },
+            "severity": "fail"
+          },
+          {
+            "group": "Info",
+            "kind": "check",
+            "result": {
+              "channels": [],
+              "count": 0,
+              "message": "There's no channel called gps_alt",
+              "name": "Altitude set",
+              "runs": [],
+              "secs": 0.0,
+              "verdict": "cant"
+            },
+            "severity": "fail"
+          }
+        ],
+        "rollup": {
+          "applies": true,
+          "events": 0,
+          "failed": 0,
+          "groups": [
+            {
+              "events": 0,
+              "failed": 0,
+              "info": false,
+              "name": "Power",
+              "passed": 2,
+              "total": 3,
+              "verdict": "warn",
+              "warned": 1
+            },
+            {
+              "events": 0,
+              "failed": 0,
+              "info": true,
+              "name": "Info",
+              "passed": 0,
+              "total": 1,
+              "verdict": "cant",
+              "warned": 0
+            }
+          ],
+          "verdict": "warn",
+          "warned": 1
+        },
+        "set": "Acceptance",
+        "verdict": "warn"
+      }
+    ]
+  },
+  {
+    "error": null,
+    "file": "bad.csv",
+    "sets": [
+      {
+        "checks": [
+          {
+            "group": "Power",
+            "kind": "check",
+            "result": {
+              "channels": [
+                "battery_v"
+              ],
+              "count": 1,
+              "name": "Battery above 12 V",
+              "runs": [
+                {
+                  "end": "10000000000",
+                  "start": "5000000000"
+                }
+              ],
+              "scope_secs": 20.0,
+              "secs": 5.0,
+              "verdict": "fail",
+              "worst": 11.0,
+              "worst_t": "5000000000"
+            },
+            "severity": "fail"
+          },
+          {
+            "group": "Power",
+            "kind": "check",
+            "result": {
+              "channels": [
+                "battery_v",
+                "current_a"
+              ],
+              "count": 1,
+              "name": "Power under 15 W",
+              "runs": [
+                {
+                  "end": "20000000000",
+                  "start": "0"
+                }
+              ],
+              "scope_secs": 20.0,
+              "secs": 20.0,
+              "verdict": "warn",
+              "worst": 75.0,
+              "worst_t": "15000000000"
+            },
+            "severity": "warn"
+          },
+          {
+            "group": "Power",
+            "kind": "check",
+            "result": {
+              "channels": [
+                "current_a"
+              ],
+              "count": 0,
+              "function": "max",
+              "limit": 5.0,
+              "name": "Peak current",
+              "runs": [],
+              "secs": 0.0,
+              "value": 6.0,
+              "verdict": "fail"
+            },
+            "severity": "fail"
+          },
+          {
+            "group": "Info",
+            "kind": "check",
+            "result": {
+              "channels": [],
+              "count": 0,
+              "message": "There's no channel called gps_alt",
+              "name": "Altitude set",
+              "runs": [],
+              "secs": 0.0,
+              "verdict": "cant"
+            },
+            "severity": "fail"
+          }
+        ],
+        "rollup": {
+          "applies": true,
+          "events": 0,
+          "failed": 2,
+          "groups": [
+            {
+              "events": 0,
+              "failed": 2,
+              "info": false,
+              "name": "Power",
+              "passed": 0,
+              "total": 3,
+              "verdict": "fail",
+              "warned": 1
+            },
+            {
+              "events": 0,
+              "failed": 0,
+              "info": true,
+              "name": "Info",
+              "passed": 0,
+              "total": 1,
+              "verdict": "cant",
+              "warned": 0
+            }
+          ],
+          "verdict": "fail",
+          "warned": 1
+        },
+        "set": "Acceptance",
+        "verdict": "fail"
+      }
+    ]
+  }
+]

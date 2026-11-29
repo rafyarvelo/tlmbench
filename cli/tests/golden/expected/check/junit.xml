@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="good.csv" tests="4" failures="0" errors="1">
+    <testcase classname="Acceptance.Power" name="Battery above 12 V"/>
+    <testcase classname="Acceptance.Power" name="Power under 15 W"><system-out>Warn · 1× · 20 s · worst 35.475 at +1.9 s · first at +0 s</system-out></testcase>
+    <testcase classname="Acceptance.Power" name="Peak current"/>
+    <testcase classname="Acceptance.Info" name="Altitude set"><error message="Can't run · There's no channel called gps_alt"/></testcase>
+  </testsuite>
+  <testsuite name="bad.csv" tests="4" failures="2" errors="1">
+    <testcase classname="Acceptance.Power" name="Battery above 12 V"><failure message="Fail · 1× · 5 s · worst 11 at +5 s · first at +5 s"/></testcase>
+    <testcase classname="Acceptance.Power" name="Power under 15 W"><system-out>Warn · 1× · 20 s · worst 75 at +15 s · first at +0 s</system-out></testcase>
+    <testcase classname="Acceptance.Power" name="Peak current"><failure message="Fail · max 6 (limit 5)"/></testcase>
+    <testcase classname="Acceptance.Info" name="Altitude set"><error message="Can't run · There's no channel called gps_alt"/></testcase>
+  </testsuite>
+</testsuites>
