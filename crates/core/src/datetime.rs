@@ -47,11 +47,20 @@ pub const RELATIVE_BEFORE: Timestamp = 946_684_800 * NS_PER_S;
 
 /// A time for display: RFC 3339 for dates, `+12.5 s` / `+01:02:03` for relative times.
 pub fn format_time(t: Timestamp) -> String {
-    if t.abs() < RELATIVE_BEFORE { format!("+{}", format_duration(t)) } else { format_utc(t) }
+    // a relative time before the start says its own minus (it read "+-5 s")
+    if t.unsigned_abs() < RELATIVE_BEFORE as u64 {
+        if t < 0 { format_duration(t) } else { format!("+{}", format_duration(t)) }
+    } else {
+        format_utc(t)
+    }
 }
 
 /// Formats a duration in nanoseconds as `1d 02:03:04.5`, `02:03:04` or `3.25 s`.
 pub fn format_duration(ns: i64) -> String {
+    // below zero: a minus, then the length (the clock parts of a negative length read "00:-1:-30")
+    if ns < 0 {
+        return format!("-{}", format_duration(ns.checked_neg().unwrap_or(i64::MAX)));
+    }
     let s = ns as f64 / 1e9;
     if s.abs() < 60.0 {
         return format!("{} s", trim_float(s, 6));
@@ -198,6 +207,11 @@ mod tests {
     #[test]
     fn relative_times() {
         assert_eq!(format_time(19_990_000_000), "+19.99 s");
+        // before the start: its own minus, at every scale (found by the coverage pass, Nov 29: "+-5 s", "00:-1:-30")
+        assert_eq!(format_time(-5_000_000_000), "-5 s");
+        assert_eq!(format_duration(-90 * NS_PER_S), "-00:01:30");
+        assert_eq!(format_duration(-(86_400 + 3_723) * NS_PER_S - 500_000_000), "-1d 01:02:03.5");
+        assert_eq!(format_duration(i64::MIN), format!("-{}", format_duration(i64::MAX)));
         assert_eq!(format_time(1_767_225_600 * NS_PER_S), "2026-01-01T00:00:00Z");
     }
 
