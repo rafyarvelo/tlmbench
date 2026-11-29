@@ -172,7 +172,7 @@ fn a_packet_stream_over_udp_ends_when_it_goes_quiet() {
     // the source binds on its own thread: send until a datagram has arrived (the packets before it are lost)
     let mut sent = 0u64;
     while src.health().bytes_in == 0 {
-        assert!(sent < 500, "no datagram arrived");
+        assert!(sent < 500, "no datagram arrived in 5 s: {:?}", src.health());
         sock.send_to(&imu_packet(&d, 0), &addr).unwrap();
         sent += 1;
         thread::sleep(Duration::from_millis(10));
@@ -286,7 +286,7 @@ fn a_udp_source_ends_when_it_goes_quiet() {
     let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
     let mut sent = 0u64;
     while src.health().bytes_in == 0 {
-        assert!(sent < 500, "no datagram arrived");
+        assert!(sent < 500, "no datagram arrived in 5 s: {:?}", src.health());
         // 10 whole records and 3 bytes over
         let mut d = records(0..10);
         d.extend_from_slice(&[1, 2, 3]);
