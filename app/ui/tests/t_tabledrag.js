@@ -35,6 +35,8 @@ run('tabledrag', async ({ p, check, until }) => {
   // onto another pane: the channel moves there
   await drag(`${T} .tth[data-col="c${a}"] .tlab`, '#stack [data-pane="1"] .plot');
   check('a header dropped on another pane moves its channel there', await until((ch) => { const ps = window.__tlmApp.panes(); return ps.length === 3 && !ps[0].includes(ch) && ps[1].includes(ch); }, a), await panes());
+  // the header it was dragged by left the page with its column, so the drag's end never reached the page (rc.3 test plan 11.3)
+  check('and "Drop here for a new pane" goes away after the drop', await until(() => document.querySelectorAll('#stack [data-dropgap]').length === 0), await p.$$eval('#stack [data-dropgap]', (g) => g.length));
 
   // Alt copies
   await drag(`${T} .tth[data-col="c${b}"] .tlab`, '#stack [data-pane="2"] .plot', ['Alt']);

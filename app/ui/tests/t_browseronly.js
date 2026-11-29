@@ -195,6 +195,24 @@ try {
   check('▲ steps back, wrapping to the last', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `${runs} of ${runs}`), await p.$eval(`${T} [data-fpos]`, (e) => e.textContent));
   await p.fill(`${T} [data-filter="c0"]`, '');
   check('no filter: every row again', await until((t) => /^3,000 rows/.test(document.querySelector(`${t} [data-tstat]`)?.textContent ?? ''), T), await tstat());
+  // a column header dragged onto another pane (the browser's own drag here): its column leaves the table with the header the
+  // drag started on, so the drag's end never reached the page and "Drop here for a new pane" stayed (rc.3 test plan 11.3)
+  {
+    const box = async (sel) => {
+      const b = await p.locator(sel).first().boundingBox();
+      return { x: b.x + b.width / 2, y: b.y + Math.min(12, b.height / 2) };
+    };
+    const a = await box(`${T} .tth[data-col="c1"] .tlab`);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(a.x + 20, a.y + 20, { steps: 4 });
+    await until(() => document.querySelectorAll('#stack [data-dropgap]').length > 0, null, 2000);
+    const b = await box('#stack [data-pane="0"] .plot');
+    await p.mouse.move(b.x, b.y, { steps: 8 });
+    await p.mouse.up();
+    check('a table\'s column dragged onto another pane moves there', await until((k) => { const ps = window.__tlmApp.panes(); return ps[0].includes(1) && !ps[k].includes(1); }, both), await p.evaluate(() => window.__tlmApp.panes()));
+    check('...and "Drop here for a new pane" goes away after the drop', await until(() => document.querySelectorAll('#stack [data-dropgap]').length === 0), await p.$$eval('#stack [data-dropgap]', (g) => g.length));
+  }
   await view('chart', both);
 
   // kept in the browser's private storage: after a reload the same file opens from it

@@ -123,6 +123,14 @@
     dragLive = true;
     setTimeout(() => dragLive && f());
   };
+  /** A drag ended. A drag whose source leaves the page on the drop (a table's column header dropped on another pane takes
+   * its column with it) never sends `dragend` to the page, so a drop anywhere ends it too, and so does the mouse moving
+   * with no button down, which can't happen during a drag (rc.3 test plan 11.3: the gaps stayed in the browser builds). */
+  const dragOver = () => {
+    dragLive = false;
+    carrying = false;
+    if (dragging != null) dragFrom = dragging = dropAt = zoneAt = gapOver = null;
+  };
   const dragStart = (e: DragEvent) => {
     const on = isChans(e) || isChip(e);
     afterDragStart(() => (carrying = on));
@@ -427,8 +435,8 @@
                 </div>
 {/snippet}
 
-<svelte:document onpointerdown={outside} ondragstart={dragStart} ondragend={() => ((dragLive = false), (carrying = false))} />
-<svelte:window onkeydowncapture={key} />
+<svelte:document onpointerdown={outside} ondragstart={dragStart} ondragend={dragOver} />
+<svelte:window onkeydowncapture={key} ondropcapture={() => setTimeout(dragOver)} onpointermove={(e) => e.buttons === 0 && (carrying || dragging != null) && dragOver()} />
 
 <div id="stack" class="stack" class:nopanes={!stack.panes.length} class:chanover={chanOver === -1} ondragover={(e) => overChans(e, -1)} ondragleave={() => (chanOver = chanSide = null)} ondrop={(e) => dropChans(e, -1)} role="presentation" style="--ph: {rows().length <= 3 ? 150 : rows().length <= 5 ? 125 : 105}px">
   {#each rows() as row, r (r)}
