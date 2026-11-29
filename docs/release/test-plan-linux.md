@@ -76,6 +76,9 @@ folder opens as Open folder… does. Result:
 `flight-2.csv`. Do it three times, quickly. Each double-click opens the file (or shows its tab): none is lost. (A UI
 test lost one on CI, Nov 25; this checks whether a person can.) Result:
 
+**2.11** Right-click `other/bench.bin` in Explorer › Format descriptor…. Click **+ Add field**: the new field's name is
+selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result:
+
 ## 3. Looking at data
 
 **3.1** On `flight-1.csv`: wheel-zoom, drag to pan, Box zoom, Back, Fit. Each works and the time range updates.
@@ -185,6 +188,11 @@ Delete, Edit as JSON and back, Save; the preview follows. Result:
 
 **7.4** Settings › Icons: paste an SVG; a preview shows. Result:
 
+**7.5** In `flights`, select every channel of `flight-1.csv` and make one Gauges pane of them (selection bar › Gauges),
+as tall as the window. Press Play, then move the pointer over a chart beside it: every widget you can see keeps
+moving with the time, none stays behind; stop: they all show the same time. Scroll the pane: the widgets that come
+into view show that time too. Result:
+
 ## 8. Live
 
 **8.1** In a terminal: `python3 make.py send`. In the app: Connect › TCP, `127.0.0.1:5555`, descriptor
@@ -198,6 +206,10 @@ Result:
 **8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result:
 
 **8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result:
+
+**8.6** While following (8.1), watch the right end of each chart for a minute: the line runs on without breaks, steps,
+or doubled stretches. Zoom in with the wheel, then End: it follows again at the new zoom, the line still whole.
+Result:
 
 ## 9. Big file
 

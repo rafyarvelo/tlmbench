@@ -63,6 +63,9 @@ mentions THIRD_PARTY_LICENSES.md. Result:
 **1.9** Help › Install command-line tool…, then in a new terminal `tlmbench --version` prints the version. (If it says
 the folder isn't on PATH, use Copy the line, add it as it says, open a new terminal.) Result:
 
+**1.10 win** Right after 1.3, open a new PowerShell: `tlmbench --version` prints the version, with no Help › Install
+command-line tool… (the installer put it on PATH). Result:
+
 ## 2. Opening files
 
 **2.1** Open folder… › `tlmbench-testdata/flights`. The Explorer lists the files; the folder's widgets and layout are
@@ -93,6 +96,9 @@ folder opens as Open folder… does. Result:
 **2.10** Open the `flights` folder in Explorer. Click the folder's ⋯ › **Refresh**, and straight away double-click
 `flight-2.csv`. Do it three times, quickly. Each double-click opens the file (or shows its tab): none is lost. (A UI
 test lost one on CI, Nov 25; this checks whether a person can.) Result:
+
+**2.11** Right-click `other/bench.bin` in Explorer › Format descriptor…. Click **+ Add field**: the new field's name is
+selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result:
 
 ## 3. Looking at data
 
@@ -203,6 +209,11 @@ Delete, Edit as JSON and back, Save; the preview follows. Result:
 
 **7.4** Settings › Icons: paste an SVG; a preview shows. Result:
 
+**7.5** In `flights`, select every channel of `flight-1.csv` and make one Gauges pane of them (selection bar › Gauges),
+as tall as the window. Press Play, then move the pointer over a chart beside it: every widget you can see keeps
+moving with the time, none stays behind; stop: they all show the same time. Scroll the pane: the widgets that come
+into view show that time too. Result:
+
 ## 8. Live
 
 **8.1** In a terminal: `python3 make.py send`. In the app: Connect › TCP, `127.0.0.1:5555`, descriptor
@@ -216,6 +227,10 @@ Result:
 **8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result:
 
 **8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result:
+
+**8.6** While following (8.1), watch the right end of each chart for a minute: the line runs on without breaks, steps,
+or doubled stretches. Zoom in with the wheel, then End: it follows again at the new zoom, the line still whole.
+Result:
 
 ## 9. Big file
 
@@ -281,6 +296,8 @@ Animation effects off): zooms and menus don't animate. Result:
 linked (`docs/manual/13-windows.md`, now two page shots joined). Take them with `just app-shot` or ⇧⌘4 into
 `docs/images/manual/shortcuts-menu.png` and `windows-two.png`, same file as the manual's other shots (`flight-1.csv` from
 `tools/testdata/make.py`). Result:
+
+**13.4 win** Last: uninstall (Settings › Apps › TelemetryBench). A new PowerShell says `tlmbench` isn't recognised. Result:
 
 ---
 
