@@ -1,48 +1,80 @@
-<!-- The Report tab (S5.3-15, owner Nov 17): one check set run on every recording in Explorer's folder, a tab of its own in
-     the strip, kept with the set and reopened as it was; Run runs it again. The grid is files × groups: a click on a cell
-     opens that file at its first violation in that group. The report shows each check's pass rate across the files,
-     sorts and filters by group, and draws a trend in date order: a summary check's value (else its worst), each point a
-     file (click to open it). Results are CSV on request. The core opens each file on its own; nothing is shown of it. -->
+<!-- The Report tab (S5.3-15, owner Nov 17): check sets run on every recording in Explorer's folder, a tab of its own in
+     the strip, kept with the sets and reopened as it was; Run runs them again. Several sets show at once (owner, Nov 28,
+     as `tlmbench check --set a --set b`), picked in the Sets menu. The grid is files × each set's groups: a click on a
+     cell opens that file at its first violation in that group. The report shows each check's pass rate across the
+     files, sorts and filters by group, and draws a trend in date order: a summary check's value (else its worst), each
+     point a file (click to open it). Results are CSV on request. The core opens each file on its own; nothing is shown
+     of it. -->
 <script lang="ts">
-  import { checks, folderRun, ICONCH, WORD, type Verdict } from '../checks.svelte';
+  import { checks, folderRun, ICONCH, WORD, worse, type CheckSet, type Verdict } from '../checks.svelte';
   import { actions, ui } from '../ui.svelte';
+  import Menu, { type MenuItem } from './Menu.svelte';
 
-  const set = $derived(checks.sets.find((s) => s.name === folderRun.set));
+  const sets = $derived(folderRun.sets.map((n) => checks.sets.find((s) => s.name === n)).filter((s): s is CheckSet => !!s));
+  const many = $derived(sets.length > 1);
   const files = $derived(folderRun.files);
   const name = (p: string) => p.split(/[\\/]/).pop() ?? p;
-  const groups = $derived([...new Set(set?.check.map((k) => k.group) ?? [])]);
-  const cell = (path: string, g: string): { v: Verdict; text: string } => {
+  const groupsOf = (set: CheckSet) => [...new Set(set.check.map((k) => k.group))];
+  const cell = (path: string, set: string, g: string): { v: Verdict; text: string } => {
     const r = folderRun.rows[path];
     if (!r) return { v: 'na', text: folderRun.busy ? '…' : '' };
     if (!r.res) return { v: 'err', text: 'error' };
-    const roll = r.res.rollup.groups.find((x) => x.name === g);
+    const res = r.res[set];
+    if (!res) return { v: 'na', text: 'not run' };
+    const roll = res.rollup.groups.find((x) => x.name === g);
     if (!roll) return { v: 'na', text: '' };
     return { v: roll.verdict, text: roll.verdict === 'cant' || roll.verdict === 'err' ? "can't run" : WORD[roll.verdict] };
   };
+  /** A file's result: the worst of its sets'. */
   const total = (path: string) => {
     const r = folderRun.rows[path];
-    return r?.res ? { v: r.res.rollup.verdict, text: WORD[r.res.rollup.verdict] } : r ? { v: 'err' as Verdict, text: 'error' } : { v: 'na' as Verdict, text: '' };
+    if (!r) return { v: 'na' as Verdict, text: '' };
+    if (!r.res) return { v: 'err' as Verdict, text: 'error' };
+    const vs = sets.map((s) => r.res![s.name]?.rollup.verdict).filter((v): v is Verdict => !!v);
+    if (!vs.length) return { v: 'na' as Verdict, text: 'not run' };
+    const v = vs.reduce(worse);
+    return { v, text: WORD[v] };
   };
+
+  // the Sets menu: tick the sets to show; at least one stays
+  let pick = $state<HTMLElement | null>(null);
+  const setItems = (): MenuItem[] => [
+    { heading: 'Show the results of' },
+    ...checks.sets.map((s) => ({
+      label: s.name,
+      checked: folderRun.sets.includes(s.name),
+      keep: true,
+      data: { fset: s.name },
+      disabled: folderRun.sets.length === 1 && folderRun.sets[0] === s.name,
+      tip: folderRun.sets.length === 1 && folderRun.sets[0] === s.name ? 'A report shows at least one set' : undefined,
+      run: () => actions.reportSets(folderRun.sets.includes(s.name) ? folderRun.sets.filter((x) => x !== s.name) : checks.sets.map((x) => x.name).filter((n) => n === s.name || folderRun.sets.includes(n))),
+    })),
+  ];
+  const label = $derived(folderRun.sets.join(', '));
 
   type Pt = { path: string; v: Verdict; y: number | null };
   let sort = $state<{ by: 'check' | 'group' | 'rate'; desc: boolean }>({ by: 'group', desc: false });
   /** Each check: how many files passed of those it ran on, and the files in date order with their result and value. */
   const report = $derived.by(() => {
-    if (!set) return [];
+    if (!sets.length) return [];
     const order = files.filter((p) => folderRun.rows[p]?.res).sort((a, b) => (BigInt(folderRun.rows[a].first ?? '0') < BigInt(folderRun.rows[b].first ?? '0') ? -1 : 1));
-    const rows = set.check
-      .map((k, n) => {
-        const pts: Pt[] = order.map((p) => {
-          const o = folderRun.rows[p].res!.outcomes[n];
-          const y = o?.value ?? o?.worst;
-          return { path: p, v: o?.verdict ?? 'na', y: typeof y === 'number' && Number.isFinite(y) ? y : null };
-        });
-        const ran = pts.filter((x) => !['cant', 'err', 'na', 'off'].includes(x.v));
-        return { k, n, pts, ran: ran.length, pass: ran.filter((x) => x.v === 'pass' || x.v === 'mark').length };
-      })
-      .filter((x) => !folderRun.group || x.k.group === folderRun.group);
-    const rate = (r: (typeof rows)[number]) => (r.ran ? r.pass / r.ran : -1);
-    const cmp = sort.by === 'check' ? (a: (typeof rows)[number], b: (typeof rows)[number]) => a.k.name.localeCompare(b.k.name) : sort.by === 'rate' ? (a: (typeof rows)[number], b: (typeof rows)[number]) => rate(a) - rate(b) : (a: (typeof rows)[number], b: (typeof rows)[number]) => a.k.group.localeCompare(b.k.group) || a.n - b.n;
+    const rows = sets
+      .flatMap((set) =>
+        set.check.map((k, n) => {
+          const pts: Pt[] = order.map((p) => {
+            const o = folderRun.rows[p].res![set.name]?.outcomes[n];
+            const y = o?.value ?? o?.worst;
+            return { path: p, v: o?.verdict ?? 'na', y: typeof y === 'number' && Number.isFinite(y) ? y : null };
+          });
+          const ran = pts.filter((x) => !['cant', 'err', 'na', 'off'].includes(x.v));
+          return { set: set.name, k, n, pts, ran: ran.length, pass: ran.filter((x) => x.v === 'pass' || x.v === 'mark').length };
+        }),
+      )
+      .filter((x) => !folderRun.group || `${x.set}\n${x.k.group}` === folderRun.group);
+    type Row = (typeof rows)[number];
+    const rate = (r: Row) => (r.ran ? r.pass / r.ran : -1);
+    const setAt = (r: Row) => folderRun.sets.indexOf(r.set);
+    const cmp = sort.by === 'check' ? (a: Row, b: Row) => a.k.name.localeCompare(b.k.name) : sort.by === 'rate' ? (a: Row, b: Row) => rate(a) - rate(b) : (a: Row, b: Row) => setAt(a) - setAt(b) || a.k.group.localeCompare(b.k.group) || a.n - b.n;
     return rows.sort((a, b) => (sort.desc ? -cmp(a, b) : cmp(a, b)));
   });
   const sortBy = (by: 'check' | 'group' | 'rate') => (sort = { by, desc: sort.by === by ? !sort.desc : false });
@@ -72,19 +104,19 @@
   const when = $derived(folderRun.at ? stamp(new Date(folderRun.at)) : '');
 </script>
 
-<section class="report" id="reportTab" aria-label="Report of {folderRun.set}">
+<section class="report" id="reportTab" aria-label="Report of {label}">
   <header class="rhead">
     <b>Report</b>
     <span class="muted">{ui.folder ? name(ui.folder.path) : ''}</span>
     <span class="spacer"></span>
   </header>
   {#if !ui.folder}
-    <p class="hint">Open a folder in Explorer: the report runs a set on every recording in it.</p>
+    <p class="hint">Open a folder in Explorer: the report runs check sets on every recording in it.</p>
   {:else}
     <div class="frow">
-      <label class="lvf"><span>Set</span>
-        <select class="sel" data-ffold-set value={folderRun.set} disabled={folderRun.busy} onchange={(e) => actions.reportSet(e.currentTarget.value)}>{#each checks.sets as s (s.name)}<option value={s.name}>{s.name}</option>{/each}</select></label>
-      <button class="tbtn primary" data-frun disabled={folderRun.busy || !folderRun.set} onclick={() => actions.checkFolderRun(folderRun.set)}>{folderRun.busy ? `Running ${folderRun.done} of ${files.length}…` : Object.keys(folderRun.rows).length ? 'Run again' : 'Run'}</button>
+      <span class="lvf"><span>{many ? 'Sets' : 'Set'}</span>
+        <button class="sel setpick" data-ffold-set aria-haspopup="menu" disabled={folderRun.busy} data-tip="The sets this report shows; tick several to see them side by side" onclick={(e) => (pick = pick ? null : (e.currentTarget as HTMLElement))}><span class="nm">{label}</span> ▾</button></span>
+      <button class="tbtn primary" data-frun disabled={folderRun.busy || !sets.length} onclick={() => actions.checkFolderRun(folderRun.sets)}>{folderRun.busy ? `Running ${folderRun.done} of ${files.length}…` : Object.keys(folderRun.rows).length ? 'Run again' : 'Run'}</button>
       {#if when && !folderRun.busy}<span class="muted" data-fwhen>Run {when}</span>{/if}
       <span class="spacer"></span>
       <button class="tbtn" data-fcsv disabled={!Object.keys(folderRun.rows).length || folderRun.busy} onclick={actions.checkFolderCsv}>Results as CSV…</button>
@@ -97,16 +129,21 @@
       {#if folderRun.tab === 'grid'}
         <div class="fscroll">
           <table class="cgrid">
-            <thead><tr><th>File</th><th>Result</th>{#each groups as g (g)}<th>{g}</th>{/each}</tr></thead>
+            <thead>
+              {#if many}<tr class="sethead"><th></th><th></th>{#each sets as set (set.name)}<th colspan={groupsOf(set).length} data-gset={set.name}>{set.name}</th>{/each}</tr>{/if}
+              <tr><th>File</th><th>Result</th>{#each sets as set (set.name)}{#each groupsOf(set) as g, gi (g)}<th class:setfirst={many && gi === 0}>{g}</th>{/each}{/each}</tr>
+            </thead>
             <tbody>
               {#each files as p (p)}
                 {@const t = total(p)}
                 <tr data-file={p}>
                   <td class="fnm">{name(p)}</td>
                   <td class="cv {t.v}">{ICONCH[t.v]} {t.text}</td>
-                  {#each groups as g (g)}
-                    {@const c = cell(p, g)}
-                    <td class="cv {c.v}">{#if c.text}<button class="cgo" data-go data-tip="Open {name(p)} at its first violation in {g}" onclick={() => actions.checkOpenCell(p, g)}>{ICONCH[c.v]} {c.text}</button>{/if}</td>
+                  {#each sets as set (set.name)}
+                    {#each groupsOf(set) as g, gi (g)}
+                      {@const c = cell(p, set.name, g)}
+                      <td class="cv {c.v}" class:setfirst={many && gi === 0} data-cset={set.name}>{#if c.text && c.text !== 'not run'}<button class="cgo" data-go data-tip="Open {name(p)} at its first violation in {many ? `${set.name} › ` : ''}{g}" onclick={() => actions.checkOpenCell(p, set.name, g)}>{ICONCH[c.v]} {c.text}</button>{:else if c.text}<span class="muted">{c.text}</span>{/if}</td>
+                    {/each}
                   {/each}
                 </tr>
               {/each}
@@ -115,22 +152,22 @@
         </div>
       {:else}
         <div class="rbar"><label class="lvf row"><span>Group</span>
-          <select class="sel" data-rgroup bind:value={folderRun.group}><option value="">All groups</option>{#each groups as g (g)}<option value={g}>{g}</option>{/each}</select></label>
+          <select class="sel" data-rgroup bind:value={folderRun.group}><option value="">All groups</option>{#each sets as set (set.name)}{#each groupsOf(set) as g (g)}<option value={`${set.name}\n${g}`}>{many ? `${set.name} › ${g}` : g}</option>{/each}{/each}</select></label>
           <span class="muted">{dates}</span></div>
         <div class="fscroll">
           <table class="creport">
             <thead><tr>
               <th><button class="sorth" data-rsort="check" onclick={() => sortBy('check')}>Check{arrow('check')}</button></th>
-              <th><button class="sorth" data-rsort="group" onclick={() => sortBy('group')}>Group{arrow('group')}</button></th>
+              <th><button class="sorth" data-rsort="group" onclick={() => sortBy('group')}>{many ? 'Set › group' : 'Group'}{arrow('group')}</button></th>
               <th><button class="sorth" data-rsort="rate" onclick={() => sortBy('rate')}>Pass rate{arrow('rate')}</button></th>
               <th>Trend (oldest first)</th>
             </tr></thead>
             <tbody>
-              {#each report as r (r.k.name)}
+              {#each report as r (`${r.set}\n${r.k.name}`)}
                 {@const y = ys(r.pts)}
                 {@const vals = r.pts.map((p) => p.y).filter((v) => v != null)}
-                <tr data-rrow={r.k.name}>
-                  <td>{r.k.name}</td><td>{r.k.group}</td>
+                <tr data-rrow={r.k.name} data-rset={r.set}>
+                  <td>{r.k.name}</td><td>{many ? `${r.set} › ${r.k.group}` : r.k.group}</td>
                   <td>{r.ran ? `${r.pass} of ${r.ran} files` : 'not run'}</td>
                   <td class="trend">
                     <svg class="tspark" viewBox="0 0 {W} {H}" width={W} height={H} role="group" aria-label="{r.k.name} across the files, oldest first">
@@ -150,12 +187,33 @@
         </div>
       {/if}
     {:else}
-      <p class="hint">Runs {folderRun.set || 'a set'} on every recording in this folder, three at a time. The core opens each one by itself; nothing changes in your other tabs. The report is kept with the set.</p>
+      <p class="hint">Runs {label || 'a set'} on every recording in this folder, three at a time. The core opens each one by itself; nothing changes in your other tabs. The report is kept with {many ? 'each set' : 'the set'}.</p>
     {/if}
   {/if}
 </section>
+{#if pick}
+  <Menu class="setpickmenu" label="Sets to report" anchor={pick} onclose={() => (pick = null)} items={setItems()} />
+{/if}
 
 <style>
+  .setpick {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 360px;
+    cursor: pointer;
+  }
+  .setpick .nm {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sethead th {
+    font-weight: 600;
+  }
+  .setfirst {
+    border-left: 1px solid var(--border);
+  }
   .report {
     position: absolute;
     inset: 0;

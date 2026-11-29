@@ -28,7 +28,7 @@ import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type ConnectForm, type Pin
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
-import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, newCheck, newSet, type SetResult, setsFor } from './checks.svelte';
+import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, newCheck, newSet, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chColor, chDisp, editor, chLevel, chLimits, hasLimits, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
@@ -2369,13 +2369,15 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       if (k >= 0 && k !== w.at) tabs.list.splice(w.at, 0, ...tabs.list.splice(k, 1));
     }
     for (const r of reports ?? []) {
-      if (!checks.sets.some((x) => x.name === r.set)) continue;
-      const key = addReportTab(r.set);
+      // the sets that still exist (a report's key is its sets, one per line)
+      const sets = reportSets(r.set).filter((n) => checks.sets.some((x) => x.name === n));
+      if (!sets.length) continue;
+      const key = addReportTab(reportKey(sets));
       const k = tabs.list.findIndex((t) => t.key === key);
       if (k >= 0 && k !== r.at) tabs.list.splice(r.at, 0, ...tabs.list.splice(k, 1));
     }
     const wsFront = !front && activeWs ? tabs.list.find((t) => t.ws === activeWs) : null;
-    const repFront = !front && activeReport ? tabs.list.find((t) => t.report === activeReport) : null;
+    const repFront = !front && activeReport ? tabs.list.find((t) => t.report === reportKey(reportSets(activeReport).filter((n) => checks.sets.some((x) => x.name === n)))) : null;
     if (wsFront) await showTab(wsFront.key);
     else if (repFront) await showTab(repFront.key);
     else if (front ?? active) await openPath((front ?? active)!);
@@ -3788,22 +3790,22 @@ async function checkPreview(check: Check): Promise<import('./checks.svelte').Out
   return invoke('check_preview', { file: f.id, check: plain(check) });
 }
 
-/** The folder run: one set on every recording in Explorer's folder, three at a time, each opened by the core without
- *  showing it. */
-async function checkFolderRun(set: string): Promise<void> {
+/** The folder run: the report's sets on every recording in Explorer's folder, three files at a time, each opened by the
+ *  core without showing it; every set runs in the one opening of a file (`tlmbench check --set a --set b`). */
+async function checkFolderRun(sets: string[]): Promise<void> {
   const root = ui.folder;
-  if (!root || folderRun.busy) return;
+  if (!root || folderRun.busy || !sets.length) return;
   // every recording under the folder, sub-folders included, in the tree's order
   const walk = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? walk(c.children ?? []) : c.openable !== false && !c.needsDescriptor ? [c.path] : []));
   const paths = walk(root.children);
-  Object.assign(folderRun, { set, ran: set, files: paths, busy: true, done: 0, rows: {}, at: 0 });
+  Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files: paths, busy: true, done: 0, rows: {}, at: 0 });
   let next = 0;
   const work = async () => {
     for (let i = next++; i < paths.length; i = next++) {
       const path = paths[i];
       try {
-        const runs = await invoke<{ set: string; result: SetResult; t_first: string }[]>('checks_run_path', { path, sets: [set], adjust: adjustList() });
-        folderRun.rows[path] = runs[0] ? { res: runs[0].result, first: runs[0].t_first } : { error: `No set called ${set}` };
+        const runs = await invoke<{ set: string; result: SetResult; t_first: string }[]>('checks_run_path', { path, sets: [...sets], adjust: adjustList() });
+        folderRun.rows[path] = runs.length ? { res: Object.fromEntries(runs.map((r) => [r.set, r.result])), first: runs[0].t_first } : { error: `No set called ${sets.join(' or ')}` };
       } catch (e) {
         folderRun.rows[path] = { error: String(e) };
       }
@@ -3813,40 +3815,62 @@ async function checkFolderRun(set: string): Promise<void> {
   await Promise.all([work(), work(), work()]);
   folderRun.busy = false;
   folderRun.at = Date.now();
-  saveFolderReport(set, root.path);
+  for (const set of sets) saveFolderReport(set, root.path);
 }
 
-/** A folder run's report is kept with the set (settings, this computer) so the Report can be opened again without
- *  running every file (S5.3-15). Only what the grid, the report and the CSV read is kept. */
+/** A folder run's results are kept with each set (settings, this computer) so the Report can be opened again without
+ *  running every file (S5.3-15), with any other sets kept for the folder. Only what the grid, the report and the CSV
+ *  read is kept. */
 function saveFolderReport(set: string, folder: string): void {
   const rows: Record<string, unknown> = {};
   for (const [path, r] of Object.entries(folderRun.rows)) {
-    rows[path] = r.res
+    const res = r.res?.[set];
+    rows[path] = res
       ? {
           first: r.first,
-          res: { set: r.res.set, rollup: plain(r.res.rollup), outcomes: r.res.outcomes.map((o) => ({ verdict: o.verdict, count: o.count, secs: o.secs, ...(o.value != null ? { value: o.value } : {}), ...(o.worst != null ? { worst: o.worst } : {}), runs: [], channels: [], message: '' })) },
+          res: { set: res.set, rollup: plain(res.rollup), outcomes: res.outcomes.map((o) => ({ verdict: o.verdict, count: o.count, secs: o.secs, ...(o.value != null ? { value: o.value } : {}), ...(o.worst != null ? { worst: o.worst } : {}), runs: [], channels: [], message: '' })) },
         }
       : { error: r.error ?? 'error' };
   }
   setSetting('folderReports', { ...settings.folderReports, [set]: { folder, at: folderRun.at, files: [...folderRun.files], rows } });
 }
 
-/** Opens the report kept for a set when it was run on this folder: its grid and Report, as they were. */
-function checkFolderLoad(set: string): void {
-  const r = settings.folderReports[set];
-  if (folderRun.busy || !r || r.folder !== ui.folder?.path) return;
-  Object.assign(folderRun, { set, ran: set, files: [...r.files], busy: false, done: r.files.length, rows: structuredClone(plain(r.rows)) as typeof folderRun.rows, at: r.at });
+/** Opens what was kept of each of `sets` when it was last run on this folder, side by side: its grid and Report, as
+ *  they were. A set never run here has empty cells until Run. */
+function checkFolderLoad(sets: string[]): void {
+  if (folderRun.busy) return;
+  const files: string[] = [];
+  const rows: typeof folderRun.rows = {};
+  let at = 0;
+  for (const set of sets) {
+    const r = settings.folderReports[set];
+    if (!r || r.folder !== ui.folder?.path) continue;
+    at = Math.max(at, r.at);
+    for (const f of r.files) if (!files.includes(f)) files.push(f);
+    for (const [path, row] of Object.entries(structuredClone(plain(r.rows)) as Record<string, { error?: string; res?: SetResult; first?: string }>)) {
+      const to = (rows[path] ??= {});
+      if (row.res) ((to.res ??= {})[set] = row.res), (to.first ??= row.first);
+      else if (!to.res) to.error = row.error;
+    }
+  }
+  for (const r of Object.values(rows)) if (r.res) delete r.error;
+  Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files, busy: false, done: files.length, rows, at });
 }
 
-/** A folder run's results as CSV, written where the person chooses. */
+/** A folder run's results as CSV, a row per file, set and check, written where the person chooses. */
 async function checkFolderCsv(): Promise<void> {
-  const set = checks.sets.find((s) => s.name === folderRun.set);
-  if (!set) return;
+  const sets = folderRun.sets.map((n) => checks.sets.find((s) => s.name === n)).filter((s): s is CheckSet => !!s);
+  if (!sets.length) return;
   const q = (x: string) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x);
-  const lines = ['file,group,check,kind,verdict,count,seconds'];
+  const lines = ['file,set,group,check,kind,verdict,count,seconds'];
   for (const [path, r] of Object.entries(folderRun.rows)) {
-    if (!r.res) lines.push(`${q(path)},,,,error,,`);
-    else set.check.forEach((k, n) => lines.push([q(path), q(k.group), q(k.name), k.kind, r.res!.outcomes[n].verdict, r.res!.outcomes[n].count, r.res!.outcomes[n].secs.toFixed(3)].join(',')));
+    if (!r.res) lines.push(`${q(path)},,,,,error,,`);
+    else
+      for (const set of sets) {
+        const res = r.res[set.name];
+        if (!res) lines.push(`${q(path)},${q(set.name)},,,,not run,,`);
+        else set.check.forEach((k, n) => lines.push([q(path), q(set.name), q(k.group), q(k.name), k.kind, res.outcomes[n].verdict, res.outcomes[n].count, res.outcomes[n].secs.toFixed(3)].join(',')));
+      }
   }
   const path = await saveDialog({ defaultPath: 'check-results.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
   if (!path) return;
@@ -3858,24 +3882,27 @@ async function checkFolderCsv(): Promise<void> {
   }
 }
 
-// ---------- The Report tab (S5.3-15, owner Nov 17): a folder run of one set, a tab of its own in the strip ----------
+// ---------- The Report tab (S5.3-15, owner Nov 17): a folder run of the sets picked, a tab of its own in the strip ----------
+// Several sets at once (owner, Nov 28): the tab's key is its sets, one per line (`reportKey`).
 
-const reportName = (set: string) => `Report · ${set}`;
+const reportName = (key: string) => `Report · ${reportSets(key).join(', ')}`;
+const reportTip = (key: string) => `The folder report of ${reportSets(key).join(', ')}`;
 
-/** A Report tab for `set` at the end of the strip (not shown); its key. One per set. */
-function addReportTab(set: string): number {
-  const had = tabs.list.find((t) => t.report === set);
+/** A Report tab for `key` at the end of the strip (not shown); its key. One per set list. */
+function addReportTab(key: string): number {
+  const had = tabs.list.find((t) => t.report === key);
   if (had) return had.key;
-  const key = nextTab++;
-  tabs.list.push({ key, path: ui.folder?.path ?? settings.folder, name: reportName(set), report: set, tip: `The folder report of ${set}` });
-  return key;
+  const k = nextTab++;
+  tabs.list.push({ key: k, path: ui.folder?.path ?? settings.folder, name: reportName(key), report: key, tip: reportTip(key) });
+  return k;
 }
 
-/** Opens the Report tab of `set` (the one last run, else the first set), or brings it to the front. */
+/** Opens the Report tab of `set` (else the sets last run, else the first set), or brings it to the front. */
 async function openReport(set?: string): Promise<void> {
-  const name = set ?? (folderRun.set && checks.sets.some((s) => s.name === folderRun.set) ? folderRun.set : checks.sets[0]?.name);
-  if (!name) return void note('Make a check set first: a report runs one set on every recording in the folder.');
-  await showTab(addReportTab(name));
+  const last = folderRun.sets.filter((n) => checks.sets.some((s) => s.name === n));
+  const sets = set ? [set] : last.length ? last : checks.sets.slice(0, 1).map((s) => s.name);
+  if (!sets.length) return void note('Make a check set first: a report runs sets on every recording in the folder.');
+  await showTab(addReportTab(reportKey(sets)));
 }
 
 /** Brings a Report tab to the front: no file is in front, the report fills the centre with what was kept from its last run. */
@@ -3887,33 +3914,34 @@ async function showReport(t: TabInfo): Promise<void> {
   emptyWindow();
   $('empty').hidden = true;
   ui.report = { set: t.report! };
-  showReportSet(t.report!);
+  showReportSets(t.report!);
   saveSession();
 }
 
-/** The report shown is set `set`'s: its kept rows, unless a run of it is going. */
-function showReportSet(set: string): void {
-  if (folderRun.busy && folderRun.ran !== set) return;
-  if (folderRun.ran === set) return void (folderRun.set = set);
-  Object.assign(folderRun, { set, rows: {}, ran: '', at: 0, files: [], done: 0 });
-  checkFolderLoad(set);
+/** The report shown is that of `key`'s sets: their kept rows, unless a run of them is going. */
+function showReportSets(key: string): void {
+  if (folderRun.busy && folderRun.ran !== key) return;
+  if (folderRun.ran === key && folderRun.busy) return void (folderRun.sets = reportSets(key));
+  checkFolderLoad(reportSets(key));
 }
 
-/** The Report tab in front reports another set (its name follows). */
-function reportSet(set: string): void {
+/** The Report tab in front reports other sets (its name follows); a tab that already reports them comes to the front. */
+function reportSetsPick(sets: string[]): void {
   const t = tabs.list.find((x) => x.key === tabs.active && x.report);
-  if (!t || t.report === set) return;
-  const other = tabs.list.find((x) => x.report === set);
+  const key = reportKey(sets);
+  if (!t || !sets.length || t.report === key || folderRun.busy) return;
+  const other = tabs.list.find((x) => x.report === key);
   if (other) return void showTab(other.key);
-  Object.assign(t, { report: set, name: reportName(set), tip: `The folder report of ${set}` });
-  ui.report = { set };
-  showReportSet(set);
+  Object.assign(t, { report: key, name: reportName(key), tip: reportTip(key) });
+  ui.report = { set: key };
+  folderRun.group = '';
+  showReportSets(key);
   saveSession();
 }
 
-/** A grid cell: open that file and go to its first violation in that group. */
-function checkOpenCell(path: string, group: string): void {
-  checks.goto = { path, set: folderRun.set, group };
+/** A grid cell: open that file and go to its first violation in that set's group. */
+function checkOpenCell(path: string, set: string, group: string): void {
+  checks.goto = { path, set, group };
   checks.folder = false;
   if (state.file?.info.path === path) scheduleChecks(0);
   else actions.openPath(path);
@@ -5829,9 +5857,9 @@ Object.assign(actions, {
   filterRule,
   checkFolderLoad,
   openReport: (set?: string) => void openReport(set),
-  reportSet,
+  reportSets: reportSetsPick,
   checkRun: () => scheduleChecks(0),
-  checkFolderRun: (set: string) => void checkFolderRun(set),
+  checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
   checkFolderCsv: () => void checkFolderCsv(),
   checkOpenCell,
   redraw: () => scheduleDraw(),

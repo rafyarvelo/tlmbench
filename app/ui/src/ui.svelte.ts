@@ -95,6 +95,7 @@ export const ui = $state({
   /** The start page is open over the panes (it is also what shows with no file). */
   start: false,
   /** A Report tab is in front: the set it reports (S5.3-15); no file is then. */
+  /** The Report tab in front: its key (`reportKey`, its sets one per line). */
   report: null as null | { set: string },
   /** What a values pane's tiles are read at: the pointer, cursor A or the end of the view. */
   valuesAt: '',
@@ -222,17 +223,17 @@ export const actions = {
   checkShow: (_start: string, _end: string) => {},
   /** A table's filters as a new rule in Event rules (Save as rule). */
   filterRule: (_pane: number) => {},
-  /** Brings back the report kept for a set's last folder run. */
-  checkFolderLoad: (_set: string) => {},
+  /** Brings back the reports kept for these sets' last folder runs, side by side. */
+  checkFolderLoad: (_sets: string[]) => {},
   checkEditor: (_name: string | null, _focus?: number, _rule?: boolean) => {},
   checkRun: () => {},
   /** The folder run: run a set on Explorer's folder, write its results as CSV, open a grid cell's file at its first violation in the group. */
-  checkFolderRun: (_set: string) => {},
+  checkFolderRun: (_sets: string[]) => {},
   checkFolderCsv: () => {},
-  checkOpenCell: (_path: string, _group: string) => {},
+  checkOpenCell: (_path: string, _set: string, _group: string) => {},
   /** Opens (or brings to the front) the Report tab of a set run on the folder; the set reported can change there. */
   openReport: (_set?: string) => {},
-  reportSet: (_set: string) => {},
+  reportSets: (_sets: string[]) => {},
   /** The Recipes manager: open, close, edit / duplicate / delete a recipe, automatic on or off, Export… and Import… text. */
   /** Share…: the dialog that writes what you pick to the folder's .tlmbench/ (or takes the folder's), and Export…. */
   shareOpen: () => {},

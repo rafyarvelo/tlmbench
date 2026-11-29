@@ -15,6 +15,13 @@ const files = {
   [`${DIR}/archive/flight_0301.tlm`]: { channels: CH },
 };
 const day = (d) => String(BigInt(Date.UTC(2026, 9, d)) * 1000000n);
+const SET2 = {
+  schema: 1,
+  name: 'Power check',
+  runs_on_any_file: false,
+  info_groups: [],
+  check: [{ name: 'Battery above 22 V', kind: 'check', group: 'Battery', expect: 'battery_v > 22', severity: 'warn', grace: 0, settle: 0, enabled: true }],
+};
 const SET = {
   schema: 1,
   name: 'Flight acceptance',
@@ -36,7 +43,7 @@ run(
     await p.click('#checksBody [data-cfolder]');
     // S5.3-15 (owner Nov 17): the report is a tab of its own in the strip
     check('Run on folder opens a Report tab in the strip, in front', await until(() => /Report · Flight acceptance/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? '')));
-    check('it fills the centre, with the set to report', !!(await p.$('#reportTab')) && (await p.$$('#reportTab [data-ffold-set] option')).length === 1);
+    check('it fills the centre, with the set to report', !!(await p.$('#reportTab')) && /^Flight acceptance/.test((await text('#reportTab [data-ffold-set]')).trim()), await text('#reportTab [data-ffold-set]'));
     await p.click('#reportTab [data-frun]');
     const done = await until(() => document.querySelectorAll('#reportTab .cgrid tbody tr').length === 5 && document.querySelector('#reportTab [data-frun]').textContent === 'Run again', null, 10000);
     check('the folder run checks every recording', done);
@@ -73,7 +80,7 @@ run(
     await fake(() => (window.__tlmFake.savePick = '/tmp/results.csv'));
     await p.click('#reportTab [data-fcsv]');
     const w = await until(() => window.__tlmFake.written, null, 3000);
-    check('results as CSV go where the person chose', !!w && w.path === '/tmp/results.csv' && /^file,group,check,kind,verdict/.test(w.text) && /flight_0418.*RPM below 7500,check,fail/.test(w.text), w && w.text.slice(0, 200));
+    check('results as CSV go where the person chose', !!w && w.path === '/tmp/results.csv' && /^file,set,group,check,kind,verdict/.test(w.text) && /flight_0418.*,Flight acceptance,Propulsion,RPM below 7500,check,fail/.test(w.text), w && w.text.slice(0, 200));
 
     // the report is kept with the set: another tab in front, then the Report tab again, and it is there without running
     check('the tab says when it was run', !!(await p.$('#reportTab [data-fwhen]')));
@@ -98,22 +105,60 @@ run(
     check('clicking a cell opens that file', await until(() => /flight_0418/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 6000));
     check('the Report tab stays in the strip', [...(await p.$$eval('#wsTabs .nm', (n) => n.map((x) => x.textContent)))].includes('Report · Flight acceptance'));
     check('at its first violation in that group', await until(() => window.__tlmApp.view().t0 !== window.__tlmApp.view().first, null, 5000), await p.evaluate(() => window.__tlmApp.view()));
+
+    // several sets at once (owner, Nov 28; as tlmbench check --set a --set b): tick another in the Sets menu
+    const toReport = () => p.evaluate(() => [...document.querySelectorAll('#wsTabs [role="tab"], #wsTabs .wstab')].find((t) => /Report/.test(t.innerText))?.click());
+    await toReport();
+    await until(() => !!document.querySelector('#reportTab'));
+    await p.click('#reportTab [data-ffold-set]');
+    check('the Sets menu ticks the set shown, and it can\'t be the last one unticked', (await p.isChecked('.setpickmenu [data-fset="Flight acceptance"]').catch(() => p.evaluate(() => document.querySelector('.setpickmenu [data-fset="Flight acceptance"]')?.getAttribute('aria-checked') === 'true'))) && (await p.$eval('.setpickmenu [data-fset="Flight acceptance"]', (e) => e.disabled)));
+    await p.click('.setpickmenu [data-fset="Power check"]');
+    await p.keyboard.press('Escape');
+    check('ticking another reports both: the tab is named for them', await until(() => /Report · Flight acceptance, Power check/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? '')), await text('#wsTabs [aria-selected="true"]'));
+    const heads = () => p.$$eval('#reportTab .cgrid thead tr', (r) => r.map((tr) => [...tr.children].map((c) => c.textContent.trim()).join('|')));
+    check('the grid heads each set over its groups', JSON.stringify(await heads()) === JSON.stringify(['||Flight acceptance|Power check', 'File|Result|Propulsion|Power|Battery']), await heads());
+    check('the kept results of the first show at once; the other says not run until Run', await until(() => /not run/.test([...document.querySelectorAll('#reportTab .cgrid tbody td[data-cset="Power check"]')].map((t) => t.textContent).join())) && /Fail/.test(await text('#reportTab .cgrid tbody')), await text('#reportTab .cgrid tbody'));
+    const before = await fake(() => window.__tlmFake.checkRuns.filter((r) => r.folder).length);
+    await p.click('#reportTab [data-frun]');
+    await until(() => document.querySelector('#reportTab [data-frun]').textContent === 'Run again' && !/…/.test(document.querySelector('#reportTab .cgrid tbody').textContent), null, 10000);
+    const runs = await fake((n) => window.__tlmFake.checkRuns.filter((r) => r.folder).slice(n), before);
+    check('Run opens each file once for both sets', runs.length === 5 && runs.every((r) => r.sets.join() === 'Flight acceptance,Power check'), runs.map((r) => r.sets));
+    const g2 = await p.evaluate(() => [...document.querySelectorAll('#reportTab .cgrid tbody tr')].map((tr) => [...tr.children].map((td) => td.innerText.replace(/\s+/g, ' ').trim()).join(' | ')));
+    check("each file's row has both sets' groups; its result is the worst of them", g2.some((r) => /flight_0418\.tlm \| ✗ Fail \| ✗ Fail \| ✓ Pass \| ✗ Fail/.test(r)) && g2.some((r) => /flight_0412\.tlm \| ✓ Pass \| ✓ Pass \| ✓ Pass \| ✓ Pass/.test(r)), g2);
+    await p.click('#reportTab [data-ftab="report"]');
+    const rr = await p.$$eval('#reportTab .creport tbody tr', (r) => r.map((tr) => `${tr.dataset.rset}: ${tr.dataset.rrow}`));
+    check('pass rates list every set\'s checks, the set named with the group', rr.length === 3 && rr.includes('Power check: Battery above 22 V') && /Power check › Battery/.test(await text('#reportTab .creport')), rr);
+    await p.selectOption('#reportTab [data-rgroup]', 'Power check\nBattery');
+    check('the group filter names the set', (await p.$$eval('#reportTab .creport tbody tr', (r) => r.map((tr) => tr.dataset.rrow))).join() === 'Battery above 22 V');
+    await p.selectOption('#reportTab [data-rgroup]', '');
+    await fake(() => (window.__tlmFake.savePick = '/tmp/both.csv'));
+    await p.click('#reportTab [data-fcsv]');
+    const w2 = await until(() => window.__tlmFake.written?.path === '/tmp/both.csv' && window.__tlmFake.written, null, 3000);
+    check('the CSV has a row per file, set and check', !!w2 && /flight_0418\.tlm,Power check,Battery,Battery above 22 V,check,fail/.test(w2.text) && /flight_0418\.tlm,Flight acceptance,Power,Battery above 21 V/.test(w2.text), w2 && w2.text.slice(0, 300));
+    check('each set\'s results are kept with it', !!(await settingsLS()).folderReports?.['Power check']?.rows?.['/data/flights/flight_0418.tlm']?.res && !!(await settingsLS()).folderReports?.['Flight acceptance']?.rows);
+    check('and the session keeps the tab with both', await until(() => window.__tlmSettings.get('sessions')?.['/data/flights']?.reports?.some((r) => r.set === 'Flight acceptance\nPower check')), await p.evaluate(() => window.__tlmSettings.get('sessions')?.['/data/flights']?.reports));
+    // unticking one shows the other alone, from what was kept, nothing run again
+    await p.click('#reportTab [data-ffold-set]');
+    await p.click('.setpickmenu [data-fset="Flight acceptance"]');
+    await p.keyboard.press('Escape');
+    await p.click('#reportTab [data-ftab="grid"]');
+    check('unticking one reports the other alone, as kept, without running', await until(() => /Report · Power check$/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText.trim() ?? '') && document.querySelectorAll('#reportTab .cgrid thead tr').length === 1 && /flight_0418.*Fail/.test(document.querySelector('#reportTab .cgrid tbody')?.innerText.replace(/\s+/g, ' ') ?? '')) && (await fake((n) => window.__tlmFake.checkRuns.filter((r) => r.folder).length - n, before)) === 5, await text('#reportTab'));
   },
   {
     files,
     launch: `${DIR}/flight_0412.tlm`,
-    setupArg: [SET, DIR, day(12), day(15), day(18), day(16)],
-    setup: (fake, [SET, DIR, d12, d15, d18, d16]) => {
-      fake.checkSets = [SET];
+    setupArg: [SET, DIR, day(12), day(15), day(18), day(16), SET2],
+    setup: (fake, [SET, DIR, d12, d15, d18, d16, SET2]) => {
+      fake.checkSets = [SET, SET2];
       fake.checkOutcomes = {};
       fake.checkFileTimes = { [`${DIR}/archive/flight_0301.tlm`]: d12, [`${DIR}/flight_0412.tlm`]: d12, [`${DIR}/flight_0415.tlm`]: d15, [`${DIR}/flight_0418.tlm`]: d18, [`${DIR}/gps_logger.csv`]: d16 };
       const cant = (c) => ({ verdict: 'cant', message: `There's no channel called ${c}` });
       fake.checkFileOutcomes = {
-        [`${DIR}/flight_0418.tlm`]: { 'RPM below 7500': { verdict: 'fail', runs: [[4, 5]], value: 7600 } },
+        [`${DIR}/flight_0418.tlm`]: { 'RPM below 7500': { verdict: 'fail', runs: [[4, 5]], value: 7600 }, 'Battery above 22 V': { verdict: 'fail', runs: [[1, 2]] } },
         [`${DIR}/flight_0412.tlm`]: { 'RPM below 7500': { value: 6800 } },
         [`${DIR}/flight_0415.tlm`]: { 'RPM below 7500': { value: 7000 } },
         [`${DIR}/archive/flight_0301.tlm`]: { 'RPM below 7500': { value: 6500 } },
-        [`${DIR}/gps_logger.csv`]: { 'RPM below 7500': cant('motor_rpm'), 'Battery above 21 V': cant('battery_v') },
+        [`${DIR}/gps_logger.csv`]: { 'RPM below 7500': cant('motor_rpm'), 'Battery above 21 V': cant('battery_v'), 'Battery above 22 V': cant('battery_v') },
       };
     },
     settings: { checkAttach: { files: {}, layouts: {} } },

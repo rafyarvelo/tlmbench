@@ -119,20 +119,29 @@ export const checks = $state({
   file: '',
 });
 
-/** A folder run: one set over the files of a folder. Each row is a file's result (or why it couldn't be checked). */
+/** A folder run: one or more sets over the files of a folder (owner, Nov 28: several sets at once, as
+ *  `tlmbench check --set a --set b`). Each row is a file's result per set (or why it couldn't be checked). */
 export const folderRun = $state({
-  set: '',
+  /** The sets the report shows, in the order picked. */
+  sets: [] as string[],
   files: [] as string[],
   busy: false,
   done: 0,
-  rows: {} as Record<string, { error?: string; res?: SetResult; first?: string }>,
+  rows: {} as Record<string, { error?: string; res?: Record<string, SetResult>; first?: string }>,
   /** When the rows were run (ms since 1970); 0 for none yet. */
   at: 0,
-  /** The set the rows belong to. */
+  /** The report a run is going for (its key, `reportKey`). */
   ran: '',
   tab: 'grid' as 'grid' | 'report',
+  /** The pass rates' filter: `set\ngroup`, or empty for every group. */
   group: '',
 });
+
+/** A Report tab's key: its sets, one per line (a set's name has no line break). */
+export const reportKey = (sets: string[]): string => sets.join('\n');
+export const reportSets = (key: string): string[] => key.split('\n').filter(Boolean);
+/** The worse of two results, for a file's result over several sets. */
+export const worse = (a: Verdict, b: Verdict): Verdict => (RANK[b] > RANK[a] ? b : a);
 
 /** The sets that run on a file: the ones that run on any file, the ones attached to the file, to the layout in front
  *  and to the file's import profile. */

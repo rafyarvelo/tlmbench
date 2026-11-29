@@ -171,6 +171,9 @@ No keeps it. Result:
 **5.8** Edit "Flight limits": on the battery check (`battery_v > …`), click **Set as limit**. The row says the limit is set;
 the battery_v chart shows its alarm line at that number. Result:
 
+**5.9** In the Report tab, Sets ▾: tick a second set. Both show side by side (each set over its groups); Run again;
+Results as CSV… has a set column. Untick one: the other shows alone. Result:
+
 ## 6. Two files in one tab
 
 **6.1** Right-click `flight-2.csv` › Add to this tab (with flight-1 open): channels read `name·2`; Alignment offers
