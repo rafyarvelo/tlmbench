@@ -384,7 +384,28 @@ input.sel {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-width: thin;
+}
+
+/* its scroll bar always shows while the layout is taller than the window, not only while scrolling as macOS draws them
+   (owner, Nov 28); the wheel over a chart still zooms it. A styled bar is a classic one in WebKit and Chromium. */
+.stack::-webkit-scrollbar {
+  width: 10px;
+}
+.stack::-webkit-scrollbar-track {
+  background: transparent;
+}
+.stack::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fg-muted) 45%, transparent) padding-box;
+}
+.stack::-webkit-scrollbar-thumb:hover {
+  background: var(--fg-muted) padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .stack {
+    scrollbar-width: thin;
+  }
 }
 
 .pane {

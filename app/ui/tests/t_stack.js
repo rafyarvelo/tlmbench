@@ -25,6 +25,10 @@ run('stack', async ({ p, check, wait, until, paneCount }) => {
   });
   const g = await geo();
   check('the panes don\'t fit: the stack scrolls', g.scrolls, g);
+  // the scroll bar is the app's own, always drawn while the panes don't fit (not an overlay macOS shows only while
+  // scrolling; owner, Nov 28). Headless Chromium draws no scroll bars, so this reads the rule; the window is test plan 3.x.
+  const rule = await p.evaluate(() => [...document.styleSheets].flatMap((sh) => [...sh.cssRules]).find((r) => r.selectorText?.includes('.stack::-webkit-scrollbar') && !/thumb|track/.test(r.selectorText))?.style.width ?? null);
+  check('...with a scroll bar of its own, 10 px, drawn while it scrolls (owner, Nov 28)', rule === '10px', rule);
   check('the overview stays in the window, under the stack', g.ovTop > g.bottom && g.ovBottom <= g.win, g);
   await p.evaluate(() => document.getElementById('stack').scrollTo(0, 1e6));
   check('Add pane is at the end of the stack', await until(() => {

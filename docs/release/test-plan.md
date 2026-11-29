@@ -145,6 +145,9 @@ on by default? Write yes or no in the note. Result: Note (yes/no):
 
 **4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result:
 
+**4.9** Add panes until they don't all fit: a scroll bar shows at the right of the panes without scrolling first; drag
+it to scroll. The wheel over a chart still zooms the chart. Result:
+
 ## 5. Channels, events, checks
 
 **5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result:
