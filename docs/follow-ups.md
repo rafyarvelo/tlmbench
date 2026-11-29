@@ -40,6 +40,10 @@ deleted at the release tag (R8).
   profile, or for any file with its channels, is to be computed for every open tab it applies to when it's saved (today
   only the tab in front, the others on reopening). Its channel joins their channel lists; their panes stay. The design's
   Derived channels text could say so once it's built.
+- **Nov 28, for rc.4 (owner).** The pane stack shows its scrollbar always when the layout is taller than the window.
+  A simple check (one channel against a number) gets **Set as limit**, writing that channel's warn or alarm limit (the
+  reverse of + From limits). The Report shows several sets' results at once (as `tlmbench check --set a --set b`), not one
+  set from a dropdown. The design's Panes, Limits and Report text could say so once they're built.
 - **Nov 26, table sort and filter in the browser builds (D-ui-62).** In browser-only mode and in an HTML export's
   viewer, a table's sort, filter, ▲ ▼ and Apply to charts did nothing: the page's core (`crates/web`) had none of the
   table query commands. It now answers them as the app does, and Apply to charts leaves the rows out of the page's
