@@ -23,10 +23,12 @@ run(
     const [t0, t1] = await p.evaluate(() => [BigInt(window.__tlmApp.view().t0), BigInt(window.__tlmApp.view().t1)]);
     const at = (f) => String(t0 + BigInt(Math.round(Number(t1 - t0) * f)));
     const g = (f) => p.evaluate(f);
-    const onScreen = () => g(() => {
-      const box = document.querySelector('#stack').getBoundingClientRect();
-      return [...document.querySelectorAll('#stack [data-gw]')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom; }).map((e) => Number(e.dataset.gch));
-    });
+    // on screen as the page sees it: inside the window and every box that scrolls it (the pane's grid scrolls too)
+    const onScreen = () => p.evaluate(() => new Promise((ok) => {
+      const cards = [...document.querySelectorAll('#stack [data-gw]')];
+      const io = new IntersectionObserver((es) => (io.disconnect(), ok(es.filter((e) => e.isIntersecting).map((e) => Number(e.target.dataset.gch)))));
+      cards.forEach((c) => io.observe(c));
+    }));
     const now = () => g(() => Object.fromEntries([...document.querySelectorAll('#stack [data-gw]')].map((e) => [e.dataset.gch, e.querySelector('.gwb').textContent])));
     // the widgets' text once it holds still
     const texts = async () => {
@@ -68,6 +70,13 @@ run(
     check('...the first updates half of the widgets on screen', Math.abs(a.ch.length - half) <= 1 && a.ch.every((c) => seen.includes(c)), [a.ch.length, seen.length]);
     check('...and a later turn the other half', !!b && b.ch.every((c) => seen.includes(c)) && seen.every((c) => a.ch.includes(c) || b.ch.includes(c)), log.map((x) => x.ch));
     check('...and no widget off screen', log.every((x) => x.ch.every((c) => seen.includes(c))));
+    // once every widget on screen has caught up, the turns stop: 30 animation frames with nothing new pass no turn
+    const quiet = await p.evaluate(async () => {
+      const n = window.__tlmGauges.turns.length;
+      for (let f = 0; f < 30; f++) await new Promise((r) => requestAnimationFrame(r));
+      return window.__tlmGauges.turns.length - n;
+    });
+    check('...and stop once every widget on screen has caught up', quiet === 0, quiet);
 
     // back to 0.7 in turns: what ends on screen is what it was without them
     await hover(0.7);

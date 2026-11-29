@@ -311,6 +311,9 @@
   let perCard = 0;
   let patched = 0;
   let turnRaf = 0;
+  /** The cards not brought up to date since what they show last changed, and what that was (by identity). */
+  let owed = new Set<number>();
+  let inputs: unknown[] = [];
   onDestroy(() => cancelAnimationFrame(turnRaf));
   function costed(ms: number): void {
     if (patched > 0) perCard = ms / patched;
@@ -339,6 +342,10 @@
     const k = turn;
     const onScreen = io ? seen : null;
     const all = [...lay];
+    // what the cards show, read here whichever half is built: a change to any of it owes every card an update
+    const now = [readings, traces, before, clouds, ranges, metas, tFrac, violated, lay, onScreen];
+    if (now.some((v, q) => v !== inputs[q])) owed = new Set(all.map(([ch]) => ch));
+    inputs = now;
     const shown = onScreen ? all.filter(([ch]) => onScreen.has(ch)) : all;
     const turns = perCard * shown.length > budget();
     // in turns: every other card on screen (by its place among them), and any card not drawn yet
@@ -352,9 +359,10 @@
     const log = ((ws.__tlmGauges ??= { renderMs: [], deriveMs: [] } as never).turns ??= []);
     log.push({ on: turns, ch: [...fresh.keys()] });
     if (log.length > 50) log.shift();
-    // the other half on screen, next animation frame
+    for (const ch of fresh.keys()) owed.delete(ch);
+    // the other half on screen, next animation frame, while a card on screen is owed one (then the turns stop)
     cancelAnimationFrame(turnRaf);
-    if (due && shown.some(([ch]) => !due.has(ch)))
+    if (due && shown.some(([ch]) => owed.has(ch)))
       turnRaf = requestAnimationFrame(async () => {
         const s0 = performance.now();
         turn = k + 1;
