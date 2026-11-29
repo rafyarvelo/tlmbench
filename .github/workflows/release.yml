@@ -229,8 +229,11 @@ jobs:
               # the .msi (per machine): installed, launched, its folder on the system PATH, and off it after the uninstall
               msi=$(cygpath -w "$(ls pkg/*.msi)")
               syspath() { powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','Machine')" | tr -d '\r'; }
-              # msiexec started from bash can return before it finishes: PowerShell waits for it
-              msi_run() { powershell -NoProfile -Command "\$p = Start-Process msiexec -ArgumentList '$1','\"$msi\"','/qn','/norestart' -Wait -PassThru; exit \$p.ExitCode"; }
+              # msiexec started from bash can return before it finishes: PowerShell waits for it, with a log to show when it
+              # fails (1618: another install is running, e.g. the setup.exe's uninstaller, which goes on from a copy in %TEMP%)
+              msilog=$(cygpath -w "$RUNNER_TEMP/msi.log")
+              msi_run() { powershell -NoProfile -Command "\$p = Start-Process msiexec -ArgumentList '$1','\"$msi\"','/qn','/norestart','/l*v','\"$msilog\"' -Wait -PassThru; exit \$p.ExitCode" || { c=$?; echo "::error::msiexec $1 exited $c"; tail -40 "$RUNNER_TEMP/msi.log" | iconv -f UTF-16LE -t UTF-8 2>/dev/null || tail -40 "$RUNNER_TEMP/msi.log"; exit 1; }; }
+              powershell -NoProfile -Command "Get-Process -Name 'Au_*','un_*' -ErrorAction SilentlyContinue | Wait-Process -Timeout 120"
               msi_run /i
               exe=$(find "$(cygpath -u "$PROGRAMFILES")" "$(cygpath -u "$LOCALAPPDATA")/Programs" -maxdepth 3 -iname tlmbench-app.exe 2>/dev/null | head -1)
               [ -n "$exe" ] || { echo "::error::the .msi installed no tlmbench-app.exe under Program Files"; exit 1; }
