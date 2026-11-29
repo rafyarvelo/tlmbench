@@ -91,7 +91,8 @@ pub fn connect_gaps(trace: &Trace) -> (Trace, Vec<u32>) {
 }
 
 /// Where a follow-up view's trace starts (D-live-09): while a live view follows at a fixed zoom, the UI already holds
-/// every point up to `since` (its newest real point: not a gap's), and data only grows forward in time, so a reduced trace changes only from
+/// every point up to `since` (its newest real point: not a gap's; and no later than the end of the view it holds, whose
+/// last point may be a sample past the edge, beyond buckets it never had), and data only grows forward in time, so a reduced trace changes only from
 /// the start of the bucket that holds `since` (buckets sit on the global grid); a raw trace from `since` itself.
 pub fn tail_cut(kind: TraceKind, bucket_ns: i64, since: Timestamp) -> Timestamp {
     match kind {
@@ -485,8 +486,9 @@ mod tests {
             let a = m4(old_t, old_v, vp);
             let vb = Viewport { t0: vp.t0 + slide, t1: vp.t1 + slide, ..vp };
             let b = m4(&times, &values, vb);
-            // the UI's `since`: its newest real point (a gap point after it may lie past buckets that still fill)
-            let since = a.t.iter().zip(&a.y).rev().find(|(_, y)| !y.is_nan()).map(|(&t, _)| t);
+            // the UI's `since`: its newest real point (a gap point after it may lie past buckets that still fill), and no
+            // later than the end of the view it holds (the sample past the edge skips buckets that view never reduced)
+            let since = a.t.iter().zip(&a.y).rev().find(|(_, y)| !y.is_nan()).map(|(&t, _)| t.min(vp.t1 - 1));
             prop_assume!(since.is_some() && a.kind == b.kind);
             let since = since.unwrap();
             let (tail, _) = tail_from(&b, &[], since);

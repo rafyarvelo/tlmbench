@@ -368,8 +368,8 @@ let viewTimer = 0;
 // or a reply that can't be joined (a trace turned from raw samples into buckets as the window filled) asks for the
 // whole view again.
 
-/** Each pane's last reply (whole, or joined with the tails since) and the shape of the view it answered. */
-const held = new Map<number, { shape: string; reply: Reply }>();
+/** Each pane's last reply (whole, or joined with the tails since), the shape of the view it answered and that view's end. */
+const held = new Map<number, { shape: string; reply: Reply; t1: bigint }>();
 const shapeOf = (e: ReturnType<typeof entry>) => `${BigInt(e.t1) - BigInt(e.t0)}|${e.widthPx}|${e.channels.join(',')}|${e.rawMax}|${e.connectGaps}|${e.gapFactors.join(',')}`;
 const floorDiv = (a: bigint, b: bigint) => (a >= 0n ? a / b : -((-a + b - 1n) / b));
 
@@ -451,7 +451,10 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
   const sinceOf = new Map<number, bigint>();
   for (const e of entries) {
     const h = held.get(e.id);
-    const since = following && h && h.shape === `${f.id}|${shapeOf(e)}` ? newestReal(h.reply) : null;
+    // its newest real point, and no later than the end of the view it holds: a trace's last point can be the sample past
+    // the edge, beyond buckets that view never reduced
+    const newest = following && h && h.shape === `${f.id}|${shapeOf(e)}` ? newestReal(h.reply) : null;
+    const since = newest != null && h ? (newest < h.t1 - 1n ? newest : h.t1 - 1n) : null;
     if (since != null) {
       e.since = since.toString();
       sinceOf.set(e.id, since);
@@ -498,7 +501,7 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
           }
           reply = joined;
         }
-        if (!reply.traces.some((t) => t.coarse)) held.set(e.id, { shape: `${f.id}|${shapeOf(e)}`, reply });
+        if (!reply.traces.some((t) => t.coarse)) held.set(e.id, { shape: `${f.id}|${shapeOf(e)}`, reply, t1: BigInt(e.t1) });
         else held.delete(e.id);
         whole.set(e.id, reply);
       }
