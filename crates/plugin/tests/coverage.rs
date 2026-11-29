@@ -7,7 +7,7 @@ use tlmbench_core::timemap::TimeMap;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::payload::PayloadPlugin;
 use tlmbench_decode::plugin::DecoderPlugin;
-use tlmbench_plugin::{Limits, Loaded, WasmDecoder, WasmEstimator, WasmPayload, load_wasm};
+use tlmbench_plugin::{Limits, Loaded, Status, WasmDecoder, WasmEstimator, WasmPayload, install, load_wasm};
 use tlmbench_store::align::{EstimatorPlugin, Series};
 
 mod common;
@@ -197,4 +197,18 @@ fn a_payload_plugin_gives_its_schema_decodes_packets_and_fields_and_says_why_not
     assert_eq!(e, "can't decode this field: a packed integer is 1 to 8 bytes, not 0");
     let e = s.decode_field("pos", "{}", DType::F64, 9, 1, &data).unwrap_err();
     assert!(e.ends_with("not 9"), "{e}");
+}
+
+#[test]
+fn the_plugins_folder_lists_a_component_with_no_world_and_a_library_that_is_no_plugin_as_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let junk = format!("libjunk.{}", std::env::consts::DLL_EXTENSION);
+    std::fs::write(dir.path().join("empty.wasm"), EMPTY_COMPONENT).unwrap();
+    std::fs::write(dir.path().join(&junk), b"not a library").unwrap();
+    let got = install(Some(dir.path()), &[], &[], std::slice::from_ref(&junk)).found;
+    install(None, &[], &[], &[]);
+    let by = |file: &str| got.iter().find(|f| f.file == file).unwrap();
+    assert_eq!(by("empty.wasm").status, Status::Failed("it implements no decoder, estimator or payload world".into()));
+    // turned on, it is opened, and the system says why it can't be
+    assert!(matches!(&by(&junk).status, Status::Failed(w) if w.contains("libjunk")), "{:?}", by(&junk).status);
 }
