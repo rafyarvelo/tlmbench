@@ -68,7 +68,8 @@ try {
   a.on('pageerror', (e) => errs.push(e.message));
   if (process.env.DEBUG_BROWSER) a.on('console', (m) => console.log('console:', m.text()));
   await a.goto(url);
-  check('the page starts against the daemon', await until(a, () => !!document.getElementById('wsTabs')));
+  // (the tab bar shows before the page's keys are wired; __tlmApp comes after them)
+  check('the page starts against the daemon', await until(a, () => !!document.getElementById('wsTabs') && !!window.__tlmApp));
   await a.keyboard.press('ControlOrMeta+o');
   // a CSV goes through the import dialog first
   await until(a, () => !!document.getElementById('impGo'));

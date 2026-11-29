@@ -44,7 +44,9 @@ run(
       await p.evaluate((t) => window.__tlmApp.hoverAt(t), at(f));
     };
 
-    // what the widgets show at 0.7 without turns (and the cost of a card measured)
+    // what the widgets show at 0.7 without turns (and the cost of a card measured); the budget set out of reach, since a
+    // slow runner takes over 4 ms for 40 widgets and rightly takes turns (Linux CI, Nov 29)
+    await g(() => (window.__tlmGauges.budgetMs = 1e9));
     await hover(0.3);
     await until(() => window.__tlmGauges.turns.length > 0);
     await hover(0.7);
