@@ -95,7 +95,7 @@ instead of quietly succeeding.
 
 - **CI image**: builds `ci/Dockerfile` for amd64 and arm64 and pushes it to GHCR, tagged by a hash of its inputs, so
   it rebuilds only when a pinned version or the Dockerfile changes.
-- **linux**: `just ci-linux` inside that image: lint, tests, benchmarks run once, the prototype suite, `ro-test`
+- **linux**: `just ci-linux` inside that image: lint, the manual (its links and images checked), tests, benchmarks run once, the prototype suite, `ro-test`
   on a read-only mount, fuzz smoke, and the app built against WebKitGTK.
 - **native** (macOS, Windows): `just ci-native`: lint, tests, and the app built against WKWebView and WebView2.
 
