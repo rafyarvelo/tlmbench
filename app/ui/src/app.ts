@@ -4644,14 +4644,32 @@ async function reapplyAll(): Promise<void> {
   for (const f of files) await reapply(f);
 }
 
-/** Adds a recipe to the import profile of a CSV's header: every file with that header gets it (S5.1-10). */
-async function recipeToProfile(path: string, name: string): Promise<void> {
+/** Adds a recipe to the import profile of a CSV's header: every file with that header gets it (S5.1-10), the open ones
+ *  at once (owner, rc.3 test plan 5.3: they got it only when opened again). The paths of the open files it reaches. */
+async function recipeToProfile(path: string, name: string): Promise<string[]> {
   const f = (await invoke<Inspected[]>('import_inspect', { paths: [path] }))[0];
-  if (!f?.inspection) return;
+  if (!f?.inspection) return [path];
+  const header = f.inspection.columns.map((c) => c.source);
   const base: Profile = f.found.exact ?? profileOf[path] ?? { time: { type: 'auto' }, rate: { type: 'as_recorded' }, columns: [] };
   const profile: Profile = { ...base, recipes: [...new Set([...(base.recipes ?? []), name])] };
-  await invoke('profile_save', { header: f.inspection.columns.map((c) => c.source), profile });
+  await invoke('profile_save', { header, profile });
   profileOf[path] = profile;
+  // the open files read with the same header: every tab's files, a tab of several files' each one
+  const open = new Set<string>();
+  for (const t of tabs.list) {
+    const of = fileOf(t.key);
+    if (!of) continue;
+    if (of.members) for (const m of of.members) open.add(m.path);
+    else open.add(of.info.path);
+  }
+  open.delete(path);
+  const others = [...open];
+  if (!others.length) return [path];
+  const same = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('\u0000') === [...b].sort().join('\u0000');
+  const found = await invoke<Inspected[]>('import_inspect', { paths: others }).catch(() => [] as Inspected[]);
+  const matched = found.filter((o) => o.inspection && same(o.inspection.columns.map((c) => c.source), header)).map((o) => o.path);
+  for (const p of matched) profileOf[p] = { ...(profileOf[p] ?? profile), recipes: profile.recipes };
+  return [path, ...matched];
 }
 
 async function deriveSubmit(): Promise<void> {
@@ -4679,8 +4697,9 @@ async function deriveSubmit(): Promise<void> {
       setSetting('fileRecipesOff', swap(settings.fileRecipesOff));
     }
     if (!editingName && derive.scope === 'profile') {
-      await recipeToProfile(f.info.path, name);
-      setSetting('fileRecipes', { ...settings.fileRecipes, [f.info.path]: dedupe([...(settings.fileRecipes[f.info.path] ?? []), name]) });
+      // the files open with this header get it as this one does; reapplyAll below computes it for each
+      const reach = await recipeToProfile(f.info.path, name);
+      setSetting('fileRecipes', { ...settings.fileRecipes, ...Object.fromEntries(reach.map((p) => [p, dedupe([...(settings.fileRecipes[p] ?? []), name])])) });
     }
     if (!editingName && derive.scope === 'file') setSetting('fileRecipes', { ...settings.fileRecipes, [f.info.path]: dedupe([...(settings.fileRecipes[f.info.path] ?? []), name]) });
     // an automatic recipe on a file that had left it out comes back

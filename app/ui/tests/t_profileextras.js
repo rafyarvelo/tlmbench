@@ -14,6 +14,8 @@ run(
     await fake((set) => {
       const f = window.__tlmFake;
       f.csv('/data/solo.csv', ['t', 'a', 'b'], { unit: 's', rate: 10 });
+      f.csv('/data/solo2.csv', ['t', 'a', 'b'], { unit: 's', rate: 10 });
+      f.files['/data/solo2.csv'] = {};
       f.csv('/data/alpha_1.csv', ['when', 'p', 'q'], { unit: 's', rate: 10 });
       f.csv('/data/beta_2.csv', ['when', 'p', 'q'], { unit: 's', rate: 10 });
       for (const k of ['solo', 'alpha_1', 'beta_2']) f.files[`/data/${k}.csv`] = {};
@@ -56,6 +58,9 @@ run(
     check('the tab is named by it', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => n.textContent === 'alpha + beta')), await tabs());
     check('and the second file\'s channels read with the prefix', await until(() => /beta · /.test(document.body.innerText)), (await text('#explorer')).slice(0, 300));
 
+    // another file with solo.csv's header, open in a tab of its own (the profile opens it without asking)
+    await fake(() => window.__tlmFake.drop(['/data/solo2.csv']));
+    check('(a second file of that header opens in its own tab)', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => n.textContent === 'solo2.csv')), await tabs());
     // Derive… on a CSV offers "Files with this import profile" (S5.1-10): the recipe goes into the profile
     if (!(await visible('#explorer'))) await p.click('[data-rail="explorer"]');
     await p.click('#wsTabs .wstab .nm:text-is("solo.csv")');
@@ -69,6 +74,27 @@ run(
     await p.click('#deriveDlg input[name="rsc"][value="profile"]');
     await p.click('#deriveDlg [data-ok]');
     check('Derive… with this profile puts the recipe in the profile', await until(() => (window.__tlmFake.saved.at(-1)?.profile.recipes ?? []).includes('Ratio') && window.__tlmFake.saved.at(-1).header.join() === 't,a,b'), await fake(() => window.__tlmFake.saved.at(-1)));
+    // the open files of that header get it at once, not when opened again (owner, rc.3 test plan 5.3); others don't
+    const appliedTo = (path) => fake((path) => { const f = window.__tlmFake; const id = [...f.open].find(([, o]) => o.r?.path === path)?.[0]; return id != null && f.derivedApplied.some((d) => d.file === id && d.recipes.includes('Ratio')); }, path);
+    check('the other open file with this header computes it now, in its tab behind', (await appliedTo('/data/solo2.csv')) && ((await settingsLS()).fileRecipes?.['/data/solo2.csv'] ?? []).includes('Ratio'), [await appliedTo('/data/solo2.csv'), (await settingsLS()).fileRecipes]);
+    check('...and a file of another header does not get it', !((await settingsLS()).fileRecipes?.['/data/alpha_1.csv'] ?? []).includes('Ratio') && !(await appliedTo('/data/alpha_1.csv')));
+    await p.click('#wsTabs .wstab .nm:text-is("solo2.csv")');
+    check('...its channel list has it', await until(() => [...document.querySelectorAll('#explorer .row.chan[data-derived] .nm')].some((e) => e.textContent === 'Ratio')), await text('#explorer'));
+    await p.click('#wsTabs .wstab .nm:text-is("solo.csv")');
+    // "Any file that has these channels" reaches the open tabs too: solo2.csv is asked again, and the core adds automatic ones
+    const solo2Applies = () => fake(() => { const f = window.__tlmFake; const id = [...f.open].find(([, o]) => o.r?.path === '/data/solo2.csv')?.[0]; return f.derivedApplied.filter((d) => d.file === id).length; });
+    const n2 = await solo2Applies();
+    await p.click('#explorer .row.chan[data-ch="0"] .nm');
+    await p.click('#selBar [data-sel="derive"]');
+    await until(() => !!document.querySelector('#deriveDlg'));
+    await p.fill('#deriveDlg [data-r="name"]', 'Twice');
+    await p.fill('#deriveDlg [data-r="expr"]', 'accel_x * 2');
+    await p.click('#deriveDlg input[name="rsc"][value="auto"]');
+    await p.click('#deriveDlg [data-ok]');
+    const autoTo = async () => (await fake(() => window.__tlmFake.recipes.some((r) => r.name === 'Twice' && r.automatic))) && (await solo2Applies()) > n2;
+    let reached = false;
+    for (let k = 0; k < 60 && !reached; k++) (reached = await autoTo()) || (await p.waitForTimeout(50));
+    check('a recipe for any file with its channels is computed for the open tabs behind too', reached, await fake(() => [window.__tlmFake.recipes.map((r) => r.name), window.__tlmFake.derivedApplied.slice(-4)]));
 
     // the Recipes manager's Import profiles tab (S5.1-12): rename, recipes, the tab in front as its layout, delete
     await p.click('#exMore');
@@ -89,7 +115,7 @@ run(
     check('Delete forgets the profile', await until(() => document.querySelectorAll('#profList [data-prof]').length === 1) && !(await fake(() => Object.values(window.__tlmFake.profiles).some((x) => x.header.join() === 't,a,b'))));
   },
   {
-    files: { '/data/solo.csv': {}, '/data/alpha_1.csv': {}, '/data/beta_2.csv': {} },
+    files: { '/data/solo.csv': {}, '/data/solo2.csv': {}, '/data/alpha_1.csv': {}, '/data/beta_2.csv': {} },
     launch: null,
     settings: { workspaces: [{ schema: 1, name: 'One chart', panes: [{ channels: ['accel_x'] }] }] },
   },

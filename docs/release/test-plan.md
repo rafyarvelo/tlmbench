@@ -154,7 +154,8 @@ it to scroll. The wheel over a chart still zooms the chart. Result:
 
 **5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result:
 
-**5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. Result:
+**5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. With `flight-2.csv` open in another tab, derive
+one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result:
 
 **5.4** Events: add an event by hand; the flight-1 events from the folder (Takeoff, Hard turn) show with a tag saying
 they're from the folder, and say why they can't be edited. Result:
