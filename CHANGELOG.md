@@ -2,6 +2,37 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.0.0-rc.4
+
+The fourth release candidate: fixes from testing rc.3 on macOS, the owner's decisions of Nov 28 and 29, and the last
+parts of the design that were missing. A pre-release; the Python package is not published to PyPI.
+
+- The stack of panes has a scroll bar you can see and drag.
+- Checks: a check's editor has Set as limit, which writes its threshold as the channel's limit.
+- The Report runs several check sets at once (the Sets menu): each set's groups side by side, a file's result the worst
+  of its sets', the CSV with a `set` column. A wide grid scrolls sideways with the file names and the header in place.
+- Recipes kept for files with an import profile reach every open tab of that profile when saved.
+- Right-click menus wherever there are actions: a chart's plot (cursors at the pointer, a marker, Fit, Back, then the
+  pane's menu), a gauge, a table's column header, an event, a channel folded into a pane's +N list; the window shows
+  no Reload menu of its own.
+- Save the view as an image draws the panes as laid out, every kind of view included.
+- Gauges: when a frame of widgets would take over 4 ms, the widgets on screen update in turns (half each frame).
+- Live: while following, only the newest buckets are sent and appended to what each pane holds.
+- The Checks pane keeps its own height and scrolls; a set or a group folds to one line with its counts, and with no
+  channels it says "Every check". In Rules & checks a check's right-click moves it to another set, with Undo.
+- Windows: the installers put the command line on PATH (setup.exe for you, the .msi for every user) and the uninstalls
+  take it off.
+- Fixes: a tab of several files kept saying "Reading 0%"; a menu click and its shortcut together ran a command twice;
+  a table's ▲ ▼ restarted from the top after a while; Gauges' Range… showed ranges two ways; an HTML export's viewer
+  offered marker and rule buttons that did nothing; browser-only mode offered exports and channel settings it can't do
+  (the manual's browser chapter lists what the browser builds leave out); a double-click on a plot fits again; files in
+  browser-only mode stayed at "Reading 0%", and its Reset app… failed; the descriptor form's + Add field could rename
+  another field; a relative time before the start read "+-5 s" in the command line's output.
+- Tests: golden output for the command line and Python, golden images of the charts, and the app's self-test in its
+  real window on macOS, Windows and Linux in CI.
+- [System requirements](docs/install.md#system-requirements), and a software bill of materials
+  (`TelemetryBench-<version>-sbom.cdx.json`) with each release.
+
 ## 1.0.0-rc.3
 
 The third release candidate: fixes to the browser builds (browser-only mode and HTML exports), found on a phone. A
