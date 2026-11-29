@@ -5134,6 +5134,32 @@ function imageSvg(g: ImageRegion): string {
   return svg.doc(g.w, g.h, parts);
 }
 
+/** Save in a browser: the image as a download named `name`. */
+async function imageDownload(g: ImageRegion, name: string): Promise<void> {
+  const o = settings.exportImage;
+  img.busy = true;
+  try {
+    const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: o.format === 'png' ? 'image/png' : 'image/svg+xml' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    const n = g.panes.length;
+    img.result = `Saved ${name} (${n} pane${n === 1 ? '' : 's'}${g.cut ? ', as far as the window shows them' : ''}) to your downloads.`;
+    img.open = false;
+    note(img.result);
+    ui.noteOk = true;
+  } catch (e) {
+    img.error = `Couldn't save the image: ${e}`;
+  } finally {
+    img.busy = false;
+  }
+}
+
 /** Save: asks where, then writes the image the core gives no part in: the page makes it and the core writes the bytes. */
 async function imageGo(): Promise<void> {
   const o = settings.exportImage;
@@ -5146,6 +5172,8 @@ async function imageGo(): Promise<void> {
   img.error = '';
   img.result = '';
   const name = `${img.base}${o.what === 'all' ? '' : `-pane-${stack.sel + 1}`}.${o.format}`;
+  // a browser tab or an export's viewer can't ask where: the image is a download (the browser's own folder)
+  if (ui.browserOnly || ui.viewer) return imageDownload(region, name);
   const path = await saveDialog({ defaultPath: name, filters: [{ name: o.format === 'png' ? 'PNG image' : 'SVG drawing', extensions: [o.format] }] });
   if (!path) return;
   img.busy = true;

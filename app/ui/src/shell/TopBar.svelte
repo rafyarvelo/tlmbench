@@ -492,8 +492,13 @@
       anchor={exportBtn}
       onclose={() => (exporting = false)}
       items={[
-        { label: 'Export to HTML…', tip: 'A page anyone can open, with nothing to install', data: { xm: 'html' }, run: actions.htmlOpen },
-        { label: 'Export data…', tip: 'CSV, Parquet, HDF5, MAT or Arrow, for other tools', data: { xm: 'data' }, run: actions.exportOpen },
+        // a browser tab's core has no exporters: the image, which the page makes itself, is all it offers
+        ...(ui.browserOnly
+          ? []
+          : [
+              { label: 'Export to HTML…', tip: 'A page anyone can open, with nothing to install', data: { xm: 'html' }, run: actions.htmlOpen },
+              { label: 'Export data…', tip: 'CSV, Parquet, HDF5, MAT or Arrow, for other tools', data: { xm: 'data' }, run: actions.exportOpen },
+            ]),
         { label: 'Save the view as an image…', tip: 'PNG or SVG of the panes', data: { xm: 'image' }, disabled: !stack.panes.length, run: actions.imageOpen },
       ]}
     />

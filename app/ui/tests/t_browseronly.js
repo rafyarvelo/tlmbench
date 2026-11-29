@@ -263,6 +263,17 @@ try {
   const mm = await p.$$eval('.moremenu .mi', (e) => e.map((x) => x.textContent ?? ''));
   check('⋯ has no Link views (a tab has one window)', mm.length > 0 && !mm.some((t) => /Link/.test(t)), mm);
   await p.keyboard.press('Escape');
+  // Export: the page's core has no export commands (they offered Export to HTML and Export data and failed); the image is
+  // the page's own, saved as a download
+  await p.click('#b-export');
+  const xm = await p.$$eval('.exportmenu .mi', (e) => e.map((x) => x.dataset.xm));
+  check('Export offers only Save the view as an image (Export to HTML and Export data need the app)', xm.join() === 'image', xm);
+  await p.click('.exportmenu [data-xm="image"]');
+  await until(() => !!document.querySelector('#imageDlg'));
+  const errsAt = errs.length;
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('#imGo')]);
+  check('Save downloads the image (a PNG named for the file)', !!dl && /\.png$/.test(dl.suggestedFilename()), dl?.suggestedFilename());
+  check('...and says so, with no error', await until(() => !document.querySelector('#imageDlg') && /Saved .*\.png/.test(document.querySelector('#wsNote')?.textContent ?? '')) && errs.length === errsAt, [await p.$eval('#wsNote', (e) => e.textContent).catch(() => null), errs.slice(errsAt)]);
   await p.click('#stack [data-vmenu]');
   const vm = await p.$$eval('.viewmenu .mi', (e) => e.map((x) => x.textContent ?? ''));
   check('a pane\'s view menu has no Checks', vm.length > 0 && !vm.some((t) => /^Checks/.test(t)) && vm.some((t) => /Chart/.test(t)), vm);

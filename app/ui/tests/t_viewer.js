@@ -81,6 +81,16 @@ try {
     await p.keyboard.press('Escape');
     return gone;
   })());
+  // Save the view as an image: a viewer can't ask where, so the image is a download (it had no command to write with)
+  await p.click('#b-more');
+  await p.click('.moremenu [data-more="exportimage"]');
+  await until(() => !!document.querySelector('#imageDlg'));
+  {
+    const at = errs.length;
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('#imGo')]);
+    check('Save the view as an image downloads a PNG', !!dl && /\.png$/.test(dl.suggestedFilename()), dl?.suggestedFilename());
+    check('...and closes, saying so, with no error', await until(() => !document.querySelector('#imageDlg') && /Saved .*\.png/.test(document.querySelector('#wsNote')?.textContent ?? '')) && errs.length === at, errs.slice(at));
+  }
   await p.click('[data-rail="checks"]');
   check('the checks summary shows the set and its failure', await until(() => /Test limits/.test(document.querySelector('#checksBody')?.textContent ?? '') && /1 failed/.test(document.querySelector('#checksBody')?.textContent ?? '')), await p.$eval('#checksBody', (b) => b.textContent).catch(() => null));
   check('without the buttons that make sets', !(await p.isVisible('[data-cnew]')));
