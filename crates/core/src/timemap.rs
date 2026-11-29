@@ -98,7 +98,8 @@ impl TimeMap {
                 let i = k.partition_point(|p| from(p) <= x).clamp(1, n - 1);
                 let (a, b) = (&k[i - 1], &k[i]);
                 let (dx, dy) = (from(b) as i128 - from(a) as i128, to(b) as i128 - to(a) as i128);
-                to(a) as i128 + scale(x as i128 - from(a) as i128, dy, dx)
+                // saturating: scale() itself saturates at the ends of i128 for a step as steep as the knots allow
+                (to(a) as i128).saturating_add(scale(x as i128 - from(a) as i128, dy, dx))
             }
         };
         y.clamp(i64::MIN as i128, i64::MAX as i128) as i64
@@ -321,6 +322,17 @@ mod tests {
         assert_eq!(steep.apply(i64::MAX), i64::MAX);
         assert_eq!(steep.apply(i64::MIN), i64::MIN);
         assert_eq!(steep.nudged(i64::MAX).knots[1].1, i64::MAX);
+    }
+
+    /// A step down as steep as the knots allow: the shared time saturates at i64::MIN as it does at i64::MAX (a sum in
+    /// 128 bits overflowed below, found by the coverage pass, Nov 29: debug builds panicked, release wrapped).
+    #[test]
+    fn a_huge_step_saturates_downwards_too() {
+        use super::TimeMap;
+        let m = TimeMap::new(vec![(i64::MAX - 1, i64::MIN), (i64::MAX, i64::MAX)]).unwrap();
+        assert_eq!(m.apply(i64::MIN), i64::MIN);
+        assert_eq!(m.apply(i64::MAX), i64::MAX);
+        assert_eq!(m.apply(i64::MAX - 1), i64::MIN);
     }
 
     use super::*;
