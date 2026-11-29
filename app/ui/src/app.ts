@@ -5485,7 +5485,8 @@ stackEl.addEventListener('dblclick', (e) => {
   const key = hit && axisAt(hit);
   // on a y-axis: back to fitting what's in view
   if (hit && key) setAxis(hit.i, key, { range: undefined, min: undefined, max: undefined });
-  else if (settings.dblFit && (e.target as HTMLElement).closest('.plot')) fit();
+  // on the plot (by position too: a press there captures the pointer, so the double-click lands on the stack)
+  else if (settings.dblFit && (hit || (e.target as HTMLElement).closest('.plot'))) fit();
 });
 
 stackEl.addEventListener(
