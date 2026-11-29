@@ -205,7 +205,7 @@
     ['cache', 'Cache', 'File summaries; rebuilt when a file opens'],
   ];
   /** A browser tab has no recipes, checks, layouts, events or alignments to reset (they come after v1). */
-  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['recipes', 'checks', 'layouts', 'events', 'alignments'].includes(k)) : RESET_ALL;
+  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['profiles', 'recipes', 'checks', 'layouts', 'events', 'alignments'].includes(k)) : RESET_ALL;
   let resetAsk = $state<Set<string> | null>(null);
 </script>
 

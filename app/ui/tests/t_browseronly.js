@@ -286,8 +286,13 @@ try {
   await p.click('[data-rail="settings"]');
   await p.click('#setResetApp');
   const rs = await p.$$eval('.rrow', (e) => e.map((x) => x.textContent ?? ''));
-  check('Reset app lists none of what comes after v1', !rs.some((t) => /Recipes|Rules and checks|Layouts|Your events|Alignments/.test(t)), rs);
-  await p.click('.dlg .dclose');
+  check('Reset app lists none of what comes after v1, nor import profiles (a tab keeps none)', !rs.some((t) => /Import profiles|Recipes|Rules and checks|Layouts|Your events|Alignments/.test(t)), rs);
+  // what it starts with ticked resets with no error (rc.4 browser plan A1.2: "reset_app is not available here"); settings and
+  // the cache left as they are for the rest of this test
+  await p.click('#resetDlg [data-reset="settings"]');
+  await p.click('#resetDlg [data-reset="cache"]');
+  await p.click('#resetGo');
+  check('...and Reset goes through with what it starts with ticked', await until(() => /^Reset:/.test(document.querySelector('#wsNote')?.textContent ?? '')), await p.$eval('#wsNote', (e) => e.textContent).catch(() => null));
   await p.click('[data-rail="explorer"]');
 
   // a big file: the page keeps answering while it is read (frames keep coming), and it opens
