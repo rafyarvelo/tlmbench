@@ -8,17 +8,17 @@ Each item says who placed it here and when.
 
 The design promises a tab that opens raw files dropped on it, with descriptors and WASM plugins working there, and its
 cache in the browser's private storage; the owner added read-only folders, as the prototype has (sheet F2). Those are v1
-(ledger S5.10-04, D-brow-01 to D-brow-10). The release plan's earlier wording also asked for these, which the design
-doesn't promise for a tab; they wait until after v1, and a tab leaves them out (hidden, not greyed) until then:
+(ledger S5.10-04, D-brow-01 to D-brow-10). What a browser page leaves out until after v1 (several files in one tab,
+derived channels, events, rules and checks, saved layouts, scale and missing values, a folder's recipes and sets, a phone
+layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
+is the one list (owner, Nov 28). Notes for whoever builds them:
 
-- Several files in one tab, with the time map and the alignment methods (the simple ones need no data; Sync points, Event
-  matching, Cross-correlation, Time channel and estimator plugins need `tlmbench_store::align` in WASM). Found Nov 15:
-  `browser-only.ts` doesn't wire `group_set`, `group_state` and `group_map` as `viewer.ts` does, and `align_estimate` is
-  not in the WASM core.
-- Derived channels (the expression crate is already in the WASM core), events (your markers and ranges, kept in the
-  browser), rules and checks.
-- Layouts saved in the browser.
-- A phone layout (the prototype's `t_phone`; release review decision 8).
+- Several files in one tab: `browser-only.ts` doesn't wire `group_set`, `group_state` and `group_map` as `viewer.ts`
+  does, and `align_estimate` (Sync points, Event matching, Cross-correlation, Time channel, estimator plugins) needs
+  `tlmbench_store::align` in the WASM core (found Nov 15). The simple methods need no data.
+- Derived channels: the expression crate is already in the WASM core. Scale, offset and missing values need
+  `adjust_apply` there (found Nov 28: the channel settings offered them and failed).
+- A phone layout: the prototype's `t_phone` (release review decision 8).
 
 ## Distribution (owner, Nov 15)
 

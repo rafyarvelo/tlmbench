@@ -28,7 +28,7 @@ Writes the panes as they look now (traces, axes, cursors and markers, in the cur
 - **What**: **Every pane** (one image of all of them) or **The selected pane** (the file is named `<name>-pane-<n>`).
 - **Size** (PNG only): **As on screen** or **Twice as sharp**. The default is twice as sharp.
 
-Press **Save…** and choose where. This also works in an HTML export's viewer.
+Press **Save…** and choose where. The picture is the panes as they are laid out on screen, every view included (charts, tables, gauges, XY and the others); a code widget is drawn as a note, since its frame can't be read. A layout taller than the window is pictured as far as the window shows it. In an HTML export's viewer and in browser-only mode, **Save…** saves the image as a download.
 
 ## Export to HTML…
 
@@ -67,7 +67,7 @@ The export carries the tab's panes as the opening layout. Widgets of your own tr
 
 ### The viewer
 
-The viewer is the app's own interface, reduced to what a static page can do. It opens **Locked**: the time view and the panes are held, so a reader can't lose the view you chose. The header shows a closed lock while it is locked, and the export's file and date. Press **Unlock** (or **L**) to zoom, pan and rearrange freely; reloading locks it again, and nothing is saved. Anything that needs the app is left out, not greyed: saving, sharing, live sources, adding events or checks.
+The viewer is the app's own interface, reduced to what a static page can do. It opens **Locked**: the time view and the panes are held, so a reader can't lose the view you chose. The header shows a closed lock while it is locked, and the export's file and date. Press **Unlock** (or **L**) to zoom, pan and rearrange freely; reloading locks it again, and nothing is saved. Anything that needs the app is left out, not greyed: saving, sharing, live sources, adding events or checks. [What the browser builds don't do](18-browser-only.md#what-the-browser-builds-dont-do) has the whole list.
 
 ![An HTML export, opened from a static server](../images/app-viewer.png)
 

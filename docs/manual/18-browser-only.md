@@ -18,17 +18,45 @@ The parse runs in a Worker, so a big file doesn't freeze the tab. What was read 
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab.
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
 
-## What needs the app
+## What the browser builds don't do
 
-A tab shows only controls that can act. These need the app, and are left out:
+This is the one complete list. It covers both browser builds: browser-only mode (this chapter) and the viewer of an HTML export ([Exporting](12-exporting.md)). A browser build shows only controls that can act: what isn't on this list works as in the app. Each item says whether it **needs the app** (a browser page can't do it) or comes **after v1** (planned for a browser page, not in this release).
 
-- Live sources, recording, and browser access.
-- Native plugins.
-- Writing shared configuration: **Share…**, **Save** and **Export file…**.
+### Browser-only mode
 
-These come after v1, and are left out for now: several files in one tab with alignment, derived channels, events, rules and checks, and saved layouts. In the tab that means no Live, Layouts or Rules & checks in the rail; no **Derive**, **Compare**, **Open together** or **Add to tab**; and no Checks view for a pane. **Settings** leaves out what it can't do.
+Needs the app:
+
+- **Live sources**: connecting, recording a session, triggers and file playback as a live source. No Live in the rail.
+- **Writing anything beside your data**: Share…, Save and Export file… in the tab menu, and sharing a descriptor to the folder. A folder is read-only in a tab.
+- **Native plugins**. WASM decoder and payload plugins work.
+- **Export to HTML** and **Export data**. Save the view as an image works, and saves as a download.
+- **Windows**: more than one window, dragging a tab out, linking time views or cursors between windows. A tab can't be dragged between browser tabs.
+- **Browser access** (another browser showing the app's core), the menu bar, Install command-line tool, opening files from the file manager (Open With, double-click).
+- **Showing the cache in the file manager**. Settings › Clear cache empties it.
+
+After v1 (owner, Nov 15, 2026):
+
+- **Several files in one tab**: Add to tab, Open together, Compare runs, alignment and its methods. A packet file with several types opens a tab per type.
+- **Derived channels**: Derive…, recipes and import profiles that add channels.
+- **Events**: the Events panel and event markers. Events from a recording's own file aren't shown either.
+- **Rules and checks**: Rules & checks in the rail, the Checks view of a pane, Mark when… and Add check…, the Report.
+- **Saved layouts**: Layouts in the rail, Save as…, the + menu's layouts; a folder's shared views. A tab keeps the panes its file opened with.
+- **Scale, offset and missing values** in a channel's settings (the stored values are shown as read).
+- **A folder's recipes, check sets, layouts and events** in its `.tlmbench/` (its categories, widgets, icons, decoders and plugins are used).
+- **A phone layout**: the page works on a phone, laid out as on a computer.
+
+### The HTML export viewer
+
+An export is a finished picture of a recording: the viewer edits nothing. Besides what browser-only mode can't do, it leaves out:
+
+- **Opening other files**, the start page and new tabs. It opens what the export holds.
+- **Editing**: layouts (it opens Locked; Unlock rearranges panes for this visit only), channels' display settings, events, rules and checks, derived channels. Derived channels the layout shows were computed when the export was made.
+- **Exporting again**. Save the view as an image works, and saves as a download.
+- **Settings beyond the look**: event categories, icons, plugins, import profiles, the cache and Reset app….
+
+Pan, zoom, Back and Fit, cursors and Measure, Play, the pane views, events with their category chips, the checks summary and a table's sort and filter work as in the app.
 
 ## Hosting it
 

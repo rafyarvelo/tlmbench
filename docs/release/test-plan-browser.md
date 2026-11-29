@@ -7,6 +7,9 @@ HTML export viewer, and the copy on GitHub Pages. The main plan (`test-plan.md`)
 After `Result:` write **P** (pass) or **F** (fail); add a few words only for an F. Skip an item that doesn't apply by
 writing **–**. Items marked *(known on rc.2)* failed there and are fixed for the next candidate: on rc.2 an F is expected.
 
+What the browser builds leave out on purpose is listed in the manual, `docs/manual/18-browser-only.md`, "What the browser
+builds don't do" (the one list): a control left out there is expected to be missing, not an F.
+
 **Browsers:** (which, and their versions)
 **Release:** (e.g. 1.0.0-rc.2)
 

@@ -22,8 +22,9 @@ folder's), and WASM decoder and payload plugins in the browser's own engine, in 
 limits.
 
 **What a tab leaves out:** what needs the app (live sources, native plugins, browser access, recording, writing shared
-configuration), and what comes after v1 (several files in one tab with alignment, derived channels, events, rules and
-checks, layouts: `docs/post-v1.md`). A tab doesn't show a button that can't act.
+configuration, exporting data or HTML), and what comes after v1 (several files in one tab with alignment, derived
+channels, events, rules and checks, layouts, scale and missing values). The manual's "What the browser builds don't do"
+(`docs/manual/18-browser-only.md`) is the one complete list. A tab doesn't show a button that can't act.
 In the page that means: no Live, Layouts or Rules & checks in the rail; no Derive, Compare, Open together, Add to tab,
 Open with layout, Mark when or Add check; no Save, Share or Export file in the tab menu (a tab keeps no layouts); no
 Checks view for a pane; the Events panel lists but has no Marker, Range or Rules; Settings leaves out what it can't do.
