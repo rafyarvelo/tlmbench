@@ -220,6 +220,8 @@ impl<C: Channels> Channels for Adjusted<C> {
 }
 
 #[cfg(test)]
+// a mask of one run is meant (`vec![1..2]`), not a vector of the numbers 1 and 2
+#[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use std::sync::Mutex;
 

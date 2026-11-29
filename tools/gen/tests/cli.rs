@@ -37,8 +37,20 @@ fn f32s(bytes: &[u8]) -> Vec<f32> {
 fn a_tlm_has_the_samples_channels_rate_and_start_asked_for() {
     let dir = tempfile::tempdir().unwrap();
     let o = run_gen(&[
-        "--samples", "50", "--channels", "3", "--rate", "100", "--format", "tlm", "--out", s(dir.path()),
-        "--name", "a", "--start", "2026-01-01T00:00:10Z",
+        "--samples",
+        "50",
+        "--channels",
+        "3",
+        "--rate",
+        "100",
+        "--format",
+        "tlm",
+        "--out",
+        s(dir.path()),
+        "--name",
+        "a",
+        "--start",
+        "2026-01-01T00:00:10Z",
     ]);
     assert!(o.status.success(), "{}", stderr(&o));
     assert!(stdout(&o).contains("a.tlm"), "{}", stdout(&o));
@@ -60,7 +72,20 @@ fn a_tlm_has_the_samples_channels_rate_and_start_asked_for() {
 fn the_same_seed_writes_the_same_bytes_and_another_seed_differs() {
     let dir = tempfile::tempdir().unwrap();
     for (name, seed) in [("a", "5"), ("b", "5"), ("c", "6")] {
-        let o = run_gen(&["--samples", "200", "--rate", "100", "--format", "tlm,csv", "--out", s(dir.path()), "--name", name, "--seed", seed]);
+        let o = run_gen(&[
+            "--samples",
+            "200",
+            "--rate",
+            "100",
+            "--format",
+            "tlm,csv",
+            "--out",
+            s(dir.path()),
+            "--name",
+            name,
+            "--seed",
+            seed,
+        ]);
         assert!(o.status.success(), "{}", stderr(&o));
     }
     let r = |n: &str| std::fs::read(dir.path().join(n)).unwrap();
@@ -73,7 +98,20 @@ fn the_same_seed_writes_the_same_bytes_and_another_seed_differs() {
 #[test]
 fn a_csv_has_a_header_with_units_and_one_row_per_sample_at_the_rate() {
     let dir = tempfile::tempdir().unwrap();
-    let o = run_gen(&["--samples", "30", "--channels", "2", "--rate", "10", "--format", "csv", "--out", s(dir.path()), "--name", "c"]);
+    let o = run_gen(&[
+        "--samples",
+        "30",
+        "--channels",
+        "2",
+        "--rate",
+        "10",
+        "--format",
+        "csv",
+        "--out",
+        s(dir.path()),
+        "--name",
+        "c",
+    ]);
     assert!(o.status.success(), "{}", stderr(&o));
     let text = std::fs::read_to_string(dir.path().join("c.csv")).unwrap();
     let lines: Vec<_> = text.lines().collect();
@@ -100,7 +138,11 @@ fn a_csv_and_a_tlm_of_one_seed_hold_the_same_values() {
     let (start, _) = reference::read_header(&bytes).unwrap();
     let tlm = f32s(&bytes[start..]);
     let text = std::fs::read_to_string(dir.path().join("x.csv")).unwrap();
-    let csv: Vec<f32> = text.lines().skip(1).flat_map(|l| l.split(',').skip(1).map(|v| v.parse().unwrap()).collect::<Vec<f32>>()).collect();
+    let csv: Vec<f32> = text
+        .lines()
+        .skip(1)
+        .flat_map(|l| l.split(',').skip(1).map(|v| v.parse().unwrap()).collect::<Vec<f32>>())
+        .collect();
     assert_eq!(csv.len(), tlm.len());
     for (a, b) in csv.iter().zip(&tlm) {
         assert!((a - b).abs() < 1e-4, "{a} vs {b}");
@@ -143,7 +185,20 @@ fn a_sample_rate_that_does_not_divide_a_second_still_gives_exact_nanosecond_time
 #[test]
 fn a_start_before_1970_writes_a_negative_time() {
     let dir = tempfile::tempdir().unwrap();
-    let o = run_gen(&["--samples", "2", "--rate", "1", "--format", "csv", "--out", s(dir.path()), "--name", "n", "--start", "1969-12-31T23:59:59Z"]);
+    let o = run_gen(&[
+        "--samples",
+        "2",
+        "--rate",
+        "1",
+        "--format",
+        "csv",
+        "--out",
+        s(dir.path()),
+        "--name",
+        "n",
+        "--start",
+        "1969-12-31T23:59:59Z",
+    ]);
     assert!(o.status.success(), "{}", stderr(&o));
     let text = std::fs::read_to_string(dir.path().join("n.csv")).unwrap();
     let times: Vec<_> = text.lines().skip(1).map(|l| l.split(',').next().unwrap()).collect();
@@ -154,8 +209,20 @@ fn a_start_before_1970_writes_a_negative_time() {
 fn every_packet_format_writes_a_bin_and_a_descriptor_that_reads_back_the_records() {
     let dir = tempfile::tempdir().unwrap();
     let o = run_gen(&[
-        "--samples", "25", "--channels", "2", "--rate", "100", "--per-packet", "10", "--format", "packets,zstd,lz4,gzip",
-        "--out", s(dir.path()), "--name", "p",
+        "--samples",
+        "25",
+        "--channels",
+        "2",
+        "--rate",
+        "100",
+        "--per-packet",
+        "10",
+        "--format",
+        "packets,zstd,lz4,gzip",
+        "--out",
+        s(dir.path()),
+        "--name",
+        "p",
     ]);
     assert!(o.status.success(), "{}", stderr(&o));
     for f in ["packets", "zstd", "lz4", "gzip"] {
@@ -280,7 +347,18 @@ fn verify_accepts_a_tailed_recording_of_an_append_file_and_names_the_first_wrong
     let dir = tempfile::tempdir().unwrap();
     let csv = dir.path().join("log.csv");
     let (tlm, bad) = (dir.path().join("t.tlm"), dir.path().join("bad.tlm"));
-    let o = run_gen(&["--append", s(&csv), "--channels", "2", "--rate", "100", "--seconds", "0.2", "--descriptor-out", s(&csv.with_extension("toml"))]);
+    let o = run_gen(&[
+        "--append",
+        s(&csv),
+        "--channels",
+        "2",
+        "--rate",
+        "100",
+        "--seconds",
+        "0.2",
+        "--descriptor-out",
+        s(&csv.with_extension("toml")),
+    ]);
     assert!(o.status.success(), "{}", stderr(&o));
     tailed_tlm(&csv, &tlm, None);
     tailed_tlm(&csv, &bad, Some(7));
@@ -288,7 +366,10 @@ fn verify_accepts_a_tailed_recording_of_an_append_file_and_names_the_first_wrong
     let o = run_gen(&["--verify", s(&tlm), "--rate", "100", "--expect", "20"]);
     assert_eq!(o.status.code(), Some(0), "{}{}", stdout(&o), stderr(&o));
     let r = json(&o);
-    assert_eq!((r["records"].clone(), r["ok"].clone(), r["first_mismatch"].clone()), (20.into(), true.into(), serde_json::Value::Null));
+    assert_eq!(
+        (r["records"].clone(), r["ok"].clone(), r["first_mismatch"].clone()),
+        (20.into(), true.into(), serde_json::Value::Null)
+    );
 
     let o = run_gen(&["--verify", s(&bad), "--rate", "100"]);
     assert_eq!(o.status.code(), Some(1));
@@ -470,7 +551,18 @@ fn help_lists_the_options_the_gates_use() {
     let o = run_gen(&["--help"]);
     assert!(o.status.success());
     let h = stdout(&o);
-    for flag in ["--samples", "--size", "--channels", "--rate", "--format", "--out", "--send", "--append", "--verify", "--descriptor-out"] {
+    for flag in [
+        "--samples",
+        "--size",
+        "--channels",
+        "--rate",
+        "--format",
+        "--out",
+        "--send",
+        "--append",
+        "--verify",
+        "--descriptor-out",
+    ] {
         assert!(h.contains(flag), "{flag} missing");
     }
 }

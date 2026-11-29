@@ -344,6 +344,7 @@ mod tests {
         let held = hold_all(&all, 0, 1);
         let c = Chunked { base: &all[..], held: &held };
         let d = c;
+        #[allow(clippy::clone_on_copy)] // the Clone impl itself, on purpose
         let e = c.clone();
         assert_eq!((d.len(), e.len(), c.len()), (10, 10, 10));
         assert_eq!(e.get(7), 7.0);
