@@ -70,14 +70,3 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   files in it and win over yours, as its other shared kinds do (read-only folders, Share writing only what changed). Per
   import profile and per file were weighed: a profile doesn't tell identical loggers apart, and per file shares nothing.
   Today: set them for the files in front, or derive a renamed copy of the channel for a second set.
-
-## The design's sentences accepted as built for v1 (owner, Nov 29)
-
-- **Live views append the buckets that changed** (D-live-09). v1 sends the whole view at 30 Hz while following, and Gate 3
-  passes. Incremental buckets would cut the core's work and the IPC per frame for wide views of fast channels.
-- **Golden image tests** (D-test-02). v1's UI tests check behaviour and state, and
-  the owner's passes check pixels. Golden images would render known series headlessly and compare pixels within a
-  tolerance, per webview.
-- **The UI tests in each webview** (D-test-05). v1 builds the app against WebView2, WKWebView and WebKitGTK in CI,
-  launches each installed app in the smoke test, and runs the UI tests in Chromium. Running them in each webview needs a
-  driver per webview (WebKitGTK's WebDriver on Linux, msedgedriver for WebView2; Playwright's WebKit crashed on the M1).

@@ -11,6 +11,8 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 | Golden output: `convert`, `check`, `derive` and the bindings, byte for byte (`TLMBENCH_BLESS=1` stores them again; read the diff) | `just test` | `cli/tests/golden.rs`, `cli/tests/golden/` |
 | The app's UI tests (Chromium, a fake core) | `just app-test [t_name …]` | `app/ui/tests` |
 | The UI against the real daemon | `t_browser` and the `t_*real*` tests, in the same run | `app/ui/tests` |
+| Golden images: plot areas drawn through WebGL, pixel by pixel (`TLMBENCH_BLESS=1 ./run.sh t_golden` stores them again; look at each) | `just app-test t_golden` | `app/ui/tests/golden` |
+| The app's self-test in its real window, on this system's webview (WKWebView, WebView2, WebKitGTK) with the real core | `just app-build app-selftest` | `app/ui/src/selftest.ts`, `tools/selftest.py` |
 | The prototype's tests | `just proto-test [t_name …]` | `prototype/tests` |
 | Lint, formatting, the reference pages, licences | `just lint` | |
 | Fuzzing | `just fuzz-smoke [secs]`, `just fuzz <crate> <target>` | `crates/*/fuzz` |
