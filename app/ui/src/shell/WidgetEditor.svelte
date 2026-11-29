@@ -144,6 +144,8 @@
   .wbody {
     display: grid;
     grid-template-columns: 210px 1fr;
+    /* the row is the dialog's height, not its content's, so the form scrolls inside it (rc.3 test plan 7.3) */
+    grid-template-rows: minmax(0, 1fr);
     gap: 12px;
     flex: 1;
     min-height: 0;
@@ -227,6 +229,10 @@
     min-height: 0;
     overflow-y: auto;
     padding-right: 2px;
+  }
+  /* the form scrolls; its rows keep their height (the preview was squashed and its widget spilled out: rc.3 test plan 7.3) */
+  .wform > :global(*) {
+    flex: none;
   }
   fieldset {
     display: flex;
@@ -384,6 +390,7 @@
   @media (max-width: 640px) {
     .wbody {
       grid-template-columns: 1fr;
+      grid-template-rows: none;
       overflow-y: auto;
     }
   }

@@ -61,6 +61,14 @@ run(
     await p.click('[data-waddparam]');
     await p.fill('[data-wparam="0"] input[aria-label="Name"]', 'scale');
     await p.fill('[data-wparam="0"] input[aria-label="Default"]', '2');
+    // a form taller than the dialog scrolls; the preview keeps its height and its widget stays inside it (rc.3 test plan 7.3)
+    check('the preview holds its widget when the form is taller than the dialog, and the form stays inside the dialog', await until(() => {
+      const b = document.querySelector('[data-wprev]');
+      const f = b?.querySelector('iframe');
+      const form = document.querySelector('#widgetDlg .wform').getBoundingClientRect();
+      const dlg = document.querySelector('#widgetDlg').getBoundingClientRect();
+      return !!f && f.getBoundingClientRect().bottom <= b.getBoundingClientRect().bottom + 0.5 && b.scrollHeight <= b.clientHeight + 1 && form.bottom <= dlg.bottom;
+    }), await p.$eval('[data-wprev]', (b) => [b.scrollHeight, b.clientHeight, b.querySelector('iframe')?.getBoundingClientRect().bottom, b.getBoundingClientRect().bottom]));
     // switching kind keeps what the other kind had until Save
     await p.click('[data-wkind="svg"]');
     check('a code widget switched to SVG gets an SVG', await until(() => !!document.querySelector('[data-wsvg]') && !document.querySelector('[data-wcode]')));
