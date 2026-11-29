@@ -152,53 +152,53 @@ No keeps it. Result: Pass
 **6.1** Right-click `flight-2.csv` › Add to this tab (with flight-1 open): channels read `name·2`; Alignment offers
 Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result: Pass, but it seemed to default to Align starts on it's own? (OK if that's true, just curious)
 
-**6.2** A Table with a channel from each file: sort and filter by the second file's column. Result: Pass, but FAIL on an unrelated bug that showed "Reading 0%" always on the first pane
+**6.2** A Table with a channel from each file: sort and filter by the second file's column. Result: Pass, but FAIL on an unrelated bug that showed "Reading 0%" always on the first pane. An unrelated note is that when channels are in the "+N" section of a pane header they are not trial to close because it has no "x" in the additional channels dialog and there is no context menu option to remove the channel with a right-click.
 
-**6.3** An XY of file 1's channel against file 2's: a line on the shared timeline. Result:
+**6.3** An XY of file 1's channel against file 2's: a line on the shared timeline. Result: Pass. 
 
 ## 7. Widgets and gauges
 
 **7.1** A Gauges pane: add widgets; ⋯ › Range… asks for "min, max" in the app's dialog and the widget follows.
-Result:
+Result: Pass. Maybe a little confusing that the input uses a comma separator (",") but the automatic range shows a "-" separator 
 
-**7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result:
+**7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result: Pass for asking, but FAIL on the code widget itself with the error: Widget error: Unexpected keyword 'export'
 
 **7.3** Your widgets ▸ › New or edit widgets…: add an SVG and a code widget, rename one, add an input, Duplicate,
-Delete, Edit as JSON and back, Save; the preview follows. Result:
-
-**7.4** Settings › Icons: paste an SVG; a preview shows. Result:
+Delete, Edit as JSON and back, Save; the preview follows. Result: Pass, but a weird render issue on the preview of the widget as it spills off the dialog
+ 
+**7.4** Settings › Icons: paste an SVG; a preview shows. Result: Pass
 
 ## 8. Live
 
 **8.1** In a terminal: `python3 make.py send`. In the app: Connect › TCP, `127.0.0.1:5555`, descriptor
-`other/.tlmbench/decoders/bench.toml`, Reconnect on, Connect. The strip says LIVE, charts follow. Result:
+`other/.tlmbench/decoders/bench.toml`, Reconnect on, Connect. The strip says LIVE, charts follow. Result: Pass
 
-**8.2** Scroll back, then press End: it follows live again. Result:
+**8.2** Scroll back, then press End: it follows live again. Result: Pass
 
 **8.3** Stop the sender (Ctrl+C) and start it again: RECONNECTING, then LIVE; the chart goes on from the new start.
-Result:
+Result: Pass
 
-**8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result:
+**8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result: Pass
 
-**8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result:
+**8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result: Pass
 
 ## 9. Big file
 
 **9.1** Open `big/big-100M.tlm`: hatching while it builds, then the full chart; zoom in to single samples smoothly.
-Result:
+Result: Pass
 
-**9.2** The spikes (every 0.25 s) stay visible at every zoom. Result:
+**9.2** The spikes (every 0.25 s) stay visible at every zoom. Result: Pass
 
 ## 10. Sharing and exports
 
-**10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result:
+**10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result: Pass
 
-**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result:
+**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result: Pass (only tested CSV and parquet)
 
 **10.3** Export to HTML (Light, one file): open the `.html` in a browser by double-click: the viewer opens Locked,
-Unlock lets you rearrange. Result:
+Unlock lets you rearrange. Result: Pass, but FAIL when opening the exported single HTML, the event buttons "+ Marker at A", and "+ Range A-B" are visible and clickable but don't do anything.
 
-**10.4** Save image (PNG): the image matches the pane. Result:
+**10.4** Save image (PNG): the image matches the pane. Result: Fail, it skipped gauges and ignore the layout. It should look like the app
 
 **10.5** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead
@@ -209,15 +209,15 @@ of Share. Result:
 The browser builds have a plan of their own, `test-plan-browser.md` (served locally, HTML exports, and the copy on
 GitHub Pages); 11.3 and 11.4 here are its quick check.
 
-**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result:
+**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result: Pass
 
-**11.2** Two windows, quit, reopen: both come back where they were. Result:
+**11.2** Two windows, quit, reopen: both come back where they were. Result: Pass
 
 **11.3** Browser-only: unpack `tlmbench-…-browser-site.zip`, serve it (`python3 -m http.server` in that folder), open
-`http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result:
+`http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result: Pass, but the "Drop here for a new pane" is always visible and does not match the desktop app. This seems to only happen after dragging a channel from a table.
 
 **11.4** In that browser page add `?renderer=2d` to the address and reload: the same charts, drawn without WebGL.
-Result:
+Result: Pass
 
 ## 12. The command line
 
