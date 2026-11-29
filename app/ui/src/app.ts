@@ -6506,8 +6506,9 @@ export const gateApi = {
 };
 
 if (settings.folder) void showFolder(settings.folder);
-const launch = await invoke<{ file: string | null; gate: '1' | '2' | '3' | '4' | null; gateMode: string | null; gateSeconds: number | null }>('launch');
-if (launch.gate === '4' && launch.file) await runGate4(gateApi, launch.file);
+const launch = await invoke<{ file: string | null; gate: '1' | '2' | '3' | '4' | 'self' | null; gateMode: string | null; gateSeconds: number | null }>('launch');
+if (launch.gate === 'self' && launch.file) await (await import('./selftest')).runSelftest(gateApi, launch.file);
+else if (launch.gate === '4' && launch.file) await runGate4(gateApi, launch.file);
 else if (launch.gate === '3' && launch.file) await runGate3(gateApi, launch.file, launch.gateMode ?? '', launch.gateSeconds ?? 60);
 else if (launch.gate === '2' && launch.file) await runGate2(gateApi, launch.file, launch.gateMode === 'first' ? 'first' : 'reopen');
 else if (launch.gate === '1' && launch.file) {

@@ -198,6 +198,13 @@ app-dev *args:
 app-build:
     cd app/src-tauri && cargo tauri build --debug --no-bundle
 
+# The app's self-test in its real window, on this system's webview (D-test-05; app/ui/src/selftest.ts): the app from
+# `just app-build` opens a generated recording, drives the interface with the real core, prints a JSON report and exits
+# 0 when every check passed (tools/selftest.py). Linux without a display runs it under xvfb-run. Run it on a profile you
+# don't mind: it puts the settings back, but a session may be saved.
+app-selftest *app:
+    python3 tools/selftest.py {{app}}
+
 # Regenerate the app icons from icons/icon.svg (Mac: sips and iconutil): icon.png 1024 px, icon.ico, icon.icns
 app-icons:
     #!/usr/bin/env bash
@@ -294,10 +301,10 @@ derived-bench:
 
 # Everything the Linux CI job runs (inside the CI image)
 # viewer before test: the CLI's tests of exports and check reports need the embedded viewer
-ci-linux: lint viewer test bench-smoke proto-test app-test ro-test fuzz-smoke app-build
+ci-linux: lint viewer test bench-smoke proto-test app-test ro-test fuzz-smoke app-build app-selftest
 
 # Everything the macOS and Windows CI jobs run
-ci-native: lint test app-build
+ci-native: lint test app-build app-selftest
 
 # Small test recordings, a shared .tlmbench/ (checks, layout, widgets, events) and a growing-CSV script for the release test
 # sheet, into ~/tlmbench-testdata (or the folder given); `just testdata big` adds the 100M-sample .tlm

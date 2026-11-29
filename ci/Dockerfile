@@ -16,6 +16,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3.12 python3.12-venv python3.12-dev \
       libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev \
       libayatana-appindicator3-dev libxdo-dev \
+      xvfb xauth libgl1-mesa-dri fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /tmp/setup

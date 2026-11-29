@@ -3871,7 +3871,7 @@ fn echo(bytes: u32) -> Response {
 struct Launch {
     file: Option<String>,
     /// "1" (Phase 1), "2" (Phase 2), "3" (Phase 3: `file` is the source's endpoint), "4" (Phase 4: `file` is the
-    /// format matrix's manifest), or None.
+    /// format matrix's manifest), "self" (the self-test: `file` is the recording it opens), or None.
     gate: Option<&'static str>,
     /// Gate 2: "reopen" (the pyramid is cached) or "first" (a first-ever open). Gate 3: the frames' descriptor.
     gate_mode: Option<String>,
@@ -3890,6 +3890,10 @@ fn launch() -> Launch {
             gate_mode: env("TLMBENCH_GATE3_DESCRIPTOR"),
             gate_seconds: seconds,
         };
+    }
+    // the app's self-test in its real window (D-test-05; app/ui/src/selftest.ts)
+    if let Some(file) = env("TLMBENCH_SELFTEST") {
+        return Launch { file: Some(file), gate: Some("self"), gate_mode: None, gate_seconds: None };
     }
     if let Some(manifest) = env("TLMBENCH_GATE4") {
         return Launch { file: Some(manifest), gate: Some("4"), gate_mode: None, gate_seconds: None };
