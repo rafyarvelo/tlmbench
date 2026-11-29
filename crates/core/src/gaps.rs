@@ -143,4 +143,30 @@ mod tests {
         let g = GapIndex::build(&times);
         assert_eq!((g.median_ns, g.jumps.len()), (1_000_000, 0));
     }
+
+    #[test]
+    fn a_run_of_repeated_times_does_not_hide_the_real_spacing() {
+        // most steps are 0 (repeated stamps): the median is taken over the steps that moved
+        let mut times = Vec::new();
+        let mut t = 0i64;
+        for i in 0..300 {
+            times.push(t);
+            if i % 3 == 2 {
+                t += 10;
+            }
+        }
+        times.push(t + 1_000);
+        let g = GapIndex::build(&times);
+        assert_eq!(g.median_ns, 10);
+        assert_eq!(g.breaks(4.0), vec![times.len() - 1]);
+    }
+
+    #[test]
+    fn times_that_never_move_have_no_gaps() {
+        let g = GapIndex::build(&[5i64; 50][..]);
+        assert_eq!(g, GapIndex::default());
+        assert!(g.breaks(4.0).is_empty());
+        assert_eq!(GapIndex::build(&[1i64, 2][..]), GapIndex::default(), "under three samples");
+        assert_eq!(GapIndex::build(&[] as &[i64]), GapIndex::default());
+    }
 }

@@ -185,4 +185,16 @@ mod tests {
         let r = RateTimes::from_rate(0, 0.5, 4);
         assert_eq!(r.at(3), 6_000_000_000);
     }
+
+    #[test]
+    fn a_time_list_is_empty_when_it_has_no_samples() {
+        let t: Vec<Timestamp> = vec![];
+        assert!(Times::is_empty(&t) && Times::is_empty(&t[..]));
+        assert!(!Times::is_empty(&vec![5i64]));
+        assert!(RateTimes::from_rate(0, 10.0, 0).is_empty());
+        assert!(!RateTimes::from_rate(0, 10.0, 1).is_empty());
+        let index = TimeIndex::default();
+        let times = vec![1i64, 2, 3];
+        assert!(!Indexed { times: &times, index: &index }.is_empty());
+    }
 }

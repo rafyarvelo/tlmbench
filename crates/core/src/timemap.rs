@@ -408,4 +408,154 @@ mod tests {
         assert_eq!(e.map.knots.len(), 2);
         assert!((e.map.apply(500_000_000) - (3_000_000_000 + 500_000_000 + 50_000)).abs() <= 2);
     }
+
+    #[test]
+    fn identity_is_every_knot_on_the_diagonal() {
+        assert!(TimeMap::new(vec![(5, 5), (9, 9)]).unwrap().is_identity());
+        assert!(!TimeMap::offset(1).is_identity());
+        assert!(!TimeMap::new(vec![(0, 0), (10, 11)]).unwrap().is_identity());
+    }
+
+    #[test]
+    fn the_rate_is_one_without_two_knots_and_each_end_continues_its_segment() {
+        assert_eq!(TimeMap::identity().rate_at(5), 1.0);
+        assert_eq!(TimeMap::offset(100).rate_at(5), 1.0);
+        let m = TimeMap::new(vec![(0, 0), (10, 20), (20, 25)]).unwrap();
+        assert_eq!(m.rate_at(5), 2.0);
+        assert_eq!(m.rate_at(15), 0.5);
+        assert_eq!(m.rate_at(-100), 2.0, "before the first knot");
+        assert_eq!(m.rate_at(100), 0.5, "after the last");
+    }
+
+    #[test]
+    fn a_span_maps_both_ends() {
+        let m = TimeMap::new(vec![(0, 100), (10, 120)]).unwrap();
+        assert_eq!(m.span(0, 5), (100, 110));
+        assert_eq!(TimeMap::offset(7).span(1, 2), (8, 9));
+        assert_eq!(TimeMap::identity().span(3, 4), (3, 4));
+    }
+
+    #[test]
+    fn nudging_the_identity_gives_a_plain_offset() {
+        let m = TimeMap::identity().nudged(50);
+        assert_eq!(m, TimeMap::offset(50));
+        assert_eq!(m.apply(10), 60);
+    }
+
+    #[test]
+    fn piecewise_points_are_sorted_and_must_increase() {
+        let e = from_pairs(&[(200, 5_200), (0, 0), (100, 100)], true).unwrap();
+        assert_eq!(e.map.knots, vec![(0, 0), (100, 100), (200, 5_200)]);
+        assert_eq!(e.residuals, vec![(0, 0.0), (100, 0.0), (200, 0.0)]);
+        assert_eq!(e.quality, 1.0);
+        // the clock runs backwards between the last two points
+        assert_eq!(from_pairs(&[(0, 0), (100, 100), (200, 50)], true).unwrap_err(), MapError::NotMonotonic);
+    }
+
+    #[test]
+    fn matched_points_that_cannot_make_a_map_are_refused() {
+        assert_eq!(from_pairs(&[], false).unwrap_err(), MapError::TooFew);
+        let one = from_pairs(&[(100, 130)], false).unwrap();
+        assert_eq!((one.map, one.residuals, one.quality), (TimeMap::offset(30), vec![(100, 0.0)], 1.0));
+        // the same file time twice: no slope to fit
+        assert_eq!(from_pairs(&[(5, 1), (5, 9)], false).unwrap_err(), MapError::NotMonotonic);
+        // the shared clock runs backwards
+        assert_eq!(from_pairs(&[(0, 100), (10, 0)], false).unwrap_err(), MapError::NotMonotonic);
+        // a slope so small that both ends round to the same shared time
+        let flat: Vec<_> = (0..10).map(|i| (i, 0)).chain([(10, 1)]).collect();
+        assert_eq!(from_pairs(&flat, false).unwrap_err(), MapError::NotMonotonic);
+    }
+
+    #[test]
+    fn the_errors_say_what_is_wrong() {
+        assert_eq!(MapError::NotMonotonic.to_string(), "the times must increase in both files");
+        assert_eq!(MapError::TooFew.to_string(), "not enough points");
+    }
+
+    #[test]
+    fn a_grid_holds_before_and_after_a_series_and_interpolates_inside() {
+        let times = [10, 20, 40];
+        let values = [1.0, 3.0, 7.0];
+        let g = Grid::at(&times, &values, 0, 10, 6);
+        assert_eq!((g.start_ns, g.step_ns), (0, 10));
+        // before the first time, the first value; between 20 and 40, a line; after the last time, the last value
+        assert_eq!(g.values, vec![1.0, 1.0, 3.0, 5.0, 7.0, 7.0]);
+        assert!(Grid::at(&[], &[], 0, 10, 2).values.iter().all(|v| v.is_nan()));
+        assert_eq!(Grid::at(&[5], &[4.0], 0, 10, 3).values, vec![4.0; 3]);
+        // two samples at one time: the first holds at that time
+        let g = Grid::at(&[10, 10, 20], &[1.0, 2.0, 3.0], 10, 5, 3);
+        assert_eq!(g.values, vec![1.0, 2.5, 3.0]);
+    }
+
+    #[test]
+    fn resampling_needs_two_samples_two_points_and_equal_lengths() {
+        let (t, v) = ([0, 10, 20, 30], [0.0, 1.0, 2.0, 3.0]);
+        assert!(Grid::resample(&t[..1], &v[..1], 4).is_none());
+        assert!(Grid::resample(&t, &v, 1).is_none());
+        assert!(Grid::resample(&t, &v[..3], 4).is_none());
+        let g = Grid::resample(&t, &v, 4).unwrap();
+        assert_eq!((g.start_ns, g.step_ns, g.values), (0, 10, vec![0.0, 1.0, 2.0, 3.0]));
+        // a span shorter than the points asked for still steps by at least 1 ns
+        assert_eq!(Grid::resample(&[0, 1], &[0.0, 1.0], 5).unwrap().step_ns, 1);
+    }
+
+    #[test]
+    fn correlation_refuses_short_series_and_unequal_steps() {
+        let g = |n, step| Grid { start_ns: 0, step_ns: step, values: wave(n, 0.0) };
+        assert!(xcorr(&g(7, 10), &g(100, 10), 3).is_none());
+        assert!(xcorr(&g(100, 10), &g(7, 10), 3).is_none());
+        assert!(xcorr(&g(100, 10), &g(100, 20), 3).is_none());
+    }
+
+    #[test]
+    fn correlation_of_a_flat_series_or_with_gaps_finds_nothing() {
+        let flat = Grid { start_ns: 0, step_ns: 10, values: vec![2.0; 50] };
+        let sig = Grid { start_ns: 0, step_ns: 10, values: wave(50, 0.0) };
+        // no variance: r is 0 at every lag, and the first lag tried wins
+        let (shift, r) = xcorr(&sig, &flat, 5).unwrap();
+        assert_eq!((shift, r), (-50, 0.0));
+        let holes = Grid { start_ns: 0, step_ns: 10, values: vec![f64::NAN; 50] };
+        assert!(xcorr(&sig, &holes, 5).is_none(), "r is NaN everywhere");
+    }
+
+    #[test]
+    fn a_peak_at_the_edge_of_the_overlap_is_not_refined() {
+        // other's first five samples are the reference's samples 3..8: the best lag is 3, and lag 4 has no overlap
+        // left to compare, so there is nothing to refine the peak with
+        let a = Grid { start_ns: 0, step_ns: 100, values: vec![1.0, 5.0, 2.0, 8.0, 3.0, 9.0, 4.0, 7.0] };
+        let b = Grid { start_ns: 0, step_ns: 100, values: vec![8.0, 3.0, 9.0, 4.0, 7.0, 0.0, 0.0, 0.0] };
+        let (shift, r) = xcorr(&a, &b, 100).unwrap();
+        assert_eq!(shift, 300);
+        assert!((r - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_time_source_keeps_only_points_that_increase_in_both_clocks() {
+        // the repeats and the step backwards are dropped; what is left is a line
+        let f = [0, 10, 10, 20, 15, 30];
+        let s = [100, 110, 115, 120, 130, 130];
+        let e = from_source(&f, &s, 8).unwrap();
+        assert_eq!(e.map.knots, vec![(0, 100), (30, 130)]);
+        assert_eq!(from_source(&[0, 10], &[5, 5], 8).unwrap_err(), MapError::TooFew);
+        assert_eq!(from_source(&[], &[], 8).unwrap_err(), MapError::TooFew);
+    }
+
+    #[test]
+    fn a_time_source_with_a_jump_keeps_a_thinned_set_of_points_that_ends_at_the_last() {
+        // the source clock jumps 5 s after the 60th sample: two knots cannot follow it
+        let f: Vec<i64> = (0..100).map(|i| i * 10_000_000).collect();
+        let s: Vec<i64> = f.iter().enumerate().map(|(i, t)| t + if i >= 60 { 5_000_000_000 } else { 0 }).collect();
+        let e = from_source(&f, &s, 10).unwrap();
+        let knots = &e.map.knots;
+        assert!(knots.len() > 2 && knots.len() <= 12, "{}", knots.len());
+        assert_eq!(knots.last(), Some(&(f[99], s[99])));
+        assert_eq!(knots[0], (0, 0));
+        // every point asked for maps close to where the source put it, either side of the jump
+        assert!(e.map.apply(f[30]).abs_diff(s[30]) < 100_000_000);
+        assert!(e.map.apply(f[90]).abs_diff(s[90]) < 100_000_000);
+        // as few as two knots asked for still gives a map through the first and the last point
+        let two = from_source(&f, &s, 0).unwrap();
+        assert_eq!(two.map.knots.first(), Some(&(0, 0)));
+        assert_eq!(two.map.knots.last(), Some(&(f[99], s[99])));
+    }
 }

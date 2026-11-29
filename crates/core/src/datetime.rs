@@ -208,4 +208,66 @@ mod tests {
         assert_eq!(format_duration((90_061 * NS_PER_S) + 500_000_000), "1d 01:01:01.5");
         assert_eq!(format_duration(99_999_900_000), "00:01:39.999");
     }
+
+    #[test]
+    fn fractions_are_written_in_three_six_or_nine_digits() {
+        assert_eq!(format_utc(1_500_000_000), "1970-01-01T00:00:01.500Z");
+        assert_eq!(format_utc(1_000_001_000), "1970-01-01T00:00:01.000001Z");
+        assert_eq!(format_utc(1_000_000_001), "1970-01-01T00:00:01.000000001Z");
+        assert_eq!(parse_iso("1970-01-01T00:00:01.000000001Z"), Some(1_000_000_001));
+    }
+
+    #[test]
+    fn iso_offsets_and_separators() {
+        let utc = parse_iso("2026-11-01T12:00:00Z").unwrap();
+        assert_eq!(parse_iso("2026-11-01T12:00:00z"), Some(utc));
+        // a positive offset is ahead of UTC, a negative one behind
+        assert_eq!(parse_iso("2026-11-01T14:30:00+02:30"), Some(utc));
+        assert_eq!(parse_iso("2026-11-01T09:30:00-02:30"), Some(utc));
+        assert_eq!(parse_iso("2026-11-01T12:00:00,5"), Some(utc + 500_000_000));
+        assert_eq!(parse_iso("  2026-11-01  "), parse_iso("2026-11-01"));
+    }
+
+    #[test]
+    fn iso_text_that_is_nearly_a_date_is_refused() {
+        for bad in [
+            "2023-0x-01",           // a letter in the month
+            "2023-01-0x",           // and in the day
+            "2023-01-01T1x:00:00",  // and in the hour
+            "2023-01-01T10:00:00.", // a fraction mark with no digits
+            "2023-01-01T10:00:00+0x:00",
+            "2023-01-01T10:00:00+01:0x",
+            "2023-01-01T10:00:00+0100", // an offset needs its colon
+            "2023-01-01T10:00:00Zjunk",
+            "2023-01-01T24:00:00",
+            "2023-01-01T10:60:00",
+            "2023-01-32",
+            "2023-00-10",
+        ] {
+            assert_eq!(parse_iso(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn decimal_text_with_a_sign_or_too_big_a_number() {
+        assert_eq!(parse_decimal("+5", NS_PER_S), Some(5 * NS_PER_S));
+        assert_eq!(parse_decimal("-1.5", 1_000), Some(-1_500));
+        assert_eq!(parse_decimal("  2.5  ", NS_PER_S), Some(2_500_000_000));
+        // past i64 nanoseconds: the whole part, the whole part in the unit, and the fraction added to it
+        assert_eq!(parse_decimal("99999999999999999999", 1), None);
+        assert_eq!(parse_decimal("9999999999", NS_PER_S), None);
+        assert_eq!(parse_decimal("9223372036.9", NS_PER_S), None);
+        assert_eq!(parse_decimal("9223372036.8", NS_PER_S), Some(9_223_372_036_800_000_000));
+        // exponent notation and signs on their own go through f64
+        assert_eq!(parse_decimal("1e30", NS_PER_S), None);
+        assert_eq!(parse_decimal("-", NS_PER_S), None);
+        assert_eq!(parse_decimal("1.5e-3", NS_PER_S), Some(1_500_000));
+    }
+
+    #[test]
+    fn durations_under_a_minute_are_seconds_and_a_whole_second_has_no_fraction() {
+        assert_eq!(format_duration(0), "0 s");
+        assert_eq!(format_duration(-2_500_000_000), "-2.5 s");
+        assert_eq!(format_duration(60 * NS_PER_S), "00:01:00");
+    }
 }

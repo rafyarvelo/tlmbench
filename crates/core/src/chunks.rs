@@ -309,4 +309,47 @@ mod tests {
         let want: Vec<f32> = values[CHUNK_SAMPLES - 2..2 * CHUNK_SAMPLES + 2].iter().rev().copied().collect();
         assert_eq!(r, want);
     }
+
+    #[test]
+    fn a_chunk_reports_its_size_and_whether_it_holds_anything() {
+        let c = Chunk::from_values(&[1.0f32, 2.0, 3.0]);
+        assert_eq!((c.len(), c.is_empty()), (3, false));
+        assert_eq!(c.values::<f32>(), &[1.0, 2.0, 3.0]);
+        // held as whole 8-byte words
+        assert_eq!(c.bytes(), 16);
+        let none = Chunk::from_values::<f32>(&[]);
+        assert_eq!((none.len(), none.is_empty(), none.bytes()), (0, true, 0));
+        assert_eq!(Chunk::new(vec![0; 4], 2).len(), 2);
+    }
+
+    #[test]
+    fn held_chunks_are_looked_up_by_number() {
+        let values: Vec<f32> = (0..2 * CHUNK_SAMPLES + 3).map(|i| i as f32).collect();
+        let mut held = hold_all(&values, 1, 2);
+        assert!(!held.is_empty());
+        assert!(held.get(0).is_none(), "before the first held");
+        assert_eq!(held.get(1).map(Chunk::len), Some(CHUNK_SAMPLES));
+        assert_eq!(held.get(2).map(Chunk::len), Some(3));
+        assert!(held.get(3).is_none(), "after the last held");
+        held.chunks.iter_mut().for_each(|c| *c = None);
+        assert!(held.is_empty());
+        assert!(Held::default().is_empty());
+        assert_eq!(chunk_of(CHUNK_SAMPLES - 1), 0);
+        assert_eq!(chunk_of(CHUNK_SAMPLES), 1);
+    }
+
+    #[test]
+    fn a_copy_of_chunked_samples_reads_the_same() {
+        let all: Vec<f32> = (0..10).map(|i| i as f32).collect();
+        let held = hold_all(&all, 0, 1);
+        let c = Chunked { base: &all[..], held: &held };
+        let d = c;
+        let e = c.clone();
+        assert_eq!((d.len(), e.len(), c.len()), (10, 10, 10));
+        assert_eq!(e.get(7), 7.0);
+        let r = d.range(3, 6);
+        assert_eq!(r.len(), 3);
+        assert_eq!(r.clone().collect::<Vec<_>>(), [3.0, 4.0, 5.0]);
+        assert_eq!(r.rev().collect::<Vec<_>>(), [5.0, 4.0, 3.0]);
+    }
 }

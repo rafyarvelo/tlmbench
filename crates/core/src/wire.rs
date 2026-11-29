@@ -386,4 +386,116 @@ mod tests {
         assert!(decode(&bytes[..39]).is_none());
         assert!(decode(b"NOPE").is_none());
     }
+
+    /// A reply of two traces, one with dashed points, and a batch of two of them.
+    fn sample_bytes() -> (Vec<u8>, Vec<u8>) {
+        let vp = Viewport { t0: 1_000, t1: 2_000, width_px: 4, raw_max: 0 };
+        let t = Trace {
+            kind: TraceKind::Raw,
+            bucket_ns: vp.bucket_ns(),
+            t: vec![1_100, 1_500, 1_900],
+            y: vec![1.0, 2.0, 3.0],
+        };
+        let one = encode(
+            5,
+            vp,
+            Some(1_700),
+            &[
+                Out { channel: 1, trace: &t, reduce_us: 2, coarse: false, from_pyramid: false, dashed: &[1] },
+                Out { channel: 2, trace: &t, reduce_us: 3, coarse: true, from_pyramid: true, dashed: &[] },
+            ],
+        );
+        let batch = encode_batch(5, &[(7, one.clone()), (8, one.clone())]);
+        (one, batch)
+    }
+
+    #[test]
+    fn a_reply_cut_anywhere_is_refused() {
+        let (one, _) = sample_bytes();
+        assert!(decode(&one).is_some());
+        for n in 0..one.len() {
+            assert!(decode(&one[..n]).is_none(), "{n} of {} bytes", one.len());
+        }
+        // a stray byte after the last trace is refused too
+        let mut more = one.clone();
+        more.push(0);
+        assert!(decode(&more).is_none());
+    }
+
+    #[test]
+    fn a_reply_of_another_version_is_refused() {
+        let (mut one, _) = sample_bytes();
+        one[4] = VERSION as u8 + 1;
+        assert!(decode(&one).is_none());
+    }
+
+    #[test]
+    fn a_reply_that_promises_more_traces_than_it_holds_is_refused() {
+        let (mut one, _) = sample_bytes();
+        one[12] = 3; // the trace count
+        assert!(decode(&one).is_none());
+    }
+
+    #[test]
+    fn a_batch_cut_anywhere_or_with_a_bad_entry_is_refused() {
+        let (one, batch) = sample_bytes();
+        assert_eq!(decode_batch(&batch).map(|b| b.entries.len()), Some(2));
+        for n in 0..batch.len() {
+            assert!(decode_batch(&batch[..n]).is_none(), "{n} of {} bytes", batch.len());
+        }
+        // another version
+        let mut v = batch.clone();
+        v[4] = BATCH_VERSION as u8 + 1;
+        assert!(decode_batch(&v).is_none());
+        // an entry that does not start on an 8-byte boundary
+        let mut unaligned = batch.clone();
+        let at = u32::from_le_bytes(unaligned[24..28].try_into().unwrap()) + 4;
+        unaligned[24..28].copy_from_slice(&at.to_le_bytes());
+        assert!(decode_batch(&unaligned).is_none());
+        // an entry that runs past the end
+        let mut long = batch.clone();
+        long[28..32].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert!(decode_batch(&long).is_none());
+        // an entry that is not a reply
+        let mut junk = batch.clone();
+        let at = u32::from_le_bytes(junk[24..28].try_into().unwrap()) as usize;
+        junk[at] = b'X';
+        assert!(decode_batch(&junk).is_none());
+        assert_eq!(decode(&one).map(|r| r.traces.len()), Some(2));
+    }
+
+    #[test]
+    fn the_range_with_no_real_value_has_a_nan_range_and_a_trace_outside_the_view_is_left_out_of_it() {
+        let vp = Viewport { t0: 1_000, t1: 2_000, width_px: 4, raw_max: 0 };
+        let t = Trace {
+            kind: TraceKind::Raw,
+            bucket_ns: vp.bucket_ns(),
+            t: vec![500, 1_500, 2_500, 1_600],
+            y: vec![-100.0, f32::NAN, 100.0, f32::NAN],
+        };
+        let r = decode(&encode(
+            1,
+            vp,
+            None,
+            &[Out { channel: 0, trace: &t, reduce_us: 0, coarse: false, from_pyramid: false, dashed: &[] }],
+        ))
+        .unwrap();
+        // the only samples in view are gaps, and the two real ones are outside it
+        assert!(r.traces[0].y_min.is_nan() && r.traces[0].y_max.is_nan());
+        assert_eq!(r.built_until, None);
+        let t = Trace {
+            kind: TraceKind::Raw,
+            bucket_ns: vp.bucket_ns(),
+            t: vec![500, 1_500, 2_500],
+            y: vec![-100.0, 4.0, 100.0],
+        };
+        let r = decode(&encode(
+            1,
+            vp,
+            None,
+            &[Out { channel: 0, trace: &t, reduce_us: 0, coarse: false, from_pyramid: false, dashed: &[] }],
+        ))
+        .unwrap();
+        assert_eq!((r.traces[0].y_min, r.traces[0].y_max), (4.0, 4.0), "the autoscale range covers the view only");
+    }
 }

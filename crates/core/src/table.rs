@@ -386,6 +386,71 @@ mod tests {
         assert_eq!(runs(&times, s / 4), vec![(0, s / 5), (s, s + s / 10), (5 * s, 5 * s)]);
         assert!(runs(&[], s).is_empty());
     }
+
+    #[test]
+    fn a_range_needs_a_number_at_both_ends() {
+        assert_eq!(Filter::parse("a..2").unwrap_err(), "can't read \"a..2\"");
+        assert_eq!(Filter::parse("1..b").unwrap_err(), "can't read \"1..b\"");
+        assert!(Filter::parse("..").is_err());
+        assert!(f("-2..-1").test(-1.5));
+    }
+
+    #[test]
+    fn the_spellings_of_blank_and_the_comparisons() {
+        for word in ["blank", "empty", "missing"] {
+            assert!(f(word).test(f64::NAN) && !f(word).test(1.0), "{word}");
+        }
+        for word in ["!blank", "not blank", "!empty", "not empty"] {
+            assert!(f(word).test(1.0) && !f(word).test(f64::NAN), "{word}");
+        }
+        assert!(f("== 4").test(4.0) && !f("== 4").test(5.0));
+        assert!(f("1e3").test(1000.0) && f("> 1e-3").test(0.5));
+        // equality allows for rounding in a decimal typed by hand
+        assert!(f("0.3").test(0.1 + 0.2));
+        // inf and nan are not values to filter by
+        assert!(Filter::parse("nan").is_err() && Filter::parse("> inf").is_err());
+    }
+
+    #[test]
+    fn a_query_over_more_rows_than_u32_holds_is_refused_without_reading() {
+        let read = |_: Col, _: Range<usize>| -> Vec<f64> { panic!("nothing is read") };
+        let query = Query { first: 0, count: u32::MAX as usize + 1, filters: vec![], sort: vec![] };
+        assert!(select(&query, &read, &|_| true).is_none());
+    }
+
+    #[test]
+    fn a_cancel_stops_each_stage() {
+        let read = col((0..10).map(f64::from).collect());
+        let calls = |query: &Query, stop_at: usize| {
+            let n = std::sync::atomic::AtomicUsize::new(0);
+            let rows = select(query, &read, &|_| n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1 < stop_at);
+            (rows, n.into_inner())
+        };
+        // no filter: the one step over the rows
+        let plain = q(10);
+        assert_eq!(calls(&plain, 1), (None, 1));
+        assert_eq!(calls(&plain, 2).0, Some(Rows { ids: (0..10).collect() }));
+        // a filter, then a sort: the filter's step is the first, the sort's the second
+        let mut both = q(10);
+        both.filters = vec![(Col::Channel(0), f("> 2"))];
+        both.sort = vec![SortKey { col: Col::Channel(0), descending: true }];
+        assert_eq!(calls(&both, 1), (None, 1));
+        assert_eq!(calls(&both, 2), (None, 2));
+        assert_eq!(calls(&both, 3).0.map(|r| r.ids), Some(vec![9, 8, 7, 6, 5, 4, 3]));
+        // no filter, a sort of two keys: the rows' step, then one step for each key
+        let mut keys = q(10);
+        keys.sort =
+            vec![SortKey { col: Col::Channel(0), descending: false }, SortKey { col: Col::Time, descending: false }];
+        assert_eq!(calls(&keys, 3), (None, 3));
+        assert!(calls(&keys, 4).0.is_some());
+    }
+
+    #[test]
+    fn runs_of_matching_rows_join_when_closer_than_the_gap() {
+        // a gap of exactly the join still joins
+        assert_eq!(runs(&[0, 10, 20, 40], 10), vec![(0, 20), (40, 40)]);
+        assert_eq!(runs(&[5], 0), vec![(5, 5)]);
+    }
 }
 
 #[cfg(test)]

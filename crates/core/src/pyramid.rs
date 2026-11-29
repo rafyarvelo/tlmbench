@@ -852,4 +852,16 @@ mod tests {
         parts.extend(summarize(&times, &v, 4096, n));
         assert_eq!(whole, parts);
     }
+
+    #[test]
+    fn stats_of_scaled_values_swap_their_ends_when_the_scale_is_negative() {
+        let s = Stats { count: 3, min: Some((1.0, 4)), max: Some((5.0, 9)), mean: 3.0, std: 2.0 };
+        assert_eq!(s.transformed(1.0, 0.0), s);
+        let up = s.transformed(2.0, 1.0);
+        assert_eq!((up.min, up.max, up.mean, up.std), (Some((3.0, 4)), Some((11.0, 9)), 7.0, 4.0));
+        // shown = stored × -2 + 1: the stored maximum is now the smallest, and the spread stays positive
+        let down = s.transformed(-2.0, 1.0);
+        assert_eq!((down.min, down.max, down.mean, down.std), (Some((-9.0, 9)), Some((-1.0, 4)), -5.0, 4.0));
+        assert_eq!(down.count, 3);
+    }
 }

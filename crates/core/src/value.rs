@@ -251,3 +251,95 @@ impl<V: Value> Samples for Shifted<'_, V> {
         self.data[start - self.offset..end - self.offset].iter().copied()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_column_reads_back_every_type_as_f64() {
+        let cols = [
+            Column::I8(vec![-3, 4]),
+            Column::I16(vec![-300, 400]),
+            Column::I32(vec![-70_000, 80_000]),
+            Column::I64(vec![-5_000_000_000, 6_000_000_000]),
+            Column::U8(vec![3, 255]),
+            Column::U16(vec![300, 65_535]),
+            Column::U32(vec![70_000, 4_000_000_000]),
+            Column::U64(vec![5_000_000_000, 6_000_000_000]),
+            Column::F32(vec![-1.5, 2.25]),
+            Column::F64(vec![-0.1, 0.2]),
+        ];
+        let first = [-3.0, -300.0, -70_000.0, -5e9, 3.0, 300.0, 70_000.0, 5e9, -1.5, -0.1];
+        let second = [4.0, 400.0, 80_000.0, 6e9, 255.0, 65_535.0, 4e9, 6e9, 2.25, 0.2];
+        for (i, c) in cols.iter().enumerate() {
+            assert_eq!((c.len(), c.is_empty()), (2, false), "{c:?}");
+            assert_eq!((c.get_f64(0), c.get_f64(1)), (first[i], second[i]), "{c:?}");
+            assert_eq!(c.to_f64(1.0, 0.0), vec![first[i], second[i]], "{c:?}");
+            // shown = stored × scale + offset
+            assert_eq!(c.to_f64(2.0, 1.0), vec![first[i] * 2.0 + 1.0, second[i] * 2.0 + 1.0], "{c:?}");
+        }
+        assert!(Column::I8(vec![]).is_empty() && Column::F64(vec![]).is_empty());
+        // only a scale, only an offset
+        assert_eq!(Column::U8(vec![1, 2]).to_f64(3.0, 0.0), vec![3.0, 6.0]);
+        assert_eq!(Column::U8(vec![1, 2]).to_f64(1.0, -1.0), vec![0.0, 1.0]);
+    }
+
+    #[test]
+    fn values_make_columns_of_their_own_type() {
+        assert_eq!(i8::column(vec![1]), Column::I8(vec![1]));
+        assert_eq!(i16::column(vec![1]), Column::I16(vec![1]));
+        assert_eq!(i32::column(vec![1]), Column::I32(vec![1]));
+        assert_eq!(i64::column(vec![1]), Column::I64(vec![1]));
+        assert_eq!(u8::column(vec![1]), Column::U8(vec![1]));
+        assert_eq!(u16::column(vec![1]), Column::U16(vec![1]));
+        assert_eq!(u32::column(vec![1]), Column::U32(vec![1]));
+        assert_eq!(u64::column(vec![1]), Column::U64(vec![1]));
+        assert_eq!(f32::column(vec![1.5]), Column::F32(vec![1.5]));
+        assert_eq!(f64::column(vec![1.5]), Column::F64(vec![1.5]));
+    }
+
+    #[test]
+    fn only_floats_can_be_nan_and_conversions_keep_the_value() {
+        assert!(Value::is_nan(f32::NAN) && Value::is_nan(f64::NAN));
+        assert!(!Value::is_nan(1.0f32) && !Value::is_nan(1.0f64));
+        assert!(!Value::is_nan(i16::MIN) && !Value::is_nan(u64::MAX));
+        assert_eq!((200u8.to_f32(), (-5i32).to_f32(), 2.5f64.to_f32(), 1.25f32.to_f32()), (200.0, -5.0, 2.5, 1.25));
+        assert_eq!((200u8.to_f64(), (-5i64).to_f64(), 1.25f32.to_f64(), 0.1f64.to_f64()), (200.0, -5.0, 1.25, 0.1));
+        // 64-bit integers past 2^53 lose their low bits
+        assert_eq!(((1u64 << 53) + 1).to_f64(), (1u64 << 53) as f64);
+    }
+
+    #[test]
+    fn samples_in_memory_answer_by_index_slice_and_range() {
+        let v = vec![1.0f32, 2.0, 3.0, 4.0];
+        for (len, empty, got) in [
+            (Samples::len(&v), Samples::is_empty(&v), Samples::get(&v, 2)),
+            (Samples::len(&v[..]), Samples::is_empty(&v[..]), Samples::get(&v[..], 2)),
+        ] {
+            assert_eq!((len, empty, got), (4, false, 3.0));
+        }
+        let empty: Vec<f32> = Vec::new();
+        assert!(Samples::is_empty(&empty) && Samples::is_empty(&empty[..]));
+        assert_eq!(Samples::slice(&v, 1, 3), Some(&[2.0, 3.0][..]));
+        assert_eq!(Samples::slice(&v[..], 1, 3), Some(&[2.0, 3.0][..]));
+        assert_eq!(Samples::as_slice(&v), Some(&v[..]));
+        assert_eq!(Samples::range(&v, 1, 4).collect::<Vec<_>>(), [2.0, 3.0, 4.0]);
+        assert_eq!(Samples::range(&v[..], 0, 2).rev().collect::<Vec<_>>(), [2.0, 1.0]);
+    }
+
+    #[test]
+    fn shifted_samples_answer_for_the_indexes_they_hold() {
+        let data = [10u16, 20, 30];
+        let s = Shifted { offset: 5, data: &data };
+        // the length is the index one past the last held sample
+        assert_eq!((Samples::len(&s), Samples::is_empty(&s)), (8, false));
+        assert_eq!(Samples::get(&s, 5), 10);
+        assert_eq!(Samples::get(&s, 7), 30);
+        assert_eq!(Samples::slice(&s, 6, 8), Some(&[20u16, 30][..]));
+        assert_eq!(Samples::as_slice(&s), None);
+        assert_eq!(Samples::range(&s, 5, 8).rev().collect::<Vec<_>>(), [30, 20, 10]);
+        let none: Shifted<u16> = Shifted { offset: 0, data: &[] };
+        assert!(Samples::is_empty(&none));
+    }
+}

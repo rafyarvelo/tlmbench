@@ -606,4 +606,18 @@ mod tests {
         assert_eq!(tr.kind, TraceKind::M4);
         assert_eq!(tr.y.iter().filter(|y| y.is_nan()).count(), 1);
     }
+
+    #[test]
+    fn a_followed_tail_keeps_the_dashed_points_that_are_still_in_it() {
+        let trace =
+            Trace { kind: TraceKind::Raw, bucket_ns: 1, t: vec![10, 20, 30, 40, 50], y: vec![1.0, 2.0, 3.0, 4.0, 5.0] };
+        // from the sample at 30 on, the points that end a connected stretch are renumbered from the cut
+        let (tail, dashed) = tail_from(&trace, &[1, 2, 4], 30);
+        assert_eq!(tail.t, vec![30, 40, 50]);
+        assert_eq!(tail.y, vec![3.0, 4.0, 5.0]);
+        assert_eq!(dashed, vec![0, 2]);
+        // a cut after everything leaves nothing, and no dashed points
+        let (none, dashed) = tail_from(&trace, &[1, 2, 4], 60);
+        assert!(none.t.is_empty() && dashed.is_empty());
+    }
 }
