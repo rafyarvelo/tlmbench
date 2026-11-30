@@ -1,5 +1,7 @@
 // The viewer's entry: the same UI as the app, over an export folder (see viewer.ts).
 export {};
+const { showNoWasm } = await import('./nowasm');
+if (showNoWasm()) throw new Error('WebAssembly is turned off in this browser');
 const { installViewerCore, explainLoadFailure } = await import('./viewer');
 try {
   await installViewerCore();
