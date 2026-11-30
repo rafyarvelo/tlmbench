@@ -154,6 +154,9 @@ export interface QueryStats {
   samplesInView: number;
   coarse: boolean;
   traces: number;
+  /** The page's own time on the reply: joining live tails to what the panes hold, and uploading to the GPU (ms). */
+  joinMs?: number;
+  uploadMs?: number;
 }
 
 /** A reply's traces on the GPU, with what's needed to place them. */
@@ -393,6 +396,9 @@ function joinTail(old: Reply, tail: Reply, since: bigint, t0: bigint): Reply | n
   const scale = tail.xScaleNs;
   const bw = BigInt(Math.round(scale)) || 1n;
   const shift = Number(old.originNs - tail.originNs) / scale;
+  // the joined reply keeps the old points' origin and brings the tail's few points onto it; only when that origin has
+  // drifted far behind the view (float32 times lose precision past ~2^16 buckets) are all its points moved to the tail's
+  const rebase = Math.abs(shift) > 65536;
   const traces: Trace[] = [];
   for (const t of tail.traces) {
     const o = old.traces.find((q) => q.channel === t.channel);
@@ -402,24 +408,48 @@ function joinTail(old: Reply, tail: Reply, since: bigint, t0: bigint): Reply | n
     const from = m4 ? floorDiv(t0, bw) * bw : t0;
     const cutX = Math.fround(Number(cut - old.originNs) / scale);
     const fromX = Math.fround(Number(from - old.originNs) / scale);
-    let a = 0;
-    while (a < o.x.length && o.x[a] < fromX) a++;
-    a = Math.max(0, a - 1); // the point before the view, so the line runs to its edge
-    let b = a;
-    while (b < o.x.length && o.x[b] < cutX) b++;
-    const n = b - a + t.x.length;
+    // a trace's times only grow: the first point at or after a place, by halving (this runs ~30 times a second for every
+    // trace of a following pane: written for speed, no allocation per point; Gate 3, Nov 30: the first version took 22 ms
+    // for 32 traces and halved the frame rate)
+    const firstAt = (v: number, lo: number) => {
+      let hi = o.x.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (o.x[mid] < v) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const a = Math.max(0, firstAt(fromX, 0) - 1); // the point before the view, so the line runs to its edge
+    const b = firstAt(cutX, a);
+    const kept = b - a;
+    const n = kept + t.x.length;
     const x = new Float32Array(n);
     const y = new Float32Array(n);
-    for (let k = a; k < b; k++) [x[k - a], y[k - a]] = [o.x[k] + shift, o.y[k]];
-    x.set(t.x, b - a);
-    y.set(t.y, b - a);
-    const dashed = Uint32Array.from([...Array.from(o.dashed).filter((d) => d > a && d < b).map((d) => d - a), ...Array.from(t.dashed, (d) => d + b - a)]);
-    let [yMin, yMax] = [Infinity, -Infinity];
-    for (const v of y) if (!Number.isNaN(v)) [yMin, yMax] = [Math.min(yMin, v), Math.max(yMax, v)];
+    x.set(o.x.subarray(a, b));
+    y.set(o.y.subarray(a, b));
+    y.set(t.y, kept);
+    if (rebase) {
+      for (let k = 0; k < kept; k++) x[k] += shift;
+      x.set(t.x, kept);
+    } else for (let k = 0; k < t.x.length; k++) x[kept + k] = t.x[k] - shift;
+    let nd = 0;
+    for (let k = 0; k < o.dashed.length; k++) if (o.dashed[k] > a && o.dashed[k] < b) nd++;
+    const dashed = new Uint32Array(nd + t.dashed.length);
+    nd = 0;
+    for (let k = 0; k < o.dashed.length; k++) if (o.dashed[k] > a && o.dashed[k] < b) dashed[nd++] = o.dashed[k] - a;
+    for (let k = 0; k < t.dashed.length; k++) dashed[nd + k] = t.dashed[k] + kept;
+    let yMin = Infinity;
+    let yMax = -Infinity;
+    for (let k = 0; k < n; k++) {
+      const v = y[k];
+      if (v < yMin) yMin = v;
+      if (v > yMax) yMax = v;
+    }
     traces.push({ ...t, x, y, dashed, yMin: yMin === Infinity ? NaN : yMin, yMax: yMax === -Infinity ? NaN : yMax });
   }
   if (old.traces.length !== tail.traces.length) return null;
-  return { ...tail, traces };
+  return { ...tail, originNs: rebase ? tail.originNs : old.originNs, traces };
 }
 
 /** Asks for every pane and, when stale, the overview, in one query under one generation. */
@@ -485,6 +515,7 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
       state.drawnGeneration = generation;
       // join each tail to what its pane holds; one that can't be joined leaves the pane as it was, and the whole view
       // is asked for next
+      const joinAt = performance.now();
       const whole = new Map<number, Reply>();
       for (const e of entries) {
         let reply = batch.entries.get(e.id);
@@ -505,14 +536,16 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
         else held.delete(e.id);
         whole.set(e.id, reply);
       }
+      const uploadAt = performance.now();
       state.layers = stack.panes.map((_, i) => {
         const reply = whole.get(i);
         return reply ? upload(state.layers[i] ?? null, reply, (ch) => !!axisOf(i, axisKey(i, ch)).log) : (state.layers[i] ?? null);
       });
+      const [joinMs, uploadMs] = [uploadAt - joinAt, performance.now() - uploadAt];
       const points = traces.reduce((a, t) => a + t.x.length, 0);
       const kind = traces.some((t) => t.kind === 'm4') ? 'M4' : 'raw';
       ui.perf = `${points.toLocaleString()} points · ${kind}${coarse ? ' · coarse' : ''} · ${ms.toFixed(0)} ms`;
-      state.onQuery?.({ ms, reduceUs: traces[0]?.reduceUs ?? 0, points, bytes: batch.bytes, samplesInView: inView, coarse, traces: traces.length });
+      state.onQuery?.({ ms, reduceUs: traces[0]?.reduceUs ?? 0, points, bytes: batch.bytes, samplesInView: inView, coarse, traces: traces.length, joinMs, uploadMs });
       followUp = coarse && !state.pending;
     }
     if (ov && state.ovStale && !state.pending) followUp = true;
@@ -861,7 +894,20 @@ function syncView(): void {
 
 // ---------- drawing ----------
 
+/** For Gate 3: how long each frame's draw took (ms), the last 4000. */
+export const drawMs: number[] = [];
+
 function draw(): void {
+  const drawAt = performance.now();
+  try {
+    drawFrame();
+  } finally {
+    drawMs.push(performance.now() - drawAt);
+    if (drawMs.length > 4000) drawMs.shift();
+  }
+}
+
+function drawFrame(): void {
   state.drawScheduled = false;
   syncView();
   renderer.begin();
@@ -6393,6 +6439,10 @@ void refreshMeasure();
 export const gateApi = {
   get file() {
     return state.file;
+  },
+  /** Each frame's draw time (ms), the last 4000. */
+  get drawMs() {
+    return drawMs;
   },
   get panes() {
     return panes();

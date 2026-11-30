@@ -31,6 +31,7 @@ export interface GateApi {
   draw(): void;
   open(path: string): Promise<void>;
   onQuery: ((q: QueryStats) => void) | null;
+  readonly drawMs: number[];
   onPaint: ((p: { coarse: boolean; complete: boolean }) => void) | null;
   built(): Promise<void>;
   /** Phase 3: connects a live source in a tab of its own, following now. */
@@ -299,6 +300,10 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
   const missed = intervals.filter((i) => i > 1.5 * period).length;
   const ok = {
     missed_frames_le_1pct: missed <= intervals.length / 100,
+    // missed frames are counted against the frame rate seen, so a tab drawing steadily at half rate missed "none": it
+    // must draw at the display's own rate (Nov 30: a slow join of live tails held a 32-channel tab at ~35 fps on a 60 Hz
+    // display, and this gate passed)
+    full_frame_rate: 1000 / period >= 50,
     none_dropped: health != null && health.records_dropped === 0,
     none_missing: health != null && health.sequence_missing === 0 && health.sequence_repeated === 0,
     ring_le_half: health != null && health.ring_high_water_bytes <= health.ring_bytes / 2,
@@ -313,6 +318,10 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
     round_trip_ms: stats(queries.map((q) => q.ms)),
     reduce_ms: stats(queries.map((q) => q.reduceUs / 1000)),
     points_per_reply: stats(queries.map((q) => q.points)),
+    // the page's own time: joining live tails to what the panes hold, uploading to the GPU, and each frame's draw
+    join_ms: stats(queries.map((q) => q.joinMs ?? 0)),
+    upload_ms: stats(queries.map((q) => q.uploadMs ?? 0)),
+    draw_ms: stats(api.drawMs.slice()),
     long_frames: long,
     health,
     recording: health?.files ?? [],

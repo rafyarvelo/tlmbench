@@ -192,6 +192,11 @@ def run_app(bins, channels, rate, seconds, work):
         "frame_interval_ms": report.get("frame_interval_ms"),
         "round_trip_ms": report.get("round_trip_ms"),
         "reduce_ms": report.get("reduce_ms"),
+        # the page's own time per reply and per frame (joining live tails, uploading to the GPU, drawing)
+        "points_per_reply": report.get("points_per_reply"),
+        "join_ms": report.get("join_ms"),
+        "upload_ms": report.get("upload_ms"),
+        "draw_ms": report.get("draw_ms"),
         "long_frames": report.get("long_frames"),
         "checks": report.get("checks"),
         "error": report.get("error") or h.get("error"),
