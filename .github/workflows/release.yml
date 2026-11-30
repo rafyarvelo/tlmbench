@@ -244,7 +244,10 @@ jobs:
               [ -n "$exe" ] || {
                 echo "::error::the .msi installed no tlmbench-app.exe or TelemetryBench.exe under Program Files"
                 ls "$(cygpath -u "$PROGRAMFILES")" || true
-                (iconv -f UTF-16LE -t UTF-8 "$RUNNER_TEMP/msi.log" 2>/dev/null || cat "$RUNNER_TEMP/msi.log") | grep -iE 'INSTALLDIR|APPLICATIONFOLDER|TARGETDIR|Installation (success|failed)|Return value 3|Product:' | tail -30 || true
+                (iconv -f UTF-16LE -t UTF-8 "$RUNNER_TEMP/msi.log" 2>/dev/null || cat "$RUNNER_TEMP/msi.log" 2>/dev/null || echo "no MSI log at $RUNNER_TEMP/msi.log") | tail -80 || true
+                # where Windows says it went, and any copy of the program anywhere it might be
+                powershell -NoProfile -Command "Get-ChildItem 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { \$_.DisplayName -like '*TelemetryBench*' } | Format-List DisplayName,InstallLocation,UninstallString" || true
+                (find /c/Program* "$(cygpath -u "$LOCALAPPDATA")" -maxdepth 4 \( -iname 'tlmbench*.exe' -o -iname 'TelemetryBench*.exe' \) 2>/dev/null || true) | head -20
                 exit 1
               }
               mdir=$(dirname "$exe")
