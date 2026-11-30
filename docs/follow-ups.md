@@ -100,3 +100,5 @@ deleted at the release tag (R8).
   second shows "Reading <folder>… N files so far" above the tree until it is done. Browser-only mode lists through the
   browser's folder handles and has no count yet. For Explorer's section of the design.
 - **Nov 30, + From limits.** A channel's warn limits make a Warn check, as its alarm limits make a Fail check (owner).
+- **Nov 30, Check against limits… (S5.3-12).** The design puts it in "Sets…"; the app has no Sets… menu, so it is in
+  the Rules & checks panel's ⋯ (header), and opens a new set named Limits filled as + From limits fills one.

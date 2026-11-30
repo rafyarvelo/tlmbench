@@ -3,6 +3,7 @@
      · > · value) or ƒ, an expression with autocomplete; both edit the same saved text. Each row previews on the file in
      front. The core runs everything; nothing is written beside the data. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { askText } from '../ask.svelte';
   import { duration, readoutTime } from '../axes';
   import { buildPick, limitOfCheck, type Agg, type Op, type Pick, parsePick } from '../checkexpr';
@@ -74,6 +75,12 @@
     }
     error = n ? '' : 'No channel in this file has limits to check against.';
   }
+  // Check against limits… opens a new set with this already pressed
+  $effect(() => {
+    if (!checks.editor?.fromLimits) return;
+    checks.editor.fromLimits = false;
+    untrack(fromLimits);
+  });
   /** Set as limit (owner, Nov 28): a simple check's number becomes its channel's alarm limit (Fail) or warn limit (Warn),
    * the reverse of + From limits; the channel's other limits stay. */
   let limSaid = $state<{ i: number; text: string; was: string } | null>(null);

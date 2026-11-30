@@ -236,6 +236,7 @@
     <button class="phtog" aria-expanded={!closed} data-tip="Collapse or expand. Drag the title to move this panel." onclick={() => setPanelOpen('checks', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Rules & checks</button>
     {#if sum && !closed}<span class="cbadge" class:bad={sum.failed > 0} data-cn="{sum.failed ? '✗ ' + sum.failed : sum.warned ? '! ' + sum.warned : '✓ ' + sum.passed}">{sum.failed ? `✗ ${sum.failed}` : sum.warned ? `! ${sum.warned}` : `✓ ${sum.passed}`}</span>{/if}
     <span class="spacer"></span>
+    {#if !closed}<button class="ibtn" data-cmore aria-label="More set actions" aria-haspopup="menu" data-tip="Check against limits" onclick={(e) => (menu = { anchor: e.currentTarget as HTMLElement, label: 'Sets', items: [{ label: 'Check against limits…', data: { cm: 'limits' }, disabled: !ui.path, run: () => actions.checkEditor(null, -1, false, true) }] })}>{@html ICON.more}</button>{/if}
     <button class="ibtn pmove" data-pmove aria-label="Move Rules & checks to the {other} sidebar" data-tip="Move to the {other} sidebar" onclick={() => movePanel('checks', other)}>{@html ICON.swap}</button>
   </div>
   {#if !closed}

@@ -227,7 +227,7 @@ export const actions = {
   filterRule: (_pane: number) => {},
   /** Brings back the reports kept for these sets' last folder runs, side by side. */
   checkFolderLoad: (_sets: string[]) => {},
-  checkEditor: (_name: string | null, _focus?: number, _rule?: boolean) => {},
+  checkEditor: (_name: string | null, _focus?: number, _rule?: boolean, _fromLimits?: boolean) => {},
   checkRun: () => {},
   /** The folder run: run a set on Explorer's folder, write its results as CSV, open a grid cell's file at its first violation in the group. */
   checkFolderRun: (_sets: string[]) => {},

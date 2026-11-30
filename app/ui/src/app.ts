@@ -4145,12 +4145,14 @@ function checkShow(start: string, end: string, force = false): void {
   }
 }
 
-/** Opens the editor on a set (a new empty one: `null`), at a row. */
-function checkEditor(name: string | null, focus = -1, rule = false): void {
+/** Opens the editor on a set (a new empty one: `null`), at a row; `fromLimits`: a new set filled with a check for each
+ * channel's limits (Check against limits…, design: Rules and checks). */
+function checkEditor(name: string | null, focus = -1, rule = false, fromLimits = false): void {
   if (ui.viewer) return;
   const found = name ? checks.sets.find((s) => s.name === name) : null;
-  const set = found ? structuredClone(plain(found)) : newSet(rule ? EVENT_RULES : 'New set');
-  checks.editor = { set, was: found?.name ?? null, focus, cats: false };
+  const fresh = fromLimits && !checks.sets.some((s) => s.name === 'Limits') ? 'Limits' : 'New set';
+  const set = found ? structuredClone(plain(found)) : newSet(rule ? EVENT_RULES : fresh);
+  checks.editor = { set, was: found?.name ?? null, focus, cats: false, fromLimits: !found && fromLimits };
 }
 
 /** Save as rule on a table's filter: its tests as a new rule in Event rules, opened in the editor (S5.3-14). */

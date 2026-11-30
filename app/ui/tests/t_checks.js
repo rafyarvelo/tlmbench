@@ -280,6 +280,15 @@ run(
     await p.click('#wsNote button.tbtn');
     const back = await until((n) => { const s = window.__tlmFake.checkSetSaves.slice(n + 2); return s.length >= 2 && s; }, saves);
     check('Undo puts it back where it was', back && back[0].set.name === 'Flight acceptance' && back[0].set.check[1]?.name === 'Battery above 21 V' && back[1].set.name === 'Weather station' && !back[1].set.check.some((k) => k.name === 'Battery above 21 V'), back);
+
+    // Check against limits… in the panel's ⋯ (design: "+ From limits in the editor, or Check against limits… in Sets…")
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => window.__tlmSettings.set('limits', { motor_rpm: { ah: 7600, wh: 7000 }, battery_v: {}, flight_mode: {}, accel_x: {}, gps_sats: {} }));
+    await p.click('[data-cmore]');
+    await p.click('.menu [data-cm="limits"]');
+    check('Check against limits… opens a new set named Limits', await until(() => document.querySelector('#recDlg [data-sname]')?.value === 'Limits'), await p.$eval('#recDlg [data-sname]', (e) => e.value).catch(() => 'no editor'));
+    const lim = await p.$$eval('#recDlg .ckrow', (rows) => rows.map((r) => [r.querySelector('[data-kf="name"]').value, r.querySelector('[data-kf="sev"]')?.value]));
+    check('...filled with a check for each limit: Fail for the alarm limit, Warn for the warn limit', JSON.stringify(lim) === JSON.stringify([['motor_rpm within alarm limits', 'fail'], ['motor_rpm within warn limits', 'warn']]), lim);
   },
   {
     files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] } },

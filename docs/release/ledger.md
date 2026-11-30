@@ -5,7 +5,7 @@ roadmap's steps 4.1 to 5.10 (`S<step>-NN`), each Accepted or Modified design dec
 text) that no roadmap row covers (`D-<section>-NN`), each accepted difference (`A-NN`), and what only a real window
 shows (`X-win-NN`). IDs are stable: later steps cite them and never renumber. `ci/ledger_check.py` checks this file.
 
-Counts: **Done** 357 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 19 · **Owner pass** 20 (397 rows).
+Counts: **Done** 358 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 18 · **Owner pass** 20 (397 rows).
 
 How to read the evidence. A row added or moved after R1 says the date its evidence was run. Otherwise a test named here was run in the review and passed on Nov 11, 2026 (macOS, M1): the Rust
 tests with `cargo nextest run --workspace --no-fail-fast` (269 passed, 1 skipped), the app's UI tests one at a time
@@ -126,7 +126,7 @@ where each step stands, and nothing else records either.
 | S5.3-09 | roadmap 5.3 | UI: the Rules & checks rail panel and its one editor (Lists and ƒ, live preview on the file in front). | Done | `t_checks`, `t_rules` | |
 | S5.3-10 | roadmap 5.3 | Badges and dots (Explorer, tabs, chips). | Done | `t_checks` | |
 | S5.3-11 | roadmap 5.3 | ▲▼ through violations, Mark when… and Add check…. | Done | `t_checks`, `t_rules` | |
-| S5.3-12 | roadmap 5.3 | + From limits. | Unverified | `app/ui/src/shell/CheckEditor.svelte:342` | No test presses it; "Check against limits…" in a sets menu is not built. Test in R3.3 |
+| S5.3-12 | roadmap 5.3 | + From limits. | Done | `app/ui/src/shell/CheckEditor.svelte` (`fromLimits`), `app/ui/src/shell/Checks.svelte` (the panel's ⋯), `t_checks` | Nov 30: `t_checks` presses + From limits (one high, low or zero alarm limit makes one row the right way round; warn limits make Warn checks, owner Nov 30; pressing again adds nothing; no limits says so) and Check against limits… in the Rules & checks panel's ⋯ (the app has no Sets… menu): a new set named Limits, filled the same way |
 | S5.3-13 | roadmap 5.3 | The Checks pane view. | Done | `t_checks` | |
 | S5.3-14 | roadmap 5.3 | Save as rule from a table filter. | Done | `t_tablefilter` | Nov 17. Save as rule in the table's filter strip (`filterrule.ts`). R2.5 |
 | S5.3-15 | roadmap 5.3 | Folder run and the Report tab with trends. | Done | `t_checkfolder` (Nov 22) | Built Nov 22 as the owner decided Nov 17 (v1): Run on folder… opens a Report tab in the strip (one per set, on the open folder) with the grid and the pass rates; sorted and filtered by group, a trend per check in date order (a summary value as a line, else the verdicts; a point opens its file), Run again, CSV; kept with the set (settings) and in the folder's session, back as it was without running; a cell opens the earliest violation of its group. Owner pass: sheet Y8. R3.3 |
