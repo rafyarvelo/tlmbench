@@ -30,20 +30,28 @@ run(
       cards.forEach((c) => io.observe(c));
     }));
     const now = () => g(() => Object.fromEntries([...document.querySelectorAll('#stack [data-gw]')].map((e) => [e.dataset.gch, e.querySelector('.gwb').textContent])));
-    // the widgets' text once it holds still
-    const texts = async () => {
-      let a = await now();
-      for (let k = 0; k < 20; k++) {
-        await p.waitForTimeout(100);
-        const b = await now();
-        if (JSON.stringify(a) === JSON.stringify(b)) return b;
-        a = b;
-      }
-      return a;
-    };
     const hover = async (f) => {
-      await g(() => (window.__tlmGauges.turns.length = 0));
+      await g(() => ((window.__tlmGauges.turns.length = 0), (window.__tlmFake.frames.length = 0)));
       await p.evaluate((t) => window.__tlmApp.hoverAt(t), at(f));
+    };
+    // the reading at f has landed: the core was asked for that time (and a second before it, for a number widget's
+    // change), and no turn has come for ten frames. A pause in the text isn't enough: on a slow runner it fell between
+    // the two asks (Linux CI, Nov 30)
+    const settle = async (f) => {
+      const t = at(f);
+      await until((t) => window.__tlmFake.frames.some((x) => String(x.t) === t), t);
+      await until((t) => window.__tlmFake.frames.some((x) => String(x.t) === String(BigInt(t) - 1000000000n)), t, 3000);
+      await p.evaluate(async () => {
+        let quiet = 0;
+        let n = window.__tlmGauges.turns.length;
+        while (quiet < 10) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const m = window.__tlmGauges.turns.length;
+          quiet = m === n ? quiet + 1 : 0;
+          n = m;
+        }
+      });
+      return now();
     };
 
     // what the widgets show at 0.7 without turns (and the cost of a card measured); the budget set out of reach, since a
@@ -53,7 +61,7 @@ run(
     await until(() => window.__tlmGauges.turns.length > 0);
     await hover(0.7);
     await until(() => window.__tlmGauges.turns.some((x) => x.ch.length >= 40));
-    const want = await texts();
+    const want = await settle(0.7);
     const seen = await onScreen();
     check('(some widgets are on screen and some below it)', seen.length >= 4 && seen.length < N, seen.length);
     check('a frame under the budget updates every widget at once', (await g(() => window.__tlmGauges.turns)).every((x) => !x.on));
@@ -81,7 +89,7 @@ run(
     // back to 0.7 in turns: what ends on screen is what it was without them
     await hover(0.7);
     await until(() => window.__tlmGauges.turns.filter((x) => x.on).length >= 2);
-    const got = await texts();
+    const got = await settle(0.7);
     check('what ends on screen is the same as without turns', seen.every((c) => got[c] === want[c]), seen.filter((c) => got[c] !== want[c]).map((c) => [want[c], got[c]]).slice(0, 2));
 
     // a widget below the stack waits, and is brought up to date when it scrolls into view

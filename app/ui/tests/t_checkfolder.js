@@ -138,6 +138,8 @@ run(
     const g1 = await geo();
     check('a grid wider than the tab scrolls sideways; its cells keep one line; the two header rows don\'t overlap', g1.scrolls && g1.oneLine && g1.rowsApart, g1);
     await p.evaluate(() => (document.querySelector('#reportTab .cgrid').closest('.fscroll').scrollLeft = 10000));
+    // the sticky column takes its place after the scroll is laid out (Linux CI, Nov 30, read it a moment before)
+    await until(() => { const box = document.querySelector('#reportTab .cgrid').closest('.fscroll').getBoundingClientRect(); const name = document.querySelector('#reportTab .cgrid tbody tr td').getBoundingClientRect(); return Math.abs(name.left - box.left) <= 1; });
     const g3 = await geo();
     check('...and scrolled right, the file names stay at the left', Math.abs(g3.nameLeft - g3.boxLeft) <= 1, g3);
     await p.setViewportSize({ width: 1440, height: 900 });
