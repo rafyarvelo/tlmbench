@@ -38,7 +38,7 @@ fn a_file_that_is_no_plugin_is_refused_with_its_path_and_a_reason() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("gone.wasm");
     let e = load_wasm(&missing).unwrap_err();
-    assert!(e.starts_with(&missing.display().to_string()) && e.contains("No such file"), "{e}");
+    assert!(e.starts_with(&missing.display().to_string()) && e.contains("(os error 2)"), "{e}");
     let junk = dir.path().join("junk.wasm");
     std::fs::write(&junk, b"not a component").unwrap();
     for e in [
@@ -82,7 +82,7 @@ fn a_decoder_sniffs_by_its_format_and_refuses_a_file_it_cannot_read() {
     // a file that isn't there
     let gone = dir.path().join("gone.demo");
     let e = p.open(&gone).err().unwrap();
-    assert!(e.contains("gone.demo") && e.contains("No such file"), "{e}");
+    assert!(e.contains("gone.demo") && e.contains("(os error 2)"), "{e}");
     // a file that isn't a DEMO file: the plugin's own reason
     let bad = dir.path().join("bad.demo");
     std::fs::write(&bad, b"NOPE and more bytes").unwrap();

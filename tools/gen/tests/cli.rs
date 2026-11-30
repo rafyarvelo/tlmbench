@@ -492,7 +492,8 @@ fn verify_of_a_missing_file_or_a_file_that_is_no_recording_fails_with_a_message(
     let dir = tempfile::tempdir().unwrap();
     let o = run_gen(&["--verify", s(&dir.path().join("nope.tlm"))]);
     assert_eq!(o.status.code(), Some(1));
-    assert!(stderr(&o).contains("No such file"), "{}", stderr(&o));
+    // "not found" as every system numbers it (its words differ: "No such file", "cannot find the file")
+    assert!(stderr(&o).contains("(os error 2)"), "{}", stderr(&o));
     let junk = dir.path().join("junk.tlm");
     std::fs::write(&junk, b"just some text, not a recording at all").unwrap();
     let o = run_gen(&["--verify", s(&junk)]);
