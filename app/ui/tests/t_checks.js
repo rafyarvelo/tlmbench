@@ -149,6 +149,34 @@ run(
     await p.selectOption(`${r2} [data-xp="op"]`, '>');
     await p.selectOption(`${r2} [data-kf="sev"]`, 'fail');
     check('...and the note goes once the check changes', !/Limit set/.test(await text(`${r2} [data-kp]`)), await text(`${r2} [data-kp]`));
+    // + From limits with one limit on one channel (owner, Nov 30): one row, the right way round, for a high or a low limit
+    const kept = await p.evaluate(() => window.__tlmSettings.get('limits'));
+    const chans = await p.$$eval(`${r2} [data-xp="ch"] option`, (o) => o.map((x) => x.value).filter(Boolean));
+    const only = async (ch, lim) => p.evaluate(([cs, c, l]) => window.__tlmSettings.set('limits', Object.fromEntries(cs.map((x) => [x, x === c ? l : {}]))), [chans, ch, lim]);
+    const rowsNow = () => p.$$eval('#recDlg .ckrow', (r) => r.length);
+    const lastRow = async () => {
+      const k = (await rowsNow()) - 1;
+      const s = `#recDlg .ckrow[data-k="${k}"]`;
+      return { name: await p.inputValue(`${s} [data-kf="name"]`), expect: [await p.inputValue(`${s} [data-xp="ch"]`), await p.inputValue(`${s} [data-xp="op"]`), await p.inputValue(`${s} input[data-xp="v"]`)].join(' ') };
+    };
+    const fromLim = async (ch, lim, want) => {
+      await only(ch, lim);
+      const n = await rowsNow();
+      await p.click('#recDlg [data-kfromlim]');
+      const added = (await rowsNow()) - n;
+      const got = added === 1 ? await lastRow() : { added };
+      check(`+ From limits with only ${JSON.stringify(lim)} on ${ch} adds one row: "${want}"`, added === 1 && got.expect === want && got.name === `${ch} within alarm limits`, got);
+      check('...with no error', !(await p.$('#recDlg .recstat.bad')), await p.$eval('#recDlg .recstat.bad', (e) => e.textContent).catch(() => ''));
+      if (added) await p.click(`#recDlg .ckrow[data-k="${(await rowsNow()) - 1}"] [data-kdel]`);
+    };
+    await fromLim('motor_rpm', { ah: 7600 }, 'motor_rpm < 7600');
+    await fromLim('battery_v', { al: 21 }, 'battery_v > 21');
+    await fromLim('battery_v', { al: 0 }, 'battery_v > 0');
+    await only('motor_rpm', { wh: 7000 });
+    const before = await rowsNow();
+    await p.click('#recDlg [data-kfromlim]');
+    check('a warn limit alone adds nothing and says so', (await rowsNow()) === before && /no channel in this file has alarm limits/i.test(await text('#recDlg .recstat.bad')));
+    await p.evaluate((l) => window.__tlmSettings.set('limits', l), kept);
     // to text, with autocomplete
     await p.click(`${r2} [data-xm="expect"]`);
     const inp = `${r2} [data-xt="expect"]`;
