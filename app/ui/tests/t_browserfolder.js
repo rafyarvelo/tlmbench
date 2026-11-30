@@ -165,13 +165,28 @@ try {
       // Only a tab or a new note counts: the note from before trust ("…waits for your OK") was still showing, so a lost
       // double-click counted as an answer and was never tried again (rc.4: the flake on CI)
       const noteBefore = await p.evaluate(() => document.querySelector('#wsNote')?.textContent ?? '');
-      const opened = () => until((was) => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.demo') || ((document.querySelector('#wsNote')?.textContent ?? '') !== '' && document.querySelector('#wsNote').textContent !== was), noteBefore, 10000);
+      const opened = (ms) => until((was) => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.demo') || ((document.querySelector('#wsNote')?.textContent ?? '') !== '' && document.querySelector('#wsNote').textContent !== was), noteBefore, ms);
+      // once the refreshed list holds still (the same row through ten frames), one double-click; then the open may take
+      // long: the plugin is compiled in a Worker of its own, which on Linux CI took over a minute, and each extra
+      // double-click started another compile beside it (Nov 30: six tries in 60 s, then fail). Only a row that was
+      // replaced before the click is clicked again
+      const settledRow = () => p.evaluate(async () => {
+        const sel = '#explorer .row.file[data-path="local://runs/bench.demo"]';
+        let row = document.querySelector(sel);
+        for (let same = 0; same < 10; ) {
+          await new Promise((r) => requestAnimationFrame(r));
+          const now = document.querySelector(sel);
+          same = now && now === row ? same + 1 : 0;
+          row = now;
+        }
+      });
       let shown = false;
-      for (let k = 0; k < 6 && !shown; k++) {
+      for (let k = 0; k < 3 && !shown; k++) {
+        await settledRow();
         await p.dblclick('#explorer .row.file[data-path="local://runs/bench.demo"]').catch(() => {});
-        shown = await opened();
+        shown = await opened(k === 0 ? 180000 : 30000);
       }
-      check('and opens through the folder\'s plugin', shown && (await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.demo'), null, 60000)) && (await p.evaluate(() => window.__tlmParse)) === 'plugin', await p.evaluate(() => [window.__tlmParse, document.querySelector('#wsNote')?.textContent, [...document.querySelectorAll('#wsTabs .wstab .nm')].map((x) => x.textContent)]));
+      check('and opens through the folder\'s plugin', shown && (await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.demo'), null, 30000)) && (await p.evaluate(() => window.__tlmParse)) === 'plugin', await p.evaluate(() => [window.__tlmParse, document.querySelector('#wsNote')?.textContent, [...document.querySelectorAll('#wsTabs .wstab .nm')].map((x) => x.textContent)]));
     } else console.log('  (skipped the folder\'s plugins: just plugin-template builds the template)');
     check('no page errors', errs.length === 0, errs);
     await ctx.close();
