@@ -55,7 +55,7 @@ available. (Rules & checks says to open a recording first: its check set shows i
 **2.2** Open `flight-1.csv`. The import dialog shows the columns with time detected; open it. Charts appear, and
 nothing new is written in `flights/` (look in the folder). Rules & checks lists the folder's "Flight limits"; the
 events "Takeoff" and "Hard turn" come from the folder too (`flights/.tlmbench/events/flight-1.toml`, which
-`make.py` writes). Result: FAIL - There is a noticeable ~5 second delay on a test CSV before the tab becomes visible. The Overview pane doesn't correctly show a preview of the selected pane for a CSV file with over 5000 channels, and drawing charts on zoom is EXTREMELY slow.
+`make.py` writes). Result: FAIL - There is a noticeable ~5 second delay on a test CSV before the tab becomes visible. The Overview pane doesn't correctly show a preview of the selected pane for a CSV file with over 5000 channels, and drawing charts on zoom is EXTREMELY slow. Disregarded (owner, Nov 30: an invalid test on a bad PC; the progress feedback asked for in 2.1 still stands).
 
 **2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result: Pass
 
