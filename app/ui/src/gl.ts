@@ -190,11 +190,14 @@ export class Renderer implements PlotRenderer {
     t.runs = [];
     t.dashes = dashed ? [...dashed] : [];
     const joins = new Set(t.dashes);
-    // solid runs: stretches without NaN, cut where a connected stretch joins two points
+    const anyJoin = joins.size > 0;
+    // solid runs: stretches without NaN, cut where a connected stretch joins two points (a plain loop: it runs over every
+    // point of every trace of each reply, ~30 times a second while following live)
     let start = -1;
     for (let i = 0; i <= y.length; i++) {
-      const ok = i < y.length && !Number.isNaN(y[i]);
-      if (start >= 0 && (!ok || joins.has(i))) {
+      const v = i < y.length ? y[i] : NaN;
+      const ok = v === v;
+      if (start >= 0 && (!ok || (anyJoin && joins.has(i)))) {
         t.runs.push([start, i - start]);
         start = -1;
       }
@@ -207,20 +210,39 @@ export class Renderer implements PlotRenderer {
    * for a trace with at most one value per column. */
   envelope(t: GlTrace, x: Float32Array, y: Float32Array): void {
     this.dropEnvelope(t);
-    const cols: number[] = [];
-    let [col, mn, mx] = [NaN, Infinity, -Infinity];
-    const flush = () => Number.isFinite(mn) && cols.push(col + 0.5, mn, col + 0.5, mx);
+    // one column at most per point, four numbers each; no allocation per column or point (this runs for every trace of
+    // each reply, ~30 times a second while following live: Nov 30, its array per column cost a 32-channel tab frames)
+    const out = new Float32Array(4 * x.length);
+    let n = 0;
+    let col = NaN;
+    let mn = Infinity;
+    let mx = -Infinity;
     for (let i = 0; i < x.length; i++) {
-      if (Number.isNaN(y[i])) continue;
+      const v = y[i];
+      if (v !== v) continue;
       const c = Math.floor(x[i]);
       if (c !== col) {
-        flush();
-        [col, mn, mx] = [c, Infinity, -Infinity];
+        if (Number.isFinite(mn)) {
+          out[n++] = col + 0.5;
+          out[n++] = mn;
+          out[n++] = col + 0.5;
+          out[n++] = mx;
+        }
+        col = c;
+        mn = v;
+        mx = v;
+      } else {
+        if (v < mn) mn = v;
+        if (v > mx) mx = v;
       }
-      mn = Math.min(mn, y[i]);
-      mx = Math.max(mx, y[i]);
     }
-    flush();
+    if (Number.isFinite(mn)) {
+      out[n++] = col + 0.5;
+      out[n++] = mn;
+      out[n++] = col + 0.5;
+      out[n++] = mx;
+    }
+    const cols = out.subarray(0, n);
     if (cols.length < 8) return;
     const runs: [number, number][] = [];
     let start = 0;
@@ -237,7 +259,7 @@ export class Renderer implements PlotRenderer {
     const buf = gl.createBuffer()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cols), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, cols, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(this.env.a);
     gl.vertexAttribPointer(this.env.a, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
