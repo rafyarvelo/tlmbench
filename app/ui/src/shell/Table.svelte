@@ -82,6 +82,33 @@
     return table.getHeaderGroups()[0].headers.map((h) => ({ h, col: cols.find((c) => c.id === h.column.id)! }));
   });
   const total = $derived(headers.reduce((a, x) => a + x.h.getSize(), 0));
+
+  /** Each column's left edge, for scrolling to it and for what is in the horizontal view. */
+  const edges = $derived.by(() => {
+    let x = 0;
+    return headers.map(({ h, col }) => ({ id: col.id, x: ((x += h.getSize()), x - h.getSize()), w: h.getSize() }));
+  });
+  const pinnedW = $derived(edges.slice(0, 2).reduce((a, e) => a + e.w, 0));
+  const leftOf = (id: string) => (id === 't' ? (headers[0]?.h.getSize() ?? 0) : 0);
+
+  /** Columns drawn: Sample and Time (pinned), then only the columns in the horizontal view and COL_PAD px either side,
+   *  with spacers for the rest; and only their channels are read. A wide table (128 channels) drew and read every column
+   *  on every zoom: ~300 ms a frame on Windows (owner, Nov 30), against ~5 ms without it. */
+  const COL_PAD = 600;
+  let scrollLeft = $state(0);
+  let viewW = $state(0);
+  const span = $derived.by(() => {
+    const [L, R] = [scrollLeft + pinnedW - COL_PAD, scrollLeft + Math.max(viewW, 800) + COL_PAD];
+    let a = 2;
+    while (a < edges.length && edges[a].x + edges[a].w <= L) a++;
+    let b = a;
+    while (b < edges.length && edges[b].x < R) b++;
+    const padL = a < edges.length ? edges[a].x - pinnedW : 0;
+    const end = b > a ? edges[b - 1].x + edges[b - 1].w : pinnedW + padL;
+    return { a, b, padL: Math.max(0, padL), padR: Math.max(0, total - end) };
+  });
+  const drawn = $derived([...headers.slice(0, 2), ...headers.slice(span.a, span.b)]);
+  const fetched = $derived(drawn.flatMap(({ col }) => (col.ch == null ? [] : [col.ch])));
   const resizing = $derived(sizing && headers.some((x) => x.h.column.getIsResizing()));
   let wasResizing = false;
   $effect(() => {
@@ -282,10 +309,11 @@
   let scrollTop = $state(0);
   let viewH = $state(200);
   /** The last reply, and the request it answered. */
-  let got = $state<null | { key: string; offset: number; rows: Rows }>(null);
+  /** The last reply: its rows, and the channels it holds (only the columns drawn, so where each one's values are). */
+  let got = $state<null | { key: string; offset: number; rows: Rows; at: Map<number, number> }>(null);
   let inflight = false;
 
-  const key = $derived(`${ui.view.file}|${ui.view.t0}|${ui.view.t1}|${channels.join(',')}|${q?.token ?? ''}`);
+  const key = $derived(`${ui.view.file}|${ui.view.t0}|${ui.view.t1}|${fetched.join(',')}|${q?.token ?? ''}`);
   /** Rows in view: the last reply's count (kept while the next view is read, so the scrollbar doesn't jump). */
   const count = $derived(q && querying ? q.matched : (got?.rows.total ?? 0));
   const lo = $derived(Math.max(0, Math.floor(scrollTop / ROW_H)));
@@ -342,13 +370,14 @@
     const limit = hi - lo + 2 * MARGIN;
     inflight = true;
     try {
-      const buf = await invoke<ArrayBuffer>('rows', { file: f, channels: [...channels], span: { t0: ui.view.t0, t1: ui.view.t1 }, offset, limit, query: querying ? (q?.token ?? null) : null });
-      got = { key: k, offset, rows: decodeRows(buf) };
+      const chs = [...fetched];
+      const buf = await invoke<ArrayBuffer>('rows', { file: f, channels: chs, span: { t0: ui.view.t0, t1: ui.view.t1 }, offset, limit, query: querying ? (q?.token ?? null) : null });
+      got = { key: k, offset, rows: decodeRows(buf), at: new Map(chs.map((ch, c) => [ch, c])) };
       // a channel no chart has drawn learns its decimals from the rows read
       got.rows.values.forEach((col, c) => {
         let [lo2, hi2] = [Infinity, -Infinity];
         for (const v of col) if (Number.isFinite(v)) [lo2, hi2] = [Math.min(lo2, v), Math.max(hi2, v)];
-        if (channels[c] != null) learnDecimals(f, channels[c], lo2, hi2);
+        if (chs[c] != null) learnDecimals(f, chs[c], lo2, hi2);
       });
     } catch {
       got = null;
@@ -364,12 +393,21 @@
     void read();
   });
 
-  /** Row `r` of the view, when the last reply holds it. */
-  function row(r: number): null | { n: number; t: bigint; v: number[] } {
-    if (!got) return null;
-    const k = r - got.offset;
-    if (k < 0 || k >= got.rows.times.length) return null;
-    return { n: got.rows.index ? Number(got.rows.index[k]) : got.rows.first + k, t: got.rows.times[k], v: got.rows.values.map((c) => c[k]) };
+  type Row = { n: number; t: bigint; v: (ch: number | null) => number | undefined };
+  /** Row `r` of the view, when the last reply holds it; `v(ch)` is channel `ch`'s value (undefined: not read). */
+  function row(r: number): null | Row {
+    const g = got;
+    if (!g) return null;
+    const k = r - g.offset;
+    if (k < 0 || k >= g.rows.times.length) return null;
+    return {
+      n: g.rows.index ? Number(g.rows.index[k]) : g.rows.first + k,
+      t: g.rows.times[k],
+      v: (ch) => {
+        const c = ch == null ? undefined : g.at.get(ch);
+        return c == null ? undefined : g.rows.values[c]?.[k];
+      },
+    };
   }
 
   // the rows on screen: a shaded band on the charts
@@ -505,19 +543,30 @@
   // ---------- columns: list, autofit, header menu, selection ----------
 
   /** The cell's text. */
-  function cellText(x: { n: number; t: bigint; v: number[] }, col: Col, c: number): string {
-    return col.id === 'e' ? (eventAtRow(x.t)?.e.name ?? '') : col.id === 'n' ? x.n.toLocaleString() : col.id === 't' ? (settings.timeFormat + settings.timeDecimals, timeLabel(x.t, step)) : fmtCh(ui.view.file, col.ch ?? 0, x.v[c - 2]);
+  function cellText(x: Row, col: Col): string {
+    if (col.id === 'e') return eventAtRow(x.t)?.e.name ?? '';
+    if (col.id === 'n') return x.n.toLocaleString();
+    if (col.id === 't') return (settings.timeFormat + settings.timeDecimals, timeLabel(x.t, step));
+    const v = x.v(col.ch);
+    return v === undefined ? '' : fmtCh(ui.view.file, col.ch ?? 0, v);
   }
-  /** Each column's left edge, for scrolling to it and for what is in the horizontal view. */
-  const edges = $derived.by(() => {
-    let x = 0;
-    return headers.map(({ h, col }) => ({ id: col.id, x: ((x += h.getSize()), x - h.getSize()), w: h.getSize() }));
-  });
-  const pinnedW = $derived(edges.slice(0, 2).reduce((a, e) => a + e.w, 0));
-  const leftOf = (id: string) => (id === 't' ? (headers[0]?.h.getSize() ?? 0) : 0);
 
   /** Fits column widths to their headers and what the rows read hold. 'view': only the columns in the horizontal view. */
-  function autofit(mode: 'view' | 'contents' | 'headers' | 'reset', only?: string[]) {
+  async function autofit(mode: 'view' | 'contents' | 'headers' | 'reset', only?: string[]) {
+    // columns not drawn have no values read: read the same rows for them first
+    let extra: Map<number, number[]> | null = null;
+    if (mode === 'contents' && got && ui.view.file != null) {
+      const want = headers.map(({ col }) => col).filter((col) => col.ch != null && (!only || only.includes(col.id)) && !got!.at.has(col.ch)).map((col) => col.ch!);
+      if (want.length) {
+        const g = got;
+        try {
+          const rows = decodeRows(await invoke<ArrayBuffer>('rows', { file: ui.view.file, channels: want, span: { t0: ui.view.t0, t1: ui.view.t1 }, offset: g.offset, limit: g.rows.times.length, query: querying ? (q?.token ?? null) : null }));
+          extra = new Map(want.map((ch, c) => [ch, Array.from(rows.values[c] ?? [])]));
+        } catch {
+          extra = null;
+        }
+      }
+    }
     if (mode === 'reset') {
       const rest = Object.fromEntries(Object.entries(sizing).filter(([k]) => only && !only.includes(k)));
       setTable(i, { widths: rest });
@@ -540,9 +589,12 @@
       let w = cx.measureText(col.label + (col.unit ? ` ${col.unit}` : '')).width + 16 + 34 + (col.ch != null ? 15 : 0);
       if (mode !== 'headers' && got) {
         cx.font = dataFont;
+        const more = col.ch != null ? extra?.get(col.ch) : undefined;
         for (let k = 0; k < got.rows.times.length; k++) {
           const x = row(got.offset + k);
-          if (x) w = Math.max(w, cx.measureText(cellText(x, col, c)).width + pad + 4);
+          if (!x) continue;
+          const text = more ? fmtCh(ui.view.file, col.ch ?? 0, more[k]) : cellText(x, col);
+          w = Math.max(w, cx.measureText(text).width + pad + 4);
         }
       }
       widths[col.id] = Math.round(Math.min(480, Math.max(60, Math.ceil(w))));
@@ -711,14 +763,16 @@
       aria-label="Samples in view for pane {i + 1}. Click a row to place cursor A, Shift-click for B."
       bind:this={scroller}
       bind:clientHeight={viewH}
-      onscroll={(e) => (scrollTop = (e.currentTarget as HTMLElement).scrollTop)}
+      bind:clientWidth={viewW}
+      onscroll={(e) => ((scrollTop = (e.currentTarget as HTMLElement).scrollTop), (scrollLeft = (e.currentTarget as HTMLElement).scrollLeft))}
       onkeydown={keys}
       onpointerleave={() => actions.hoverAt(null)}
     >
       <div class="tinner" role="grid" aria-rowcount={count} style="width: {total}px; height: {HEAD_H + count * ROW_H}px">
         <div class="thead" role="row">
-          {#each headers as { h, col } (col.id)}
+          {#each drawn as { h, col }, c (col.id)}
             {@const k = sortOf(col.id)}
+            {#if c === 2 && span.padL > 0}<span class="tpad" style="width: {span.padL}px" aria-hidden="true"></span>{/if}
             <!-- svelte-ignore a11y_interactive_supports_focus (the header's own buttons take focus; dragging is by mouse, as a chip's) -->
             <span
               class="tth"
@@ -783,6 +837,7 @@
               ></span>
             </span>
           {/each}
+          {#if span.padR > 0}<span class="tpad" style="width: {span.padR}px" aria-hidden="true"></span>{/if}
         </div>
         <div class="tbody" style="top: {HEAD_H + lo * ROW_H}px">
           {#each { length: Math.max(0, hi - lo) } as _, k (lo + k)}
@@ -810,8 +865,9 @@
               }}
               onkeydown={(e) => e.key === 'Enter' && click(e as unknown as MouseEvent, r)}
             >
-              {#each headers as { h, col }, c (col.id)}
-                {@const v = c >= 2 ? x?.v[c - 2] : undefined}
+              {#each drawn as { h, col }, c (col.id)}
+                {@const v = col.ch != null ? x?.v(col.ch) : undefined}
+                {#if c === 2 && span.padL > 0}<span class="tpad" style="width: {span.padL}px" aria-hidden="true"></span>{/if}
                 <span
                   class:l={col.ch == null}
                   class:pin={c < 2}
@@ -819,11 +875,12 @@
                   class:flash={flash === col.id}
                   class:gapcell={v != null && Number.isNaN(v)}
                   class:evch={!!ev && col.ch != null && concerns(ev.e, col.ch)}
-                  class:held={c >= 2 && heldCol(col.ch) && x != null && r > 0 && v != null && row(r - 1)?.v[c - 2] === v}
+                  class:held={c >= 2 && heldCol(col.ch) && x != null && r > 0 && v != null && row(r - 1)?.v(col.ch) === v}
                   style="width: {h.getSize()}px{c < 2 ? `; left: ${leftOf(col.id)}px` : ''}"
-                  role="gridcell">{x == null ? '' : cellText(x, col, c)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}">{ev.tag}</button>{/if}</span
+                  role="gridcell">{x == null ? '' : cellText(x, col)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}">{ev.tag}</button>{/if}</span
                 >
               {/each}
+              {#if span.padR > 0}<span class="tpad" style="width: {span.padR}px" aria-hidden="true"></span>{/if}
             </div>
           {/each}
         </div>
@@ -1255,6 +1312,11 @@
     align-items: center;
     padding: 8px 10px;
     border-top: 1px solid var(--grid);
+  }
+  .tpad {
+    flex: none;
+    border: 0 !important;
+    padding: 0 !important;
   }
   .tbody {
     position: absolute;

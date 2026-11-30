@@ -1029,6 +1029,7 @@
     },
     // the raw samples in [t0, t1), rows offset..offset + limit, in the app's rows format
     rows({ file, channels, span, offset, limit, query }) {
+      (fake.rowsChannels ??= []).push([...channels]);
       const r = fake.open.get(file)?.r;
       if (!r) throw 'that file is not open';
       if (query != null) {
@@ -1531,7 +1532,8 @@
       fake.calls.push(cmd);
       const f = commands[cmd];
       if (!f) throw `the fake core has no command ${cmd}`;
-      await new Promise((ok) => setTimeout(ok, 1));
+      // `fake.slow[cmd]`: that command takes this many ms (the busy line and the tab placeholder)
+      await new Promise((ok) => setTimeout(ok, fake.slow?.[cmd] ?? 1));
       return f(args ?? {});
     },
     transformCallback(cb, once = false) {
