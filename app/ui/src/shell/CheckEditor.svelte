@@ -63,15 +63,16 @@
     for (const c of ui.channels) {
       const l = limitsOf(c.name);
       const q = quoteName(c.name);
-      for (const [lo, hi, word] of [[l.al, l.ah, 'alarm limits']] as const) {
+      // alarm limits make Fail checks, warn limits Warn checks (owner, Nov 30)
+      for (const [lo, hi, word, severity] of [[l.al, l.ah, 'alarm limits', 'fail'], [l.wl, l.wh, 'warn limits', 'warn']] as const) {
         if (lo == null && hi == null) continue;
         const expect = lo != null && hi != null ? `${q} > ${lo} && ${q} < ${hi}` : hi != null ? `${q} < ${hi}` : `${q} > ${lo}`;
-        if (ed.set.check.some((k) => k.expect === expect)) continue;
-        ed.set.check.push({ ...newCheck(false, 'Limits'), name: `${c.name} within ${word}`, expect });
+        if (ed.set.check.some((k) => k.expect === expect && k.severity === severity)) continue;
+        ed.set.check.push({ ...newCheck(false, 'Limits'), name: `${c.name} within ${word}`, expect, severity });
         n++;
       }
     }
-    error = n ? '' : 'No channel in this file has alarm limits to check against.';
+    error = n ? '' : 'No channel in this file has limits to check against.';
   }
   /** Set as limit (owner, Nov 28): a simple check's number becomes its channel's alarm limit (Fail) or warn limit (Warn),
    * the reverse of + From limits; the channel's other limits stay. */
@@ -374,7 +375,7 @@
       <div class="ckadd">
         <button class="tbtn" data-kadd data-tip={KIND_HELP.check} onclick={() => addRow(false)}>{@html ICON.plus}Check</button>
         <button class="tbtn" data-kaddr data-tip={KIND_HELP.rule} onclick={() => addRow(true)}>{@html ICON.plus}Rule</button>
-        <button class="tbtn" data-kfromlim data-tip="Add a check for each alarm limit in the file" onclick={fromLimits}>+ From limits</button>
+        <button class="tbtn" data-kfromlim data-tip="Add a check for each limit in the file: Fail for alarm limits, Warn for warn limits" onclick={fromLimits}>+ From limits</button>
       </div>
 
       {#if groups.length}

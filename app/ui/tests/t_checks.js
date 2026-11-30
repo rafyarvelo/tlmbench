@@ -172,10 +172,26 @@ run(
     await fromLim('motor_rpm', { ah: 7600 }, 'motor_rpm < 7600');
     await fromLim('battery_v', { al: 21 }, 'battery_v > 21');
     await fromLim('battery_v', { al: 0 }, 'battery_v > 0');
+    // warn limits make Warn checks (owner, Nov 30)
+    const sevOf = (k) => p.inputValue(`#recDlg .ckrow[data-k="${k}"] [data-kf="sev"]`);
     await only('motor_rpm', { wh: 7000 });
-    const before = await rowsNow();
+    let before = await rowsNow();
     await p.click('#recDlg [data-kfromlim]');
-    check('a warn limit alone adds nothing and says so', (await rowsNow()) === before && /no channel in this file has alarm limits/i.test(await text('#recDlg .recstat.bad')));
+    let last = await lastRow();
+    check('a warn limit alone adds one Warn check', (await rowsNow()) === before + 1 && last.expect === 'motor_rpm < 7000' && last.name === 'motor_rpm within warn limits' && (await sevOf(before)) === 'warn', { last, sev: await sevOf(before) });
+    await p.click(`#recDlg .ckrow[data-k="${before}"] [data-kdel]`);
+    await only('motor_rpm', { wh: 7000, ah: 7600 });
+    before = await rowsNow();
+    await p.click('#recDlg [data-kfromlim]');
+    const sevs = [await sevOf(before), await sevOf(before + 1)];
+    check('alarm and warn limits add a Fail check and a Warn check', (await rowsNow()) === before + 2 && sevs.join() === 'fail,warn', sevs);
+    await p.click('#recDlg [data-kfromlim]');
+    check('...and pressing it again adds nothing new', (await rowsNow()) === before + 2 && /no channel in this file has limits/i.test(await text('#recDlg .recstat.bad')));
+    for (let i = 0; i < 2; i++) await p.click(`#recDlg .ckrow[data-k="${before}"] [data-kdel]`);
+    await only('motor_rpm', {});
+    before = await rowsNow();
+    await p.click('#recDlg [data-kfromlim]');
+    check('no limits at all adds nothing and says so', (await rowsNow()) === before && /no channel in this file has limits/i.test(await text('#recDlg .recstat.bad')));
     await p.evaluate((l) => window.__tlmSettings.set('limits', l), kept);
     // to text, with autocomplete
     await p.click(`${r2} [data-xm="expect"]`);

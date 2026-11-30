@@ -61,7 +61,8 @@ Other controls in the editor:
 
 - The switch at the start of a row turns it on or off.
 - ▲ ▼ move a row; the trash button deletes it.
-- **+ From limits** adds a check for each alarm limit in the file.
+- **+ From limits** adds a check for each channel's limits: a Fail check for its alarm limits and a Warn check for its
+  warn limits.
 - **Event categories** (at the bottom) edits colour and name of categories, and **+ Category** adds one.
 - **Light export keeps raw data around its violations** takes sizes such as `3x,30s,10min`; it affects Light HTML exports.
 - **Delete set** removes the set.
