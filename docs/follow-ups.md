@@ -102,3 +102,15 @@ deleted at the release tag (R8).
 - **Nov 30, + From limits.** A channel's warn limits make a Warn check, as its alarm limits make a Fail check (owner).
 - **Nov 30, Check against limits… (S5.3-12).** The design puts it in "Sets…"; the app has no Sets… menu, so it is in
   the Rules & checks panel's ⋯ (header), and opens a new set named Limits filled as + From limits fills one.
+- **Nov 30, wide tables (owner's Windows testing).** A table pane drew and read every column on every zoom: with 128
+  channels a zoom took ~300 ms on Windows against ~5 ms without the table. Columns are now virtualised as rows are:
+  Sample and Time stay pinned, only the columns in the horizontal view and 600 px either side are drawn (spacers keep
+  the scroll width), and only their channels are read from the core. Fit all to contents reads the other columns'
+  values for the rows on screen first. Headless: 1,170 cells a zoom became 135. For the design's table section
+  (it named TanStack Table; still TanStack, with columns virtualised by the pane, not the library).
+- **Nov 30, feedback for slow work (owner).** One rule for the app: a command to the core that takes over half a
+  second says what it is doing under the top bar ("Opening flight-1.csv…", "Drawing…", "Sorting and filtering…",
+  "Running checks…") with a sweeping bar, until it finishes; a file being opened has a placeholder "Opening <name>…"
+  where its tab will be once it takes over 150 ms. Only commands with a label show (native dialogs and live or
+  per-frame commands never do); work with its own progress (a recording's build, the table's query, HTML export)
+  keeps it. `app/ui/src/busy.svelte.ts`. For the design's UI conventions.

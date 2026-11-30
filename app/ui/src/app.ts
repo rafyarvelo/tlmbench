@@ -12,6 +12,7 @@ import { listen } from '@tauri-apps/api/event';
 import { mount, tick, unmount } from 'svelte';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { watchBusy } from './busy.svelte';
 import { ask, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 
 import { type AxesStyle, drawAxes, duration, fileTime, frequency, PAD, readoutTime, setTimeFormat, spanText, timeLabel, type YAxis } from './axes';
@@ -77,6 +78,8 @@ import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotR
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
 import { namesUsed, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
+// slow commands say what they are doing (busy.svelte.ts)
+watchBusy();
 
 interface ChannelInfo {
   name: string;
@@ -1880,6 +1883,14 @@ async function openPathNow(path: string, part?: string): Promise<void> {
   // a file a workspace tab shows is open already: its file tab shares it
   const shown = tabs.list.find((t) => t.path === path && !t.live && (t.part ?? null) === (part ?? null));
   const again = shown ? fileOf(shown.key) : null;
+  // a placeholder where its tab will be, once opening takes a moment (a quick one would flash)
+  const label = tabName(path, part);
+  const placeholder = again ? 0 : setTimeout(() => ui.opening.push(label), 150);
+  const unplace = () => {
+    clearTimeout(placeholder);
+    const k = ui.opening.indexOf(label);
+    if (k >= 0) ui.opening.splice(k, 1);
+  };
   try {
     const key = nextTab++;
     let file: OpenFile;
@@ -1930,6 +1941,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
       play: null,
       live: null,
     });
+    unplace();
     tabs.list.push({ key, path: file.info.path, name: tabName(file.info.path, file.info.part), ...(file.info.part ? { part: file.info.part } : {}), rate: rateText(file) });
     ui.start = false;
     const recent = [file.info.path, ...settings.recent.filter((r) => r !== file.info.path)].slice(0, 8);
@@ -1940,6 +1952,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
     await showTab(key);
     if (notes.length) note(notes.join(' '));
   } catch (e) {
+    unplace();
     // a file with several packet types opens them in one tab, a slot each on the file's clock (design; S4.3-08)
     if (part == null) {
       const parts = await invoke<string[]>('packet_parts', { path }).catch(() => [] as string[]);

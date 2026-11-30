@@ -246,6 +246,10 @@
         >
       </div>
     {/each}
+    {#each ui.opening as name, k (k)}
+      <!-- a file being opened: where its tab will be, until it is up (owner, Nov 30: feedback for slow work) -->
+      <div class="wstab opening" role="status" data-opening={name}><span class="dot"></span><span class="tn">Opening {name}…</span></div>
+    {/each}
     {#if !__VIEWER__ && !ui.browserOnly}<button
       class="tnew"
       id="wsTabNew"
@@ -575,6 +579,34 @@
     min-width: 22px;
     padding: 0;
     font-size: 15px;
+  }
+  .wstab.opening {
+    cursor: default;
+    font-style: normal;
+    pointer-events: none;
+  }
+  .wstab.opening .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: opulse 1.2s ease-in-out infinite;
+  }
+  .wstab.opening .tn {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @keyframes opulse {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wstab.opening .dot {
+      animation: none;
+    }
   }
   .wstab {
     display: inline-flex;

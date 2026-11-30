@@ -166,6 +166,12 @@
         <span class="tpct">{pct}%</span>
       </div>
     {/if}
+    {#if ui.busy && !ui.task}
+      <div class="wsnote wstask" id="wsBusy" role="status">
+        <span class="dot"></span><span class="txt">{ui.busy}…</span>
+        <span class="tbar ind" aria-hidden="true"><i></i></span>
+      </div>
+    {/if}
     {#if ui.note}
       <div class="wsnote" id="wsNote" role="status">
         <span class="dot" class:ok={ui.noteOk}></span><span class="txt">{ui.note}</span>
@@ -389,6 +395,22 @@
     font: 11.5px var(--font-data);
     text-align: right;
   }
+  /* no percentage to show: a band sweeps the bar */
+  .wstask .tbar.ind {
+    margin-right: 8px;
+  }
+  .wstask .tbar.ind i {
+    width: 30%;
+    animation: tsweep 1.1s ease-in-out infinite;
+  }
+  @keyframes tsweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(340%);
+    }
+  }
   @keyframes tpulse {
     50% {
       opacity: 0.35;
@@ -400,6 +422,11 @@
     }
     .wstask .tbar i {
       transition: none;
+    }
+    .wstask .tbar.ind i {
+      animation: none;
+      width: 100%;
+      opacity: 0.5;
     }
   }
   .statusbar {
