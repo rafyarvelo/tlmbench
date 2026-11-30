@@ -3161,7 +3161,19 @@ void listen<{ path: string }>('folder-changed', (e) => {
   if (e.payload.path === settings.folder && ui.folder) void listFolder(settings.folder);
 });
 
+// a folder of many files takes a while to list: Explorer says so, with the count found so far (Windows test plan 2.1)
+// (counted from the start: the notice shows the latest count when it appears)
+const found = { path: '', files: 0 };
+void listen<{ path: string; files?: number; done?: boolean }>('folder-listing', (e) => {
+  if (e.payload.files == null || e.payload.path !== found.path) return;
+  found.files = e.payload.files;
+  if (ui.listing?.path === found.path) ui.listing.files = found.files;
+});
+
 async function listFolder(path: string): Promise<void> {
+  // only a listing that takes a moment shows (a quick one, or a refresh, would flash)
+  Object.assign(found, { path, files: 0 });
+  const said = setTimeout(() => (ui.listing = { path, name: baseName(path), files: found.files }), 250);
   try {
     ui.folder = await invoke<FolderEntry>('list_folder', { path });
     if (settings.folder !== path) {
@@ -3182,6 +3194,9 @@ async function listFolder(path: string): Promise<void> {
     ui.folder = null;
     setSetting('folder', '');
     note(`Couldn't list ${path}: ${e}`);
+  } finally {
+    clearTimeout(said);
+    if (ui.listing?.path === path) ui.listing = null;
   }
 }
 

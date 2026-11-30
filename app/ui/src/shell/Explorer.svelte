@@ -387,6 +387,9 @@
     </div>
   {/if}
 
+  {#if ui.listing}
+    <p class="exlisting muted" role="status" data-listing>Reading {ui.listing.name}…{#if ui.listing.files}{' '}<span class="num">{ui.listing.files.toLocaleString()}</span> files so far{/if}</p>
+  {/if}
   <div class="tree" class:multi={picked.length > 1 || pickedFiles.length > 1} role="tree" aria-label="Recordings" tabindex="-1" onkeydown={treeKey}>
     {#if ui.folder}
       {#snippet dir(d: FolderEntry, depth: number)}
@@ -728,6 +731,11 @@
     text-transform: uppercase;
   }
   /* the open files, as the prototype's .exopen: a raised box, its heading row, then the files as chips */
+  .exlisting {
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 12px;
+  }
   .exopen {
     margin: 0 10px 6px;
     padding: 6px 8px 8px;

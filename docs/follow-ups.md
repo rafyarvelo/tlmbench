@@ -94,3 +94,9 @@ deleted at the release tag (R8).
 - **Nov 30, browser-only mode and HTML exports without WebAssembly.** A browser with WebAssembly turned off (Chrome's
   V8 optimizer off for the site, Safari's Lockdown Mode) showed a blank page and a ReferenceError; the page now says it
   needs WebAssembly and where Chrome turns it back on. For the browser-only requirements.
+- **Nov 30, opening a folder of many files (Windows test plan 2.1).** Explorer said nothing while a big folder was
+  listed, and the listing read the folder's descriptors again for every file that isn't CSV, TSV, TXT, .tlm or
+  Parquet. A folder's descriptors are now read once for all its files, and a listing that takes over a quarter of a
+  second shows "Reading <folder>… N files so far" above the tree until it is done. Browser-only mode lists through the
+  browser's folder handles and has no count yet. For Explorer's section of the design.
+- **Nov 30, + From limits.** A channel's warn limits make a Warn check, as its alarm limits make a Fail check (owner).

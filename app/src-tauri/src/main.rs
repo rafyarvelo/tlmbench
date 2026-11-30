@@ -3543,19 +3543,55 @@ fn paths_are_folders(paths: Vec<String>) -> Vec<bool> {
 /// The files under `path`, in their folders, sorted by name (recordings are `openable`: CSV, TSV, TXT, .tlm and
 /// Parquet, and files a descriptor's `files` patterns name; a binary file nothing claims is `needs_descriptor`);
 /// folders without any file, and hidden ones, are left out. Only reads the folder (Explorer's Open folder).
+/// A folder's descriptors are read once for all its files (they were read again for each one: a folder of many
+/// files listed slowly, Windows test plan 2.1), and `folder-listing` says how many files it has found while it works.
 #[tauri::command]
-async fn list_folder(path: String, files: State<'_, Files>) -> Result<FolderEntry, String> {
+async fn list_folder<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    path: String,
+    files: State<'_, Files>,
+) -> Result<FolderEntry, String> {
+    let root = files.store.root().to_owned();
+    spawn_blocking(move || {
+        let mut said = Instant::now();
+        let mut progress = |n: u64| {
+            if said.elapsed() >= Duration::from_millis(100) {
+                said = Instant::now();
+                let _ = app.emit("folder-listing", serde_json::json!({ "path": path, "files": n }));
+            }
+        };
+        let entry = list_tree(Path::new(&path), &root, &mut progress);
+        let _ = app.emit("folder-listing", serde_json::json!({ "path": path, "done": true }));
+        entry.ok_or_else(|| format!("{path} isn't a folder that can be read"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// `list_folder`'s walk: `progress` hears the count of files found so far, after each file.
+fn list_tree(top: &Path, root: &Path, progress: &mut dyn FnMut(u64)) -> Option<FolderEntry> {
     use tlmbench_decode::descriptor::{Known, known, name_matches};
-    fn walk(p: &Path, depth: u32, root: &Path) -> Option<FolderEntry> {
+    struct Walk<'a> {
+        root: &'a Path,
+        known: HashMap<std::path::PathBuf, Vec<Known>>,
+        files: u64,
+        progress: &'a mut dyn FnMut(u64),
+    }
+    fn walk(w: &mut Walk, p: &Path, depth: u32) -> Option<FolderEntry> {
         let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
         let meta = std::fs::metadata(p).ok()?;
         if !meta.is_dir() {
+            w.files += 1;
+            (w.progress)(w.files);
             let ext = p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
             let mut openable = matches!(ext.as_deref(), Some("csv" | "tsv" | "txt" | "tlm" | "parquet"));
             let mut needs_descriptor = false;
             if !openable {
-                let claimed: Vec<Known> = p.parent().map(|d| known(d, root)).unwrap_or_default();
-                openable = claimed.iter().any(|k| k.descriptor.files.iter().any(|g| name_matches(g, &name)));
+                if let Some(dir) = p.parent() {
+                    let root = w.root;
+                    let claimed = w.known.entry(dir.to_owned()).or_insert_with(|| known(dir, root));
+                    openable = claimed.iter().any(|k| k.descriptor.files.iter().any(|g| name_matches(g, &name)));
+                }
                 if !openable && binary_ext(ext.as_deref()) {
                     let head = tlmbench_decode::read_head(p, 512).unwrap_or_default();
                     needs_descriptor = !head.is_empty() && tlmbench_decode::preview::looks_binary(&head);
@@ -3577,7 +3613,7 @@ async fn list_folder(path: String, files: State<'_, Files>) -> Result<FolderEntr
                 .ok()?
                 .flatten()
                 .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-                .filter_map(|e| walk(&e.path(), depth + 1, root))
+                .filter_map(|e| walk(w, &e.path(), depth + 1))
                 .collect()
         } else {
             Vec::new()
@@ -3593,12 +3629,7 @@ async fn list_folder(path: String, files: State<'_, Files>) -> Result<FolderEntr
             children,
         })
     }
-    let root = files.store.root().to_owned();
-    spawn_blocking(move || {
-        walk(Path::new(&path), 0, &root).ok_or_else(|| format!("{path} isn't a folder that can be read"))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    walk(&mut Walk { root, known: HashMap::new(), files: 0, progress }, top, 0)
 }
 
 // ---------- format descriptors: the form on a binary file nothing claims ----------
@@ -4164,6 +4195,37 @@ mod tests {
         assert!(menu::unknown_menus(&entries[..2]).is_empty());
         let u: Vec<menu::Update> = serde_json::from_str(r#"[{"id":"events","enabled":true,"checked":false}]"#).unwrap();
         assert_eq!(u.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_lists_with_its_descriptors_read_once_and_says_how_many_files_it_found() {
+        // Windows test plan 2.1: a folder of many files listed slowly (each file read the folder's descriptors again)
+        let dir = tempfile::tempdir().unwrap();
+        let (data, cache) = (dir.path().join("rec"), dir.path().join("cache"));
+        std::fs::create_dir_all(data.join(".tlmbench/decoders")).unwrap();
+        std::fs::create_dir_all(data.join("sub")).unwrap();
+        std::fs::write(
+            data.join(".tlmbench/decoders/bench.toml"),
+            "schema = 1\nname = \"Bench\"\nfiles = [\"run_*.bin\"]\nendian = \"little\"\nrecord_size = 16\n\
+             [time]\nsource = \"field\"\nfield = \"t\"\nunit = \"us\"\n\
+             [[fields]]\nname = \"t\"\ntype = \"u64\"\noffset = 0\n\
+             [[fields]]\nname = \"battery_v\"\ntype = \"i16\"\noffset = 8\n",
+        )
+        .unwrap();
+        for k in 0..300 {
+            std::fs::write(data.join(format!("run_{k:03}.bin")), [1u8; 64]).unwrap();
+        }
+        std::fs::write(data.join("notes.json"), "{}").unwrap();
+        std::fs::write(data.join("sub/a.csv"), "t,x\n0,1\n").unwrap();
+        let mut heard = Vec::new();
+        let top = list_tree(&data, &cache, &mut |n| heard.push(n)).unwrap();
+        let runs: Vec<_> = top.children.iter().filter(|c| c.name.starts_with("run_")).collect();
+        assert_eq!(runs.len(), 300);
+        assert!(runs.iter().all(|c| c.openable && !c.needs_descriptor), "the descriptor claims every run");
+        assert!(!top.children.iter().any(|c| c.name == "notes.json" && c.openable));
+        assert_eq!(top.children[0].name, "sub", "folders first");
+        assert!(top.children[0].children[0].openable);
+        assert_eq!(heard, (1..=302).collect::<Vec<u64>>(), "every file counted, once");
     }
 
     #[test]

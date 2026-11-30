@@ -80,6 +80,8 @@ export const ui = $state({
   file: '',
   /** The folder Explorer lists (null: none open). */
   folder: null as FolderEntry | null,
+  /** A folder being listed, shown in Explorer after a moment with the files found so far (Windows test plan 2.1). */
+  listing: null as { path: string; name: string; files: number } | null,
   /** Its channels' names and units. */
   channels: [] as { name: string; unit: string | null; category?: string | null; /** A text channel's texts (value k is labels[k]). */ labels?: string[]; /** Samples called missing in this file. */ missing?: number; /** A derived channel: its recipe's expression. */ derived?: { expr: string; automatic: boolean } }[],
   path: '',

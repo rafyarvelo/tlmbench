@@ -69,4 +69,15 @@ run('explorer', async ({ p, check, text, visible, fake, paneCount, until, settin
   await p.reload();
   await wait(800);
   check('it is listed again after a reload', await until(() => document.querySelectorAll('#explorer .row.file').length === 3));
+
+  // a folder that takes a while to list says so, with the files found so far (Windows test plan 2.1); a quick one doesn't
+  check('a quick listing shows no notice', !(await p.$('#explorer [data-listing]')));
+  await fake(() => (window.__tlmFake.holdListing = true));
+  await fake((d) => window.__tlmFake.folderChanged(d), DIR);
+  const said = await until(() => document.querySelector('#explorer [data-listing]')?.textContent, null, 3000);
+  check('a slow one says it is reading the folder, with the files found', /Reading .+…\s*120 files so far/.test(said ?? ''), said);
+  await fake((d) => window.__tlmFake.listingProgress(d, 4500), DIR);
+  check('...and counts on as the core finds more', await until(() => /4,500 files so far/.test(document.querySelector('#explorer [data-listing]')?.textContent ?? ''), null, 2000), await text('#explorer [data-listing]').catch(() => ''));
+  await fake(() => { window.__tlmFake.holdListing = false; window.__tlmFake.releaseListing(); });
+  check('...and goes when the folder is listed', await until(() => !document.querySelector('#explorer [data-listing]') && document.querySelectorAll('#explorer .row.file').length === 3));
 }, { files, launch: null });

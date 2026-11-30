@@ -472,6 +472,10 @@
     osOpen(paths) {
       emit('open-paths', paths);
     },
+    /** The slow folder's listing has found `files` files so far (the event the core sends while it lists). */
+    listingProgress(path, files) {
+      emit('folder-listing', { path, files });
+    },
     /** A file appeared in the watched folder: the core tells the UI. */
     folderChanged(path) {
       emit('folder-changed', { path: path ?? fake.watched });
@@ -1388,7 +1392,13 @@
     paths_are_folders({ paths }) {
       return paths.map((p) => fake.folders.includes(p) || [...Object.keys(fake.files), ...Object.keys(fake.bins)].some((f) => f.startsWith(p.replace(/\/$/, '') + '/')));
     },
-    list_folder({ path }) {
+    async list_folder({ path }) {
+      // a slow folder (fake.holdListing): the listing says how many files it has found and waits for releaseListing()
+      if (fake.holdListing) {
+        emit('folder-listing', { path, files: 120 });
+        await new Promise((r) => (fake.releaseListing = r));
+        emit('folder-listing', { path, done: true });
+      }
       // a folder's tree from the paths of `fake.files` under it (the core lists the disk)
       const files = [...new Set([...Object.keys(fake.files), ...Object.keys(fake.bins)])].filter((p) => p.startsWith(path.replace(/\/$/, '') + '/'));
       if (!files.length && !fake.folders.includes(path)) throw `${path} isn't a folder that can be read`;
