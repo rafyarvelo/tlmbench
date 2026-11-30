@@ -3,7 +3,7 @@
      menu closes, duplicates and splits panes. app.ts draws each pane's plot and handles the pointer over it. -->
 <script lang="ts">
   import { PAD } from '../axes';
-  import { COPY_KEY, isCopy } from '../dnd';
+  import { COPY_KEY, dragLabel, isCopy } from '../dnd';
   import { ICON } from '../icons';
   import { chCss, chLimits, chName, chUnit, limitText, openChannelEditor, twinIn } from '../display.svelte';
   import {
@@ -501,6 +501,7 @@
                     dragFrom = i;
                     afterDragStart(() => (dragging = i));
                     e.dataTransfer?.setData('text/plain', `pane ${i + 1}`);
+                    dragLabel(e, p.name || `Pane ${i + 1}`);
                   }}
                   ondragend={() => (dragFrom = dragging = dropAt = zoneAt = gapOver = null)}
                   ondblclick={() => startRename(i)}>{i + 1}</span
@@ -540,6 +541,7 @@
                     ondragstart={(e) => {
                       e.dataTransfer?.setData('application/x-tlm-chip', JSON.stringify({ ch, from: i }));
                       e.dataTransfer?.setData('text/plain', info?.name ?? String(ch));
+                      dragLabel(e, chName(ch));
                     }}
                     ondragover={(e) => isChip(e) && (e.preventDefault(), e.stopPropagation())}
                     ondrop={(e) => dropChip(e, i, ch)}

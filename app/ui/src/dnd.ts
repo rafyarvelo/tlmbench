@@ -31,6 +31,23 @@ class Transfer {
   setDragImage(): void {}
 }
 
+/** A browser's own drag picture is a snapshot of the page around the dragged element, which Chromium can draw wrong
+ * over the charts' WebGL canvas (a pane's outline drawn off, owner, rc.4 browser plan A2.1; not in Safari). A drag in
+ * a browser tab shows this small label instead; the desktop's layer above draws no picture (its setDragImage does
+ * nothing). */
+export function dragLabel(e: DragEvent, text: string): void {
+  const dt = e.dataTransfer;
+  if (!dt || typeof dt.setDragImage !== 'function') return;
+  const el = document.createElement('div');
+  el.className = 'draglabel';
+  el.textContent = text;
+  el.setAttribute('data-draglabel', '');
+  document.body.append(el);
+  dt.setDragImage(el, 10, 10);
+  // the browser takes its picture now; the element can go once this event is done
+  setTimeout(() => el.remove(), 0);
+}
+
 const MAC = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform);
 /** Whether a drop copies instead of moving: Option (Finder's key) or ⌘ on the Mac, Ctrl on Windows and Linux, and Alt
  * everywhere, as the prototype (owner, Nov 14; sheet C1). */

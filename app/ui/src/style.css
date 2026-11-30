@@ -1273,3 +1273,17 @@ body.viewer [data-cattach] {
 .xdlg .recstat.bad {
   color: var(--danger);
 }
+
+/* a drag's picture in a browser tab (dragLabel): the label of what is dragged, off screen until the browser draws it */
+.draglabel {
+  position: fixed;
+  top: -200px;
+  left: 0;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  font: 12px var(--font-ui);
+  white-space: nowrap;
+}

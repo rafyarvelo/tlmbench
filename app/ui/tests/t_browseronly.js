@@ -293,6 +293,21 @@ try {
   await p.click('#resetDlg [data-reset="cache"]');
   await p.click('#resetGo');
   check('...and Reset goes through with what it starts with ticked', await until(() => /^Reset:/.test(document.querySelector('#wsNote')?.textContent ?? '')), await p.$eval('#wsNote', (e) => e.textContent).catch(() => null));
+
+  // a pane dragged in the browser shows a label of its own, not the browser's snapshot of the page (Chromium drew a
+  // pane's outline wrong over the charts' WebGL canvas; rc.4 browser plan A2.1)
+  await p.click('[data-rail="explorer"]');
+  await p.evaluate(() => {
+    window.__dragImages = [];
+    const o = DataTransfer.prototype.setDragImage;
+    DataTransfer.prototype.setDragImage = function (el, x, y) {
+      window.__dragImages.push(el.textContent);
+      return o.call(this, el, x, y);
+    };
+  });
+  await p.locator('#stack [data-pane="0"] .pnum').dragTo(p.locator('#stack'), { targetPosition: { x: 40, y: 8 } });
+  check('a pane dragged in the browser shows a label of its own', (await p.evaluate(() => window.__dragImages)).some((t) => /^Pane 1$/.test(t)), await p.evaluate(() => window.__dragImages));
+  check('...which goes once the drag has its picture', await until(() => !document.querySelector('[data-draglabel]')));
   await p.click('[data-rail="explorer"]');
 
   // a big file: the page keeps answering while it is read (frames keep coming), and it opens
