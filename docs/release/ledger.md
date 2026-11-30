@@ -5,7 +5,7 @@ roadmap's steps 4.1 to 5.10 (`S<step>-NN`), each Accepted or Modified design dec
 text) that no roadmap row covers (`D-<section>-NN`), each accepted difference (`A-NN`), and what only a real window
 shows (`X-win-NN`). IDs are stable: later steps cite them and never renumber. `ci/ledger_check.py` checks this file.
 
-Counts: **Done** 360 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 16 · **Owner pass** 20 (397 rows).
+Counts: **Done** 361 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 15 · **Owner pass** 20 (397 rows).
 
 How to read the evidence. A row added or moved after R1 says the date its evidence was run. Otherwise a test named here was run in the review and passed on Nov 11, 2026 (macOS, M1): the Rust
 tests with `cargo nextest run --workspace --no-fail-fast` (269 passed, 1 skipped), the app's UI tests one at a time
@@ -311,7 +311,7 @@ where each step stands, and nothing else records either.
 | D-load-01 | design Loading | Panes appear at once and fill in as data arrives; on-screen channels first. | Done | `t_open` | |
 | D-load-02 | design Loading | Tables fetch row windows from the core in whole chunks. | Done | `tlmbench-app::rows_window`, `t_tables` | |
 | D-load-03 | design Loading | A first open fills in left to right with the unread part hatched; "coarse" shows only after 0.3 s; exact answers wait. | Done | `t_open` | The hatch gliding is X-win-06 |
-| D-load-04 | design Loading (table) | Cells not read yet show …; "Sorting and filtering when X is read…". | Unverified | `proto:t_loading` (the prototype's test; no app test of a table on a file still building) | Add an app test: R3.3 |
+| D-load-04 | design Loading (table) | Cells not read yet show …; "Sorting and filtering when X is read…". | Done | `app/ui/src/shell/Table.svelte`, `t_tableload` | Nov 30: a cell whose row or column the core hasn't answered shows … (it showed blank). The app's table reads raw samples, which don't wait for the file's summary build, so on a file still building its rows, values and count show at once and sort and filter run (with "Sorting and filtering… N%"); the "when X is read" wait never applies (note in `follow-ups.md`). `t_tableload` checks each on a building file |
 | D-live-01 | design Live | Live input holds 10 kHz × 32 and 1 MHz × 4 (4M samples/s) with no drops. | Done | `just gate3 core` (Nov 24, `63360a1`, release build, M1: pass; 60 s each of 4 × 1 MHz and 32 × 125 kHz over TCP and UDP, every record recorded and identical, none dropped or missing, the ring at most 0.12% full) | |
 | D-live-02 | design Live | A live tab is a file tab whose files grow: one Explorer, one pane system. | Done | `t_live`, `t_livecsv` | |
 | D-live-03 | design Live | Pause depends on the source: a device leaves a gap, a replay really pauses. | Done | `tlmbench-live::replay::pausing_stops_the_clock_without_a_gap`, `t_playback` | |

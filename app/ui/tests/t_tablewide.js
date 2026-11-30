@@ -19,7 +19,7 @@ run('tablewide', async ({ p, check, until, fake }) => {
     const inner = document.querySelector(`${t} .tinner`);
     const pads = [...row.querySelectorAll('.tpad')].map((x) => x.getBoundingClientRect().width);
     const rowW = [...row.children].reduce((a, c) => a + c.getBoundingClientRect().width, 0);
-    return { cells: cells.length, heads, innerW: parseFloat(inner.style.width), rowW, pads, filled: cells.slice(2).filter((c) => c.textContent.trim()).length, chs: cells.slice(2).length };
+    return { cells: cells.length, heads, innerW: parseFloat(inner.style.width), rowW, pads, filled: cells.slice(2).filter((c) => !['', '…'].includes(c.textContent.trim())).length, chs: cells.slice(2).length };
   }, T);
   const s0 = await state();
   check('a 128-column table draws only the columns in view and a margin, with Sample and Time', s0.cells < 40 && s0.heads[0] === 'n' && s0.heads[1] === 't', s0);
@@ -33,7 +33,7 @@ run('tablewide', async ({ p, check, until, fake }) => {
   check('scrolled to the end, the last column is drawn', await until((t) => [...document.querySelectorAll(`${t} .tth`)].some((h) => h.dataset.col === 'c129'), T, 4000));
   const s1 = await state();
   check('...with Sample and Time pinned and a spacer for the columns before', s1.heads[0] === 'n' && s1.heads[1] === 't' && s1.pads.length >= 1 && Math.abs(s1.rowW - s1.innerW) < 2, s1);
-  check('...and its values read', await until((t) => { const r = document.querySelector(`${t} .trw[data-t]`); const c = [...r.querySelectorAll('[role="gridcell"]')]; return c.at(-1)?.textContent.trim() !== ''; }, T, 4000));
+  check('...and its values read', await until((t) => { const r = document.querySelector(`${t} .trw[data-t]`); const c = [...r.querySelectorAll('[role="gridcell"]')]; return !['', '…'].includes(c.at(-1)?.textContent.trim() ?? ''); }, T, 4000));
   check('...reading those channels, not the first ones', (await fake(() => window.__tlmFake.rowsChannels.at(-1))).includes(129) && !(await fake(() => window.__tlmFake.rowsChannels.at(-1))).includes(2));
 
   // Fit all to contents reaches columns that aren't drawn: it reads their values for the same rows first

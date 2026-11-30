@@ -548,7 +548,8 @@
     if (col.id === 'n') return x.n.toLocaleString();
     if (col.id === 't') return (settings.timeFormat + settings.timeDecimals, timeLabel(x.t, step));
     const v = x.v(col.ch);
-    return v === undefined ? '' : fmtCh(ui.view.file, col.ch ?? 0, v);
+    // a column not read yet (it just scrolled into view)
+    return v === undefined ? '…' : fmtCh(ui.view.file, col.ch ?? 0, v);
   }
 
   /** Fits column widths to their headers and what the rows read hold. 'view': only the columns in the horizontal view. */
@@ -877,7 +878,7 @@
                   class:evch={!!ev && col.ch != null && concerns(ev.e, col.ch)}
                   class:held={c >= 2 && heldCol(col.ch) && x != null && r > 0 && v != null && row(r - 1)?.v(col.ch) === v}
                   style="width: {h.getSize()}px{c < 2 ? `; left: ${leftOf(col.id)}px` : ''}"
-                  role="gridcell">{x == null ? '' : cellText(x, col)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}">{ev.tag}</button>{/if}</span
+                  role="gridcell">{x == null ? (col.id === 'e' ? '' : '…') : cellText(x, col)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}">{ev.tag}</button>{/if}</span
                 >
               {/each}
               {#if span.padR > 0}<span class="tpad" style="width: {span.padR}px" aria-hidden="true"></span>{/if}
