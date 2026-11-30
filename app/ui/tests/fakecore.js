@@ -1393,6 +1393,19 @@
     paths_are_folders({ paths }) {
       return paths.map((p) => fake.folders.includes(p) || [...Object.keys(fake.files), ...Object.keys(fake.bins)].some((f) => f.startsWith(p.replace(/\/$/, '') + '/')));
     },
+    // recorded live sessions for the start page (`fake.recordings`: the core's list, newest first)
+    recordings_list({ dir }) {
+      (fake.recordingsAsked ??= []).push(dir);
+      return structuredClone(fake.recordings ?? []);
+    },
+    recording_delete({ path, dir }) {
+      (fake.recordingDeletes ??= []).push({ path, dir });
+      const r = (fake.recordings ?? []).find((x) => x.path === path);
+      if (!r) throw `${path}: not a session in the recordings folder`;
+      if (r.recording) throw `${path}: still being recorded: stop it first`;
+      fake.recordings = fake.recordings.filter((x) => x.path !== path);
+      return null;
+    },
     async list_folder({ path }) {
       // a slow folder (fake.holdListing): the listing says how many files it has found and waits for releaseListing()
       if (fake.holdListing) {

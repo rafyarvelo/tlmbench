@@ -1005,6 +1005,86 @@ pub fn recordings_dir() -> PathBuf {
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("TelemetryBench").join("Recordings")
 }
 
+/// A recorded session in a recordings folder, for the start page's list (design: "they are your data, not cache: the
+/// start page lists them and you delete them").
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct SessionInfo {
+    /// The session's folder.
+    pub path: String,
+    /// Its folder's name (`session-<start>`).
+    pub name: String,
+    /// When it started (UTC, from `session.json`).
+    pub started: String,
+    /// Its recordings' files, every source's parts in order, those still there.
+    pub files: Vec<String>,
+    /// The size of everything in it.
+    pub bytes: u64,
+    /// Still being recorded (its `.held` is locked).
+    pub recording: bool,
+}
+
+/// Whether the session in `dir` is still being recorded: its `.held` is locked by the process recording it.
+fn held(dir: &Path) -> bool {
+    let Ok(f) = File::options().write(true).open(dir.join(".held")) else { return false };
+    match f.try_lock() {
+        Ok(()) => {
+            let _ = f.unlock();
+            false
+        }
+        Err(_) => true,
+    }
+}
+
+/// The sessions recorded under `root`, newest first; a folder without a `session.json` that reads isn't one.
+pub fn list_sessions(root: &Path) -> Vec<SessionInfo> {
+    let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
+    let mut out: Vec<SessionInfo> = rd
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| {
+            let dir = e.path();
+            let v: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.join("session.json")).ok()?).ok()?;
+            let files: Vec<String> = v["sources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|s| s["files"].as_array().into_iter().flatten().filter_map(|f| f.as_str()))
+                .map(|f| dir.join(f))
+                .filter(|f| f.is_file())
+                .map(|f| f.display().to_string())
+                .collect();
+            let bytes = std::fs::read_dir(&dir)
+                .map_or(0, |rd| rd.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum());
+            Some(SessionInfo {
+                path: dir.display().to_string(),
+                name: e.file_name().to_string_lossy().into_owned(),
+                started: v["started"].as_str().unwrap_or_default().to_owned(),
+                files,
+                bytes,
+                recording: held(&dir),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.started.cmp(&a.started).then_with(|| b.name.cmp(&a.name)));
+    out
+}
+
+/// Deletes the recorded session `dir`, which must be a session folder directly in `root` and not still recording.
+pub fn delete_session(root: &Path, dir: &Path) -> io::Result<()> {
+    let (root, dir) = (root.canonicalize()?, dir.canonicalize()?);
+    let refuse = |why: &str| Err(io::Error::other(format!("{}: {why}", dir.display())));
+    if dir.parent() != Some(root.as_path()) {
+        return refuse("not a session in the recordings folder");
+    }
+    if !dir.join("session.json").is_file() {
+        return refuse("not a recorded session (no session.json)");
+    }
+    if held(&dir) {
+        return refuse("still being recorded: stop it first");
+    }
+    std::fs::remove_dir_all(&dir)
+}
+
 /// A live session: a folder of sources recorded side by side on one time axis.
 #[derive(Debug)]
 pub struct Session {

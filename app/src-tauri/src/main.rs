@@ -3540,6 +3540,27 @@ fn paths_are_folders(paths: Vec<String>) -> Vec<bool> {
     paths.iter().map(|p| Path::new(p).is_dir()).collect()
 }
 
+/// The live sessions recorded in `dir` (Settings › Record live sessions to; empty: the app's Recordings folder), newest
+/// first, for the start page (D-live-05).
+#[tauri::command]
+async fn recordings_list(dir: Option<String>) -> Result<Vec<tlmbench_live::SessionInfo>, String> {
+    let root = recordings_root(dir);
+    spawn_blocking(move || tlmbench_live::list_sessions(&root)).await.map_err(|e| e.to_string())
+}
+
+/// Deletes a recorded session from the start page: only a finished session folder directly in the recordings folder.
+#[tauri::command]
+async fn recording_delete(path: String, dir: Option<String>) -> Result<(), String> {
+    let root = recordings_root(dir);
+    spawn_blocking(move || tlmbench_live::delete_session(&root, Path::new(&path)).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn recordings_root(dir: Option<String>) -> std::path::PathBuf {
+    dir.filter(|d| !d.trim().is_empty()).map_or_else(tlmbench_live::recordings_dir, std::path::PathBuf::from)
+}
+
 /// The files under `path`, in their folders, sorted by name (recordings are `openable`: CSV, TSV, TXT, .tlm and
 /// Parquet, and files a descriptor's `files` patterns name; a binary file nothing claims is `needs_descriptor`);
 /// folders without any file, and hidden ones, are left out. Only reads the folder (Explorer's Open folder).
@@ -4059,6 +4080,8 @@ macro_rules! commands {
             table_unmask,
             filter_check,
             list_folder,
+            recordings_list,
+            recording_delete,
             paths_are_folders,
             watch_folder,
             needs_descriptor,

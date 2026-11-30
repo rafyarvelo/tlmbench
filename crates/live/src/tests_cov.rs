@@ -796,3 +796,53 @@ fn a_big_read_is_fed_whole() {
     pump(&mut s, &stop, &mut |b: &[u8]| got.push(b.len())).unwrap();
     assert_eq!(got, [BATCH, 10]);
 }
+
+#[test]
+fn the_start_page_lists_recorded_sessions_newest_first_and_deletes_only_finished_ones() {
+    // design, Live: recordings "are your data, not cache: the start page lists them and you delete them" (D-live-05)
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("Recordings");
+    let old = root.join("session-2026-01-01T00-00-00");
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(
+        old.join("session.json"),
+        r#"{"started":"2026-01-01T00:00:00Z","sources":[{"files":["source-1.tlm","source-1-2.tlm"],"endpoint":"tcp://x:1","descriptor":null}]}"#,
+    )
+    .unwrap();
+    std::fs::write(old.join("source-1.tlm"), [7u8; 100]).unwrap();
+    std::fs::write(old.join(".held"), b"").unwrap();
+    std::fs::create_dir_all(root.join("not-a-session")).unwrap();
+    let live = Session::create(&root).unwrap();
+
+    let list = list_sessions(&root);
+    assert_eq!(list.len(), 2, "a folder without session.json isn't a session: {list:?}");
+    assert_eq!(list[0].path, live.dir().display().to_string(), "newest first");
+    assert!(list[0].recording, "the open session is still being recorded");
+    let o = &list[1];
+    assert_eq!(
+        (o.name.as_str(), o.started.as_str(), o.recording),
+        ("session-2026-01-01T00-00-00", "2026-01-01T00:00:00Z", false)
+    );
+    assert_eq!(o.files, vec![old.join("source-1.tlm").display().to_string()], "only the parts still there");
+    assert!(o.bytes >= 100);
+
+    // only a finished session in the folder is deleted
+    let e = delete_session(&root, live.dir()).unwrap_err().to_string();
+    assert!(e.contains("still being recorded"), "{e}");
+    let e = delete_session(&root, &root.join("not-a-session")).unwrap_err().to_string();
+    assert!(e.contains("no session.json"), "{e}");
+    let elsewhere = tmp.path().join("session-x");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("session.json"), "{}").unwrap();
+    let e = delete_session(&root, &elsewhere).unwrap_err().to_string();
+    assert!(e.contains("not a session in the recordings folder"), "{e}");
+    assert!(elsewhere.exists());
+    delete_session(&root, &old).unwrap();
+    assert!(!old.exists());
+    // once it stops, it can go too
+    let dir = live.dir().to_owned();
+    drop(live);
+    assert!(!list_sessions(&root)[0].recording);
+    delete_session(&root, &dir).unwrap();
+    assert!(list_sessions(&root).is_empty());
+}

@@ -118,3 +118,8 @@ deleted at the release tag (R8).
   "Sorting and filtering when X is read…". The app's table reads raw samples, which don't wait for the summary build, so
   sort and filter run at once on a file still building (their own "Sorting and filtering… N%" shows); that message
   never applies. Cells the core hasn't answered yet show …, as the design says. For the design's Loading table.
+- **Nov 30, Live recordings on the start page (D-live-05).** The design says the start page lists recorded sessions
+  and you delete them; it wasn't built. The start page's right column now has Live recordings (under Live sources):
+  each session in the recordings folder (Settings' folder, else the app's Recordings), newest first, with its start
+  time, files and size; click opens its sources together; × deletes it after asking, and only a finished session folder
+  directly in that folder (one still recording says so and has no ×).

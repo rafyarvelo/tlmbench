@@ -9,6 +9,8 @@
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { duration } from '../axes';
+  import { invoke } from '@tauri-apps/api/core';
+  import { ask } from '@tauri-apps/plugin-dialog';
 
   let { overlay = false }: { overlay?: boolean } = $props();
   /** The saved connection being renamed, and the name typed so far (D-ui-01). */
@@ -48,6 +50,39 @@
     ui.start = false;
     f();
   };
+
+  // ---------- live recordings: your data, kept until you delete them (design, Live; D-live-05) ----------
+  type Rec = { path: string; name: string; started: string; files: string[]; bytes: number; recording: boolean };
+  let recs = $state<Rec[]>([]);
+  async function loadRecs(): Promise<void> {
+    if (ui.browserOnly || __VIEWER__) return;
+    try {
+      recs = await invoke<Rec[]>('recordings_list', { dir: settings.recordTo || null });
+    } catch {
+      recs = [];
+    }
+  }
+  // again when the folder changes or a live session starts or stops
+  $effect(() => {
+    void [settings.recordTo, live.on];
+    void loadRecs();
+  });
+  const size = (b: number) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} kB`);
+  const startedAt = (iso: string) => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  };
+  const openRec = (r: Rec) => (r.files.length > 1 ? actions.openTogether(r.files) : actions.openPath(r.files[0]));
+  async function deleteRec(r: Rec): Promise<void> {
+    const sure = await ask(`${startedAt(r.started)}: ${r.files.length} file${r.files.length === 1 ? '' : 's'}, ${size(r.bytes)}. Its files are deleted from disk.`, { title: 'Delete this recording?', kind: 'warning', okLabel: 'Delete', cancelLabel: 'Keep it' });
+    if (!sure) return;
+    try {
+      await invoke('recording_delete', { path: r.path, dir: settings.recordTo || null });
+    } catch (e) {
+      ui.note = `Couldn't delete the recording: ${e}`;
+    }
+    await loadRecs();
+  }
 </script>
 
 <div class="start" class:overlay id="startPage">
@@ -113,6 +148,15 @@
             <p class="muted none">None saved. Tick "Save this connection" when you connect.</p>
           {/each}
         {/if}
+        <h2>Live recordings</h2>
+        {#each recs.slice(0, 8) as r (r.path)}
+          <div class="rec conn" data-recording={r.name}>
+            <button class="connopen" disabled={!r.files.length} data-tip={r.path} onclick={go(() => openRec(r))}>{@html ICON.live}<span class="nm">{startedAt(r.started)}</span><span class="dir muted">{r.files.length} file{r.files.length === 1 ? '' : 's'} · {size(r.bytes)}{r.recording ? ' · recording' : ''}</span></button>
+            {#if !r.recording}<button class="ibtn connx" data-recdel aria-label="Delete the recording of {startedAt(r.started)}" data-tip="Delete from disk" onclick={() => deleteRec(r)}>{@html ICON.trash}</button>{/if}
+          </div>
+        {:else}
+          <p class="muted none">None yet. Live sessions you record show here, kept until you delete them.</p>
+        {/each}
         <h2>Layouts{settings.folder ? ` in ${name(settings.folder)}` : ''}</h2>
         {#each layouts as l (l.shared || l.name)}
           <button class="rec" data-layout={l.shared || l.name} disabled={!ui.file} data-tip={ui.file ? 'Open it on the file in front' : 'Open a recording first: a layout opens on the file in front'}

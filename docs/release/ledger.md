@@ -5,7 +5,7 @@ roadmap's steps 4.1 to 5.10 (`S<step>-NN`), each Accepted or Modified design dec
 text) that no roadmap row covers (`D-<section>-NN`), each accepted difference (`A-NN`), and what only a real window
 shows (`X-win-NN`). IDs are stable: later steps cite them and never renumber. `ci/ledger_check.py` checks this file.
 
-Counts: **Done** 361 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 15 · **Owner pass** 20 (397 rows).
+Counts: **Done** 362 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 14 · **Owner pass** 20 (397 rows).
 
 How to read the evidence. A row added or moved after R1 says the date its evidence was run. Otherwise a test named here was run in the review and passed on Nov 11, 2026 (macOS, M1): the Rust
 tests with `cargo nextest run --workspace --no-fail-fast` (269 passed, 1 skipped), the app's UI tests one at a time
@@ -316,7 +316,7 @@ where each step stands, and nothing else records either.
 | D-live-02 | design Live | A live tab is a file tab whose files grow: one Explorer, one pane system. | Done | `t_live`, `t_livecsv` | |
 | D-live-03 | design Live | Pause depends on the source: a device leaves a gap, a replay really pauses. | Done | `tlmbench-live::replay::pausing_stops_the_clock_without_a_gap`, `t_playback` | |
 | D-live-04 | design Live | A session is a folder of `source-N.tlm` files and a `session.json`. | Done | `tlmbench-live::tcp_records_everything_in_order`, `crates/live/src/lib.rs:719` | |
-| D-live-05 | design Live | Live recordings go to the app's data folder, are never evicted, and the start page lists them and lets you delete them. | Unverified | `crates/live/src/lib.rs:656`, `t_playback` (the recording banner) | No test or code found for listing and deleting recorded sessions on the start page. R3.2 |
+| D-live-05 | design Live | Live recordings go to the app's data folder, are never evicted, and the start page lists them and lets you delete them. | Done | `crates/live/src/lib.rs` (`recordings_dir`, `list_sessions`, `delete_session`), `app/src-tauri/src/main.rs` (`recordings_list`, `recording_delete`; a recorded session goes to Settings' folder or `recordings_dir`, an unrecorded one to the cache's `live-sessions`), `StartPage.svelte`, `tests_cov::the_start_page_lists_recorded_sessions_newest_first_and_deletes_only_finished_ones`, `t_liverecs` | Nov 30: the list and Delete weren't built. The start page's Live recordings lists the sessions in the recordings folder, newest first, with files and size; one still recording (its `.held` locked) says so and can't be deleted; Delete asks and removes only a finished session folder directly in the recordings folder; a session opens its sources together. The cache's sweep only touches `live-sessions` in the cache, never the recordings folder |
 | D-live-06 | design Live | Tailing a growing file: complete lines only, rotation continues in the next part, rows going back are left out. | Done | `tlmbench-live::tail::a_growing_csv_is_recorded_row_for_row`, `tlmbench-live::tail::rotation_starts_the_next_part`, `tlmbench-live::tail::rows_going_back_in_time_are_left_out` | A real growing `.tlm` in the window is X-win-08 |
 | D-live-07 | design Live | Scrolling back reads older chunks from the session's recording, to its start. | Done | `t_live`, `tlmbench-store::live::a_growing_fixed_rate_file_answers_like_the_whole_file` | |
 | D-live-08 | design Live | The overview is hidden in live tabs; the scrubber draws a faint trace instead. | Done | `t_live`, `t_playback` | |
