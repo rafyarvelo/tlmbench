@@ -1,7 +1,8 @@
 // Widgets in turns (D-gauge-04): when bringing every widget on screen up to a frame would take over 4 ms, a frame updates
 // half of them, the other half follows on the next animation frame, and widgets off screen wait until they scroll into
 // view; what ends on screen is the same as without turns. The 4 ms is lowered through `__tlmGauges.budgetMs` to make the
-// headless page take turns (its 40 widgets are far under 4 ms here).
+// headless page take turns (its 40 widgets are far under 4 ms here). Off-screen widgets wait with or without turns
+// (D-gauge-05).
 import { run } from './lib.js';
 
 const N = 40;
@@ -60,11 +61,14 @@ run(
     await hover(0.3);
     await until(() => window.__tlmGauges.turns.length > 0);
     await hover(0.7);
-    await until(() => window.__tlmGauges.turns.some((x) => x.ch.length >= 40));
+    await until(() => window.__tlmGauges.turns.length > 0);
     const want = await settle(0.7);
     const seen = await onScreen();
     check('(some widgets are on screen and some below it)', seen.length >= 4 && seen.length < N, seen.length);
-    check('a frame under the budget updates every widget at once', (await g(() => window.__tlmGauges.turns)).every((x) => !x.on));
+    const under = await g(() => window.__tlmGauges.turns);
+    check('a frame under the budget updates every widget on screen at once', under.every((x) => !x.on) && under.some((x) => seen.every((c) => x.ch.includes(c))), under.map((x) => x.ch.length));
+    // D-gauge-05: off-screen cards are skipped, turns or not, and drawn when they scroll in (below)
+    check('...and none off screen', under.every((x) => x.ch.every((c) => seen.includes(c))), under.map((x) => x.ch.filter((c) => !seen.includes(c))));
 
     // over the budget: half the widgets on screen per frame, then the other half, none off screen
     await g(() => (window.__tlmGauges.budgetMs = 0));
@@ -100,6 +104,18 @@ run(
     await g(() => (window.__tlmGauges.turns.length = 0));
     await p.evaluate((c) => document.querySelector(`#stack [data-gch="${c}"]`).scrollIntoView(), below);
     check('...and is updated once it scrolls into view', await until((c) => window.__tlmGauges.turns.some((x) => x.ch.includes(c)), below));
+
+    // the same without turns (D-gauge-05): a card off screen is skipped, then drawn with the reading when it scrolls in
+    await g(() => (window.__tlmGauges.budgetMs = 1e9));
+    await p.evaluate(() => document.querySelector('#stack [data-gw]').scrollIntoView());
+    const top = await onScreen();
+    const far = (await g(() => [...document.querySelectorAll('#stack [data-gw]')].map((e) => Number(e.dataset.gch)))).filter((c) => !top.includes(c)).at(-1);
+    await hover(0.55);
+    const atTop = await settle(0.55);
+    check('without turns too, a card off screen is not updated', (await g(() => window.__tlmGauges.turns)).every((x) => !x.ch.includes(far)) && top.every((c) => atTop[c] !== undefined), far);
+    await g(() => (window.__tlmGauges.turns.length = 0));
+    await p.evaluate((c) => document.querySelector(`#stack [data-gch="${c}"]`).scrollIntoView(), far);
+    check('...and is drawn when it scrolls in', await until((c) => window.__tlmGauges.turns.some((x) => !x.on && x.ch.includes(c)), far));
   },
   { files: { '/data/many.tlm': { channels: names } }, launch: '/data/many.tlm', viewport: { width: 1200, height: 640 } },
 );

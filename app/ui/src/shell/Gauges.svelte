@@ -348,9 +348,10 @@
     inputs = now;
     const shown = onScreen ? all.filter(([ch]) => onScreen.has(ch)) : all;
     const turns = perCard * shown.length > budget();
-    // in turns: every other card on screen (by its place among them), and any card not drawn yet
-    const due = turns ? new Set(shown.filter((_, q) => q % 2 === k % 2).map(([ch]) => ch)) : null;
-    const todo = due ? all.filter(([ch]) => due.has(ch) || !untrack(() => cards[ch])) : all;
+    // the cards on screen (in turns, every other one by its place among them), and any card not drawn yet; a card off
+    // screen stays owed and is drawn when it scrolls in, since what is on screen is one of the inputs (D-gauge-05)
+    const due = turns ? new Set(shown.filter((_, q) => q % 2 === k % 2).map(([ch]) => ch)) : new Set(shown.map(([ch]) => ch));
+    const todo = all.filter(([ch]) => due.has(ch) || !untrack(() => cards[ch]));
     const fresh = new Map(todo.map(([ch, L]) => [ch, build(ch, L)] as const));
     const tb = performance.now() - t0;
     patched = fresh.size;
@@ -362,7 +363,7 @@
     for (const ch of fresh.keys()) owed.delete(ch);
     // the other half on screen, next animation frame, while a card on screen is owed one (then the turns stop)
     cancelAnimationFrame(turnRaf);
-    if (due && shown.some(([ch]) => owed.has(ch)))
+    if (turns && shown.some(([ch]) => owed.has(ch)))
       turnRaf = requestAnimationFrame(async () => {
         const s0 = performance.now();
         turn = k + 1;
