@@ -86,3 +86,11 @@ deleted at the release tag (R8).
   viewer, a table's sort, filter, ▲ ▼ and Apply to charts did nothing: the page's core (`crates/web`) had none of the
   table query commands. It now answers them as the app does, and Apply to charts leaves the rows out of the page's
   charts, statistics, values and XY. A bug fix; nothing for the design.
+- **Nov 30, Windows signing through SignPath Foundation (decision 3, as changed Nov 22).** The owner chose two signing
+  requests per release, each approved by hand in SignPath: the app and the CLI first, then the installer and the `.msi`
+  built around the signed app, so every program a user runs is signed. `docs/code-signing-policy.md` is the policy
+  SignPath asks for (roles, privacy statement, what is signed), linked from the README, `docs/install.md` and the Pages
+  landing page. `release.yml` changes once SignPath accepts the project. For the design's signing section.
+- **Nov 30, browser-only mode and HTML exports without WebAssembly.** A browser with WebAssembly turned off (Chrome's
+  V8 optimizer off for the site, Safari's Lockdown Mode) showed a blank page and a ReferenceError; the page now says it
+  needs WebAssembly and where Chrome turns it back on. For the browser-only requirements.
