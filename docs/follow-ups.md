@@ -114,3 +114,7 @@ deleted at the release tag (R8).
   where its tab will be once it takes over 150 ms. Only commands with a label show (native dialogs and live or
   per-frame commands never do); work with its own progress (a recording's build, the table's query, HTML export)
   keeps it. `app/ui/src/busy.svelte.ts`. For the design's UI conventions.
+- **Nov 30, a table while a file is read (D-load-04).** The design's loading table says sort and filter wait with
+  "Sorting and filtering when X is read…". The app's table reads raw samples, which don't wait for the summary build, so
+  sort and filter run at once on a file still building (their own "Sorting and filtering… N%" shows); that message
+  never applies. Cells the core hasn't answered yet show …, as the design says. For the design's Loading table.

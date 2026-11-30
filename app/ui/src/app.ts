@@ -1578,8 +1578,9 @@ function updateChips(): void {
 }
 
 function saveLayout(): void {
-  // a workspace tab's edits are its unsaved changes, not the file's layout
-  if (!state.file || frontTab()?.ws) return;
+  // a workspace tab's edits are its unsaved changes, not the file's layout; files opening together have no panes yet,
+  // which mustn't replace the first file's own layout
+  if (!state.file || frontTab()?.ws || ui.assembling) return;
   settings.layouts[layoutKey(state.file.info.path, state.file.info.part)] = stack.panes.map((p) => ({ ...p, channels: [...p.channels] }));
   saveSettings();
 }
@@ -1929,7 +1930,8 @@ async function openPathNow(path: string, part?: string): Promise<void> {
     tabData.set(key, {
       file,
       building,
-      panes: panesFor(layoutKey(file.info.path, file.info.part), n, file.info.channels.map((c) => c.name)),
+      // opening together: no panes until every file is in (openTogether lays them out)
+      panes: ui.assembling ? [] : panesFor(layoutKey(file.info.path, file.info.part), n, file.info.channels.map((c) => c.name)),
       sel: 0,
       t0: file.first,
       t1: file.last + 1n,
@@ -4615,19 +4617,37 @@ async function openTogether(paths: string[]): Promise<void> {
   if (!first) return;
   // a tab that was already open keeps the panes it has; a new one gets a layout that draws every file (owner, Nov 15)
   const fresh = !tabs.list.some((x) => x.path === first && !x.ws && !x.live);
-  await openPath(first);
-  const t = tabs.list.find((x) => x.path === first && !x.ws && !x.live);
-  if (t) await showTab(t.key);
-  for (const p of rest) await addToTab(p);
-  const f = state.file;
-  if (!fresh || !f?.members || f.members.length < 2) return;
-  stack.panes = togetherLayout(f);
-  stack.sel = 0;
-  normalize();
-  await tick();
-  renderPanes();
-  state.ovStale = true;
-  void requestView('exact');
+  // a new one shows no panes until every file is in: the first file's own layout (a table, say) showed and then turned
+  // into the together layout (owner, Nov 30)
+  const assembling = fresh && rest.length > 0;
+  if (assembling) ui.assembling = `Opening ${paths.length} files together…`;
+  try {
+    await openPath(first);
+    const t = tabs.list.find((x) => x.path === first && !x.ws && !x.live);
+    if (t) await showTab(t.key);
+    for (const p of rest) await addToTab(p);
+    const f = state.file;
+    if (!fresh || !f?.members || f.members.length < 2) {
+      // a single file (the others didn't open): its own layout after all
+      if (assembling && f && !f.members?.length && t) {
+        stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels.length - f.derived.length, f.info.channels.map((c) => c.name));
+        normalize();
+        await tick();
+        renderPanes();
+        void requestView('exact');
+      }
+      return;
+    }
+    stack.panes = togetherLayout(f);
+    stack.sel = 0;
+    normalize();
+    await tick();
+    renderPanes();
+    state.ovStale = true;
+    void requestView('exact');
+  } finally {
+    if (assembling) ui.assembling = null;
+  }
 }
 
 /** Open together's first layout: a pane per channel the files share (spread like a starter's, each pane holding every file's

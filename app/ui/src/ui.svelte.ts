@@ -136,6 +136,9 @@ export const ui = $state({
   busy: null as string | null,
   /** Files being opened: a placeholder in the tab strip each until its tab is up. */
   opening: [] as string[],
+  /** Files opening together in one tab: the panes wait for all of them (owner, Nov 30: the first file's own layout
+   *  showed, then turned into the together layout). */
+  assembling: null as string | null,
   /** The views shared in Explorer's folder (`.tlmbench/views/`): each file's layout, or why it can't be read. */
   shared: [] as { file: string; ws: Workspace | null; error: string | null }[],
 });

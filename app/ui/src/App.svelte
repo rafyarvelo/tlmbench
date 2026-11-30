@@ -205,6 +205,7 @@
         <canvas id="gl" class="layer"></canvas>
         <canvas id="overlay" class="layer"></canvas>
         {#if ui.report && !__VIEWER__}<Report />{/if}
+        {#if ui.assembling}<div class="assembling" id="assembling" role="status"><span class="dot"></span>{ui.assembling}</div>{/if}
         <div id="empty" class="empty">{#if ui.folder && !ui.start}<NoFile />{:else}<StartPage />{/if}</div>
         {#if ui.start && ui.file}<StartPage overlay />{/if}
       </main>
@@ -428,6 +429,25 @@
       width: 100%;
       opacity: 0.5;
     }
+  }
+  .assembling {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--bg);
+    color: var(--fg-muted);
+    font-size: 13px;
+  }
+  .assembling .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: tpulse 1.2s ease-in-out infinite;
   }
   .statusbar {
     display: flex;
