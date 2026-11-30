@@ -5553,6 +5553,8 @@ stackEl.addEventListener('dblclick', (e) => {
 stackEl.addEventListener(
   'wheel',
   (e) => {
+    // a menu or dialog drawn in a pane scrolls itself: the pane under it by position doesn't take the wheel (rc.4 macOS 7.1)
+    if ((e.target as HTMLElement).closest?.('.menu, [role="dialog"]')) return;
     const hit = paneAt(e);
     if (!state.file || !hit) return;
     e.preventDefault();
