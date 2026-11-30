@@ -31,33 +31,33 @@ The agent fixes every F, ranked, and the next release candidate follows.
 "Checking a download" (its PowerShell lines). It prints `True`. Result:
 
 **1.3** Run the `-setup.exe`. SmartScreen may warn: More info › Run anyway. It installs and starts from the Start
-menu. Result:
+menu. Result: Pass
 
-**1.4** Unpack the `-portable.zip` and run `TelemetryBench.exe`: it starts. Result:
+**1.4** Unpack the `-portable.zip` and run `TelemetryBench.exe`: it starts. Result: Pass
 
 **1.7** The start page shows; Help › User manual opens the PDF manual; Help › Online manual opens a browser page.
-Result:
+Result: Pass
 
 **1.8** About TelemetryBench (end of Help) shows the version, MIT OR Apache-2.0, and
-mentions THIRD_PARTY_LICENSES.md. Result:
+mentions THIRD_PARTY_LICENSES.md. Result: Pass
 
 **1.9** Help › Install command-line tool…, then in a new terminal `tlmbench --version` prints the version. (If it says
-the folder isn't on PATH, use Copy the line, add it as it says, open a new terminal.) Result:
+the folder isn't on PATH, use Copy the line, add it as it says, open a new terminal.) Result: Pass
 
 **1.10** Right after 1.3, open a new PowerShell: `tlmbench --version` prints the version, with no Help › Install
-command-line tool… (the installer put it on PATH). Result:
+command-line tool… (the installer put it on PATH). Result: Pass
 
 ## 2. Opening files
 
 **2.1** Open folder… › `tlmbench-testdata/flights`. The Explorer lists the files; the folder's widgets and layout are
-available. (Rules & checks says to open a recording first: its check set shows in 2.2.) Result:
+available. (Rules & checks says to open a recording first: its check set shows in 2.2.) Result: Pass, but opening a folder with many files is WAY TOO SLOW and has little to know UI feedback to let the user know what is happening.
 
 **2.2** Open `flight-1.csv`. The import dialog shows the columns with time detected; open it. Charts appear, and
 nothing new is written in `flights/` (look in the folder). Rules & checks lists the folder's "Flight limits"; the
 events "Takeoff" and "Hard turn" come from the folder too (`flights/.tlmbench/events/flight-1.toml`, which
-`make.py` writes). Result:
+`make.py` writes). Result: FAIL - There is a noticeable ~5 second delay on a test CSV before the tab becomes visible. The Overview pane doesn't correctly show a preview of the selected pane for a CSV file with over 5000 channels, and drawing charts on zoom is EXTREMELY slow.
 
-**2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result:
+**2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result: Pass
 
 **2.4** Open `other/bench.bin` with Open recording…: it opens through its folder's descriptor (altitude, battery, armed).
 Result:
