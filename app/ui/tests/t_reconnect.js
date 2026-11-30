@@ -37,8 +37,10 @@ run(
     const tip = await p.getAttribute('#lvBadge', 'data-tip');
     check('its tip says what happens and how many times', /connecting again/.test(tip ?? '') && /2 times/.test(tip ?? ''), tip);
     await p.click('#lvSrcBtn');
-    const card = await until(() => document.querySelector('.lvcard .lvcs')?.textContent);
-    check('the card says Reconnecting…', card === 'Reconnecting…', card);
+    // the cards are read every half second, the badge on its own: the card follows within one read (the full suite on a
+    // loaded Mac read it at once and found the read before, "Streaming")
+    const card = await until(() => document.querySelector('.lvcard .lvcs')?.textContent === 'Reconnecting…' || null, null, 2000);
+    check('the card says Reconnecting…', card === true, await p.$eval('.lvcard .lvcs', (e) => e.textContent).catch(() => 'no card'));
     check('and it can still be stopped', !!(await p.$('.lvcard [data-sstop]')));
     await fake(() => (window.__tlmFake.reconnecting = {}));
     check('back to LIVE once it answers', await until(() => document.getElementById('lvBadge')?.textContent === 'LIVE'), await text('#lvBadge'));
