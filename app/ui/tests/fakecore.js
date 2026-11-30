@@ -1561,5 +1561,8 @@
     runCallback: (id, data) => callbacks.get(id)?.(data),
     convertFileSrc: (p) => p,
   };
+  // read-only, as Tauri defines it (core.js: Object.defineProperty with no writable): the UI mustn't patch it (it
+  // did, and the real app's UI stopped while every test passed; CI's self-test, Nov 30)
+  Object.defineProperty(window.__TAURI_INTERNALS__, 'invoke', { writable: false, configurable: false });
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
 })();

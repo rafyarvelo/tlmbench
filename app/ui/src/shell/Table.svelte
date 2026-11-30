@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
+  import { invoke } from '../busy.svelte';
   import { listen } from '@tauri-apps/api/event';
   import { onDestroy, tick } from 'svelte';
   import { type ColumnDef, type ColumnSizingState, createTable, getCoreRowModel, type TableState } from '@tanstack/table-core';

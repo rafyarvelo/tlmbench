@@ -1,5 +1,5 @@
 // Plugins as the core last read them: Settings lists them, and the Alignment section offers the estimators.
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './busy.svelte';
 
 export interface PluginRow {
   file: string;

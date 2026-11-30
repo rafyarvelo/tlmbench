@@ -4,7 +4,7 @@
      use their own colours. Zoom is local to the pane and never moves the time view; Alt-drag is the one way back to
      time: it sets the time view to span the points in the box. The toolbar's mouse mode applies as on time panes. -->
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
+  import { invoke } from '../busy.svelte';
   import { onDestroy } from 'svelte';
 
   import { chCss, chName, chUnit } from '../display.svelte';

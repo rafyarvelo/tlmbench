@@ -3,7 +3,7 @@
      core per change returns every widget's value, min and max in view and where its state began (`widgets_frame`). -->
 <script lang="ts">
   import { askText } from '../ask.svelte';
-  import { invoke } from '@tauri-apps/api/core';
+  import { invoke } from '../busy.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
 
   import { violationAt } from '../checks.svelte';

@@ -38,7 +38,7 @@
   import { actions, measureShown, ui } from './ui.svelte';
   import { tabs } from './tabs.svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
-  import { invoke } from '@tauri-apps/api/core';
+  import { busy, invoke } from './busy.svelte';
 
   const L = $derived(settings.panelLayout);
   /** The left sidebar shows one rail group at a time; the right one all its panels. */
@@ -166,9 +166,9 @@
         <span class="tpct">{pct}%</span>
       </div>
     {/if}
-    {#if ui.busy && !ui.task}
+    {#if busy.label && !ui.task}
       <div class="wsnote wstask" id="wsBusy" role="status">
-        <span class="dot"></span><span class="txt">{ui.busy}…</span>
+        <span class="dot"></span><span class="txt">{busy.label}…</span>
         <span class="tbar ind" aria-hidden="true"><i></i></span>
       </div>
     {/if}

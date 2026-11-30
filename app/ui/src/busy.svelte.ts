@@ -1,9 +1,14 @@
-// Feedback for slow work (owner, Nov 30: "UI feedback for slow tasks in general"). Every command the UI sends the core
-// goes through `__TAURI_INTERNALS__.invoke`; the ones named here, when one takes over half a second, show
-// "<what>…" under the top bar until they finish. A command not named here never shows (native dialogs wait for the
-// person; live and per-frame commands come and go on their own). Work with its own progress (a recording's build, the
-// table's sort and filter, an HTML export) keeps it.
-import { ui } from './ui.svelte';
+// Feedback for slow work (owner, Nov 30: "UI feedback for slow tasks in general"). The UI calls the core through this
+// `invoke` (not @tauri-apps/api/core's directly); a command named here that takes over half a second shows "<what>…"
+// under the top bar until it finishes. A command not named here never shows (native dialogs wait for the person; live
+// and per-frame commands come and go on their own). Work with its own progress (a recording's build, the table's sort
+// and filter, an HTML export) keeps it. It wraps the call, never the page's `__TAURI_INTERNALS__.invoke`: Tauri defines
+// that read-only, and assigning it threw and stopped the app's UI (CI's self-test, Nov 30).
+// Imports nothing of the app's, so it can't be part of an import cycle (settings call the core while modules load).
+import { invoke as raw, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
+
+/** The slow command being said under the top bar (null: none). */
+export const busy = $state({ label: null as string | null });
 
 const base = (p: unknown) => String(p ?? '').replace(/\?.*$/, '').split(/[\\/]/).pop() || String(p ?? '');
 type Args = Record<string, unknown>;
@@ -35,6 +40,8 @@ const LABELS: Record<string, (a: Args) => string> = {
   descriptor_preview: () => 'Reading with the descriptor',
   descriptor_find_frames: () => 'Finding frames',
   cache_clear: () => 'Clearing the cache',
+  recordings_list: () => 'Reading the recordings',
+  recording_delete: () => 'Deleting the recording',
 };
 /** After this long a command says what it is doing. */
 export const SLOW_MS = 500;
@@ -45,26 +52,19 @@ function refresh(): void {
   const now = performance.now();
   let oldest: { label: string; at: number } | null = null;
   for (const p of pending.values()) if (now - p.at >= SLOW_MS - 1 && (!oldest || p.at < oldest.at)) oldest = p;
-  ui.busy = oldest?.label ?? null;
+  busy.label = oldest?.label ?? null;
 }
 
-/** Wraps the page's invoke once (the app's IPC, the daemon's WebSocket, browser-only mode or a test's fake core). */
-export function watchBusy(): void {
-  const w = window as unknown as { __TAURI_INTERNALS__?: { invoke: (c: string, a?: Args, o?: unknown) => Promise<unknown>; __busy?: boolean } };
-  const int = w.__TAURI_INTERNALS__;
-  if (!int || int.__busy) return;
-  const inner = int.invoke.bind(int);
-  int.invoke = (cmd, args, opts) => {
-    const label = LABELS[cmd]?.(args ?? {});
-    if (!label) return inner(cmd, args, opts);
-    const id = next++;
-    pending.set(id, { label, at: performance.now() });
-    const t = setTimeout(refresh, SLOW_MS);
-    return Promise.resolve(inner(cmd, args, opts)).finally(() => {
-      clearTimeout(t);
-      pending.delete(id);
-      refresh();
-    });
-  };
-  int.__busy = true;
+/** The core's command `cmd`, said under the top bar when it is slow. */
+export function invoke<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
+  const label = LABELS[cmd]?.((args ?? {}) as Args);
+  if (!label) return raw<T>(cmd, args, options);
+  const id = next++;
+  pending.set(id, { label, at: performance.now() });
+  const t = setTimeout(refresh, SLOW_MS);
+  return raw<T>(cmd, args, options).finally(() => {
+    clearTimeout(t);
+    pending.delete(id);
+    refresh();
+  });
 }

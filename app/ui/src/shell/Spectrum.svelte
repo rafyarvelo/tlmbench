@@ -2,7 +2,7 @@
      window of up to 16384 samples, mean removed, Hann-windowed, single-sided amplitude), computed by the core. The
      amplitude is on a log axis; each channel's strongest frequency is named under the chart. -->
 <script lang="ts">
-  import { invoke } from '@tauri-apps/api/core';
+  import { invoke } from '../busy.svelte';
   import { onDestroy } from 'svelte';
 
   import { chColor, chCss, chName } from '../display.svelte';

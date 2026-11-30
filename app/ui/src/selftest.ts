@@ -6,7 +6,7 @@
 //
 // It changes the page's settings while it runs and puts them back before it reports; run it on a profile you don't mind
 // (CI's is fresh).
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './busy.svelte';
 import type { GateApi } from './gate';
 
 type Check = { name: string; ok: boolean; detail?: unknown; ms: number };

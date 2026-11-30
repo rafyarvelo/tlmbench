@@ -19,7 +19,7 @@
 // at most half full; the longest frame is reported. ci/gate3.py then checks the recording record by record against
 // the sender.
 
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './busy.svelte';
 
 import type { QueryStats, RecordingInfo } from './app';
 

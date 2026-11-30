@@ -7,12 +7,12 @@
 // On a cold file the first reply is coarse (from whole summaries, labelled), and the exact one follows. While the
 // pyramid is built, panes fill in left to right and the part not read yet is hatched.
 
-import { Channel, invoke } from '@tauri-apps/api/core';
+import { Channel } from '@tauri-apps/api/core';
+import { invoke } from './busy.svelte';
 import { listen } from '@tauri-apps/api/event';
 import { mount, tick, unmount } from 'svelte';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { watchBusy } from './busy.svelte';
 import { ask, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 
 import { type AxesStyle, drawAxes, duration, fileTime, frequency, PAD, readoutTime, setTimeFormat, spanText, timeLabel, type YAxis } from './axes';
@@ -78,8 +78,6 @@ import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotR
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
 import { namesUsed, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
-// slow commands say what they are doing (busy.svelte.ts)
-watchBusy();
 
 interface ChannelInfo {
   name: string;

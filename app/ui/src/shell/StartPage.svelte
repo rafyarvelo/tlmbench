@@ -9,7 +9,7 @@
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { duration } from '../axes';
-  import { invoke } from '@tauri-apps/api/core';
+  import { invoke } from '../busy.svelte';
   import { ask } from '@tauri-apps/plugin-dialog';
 
   let { overlay = false }: { overlay?: boolean } = $props();

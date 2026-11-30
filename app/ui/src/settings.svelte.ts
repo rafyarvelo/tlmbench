@@ -1,7 +1,7 @@
 // Settings: everything configurable, saved in the app's local storage as it changes (CLAUDE.md: production-like).
 // Components and app.ts read `settings` directly; changes go through `setSetting` so they are saved and applied.
 
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './busy.svelte';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 

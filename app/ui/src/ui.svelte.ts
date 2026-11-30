@@ -132,8 +132,6 @@ export const ui = $state({
   noteOk: false,
   /** Work that runs on after its dialog closed (an HTML export): shown under the top bar with a progress bar. */
   task: null as null | { label: string; done: number; total: number },
-  /** A command to the core taking over half a second, said under the top bar (busy.svelte.ts). */
-  busy: null as string | null,
   /** Files being opened: a placeholder in the tab strip each until its tab is up. */
   opening: [] as string[],
   /** Files opening together in one tab: the panes wait for all of them (owner, Nov 30: the first file's own layout

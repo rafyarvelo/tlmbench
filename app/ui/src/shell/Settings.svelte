@@ -9,7 +9,7 @@
   import { ICON, iconList, userIcon } from '../icons';
   import { openWidgetEditor } from '../customwidgets.svelte';
   import { sanitizeSvg } from '../widgets';
-  import { invoke } from '@tauri-apps/api/core';
+  import { invoke } from '../busy.svelte';
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { actions, ui } from '../ui.svelte';
   import { cfg } from '../share.svelte';
