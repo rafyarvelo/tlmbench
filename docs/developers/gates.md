@@ -104,6 +104,28 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.0.0-rc.4 (Nov 30, 2026, `aaeead4`; tagged on `b145ff6`, which changes only tests)
+
+MacBook Air M1, 8 GB, 59 Hz; every gate on the release build of `aaeead4`, `caffeinate -d -i -u` held for the whole
+run. This was the third run of the gates. The first (`f24c49c`) passed every gate but the soak, which drew a 32-channel
+live tab at ~35 fps for the hour. Gate 3 had passed with the same fault, since it judged missed frames against the frame
+rate it saw. Timed in the page, joining live tails took 22 ms per reply (rc.4's D-live-09): fixed in `70b0a6b`. The
+second run (`70b0a6b`) missed 37 of 3,536 frames in `gate3 app`'s 32-channel shape, just over 1%. Trace uploads'
+per-column allocation was cut in `2feec82` (5.5 → 3.1 ms a reply). Gate 3 now needs the display's full frame rate
+(50 fps or more) and reports the page's join, upload and draw times.
+
+| Gate | Result |
+| --- | --- |
+| `just testdata big` | written |
+| `just gate` | pass, both runs (also the first, straight after the files were written): settled run 0 of 1,800 frames missed, longest 1.4 periods |
+| `just gate2` | pass: reopen first paint 176 ms (coarse), exact 1.4 s; the 20-trace sweep 4 frames missed, longest 1.6 periods. First-ever open: build 6.5 s |
+| `just gate3 core` | pass: 4 × 1 MHz and 32 × 125 kHz over TCP, every record identical, none missing, ring at most 0.21% (UDP 0.12%) |
+| `just gate3 app` | pass: 4 × 1 MHz 0 of 3,536 frames missed, 32 × 125 kHz 1 of 3,539, both at the full rate (17 ms); every record verified |
+| `just gate4` | pass: the format and convert matrix with no failures; the 10 GB zstd packet file's cached reopen 0.041 s (first index build 77.6 s) |
+| `just gate4 app` | pass: every file of the matrix reads the same in the app |
+| `just gate5` | pass: the 2 h flight's Full export; first chart view 331 ms, no page errors |
+| Soak | pass, an hour (the external exFAT drive as `TMPDIR`): a live tab on 32 × 125 kHz (4M samples/s) over TCP. 450M records sent, recorded and verified, none dropped or missing, the ring under half full; 116 of 215,904 frames missed, at the full rate; joining tails 2 ms a reply (p50), uploading 3 ms |
+
 ### 1.0.0-rc.3 (Nov 27, 2026, `9ddc1e5`)
 
 MacBook Air M1, 8 GB, 59 Hz; every gate on the release build of `9ddc1e5`, with `caffeinate -d -i -u` held for the
