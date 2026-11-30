@@ -39,13 +39,19 @@ run(
     const focus = () => p.evaluate(() => window.__tlmApp.focusOn());
     const once = async (want) => (await until((w) => window.__tlmApp.focusOn() === w, want)) && (await p.waitForTimeout(600), (await focus()) === want);
     const f0 = await focus();
-    await p.keyboard.press(`${cmd}+.`);
-    await fake(() => window.__tlmFake.menuClick('focus'));
+    // the key and the click in one step in the page, as the app gets them (the click follows within milliseconds): two
+    // Playwright calls could land over 250 ms apart on a loaded runner and both run (CI 46494403634, Linux)
+    const both = (keyFirst, mod) => p.evaluate(([k, m]) => {
+      const key = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '.', code: 'Period', metaKey: m === 'Meta', ctrlKey: m === 'Control', bubbles: true, cancelable: true }));
+      if (k) key();
+      window.__tlmFake.menuClick('focus');
+      if (!k) key();
+    }, [keyFirst, mod]);
+    await both(true, cmd);
     check('a shortcut and its menu click right after it run once', await once(!f0), await focus());
     // the other order: the menu's click first, then the key it came from (a native menu can see the key first; CI, Nov 29:
     // both ran and the toggle undid itself)
-    await fake(() => window.__tlmFake.menuClick('focus'));
-    await p.keyboard.press(`${cmd}+.`);
+    await both(false, cmd);
     check('...and a menu click with its key right after it, once too', await once(f0), await focus());
     // Focus mode off again for what follows (it hides the top bar)
     if (await focus()) (await p.keyboard.press(`${cmd}+.`), await until(() => !window.__tlmApp.focusOn()));

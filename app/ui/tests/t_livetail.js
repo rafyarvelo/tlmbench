@@ -25,7 +25,10 @@ run('livetail', async ({ p, check, until, fake, wait }) => {
   const joins = await p.evaluate(() => window.__tlmApp.liveTail().filter((x) => x.pane === 0));
   check('...and each one joins what the pane holds', joins.length >= 5 && joins.every((x) => x.joined), joins.slice(-5));
 
-  // what each pane holds is the whole view of the same data, from the view's first bucket up to the newest one it holds
+  // what each pane holds is the whole view of the same data, from the view's first bucket up to the newest one it holds;
+  // read when every pane holds a reply (a pane holds nothing while a whole view it asked for is on its way: CI
+  // 46494403634 read in that gap on a loaded runner and found nothing to compare)
+  await until(() => { const n = document.querySelectorAll('#stack section.pane').length; return n > 0 && [...Array(n).keys()].every((i) => window.__tlmApp.heldPoints(i)); }, null, 5000);
   const cmp = await p.evaluate(() => {
     const F = window.__tlmFake;
     const id = [...F.open.entries()].find(([, o]) => o.r.path === 'tcp://127.0.0.1:9000')[0];
