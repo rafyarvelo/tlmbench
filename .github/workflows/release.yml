@@ -239,8 +239,12 @@ jobs:
               powershell -NoProfile -Command "\$u = Get-Process -Name 'Au_*','un_*' -ErrorAction SilentlyContinue; if (\$u) { \$u | Wait-Process -Timeout 120 }"
               msi_run /i
               # (a folder that isn't there makes find fail, which pipefail and set -e took for the step's failure: 46333930169)
-              # the app's program by either name (the setup.exe's tlmbench-app.exe, or the product's TelemetryBench.exe)
-              exe=$( (find "$(cygpath -u "$PROGRAMFILES")" "$(cygpath -u "$LOCALAPPDATA")/Programs" -maxdepth 3 \( -iname tlmbench-app.exe -o -iname TelemetryBench.exe \) 2>/dev/null || true) | head -1)
+              # where Windows says the .msi installed it (it reuses a folder an earlier install recorded: on the runner, the
+              # setup.exe's %LOCALAPPDATA%\TelemetryBench, 46366299990), else a search, by either program name
+              loc=$(powershell -NoProfile -Command "(Get-ChildItem 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall' -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object { \$_.DisplayName -eq 'TelemetryBench' -and \$_.WindowsInstaller -eq 1 } | Select-Object -First 1).InstallLocation" | tr -d '\r' || true)
+              exe=""
+              [ -n "$loc" ] && [ -f "$(cygpath -u "$loc")/tlmbench-app.exe" ] && exe="$(cygpath -u "$loc")/tlmbench-app.exe"
+              [ -n "$exe" ] || exe=$( (find "$(cygpath -u "$PROGRAMFILES")" "$(cygpath -u "$LOCALAPPDATA")" -maxdepth 3 \( -iname tlmbench-app.exe -o -iname TelemetryBench.exe \) 2>/dev/null || true) | head -1)
               [ -n "$exe" ] || {
                 echo "::error::the .msi installed no tlmbench-app.exe or TelemetryBench.exe under Program Files"
                 ls "$(cygpath -u "$PROGRAMFILES")" || true
