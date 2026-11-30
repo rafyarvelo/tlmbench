@@ -103,7 +103,8 @@ test: ui
     # the WASM crates' own tests, run natively (their own targets)
     cd crates/web && cargo test && cd ../web-parquet && cargo test
     if [ -d python ]; then VIRTUAL_ENV="$(dirname "$(dirname "{{python}}")")" "{{python}}" -m maturin develop -m python/Cargo.toml ${CI:+--jobs=2} \
-      && "{{python}}" -m pytest python && "{{python}}" tools/python_docs.py --check; else echo "test: no python/ yet, skipping binding tests"; fi
+      && { "{{python}}" -m pytest python || { echo "the extension as installed, and the disk (CI 46420952400: not a valid mach-o file once):"; ls -l python/tlmbench/; file python/tlmbench/_core* || true; df -h . || true; exit 1; }; } \
+      && "{{python}}" tools/python_docs.py --check; else echo "test: no python/ yet, skipping binding tests"; fi
 
 # The reference pages in docs/reference/ (CLI help, expression functions, settings keys, shortcuts) from the source; `just reference --check` fails when one is stale
 reference *args:
