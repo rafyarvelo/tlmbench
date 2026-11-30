@@ -238,7 +238,8 @@ jobs:
               # (Wait-Process with nothing to wait for fails, which set -e took for the step's failure: only when one runs)
               powershell -NoProfile -Command "\$u = Get-Process -Name 'Au_*','un_*' -ErrorAction SilentlyContinue; if (\$u) { \$u | Wait-Process -Timeout 120 }"
               msi_run /i
-              exe=$(find "$(cygpath -u "$PROGRAMFILES")" "$(cygpath -u "$LOCALAPPDATA")/Programs" -maxdepth 3 -iname tlmbench-app.exe 2>/dev/null | head -1)
+              # (a folder that isn't there makes find fail, which pipefail and set -e took for the step's failure: 46333930169)
+              exe=$( (find "$(cygpath -u "$PROGRAMFILES")" "$(cygpath -u "$LOCALAPPDATA")/Programs" -maxdepth 3 -iname tlmbench-app.exe 2>/dev/null || true) | head -1)
               [ -n "$exe" ] || { echo "::error::the .msi installed no tlmbench-app.exe under Program Files"; exit 1; }
               mdir=$(dirname "$exe")
               node tools/smoke.mjs --app "$mdir/tlmbench-app.exe" --cli "$mdir/tlmbench.exe" --version "$v"
