@@ -82,3 +82,80 @@ fn config_export_writes_the_cache_and_rewrites_nothing_when_unchanged() {
     assert!(again.stdout.is_empty(), "an unchanged export writes nothing");
     assert!(validate(&dest).status.success());
 }
+
+fn set(name: &str, checks: &[(&str, &str)]) -> String {
+    let mut t = format!("schema = 1\nname = \"{name}\"\nruns_on_any_file = true\n");
+    for (n, e) in checks {
+        t.push_str(&format!(
+            "\n[[check]]\nname = \"{n}\"\nkind = \"check\"\ngroup = \"G\"\nexpect = \"{e}\"\nseverity = \"fail\"\ngrace = 0\nsettle = 0\nenabled = true\n"
+        ));
+    }
+    t
+}
+
+#[test]
+fn validate_with_a_sample_tries_the_folder_on_it() {
+    // design, CLI: `tlmbench validate [<config dir>]` lints "and tries them on a sample file if given" (D-cli-13)
+    let (cfg, data, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let tb = cfg.path().join(".tlmbench");
+    for d in ["recipes", "checks", "views"] {
+        std::fs::create_dir_all(tb.join(d)).unwrap();
+    }
+    std::fs::write(tb.join("recipes/power.toml"), recipe("Power", "battery_v * current_a")).unwrap();
+    std::fs::write(
+        tb.join("checks/bench.toml"),
+        set("Bench", &[("Battery", "battery_v > 5"), ("Power", "Power < 1000")]),
+    )
+    .unwrap();
+    std::fs::write(
+        tb.join("views/review.tlmview.json"),
+        r#"{"schema":1,"name":"Review","panes":[{"channels":["battery_v","Power","gps_lat"],"view":"chart"}]}"#,
+    )
+    .unwrap();
+    let sample = log(data.path());
+    let go = || {
+        Command::new(env!("CARGO_BIN_EXE_tlmbench"))
+            .arg("validate")
+            .arg(&tb)
+            .arg("--sample")
+            .arg(&sample)
+            .arg("--cache")
+            .arg(cache.path())
+            .output()
+            .unwrap()
+    };
+    let ok = go();
+    let (out, err) = (String::from_utf8_lossy(&ok.stdout), String::from_utf8_lossy(&ok.stderr));
+    assert!(ok.status.success(), "{out}\n{err}");
+    assert!(out.contains("opens, 2 channels"), "the time column is the time: {out}");
+    assert!(out.contains("1 of 1 recipe compute"), "{out}");
+    assert!(out.contains("set \"Bench\": 2 of 2 run"), "a check on a recipe runs too: {out}");
+    assert!(
+        out.contains("has no gps_lat") && !out.contains("has no Power"),
+        "a layout's missing channel is noted: {out}"
+    );
+
+    // a recipe and a check the sample can't compute are problems (exit 3), named
+    std::fs::write(tb.join("recipes/alt.toml"), recipe("Height", "altitude * 2")).unwrap();
+    std::fs::write(tb.join("checks/gps.toml"), set("GPS", &[("Fix", "gps_sats > 6")])).unwrap();
+    let bad = go();
+    let err = String::from_utf8_lossy(&bad.stderr);
+    assert_eq!(bad.status.code(), Some(3), "{err}");
+    assert!(err.contains("\"Height\" doesn't compute"), "{err}");
+    assert!(err.contains("\"GPS\", \"Fix\" can't run"), "{err}");
+    assert!(!err.contains("\"Bench\""), "the sets that run aren't problems: {err}");
+
+    // a sample the configuration can't open
+    std::fs::write(data.path().join("blob.bin"), [0u8, 159, 146, 150, 7, 7, 7, 7].repeat(64)).unwrap();
+    let none = Command::new(env!("CARGO_BIN_EXE_tlmbench"))
+        .arg("validate")
+        .arg(&tb)
+        .arg("--sample")
+        .arg(data.path().join("blob.bin"))
+        .arg("--cache")
+        .arg(cache.path())
+        .output()
+        .unwrap();
+    assert_eq!(none.status.code(), Some(3));
+    assert!(String::from_utf8_lossy(&none.stderr).contains("doesn't open with this configuration"));
+}

@@ -152,4 +152,4 @@ Paths can be recordings or folders (the files in a folder, in name order). Sets 
 | `2` | A file couldn't be read, or a check couldn't run (a channel is missing). `--allow-cant-run` leaves the second out. |
 | `3` | A configuration error: a set that isn't found, a mistake in an expression, or a bad argument. |
 
-`tlmbench validate` lints a `.tlmbench/` folder: it names every file that doesn't read and every recipe or check whose expression doesn't parse, and exits `0` when clean, `3` on problems. Run it in CI before `tlmbench check`.
+`tlmbench validate` lints a `.tlmbench/` folder: it names every file that doesn't read and every recipe or check whose expression doesn't parse, and exits `0` when clean, `3` on problems. With `--sample <file>` it also runs every set on that recording and names any check that can't run on it. Run it in CI before `tlmbench check`.

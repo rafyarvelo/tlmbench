@@ -153,9 +153,11 @@ Exit code: 0 all pass, 1 a check failed (a warning too with `--fail-on warn`), 2
 tlmbench check runs/ --set "Flight acceptance" --report junit,html --out reports/
 ```
 
-### `tlmbench validate [dir]`
+### `tlmbench validate [dir] [--sample <file>]`
 
 Lints a `.tlmbench/` folder (the nearest above the current directory by default, or the folder that holds one): every file that doesn't read, and recipes and checks whose expressions don't parse. Prints `<folder>: ok` and exits 0, or lists the problems on stderr and exits 3. Suits a pre-commit hook or a CI step.
+
+With `--sample <file>` it also tries the folder on that recording: the file must open with the folder's decoders and import profiles, every recipe must compute on it and every check must be able to run (a check that fails on the sample is fine; one that can't run is a problem). Channels a layout uses that the sample lacks are printed as notes, since a folder can hold layouts for other recordings.
 
 ### `tlmbench config export --out <dir>`
 

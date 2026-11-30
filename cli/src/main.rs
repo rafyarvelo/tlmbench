@@ -178,10 +178,17 @@ enum Command {
     /// configuration error (the highest applies)
     Check(check::Args),
     /// Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't
-    /// read, and recipes and checks whose expressions don't parse. Exit 0 clean, 3 problems
+    /// read, and recipes and checks whose expressions don't parse. With --sample, also try the folder on a recording:
+    /// it opens (through the folder's decoders and profiles), every recipe computes and every check runs on it; layout
+    /// channels it lacks are noted. Exit 0 clean, 3 problems
     Validate {
         /// The `.tlmbench/` folder, or the folder that holds one
         dir: Option<PathBuf>,
+        /// A recording to try the folder's configuration on
+        #[arg(long, value_name = "FILE")]
+        sample: Option<PathBuf>,
+        #[command(flatten)]
+        common: Common,
     },
     /// Work with the shared configuration
     Config {
@@ -455,7 +462,7 @@ fn main() -> ExitCode {
         }
         Command::Export { what: ExportCmd::Html(a) } => export_html::run(a),
         Command::Check(a) => check::run(a),
-        Command::Validate { dir } => validate(dir),
+        Command::Validate { dir, sample, mut common } => validate(dir, sample.as_deref(), &mut common),
         Command::Config { action, common } => config(action, &common),
         Command::Record { endpoint, descriptor, out, seconds, idle_end, ring_mb, reconnect, json } => {
             record(endpoint, descriptor.as_deref(), out, seconds, idle_end, ring_mb, reconnect, json)
@@ -473,7 +480,7 @@ fn main() -> ExitCode {
 }
 
 /// `tlmbench validate`.
-fn validate(dir: Option<PathBuf>) -> Result<(), Fail> {
+fn validate(dir: Option<PathBuf>, sample: Option<&std::path::Path>, common: &mut Common) -> Result<(), Fail> {
     let here = dir.unwrap_or_else(|| PathBuf::from("."));
     let folder = if here.file_name().is_some_and(|n| n == ".tlmbench") {
         here.clone()
@@ -483,9 +490,19 @@ fn validate(dir: Option<PathBuf>) -> Result<(), Fail> {
         tlmbench_store::config::nearest(&here)
             .ok_or_else(|| Fail(3, format!("{}: no .tlmbench/ folder", here.display())))?
     };
-    let problems = tlmbench_store::config::validate(&folder);
+    let mut problems: Vec<String> = tlmbench_store::config::validate(&folder)
+        .iter()
+        .map(|p| format!("{}/{}: {}", folder.display(), p.path, p.why))
+        .collect();
+    if let Some(file) = sample {
+        // the folder's configuration, not the one nearest the sample
+        if common.config.is_empty() {
+            common.config = vec![folder.clone()];
+        }
+        problems.extend(try_sample(&folder, file, common));
+    }
     for p in &problems {
-        eprintln!("{}/{}: {}", folder.display(), p.path, p.why);
+        eprintln!("{p}");
     }
     if problems.is_empty() {
         println!("{}: ok", folder.display());
@@ -496,6 +513,89 @@ fn validate(dir: Option<PathBuf>) -> Result<(), Fail> {
             format!("{} problem{} in {}", problems.len(), if problems.len() == 1 { "" } else { "s" }, folder.display()),
         ))
     }
+}
+
+/// `validate --sample`: the folder's configuration tried on `file` (design, CLI: "try them on a sample file if
+/// given"). Returns the problems; prints what it found. A check that fails on the sample is no problem, one that can't
+/// run is; a layout's channels the sample lacks are only noted (a folder can hold layouts for other recordings).
+fn try_sample(folder: &std::path::Path, file: &std::path::Path, common: &Common) -> Vec<String> {
+    let at = file.display();
+    let store = store(common);
+    let base = match store.open_part(file, common.descriptor.as_deref(), common.part.as_deref()) {
+        Ok(b) => b,
+        Err(e) => return vec![format!("{at}: doesn't open with this configuration: {e}")],
+    };
+    let names: Vec<String> = base.recording().info().channels.iter().map(|c| c.name.clone()).collect();
+    println!("{at}: opens, {} channel{}", names.len(), if names.len() == 1 { "" } else { "s" });
+    let mut problems = Vec::new();
+    let recipes = match recipe_library(file, common, true, true) {
+        Ok((r, _)) => r,
+        Err(Fail(_, m)) => return vec![m],
+    };
+    let mut usable = recipes.clone();
+    match store.open_derived(&base, &recipes) {
+        Ok(d) => {
+            for (name, e) in &d.skipped {
+                problems.push(format!("{}/recipes: {name:?} doesn't compute on {at}: {}", folder.display(), e.msg));
+                usable.retain(|r| &r.name != name);
+            }
+            let n = recipes.len() - d.skipped.len();
+            if !recipes.is_empty() {
+                println!("{at}: {n} of {} recipe{} compute", recipes.len(), if recipes.len() == 1 { "" } else { "s" });
+            }
+        }
+        Err(e) => problems.push(format!("{}/recipes: {e}", folder.display())),
+    }
+    let checks_dir = folder.join("checks");
+    if checks_dir.is_dir() {
+        for set in tlmbench_store::checks::Sets::in_dir(&checks_dir).list() {
+            match store.run_checks(&base, &set, &usable) {
+                Ok(r) => {
+                    let cant: Vec<_> =
+                        r.outcomes.iter().filter(|o| o.verdict == tlmbench_store::checks::Verdict::Cant).collect();
+                    for o in &cant {
+                        problems.push(format!(
+                            "{}/checks: {:?}, {:?} can't run on {at}: {}",
+                            folder.display(),
+                            set.name,
+                            o.name,
+                            o.message
+                        ));
+                    }
+                    println!("{at}: set {:?}: {} of {} run", set.name, r.outcomes.len() - cant.len(), r.outcomes.len());
+                }
+                Err(e) => problems.push(format!("{}/checks: {:?}: {e}", folder.display(), set.name)),
+            }
+        }
+    }
+    let views = folder.join("views");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&views)
+        .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(".json")).collect())
+        .unwrap_or_default();
+    files.sort();
+    let derived: Vec<&str> = usable.iter().map(|r| r.name.as_str()).collect();
+    for f in files {
+        let Some(v) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        else {
+            continue;
+        };
+        let mut missing: Vec<String> = Vec::new();
+        for ch in
+            v["panes"].as_array().into_iter().flatten().flat_map(|p| p["channels"].as_array().into_iter().flatten())
+        {
+            if let Some(c) = ch.as_str()
+                && !names.iter().any(|n| n == c)
+                && !derived.contains(&c)
+                && !missing.iter().any(|m| m == c)
+            {
+                missing.push(c.to_owned());
+            }
+        }
+        if !missing.is_empty() {
+            println!("note: {}: {at} has no {}", f.display(), missing.join(", "));
+        }
+    }
+    problems
 }
 
 /// `tlmbench config export`.

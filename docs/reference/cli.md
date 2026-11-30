@@ -21,7 +21,7 @@ Commands:
   convert   Write recordings as CSV, Parquet, Arrow IPC, HDF5 or MAT v7.3: one file per input in --out, plus <name>.channels.csv
   export    Export a view to a static folder that opens from any static host
   check     Run check sets on recordings and report: exit 0 all pass, 1 a check failed, 2 a file or check couldn't run, 3 a configuration error (the highest applies)
-  validate  Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't read, and recipes and checks whose expressions don't parse. Exit 0 clean, 3 problems
+  validate  Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't read, and recipes and checks whose expressions don't parse. With --sample, also try the folder on a recording: it opens (through the folder's decoders and profiles), every recipe computes and every check runs on it; layout channels it lacks are noted. Exit 0 clean, 3 problems
   config    Work with the shared configuration
   record    Record a live source into a new session folder until it ends (or --seconds pass); prints its stream health
   help      Print this message or the help of the given subcommand(s)
@@ -567,15 +567,26 @@ Options:
 ### tlmbench validate
 
 ```
-Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't read, and recipes and checks whose expressions don't parse. Exit 0 clean, 3 problems
+Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't read, and recipes and checks whose expressions don't parse. With --sample, also try the folder on a recording: it opens (through the folder's decoders and profiles), every recipe computes and every check runs on it; layout channels it lacks are noted. Exit 0 clean, 3 problems
 
-Usage: tlmbench validate [DIR]
+Usage: tlmbench validate [OPTIONS] [DIR]
 
 Arguments:
   [DIR]  The `.tlmbench/` folder, or the folder that holds one
 
 Options:
-  -h, --help  Print help
+      --sample <FILE>                   A recording to try the folder's configuration on
+      --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
+      --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
+      --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
+      --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
+      --recipes <RECIPES>               A recipe file (TOML) or a folder of them (repeat; later ones win a name)
+      --expr <EXPRS>                    A derived channel of this one expression, `name=expression` (repeat), as channels of the recording
+      --plugins <PLUGINS>               Your plugins folder (default: `plugins/` in the app's data folder). WASM decoders and alignment plugins in it, and in the `plugins/` of each --config folder, are loaded
+      --native-plugin <NATIVE_PLUGINS>  Turn on a native plugin of your plugins folder, by file name (repeat). Native plugins run with your rights, so each stays off until named
+  -h, --help                            Print help
 ```
 
 ### tlmbench config
