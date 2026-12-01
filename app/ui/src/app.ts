@@ -30,7 +30,7 @@ import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
 import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, newCheck, newSet, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
-import { adjustList, chColor, chDisp, editor, chLevel, chLimits, hasLimits, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
+import { adjustList, chColor, chDisp, chUnit, editor, chLevel, chLimits, hasLimits, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
   addPaneBelowSelected,
@@ -976,7 +976,10 @@ function drawFrame(): void {
       // an axis whose channels are one text channel shows its texts (D-ingest-12)
       const onAxis = chans.filter((ch) => keyOf.get(ch) === key);
       const texts = onAxis.length === 1 ? ui.channels[onAxis[0]]?.labels : undefined;
-      ranges[key] = { ...axisRange(ax, ts), log: ax.log, dec: ax.dec, label: ax.label, labels: texts?.length ? texts : undefined };
+      // an axis is labelled with its channels' unit unless the pane's settings name it (owner, Dec 1: speed in m/s and
+      // in km/h on two axes read as a wrong fit with nothing saying which axis was which)
+      const unitLabel = [...new Set(onAxis.map(chUnit).filter(Boolean))].join(', ');
+      ranges[key] = { ...axisRange(ax, ts), log: ax.log, dec: ax.dec, label: ax.label ?? (unitLabel || undefined), labels: texts?.length ? texts : undefined };
     }
     paneY[i] = ranges;
     if (state.file)

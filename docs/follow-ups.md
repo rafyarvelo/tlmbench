@@ -189,3 +189,7 @@ deleted at the release tag (R8).
   opened, even when cancelled). Untick to save it unattached; with no file open nothing changes. A Checks pane with no
   channels now also lists, under its sets, the sets not running on this file with **Run here**, as the sidebar does.
   For the design's Rules and checks section (where a set runs) and the Checks pane view.
+- **Dec 1, units on the y axes (owner).** A chart's axes had no label unless one was set in Axis and scale… (as in the
+  prototype; only the legend chips said "m/s · L", "km/h · R"). Each axis now shows its channels' unit (the display
+  unit when Display… sets one) in the plot's top corner, where a set label goes; a label set for the axis still wins.
+  A channel with no unit leaves its axis unlabelled. For the design's chart section (axes).
