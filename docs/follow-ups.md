@@ -123,3 +123,10 @@ deleted at the release tag (R8).
   each session in the recordings folder (Settings' folder, else the app's Recordings), newest first, with its start
   time, files and size; click opens its sources together; × deletes it after asking, and only a finished session folder
   directly in that folder (one still recording says so and has no ×).
+- **Nov 30, how fast a live tab picks up data (D-live-10, D-live-12).** Measured in the release app: the newest sample
+  on screen was 115 ms old at the median (target under 50 ms) and the drawn data moved on 15 times a second (the design
+  says 30 to 60 Hz). A following live tab now asks the core how far it has recorded about every frame (16 ms; every
+  100 ms otherwise), the core reads a growing file every 10 ms (was 50) and a followed view is requested every 16 ms
+  (was 33). Now 37 ms at the median and 55 updates a second with 4 channels at 1 MHz, 58 ms and 32 a second with 32
+  channels at 125 kHz; the budget is still missed at the 95th percentile (57 and 83 ms). For the design's Performance
+  table and Live section: the display rate is "about every frame", not 30 Hz.

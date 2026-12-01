@@ -97,6 +97,53 @@ the flight with every channel and its checks, requires it to fit 250 MB in Full 
 static file server and opens it in headless Chromium (`ci/gate5_open.mjs`), requiring the first chart view in under 2 s and
 no page errors. CI doesn't run it (it needs the viewer built and Chromium).
 
+## Budgets measured in the release app (R6)
+
+`python3 ci/perf_app.py table|gauges|ram` runs the release app with the window visible (`TLMBENCH_GATEPERF=<file>`, the
+gate modes in `app/ui/src/gate.ts`), generating its recording first if `--file` isn't given. Frames are judged as in
+Phase 1 (at most 1% missed, none over 3 periods) and also against the display's own rate (at least 50 fps), the lesson of
+Gate 3. `just gate3 app` now also reports the display latency: the sender writes when its schedule starts
+(`tlmbench-gen --start-stamp`), a record is due `n / rate` after it, and the page times the newest sample on screen from
+its due time to the end of the frame's draw (the pixel follows at the next vsync: one refresh period more, which the
+check adds). It is gated at 50 ms for the 95th percentile and reports how often the drawn data moved on.
+
+- `table`: a million rows of 8 channels in view, scrolled by script at 1, 10 and 60 rows a frame (26 to 1,560 px), then
+  jumps. A script's scrollTop is not a trackpad's compositor scroll; it exercises the page's work per frame.
+- `gauges`: a Gauges pane of 100 channels (one arc each), the view moving every frame. `--zoom 1s` keeps the page at
+  its size with small cards (35 on screen), `--zoom 0.35s` zooms the page out until all 100 are on screen (the zoom
+  makes the page's own layout slow; read the widgets' time, not the frame rate, from that run).
+- `ram`: the app's resident memory when idle, with and without a recording open.
+
+Last run (MacBook Air M1, 8 GB, 59 Hz, Nov 30, 2026, the release build of `87ecac1`):
+
+| Measurement | Result |
+| --- | --- |
+| Table, 1 row a frame | 59 fps, 0 to 3 of 360 frames missed |
+| Table, 10 rows a frame | 59 fps, 11 to 26 of 330 frames missed (one frame in 15; longest 149 to 166 ms). Each read of the next 200 rows costs the page 18 ms (median; p95 30 ms) to render, decode and decimals under 1 ms, the core's round trip 6 ms |
+| Table, 60 rows a frame | 36 to 43 fps, half the cells still … when drawn |
+| Table, a jump twice a second | 12 to 14 of 340 frames missed (55 to 62 ms) |
+| 100 widgets, view moving | the page's time to bring every card up to a frame: 1 ms with 25 cards (no turns), 3 ms with all 100 on screen (turns on in 24 of 26 passes: each updates half the cards, so a full frame is about 6 ms). Per card 42 µs against the budget's 20 µs |
+| Idle memory, no file | the app 85 MB resident (23 MB footprint) and 141 MB for WebKit's helpers: 227 MB |
+| Idle memory, 400 MB .tlm open | the app 523 MB resident, of which 223 MB footprint (the chunk cache is within its budget of 25% of RAM; the rest is the mapped file), and 173 MB for WebKit |
+| Live display latency (`gate3 app`, 30 s) | 4 x 1 MHz: 37 ms median, 57 ms p95, 71 ms max, drawn data updated 55 times a second; 32 x 125 kHz: 58 ms, 83 ms, 99 ms, 32 times a second. Before the poll and refresh periods were cut: 117 and 112 ms median, 15 and 16 updates a second |
+
+The CLI's budgets and the fuzzers, run by hand on Nov 30 (nothing is automated; the external APFS card reads at 40 MB/s and
+writes at 26 MB/s, so every run here is bound by it; `ci/evict.py` before each, `/usr/bin/time -l`, peak footprint is the
+memory the process owns, the resident size also counts the mapped file):
+
+- `tlmbench check` (three rows) on a 10 GB 20-channel `.tlm`: 1,028 s against 250 s to read it once; peak footprint 26 MB.
+  The same check on a 2 GB file on the internal SSD: 0.87 s with the pages in memory, 3.2 s with them evicted, against a
+  pyramid build of 1.2 s and a plain read of 0.59 s.
+- `tlmbench convert --to csv` of the 10 GB file (26.4 GB of CSV written): 1,278 s, bound by the card's 26 MB/s writes;
+  peak footprint 18 MB. `convert` writes `<name>.csv` through a temporary file next to it, so the output can't be sent
+  to `/dev/null` and a 100 GB input has nowhere to write its 264 GB of CSV: use `--resample` for a small output.
+- `convert --resample 10Hz` over the first 2.5 GB of the 100 GB file: 63 s for one channel (40 MB/s: disk speed), over 11
+  minutes for all 20; over the whole 100 GB file it had not finished after 2 h 20 min, with a footprint between 13 and 255
+  MB throughout. The input is read once for each channel.
+- `just fuzz-smoke 600` could not build (see the ledger's D-test-03); `cargo +nightly-2026-10-31 fuzz run <target> --dev` ran
+  600 s for each of `reference` (309,529 runs), `csv` (100,520), `parquet` (64,334) and `packets` (65,613) without a finding.
+- `just bench`, `just bench-record` (25 medians, `bench/history.json`, not tracked): see the ledger's S4.1-11.
+
 ## The release candidate's pass
 
 On the final commit's release build, in this order: `just testdata big` (the 100M-sample file in
