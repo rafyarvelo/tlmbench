@@ -42,7 +42,7 @@ Point at a plot. A line follows the pointer across every pane, each channel chip
 
 If **Quiet interface** is on, chip values show only while you point at a plot.
 
-For tiles instead of chips, switch a pane to **Values** or **Chart and values** from its view button. The tiles show the values at the pointer; with the pointer away, at cursor A, or at the end of the view. A line under the tiles says which. A tile shows a channel's warn and alarm level as a colour, and a click on it opens its limits.
+For tiles instead of chips, switch a pane to **Values** or **Chart and values** from its view button. The tiles show the values at the pointer; with the pointer away, at cursor A, or at the end of the view. A line under the tiles says which. A tile shows a channel's warn and alarm level as a colour and its limits as text ("alarm ≥ 35"), and a click on it opens its limits. A tile without limits says **Click to set limits** only while you point at it in the selected pane.
 
 When samples are far enough apart to see (about 6 pixels), the chart marks each one.
 

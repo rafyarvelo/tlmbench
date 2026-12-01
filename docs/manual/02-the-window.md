@@ -140,7 +140,7 @@ Single-key shortcuts (E, L, T, F, Esc, Backspace) do not work while you type in 
 
 ## Quiet interface
 
-**Quiet interface** (Settings › Display) hides badges and readouts until they matter: the panes a channel is in, counts, chip values while you point at a plot, file numbers in the folder until you point at a file, and resize grips until you hover them. A pane's header keeps its view button and ⋯; close, split, duplicate, events and axis are in ⋯. It is off by default.
+**Quiet interface** (Settings › Display) hides badges and readouts until they matter: the panes a channel is in, counts, chip values while you point at a plot, file numbers in the folder until you point at a file, resize grips until you hover them, and a value tile's **Click to set limits**. A pane's header keeps its view button and ⋯; close, split, duplicate, events and axis are in ⋯. It is off by default.
 
 ## Lock
 

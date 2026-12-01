@@ -51,6 +51,12 @@ run(
     await p.hover(rowB);
     check('quiet: hovering the file shows it', (await numB()) === 'visible', await numB());
 
+    // Windows test plan note 4: a values pane's "Click to set limits" is left out (a limit's text would stay)
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1], mode: 'values' }]));
+    await until(() => document.querySelectorAll('#stack [data-tile]').length === 2);
+    await p.hover('#stack [data-tile="0"]');
+    check('quiet: no "Click to set limits" on a values tile, even pointed at', !(await p.$('#stack [data-limhint]')) && !/set limits/i.test(await p.$eval('#stack [data-tile="0"]', (e) => e.textContent)));
+
     // W3 (Nov 22): a pane's header keeps its view and ⋯ only; the rest is in ⋯
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1] }]));
     await until(() => document.querySelectorAll('#stack .chip').length === 2);

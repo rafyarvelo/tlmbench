@@ -162,3 +162,7 @@ deleted at the release tag (R8).
   channels") and acts on its channels (Add to pane N, Chart, Table, One pane each, Derive… for two, Remove); its
   right-click menu has the same; its hover icons stay. A channel's click selects the channel instead; Esc clears it.
   With "a click acts" (Settings › Mouse) a category's click only folds, as before. For the design's Explorer section.
+- **Dec 1, "Click to set limits" on value tiles (Windows test plan, note 4).** A values pane with many channels showed
+  the hint on every tile. A tile without limits now shows it only while you point at it in the selected pane (the
+  line keeps its room, so tiles don't jump); a tile with limits keeps its text ("alarm ≥ 35"); with Quiet interface
+  on, the hint is left out. For the design's Values pane and Quiet interface (D-ui-10) sections.

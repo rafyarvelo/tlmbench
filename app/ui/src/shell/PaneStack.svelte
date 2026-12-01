@@ -462,7 +462,9 @@
                       <span class="tname">{chName(ch)}</span>
                       <span class="tval">{stack.values[ch] ?? stack.resting[ch] ?? '–'}</span>
                       {#if chUnit(ch)}<span class="tunit">{chUnit(ch)}</span>{/if}
-                      <span class="tlim">{limitText(chLimits(ch)) || 'Click to set limits'}</span>
+                      <!-- the hint shows on the tile under the pointer in the selected pane only (many tiles: owner, Windows
+                           test plan note 4); a limit's text stays; the quiet interface leaves the hint out -->
+                      {#if limitText(chLimits(ch))}<span class="tlim">{limitText(chLimits(ch))}</span>{:else if !settings.quietUI}<span class="tlim hint" data-limhint>Click to set limits</span>{/if}
                     </div>
                   {:else}
                     <span class="mnote">Tick channels on the left to show them here</span>
@@ -1161,6 +1163,13 @@
   .tlim {
     font-size: 11px;
     color: var(--fg-muted);
+  }
+  .tlim.hint {
+    visibility: hidden;
+  }
+  .pane.sel .tile:hover .tlim.hint,
+  .tile:focus-visible .tlim.hint {
+    visibility: visible;
   }
   .tname {
     font-size: 11.5px;
