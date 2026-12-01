@@ -209,7 +209,7 @@ export async function installViewerCore(): Promise<void> {
 
   const commands: Commands = {
     ...stubs,
-    launch: () => ({ file: null, gate: null, gateMode: null, gateSeconds: null }),
+    launch: () => ({ file: null, gate: null, gateMode: null, gateSeconds: null, gateStamp: null }),
     // what the page does on its own once the app is up (see app.ts, `viewerBoot`)
     viewer_boot: () => ({ files: manifest.files.map((f) => `${EXPORT_PREFIX}${f.k}`), layout: manifest.layout, events: manifest.events, checks: manifest.checks, report: manifest.report, widgets: manifest.widgets ?? [], display: manifest.display ?? null }),
     open: (a) => {

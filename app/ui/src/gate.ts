@@ -17,7 +17,12 @@
 // (`tlmbench-gen --send`) with a 10 s window until the stream ends. Gated here, as the Roadmap's decision words it:
 // at most 1% of frames missed while it follows, nothing dropped by the ring buffer or missing by sequence, the ring
 // at most half full; the longest frame is reported. ci/gate3.py then checks the recording record by record against
-// the sender.
+// the sender. Also reported, and gated when the sender stamped its start (`tlmbench-gen --start-stamp`): the display
+// latency, from the time a sample was due at the sender to the frame that drew it (D-live-10, under 50 ms), and how
+// often the drawn data advanced (D-live-12).
+//
+// Perf (`ci/perf_app.py`): measurements that need the release app's real window: a table scrolled by script, and a
+// Gauges pane of 100+ widgets with the view moving.
 
 import { invoke } from './busy.svelte';
 
@@ -37,6 +42,10 @@ export interface GateApi {
   /** Phase 3: connects a live source in a tab of its own, following now. */
   connect(endpoint: string, descriptor: string): Promise<void>;
   liveWindow(seconds: number): void;
+  /** Called after every frame's draw (null to stop). */
+  onDraw: (() => void) | null;
+  /** The time (ns) of the newest point the panes hold, which the last draw put on screen. */
+  drawnEdge(): bigint | null;
   /** The live source's health as last polled (null before the first poll). */
   liveHealth(): LiveHealth | null;
   stopLive(): Promise<LiveHealth | null>;
@@ -256,7 +265,7 @@ export async function runGate2(api: GateApi, path: string, mode: 'reopen' | 'fir
   await invoke('gate_report', { report });
 }
 
-export async function runGate3(api: GateApi, endpoint: string, descriptor: string, seconds: number): Promise<void> {
+export async function runGate3(api: GateApi, endpoint: string, descriptor: string, seconds: number, stamp: string | null = null): Promise<void> {
   const report: Record<string, unknown> = { gate: 'Phase 3: 4M samples/s with no drops (app)', endpoint, pass: false };
   try {
     await api.connect(endpoint, descriptor);
@@ -267,6 +276,32 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
     return;
   }
   api.liveWindow(10);
+  // when the sender's schedule started (its record n is due n / rate seconds later), on this machine's clock
+  let startMs: number | null = null;
+  for (let k = 0; stamp && startMs == null && k < 50; k++) {
+    try {
+      startMs = (await invoke<{ start_unix_ms: number }>('gate_manifest', { path: stamp })).start_unix_ms;
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  const age: number[] = [];
+  const advances: number[] = [];
+  let lastEdge: bigint | null = null;
+  let lastAdvance = 0;
+  const first = api.file.first;
+  api.onDraw = () => {
+    const edge = api.drawnEdge();
+    const now = performance.timeOrigin + performance.now();
+    if (edge == null || now - performance.timeOrigin < 2000) return;
+    if (edge !== lastEdge) {
+      if (lastEdge != null) advances.push(now - lastAdvance);
+      lastEdge = edge;
+      lastAdvance = now;
+    }
+    // how old the newest sample on screen is: now, less the time it was due at the sender
+    if (startMs != null) age.push(now - (startMs + Number(edge - first) / 1e6));
+  };
   const intervals: number[] = [];
   const queries: QueryStats[] = [];
   /** Frames over 40 ms, when they came, and the query before each (reported, to see what stalled). */
@@ -293,6 +328,7 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
     requestAnimationFrame(frame);
   });
   api.onQuery = null;
+  api.onDraw = null;
   document.removeEventListener('visibilitychange', onVisibility);
   const health = await api.stopLive();
   const frameStats = stats(intervals);
@@ -309,7 +345,15 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
     ring_le_half: health != null && health.ring_high_water_bytes <= health.ring_bytes / 2,
     no_error: health != null && health.error == null,
   };
+  const ageStats = stats(age);
+  // the frame is presented at the next vsync after the draw returns: one refresh period more is the upper bound
+  const latency = startMs == null ? null : { ...ageStats, p50_pixel_ub: ageStats.p50 + period, p95_pixel_ub: ageStats.p95 + period, max_pixel_ub: ageStats.max + period };
+  if (latency) Object.assign(ok, { latency_p95_lt_50ms: latency.p95_pixel_ub < 50 });
   Object.assign(report, {
+    latency_draw_ms: latency,
+    // how often the data on screen moved on (the design's display rate is 30 to 60 Hz)
+    data_updates_per_s: Math.round((advances.length / Math.max(1, (seconds - 2))) * 10) / 10,
+    data_update_interval_ms: stats(advances),
     valid: !hidden,
     refresh_hz: Math.round(1000 / period),
     frames: intervals.length,
@@ -386,4 +430,158 @@ export async function runGate4(api: GateApi, manifest: string): Promise<void> {
   }
   const failed = Object.entries(results).filter(([, v]) => v !== 'same');
   await invoke('gate_report', { report: { gate: 'Phase 4: formats in the app', results, failures: failed.map(([k, v]) => `${k}: ${v}`), pass: failed.length === 0 && m.files.length > 0 } });
+}
+
+/** Release-app measurements that need the real window (`ci/perf_app.py`): "table" scrolls a table by script, "gauges"
+ * moves the view over a Gauges pane of every channel. Frames are judged as in Phase 1 (a vsync missed when an interval
+ * is over 1.5 periods) and, as Gate 3 learned, against the display's own rate: a run slower than 50 fps fails. */
+export async function runGatePerf(api: GateApi, path: string, modeArg: string): Promise<void> {
+  const [mode, zoomArg] = modeArg.split(':');
+  const app = (window as unknown as { __tlmApp: Record<string, (...a: never[]) => unknown>; __tlmGauges?: { renderMs: number[]; turns?: { on: boolean }[] } }).__tlmApp;
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const until = async (f: () => unknown, ms = 30_000) => {
+    for (const end = performance.now() + ms; performance.now() < end; await sleep(50)) if (f()) return true;
+    return false;
+  };
+  await api.open(path);
+  const f = api.file;
+  if (!f) return void (await invoke('gate_report', { report: { pass: false, error: 'the file did not open' } }));
+  const chans = f.info.channels.map((_, i) => i);
+  const dt = (Number(f.last - f.first) / Math.max(1, f.info.samples - 1)) || 1;
+  const frames = (ms: number, step: (elapsed: number, n: number) => void) =>
+    new Promise<{ intervals: number[]; at: number[]; hidden: boolean }>((done) => {
+      const intervals: number[] = [];
+      const at: number[] = [];
+      let hidden = document.hidden;
+      const onVisibility = () => (hidden ||= document.hidden);
+      document.addEventListener('visibilitychange', onVisibility);
+      let [start, prev, n] = [-1, -1, 0];
+      const frame = (now: number) => {
+        if (start < 0) start = now;
+        if (prev >= 0) (intervals.push(now - prev), at.push(now - start));
+        prev = now;
+        if (now - start >= ms) {
+          document.removeEventListener('visibilitychange', onVisibility);
+          return done({ intervals, at, hidden });
+        }
+        step(now - start, n++);
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    });
+  const judge = (xs: number[], at: number[] = []) => {
+    const st = stats(xs);
+    const missed = xs.filter((i) => i > 1.5 * st.p50).length;
+    return { frames: xs.length, fps_p50: Math.round(1000 / st.p50), interval_ms: st, missed, missed_pct: Math.round((missed / (xs.length || 1)) * 1000) / 10, long_frames: xs.map((v, i) => [Math.round(at[i] ?? 0), Math.round(v)]).filter(([, v]) => v > 1.5 * st.p50).slice(0, 40), ok: xs.length > 0 && missed <= xs.length / 100 && st.max <= 3 * st.p50 && 1000 / st.p50 >= 50 };
+  };
+  const base = { gate: `Perf: ${mode} in the release app`, mode, recording: path, channels: chans.length, samples_per_channel: f.info.samples, width_px: api.widthPx() };
+  if (mode === 'table') {
+    // a million rows in view (26 px each: the page's scroll height stays under what a webview can scroll)
+    const rows = Math.min(f.info.samples, 1_000_000);
+    (app.setPanes as unknown as (p: unknown) => void)([{ channels: chans.slice(0, 8), mode: 'table' }]);
+    app.setView(String(f.first) as never, String(f.first + BigInt(Math.round(dt * rows))) as never);
+    const scroller = () => document.querySelector<HTMLElement>('[data-table] .tscroll');
+    const ready = await until(() => scroller() && scroller()!.scrollHeight > 100_000 && [...document.querySelectorAll('[data-table] [data-row]')].some((r) => /\d/.test(r.textContent ?? '')));
+    if (!ready) return void (await invoke('gate_report', { report: { ...base, pass: false, error: 'no table with rows' } }));
+    const sc = scroller()!;
+    const ROW = 26;
+    const unread = () => {
+      const cells = [...sc.querySelectorAll('.tbody [role=gridcell]')];
+      return cells.length ? cells.filter((c) => (c.textContent ?? '').trim() === '…').length / cells.length : 0;
+    };
+    const phases: Record<string, unknown> = {};
+    const checks: Record<string, boolean> = {};
+    let invalid = false;
+    // steady scrolling at three speeds, down then back up, and a flick of whole pages
+    for (const [name, perFrame, seconds] of [['1_row_per_frame', 1, 6], ['10_rows_per_frame', 10, 6], ['60_rows_per_frame', 60, 6]] as const) {
+      sc.scrollTop = 0;
+      await sleep(500);
+      const seen: number[] = [];
+      const t0 = performance.now();
+      const r = await frames(seconds * 1000, (el, n) => {
+        const span = sc.scrollHeight - sc.clientHeight;
+        const x = ((el / 1000) * 60 * perFrame * ROW) % (2 * span);
+        sc.scrollTop = x < span ? x : 2 * span - x;
+        if (n % 5 === 0) seen.push(unread());
+      });
+      invalid ||= r.hidden;
+      const j = judge(r.intervals, r.at);
+      phases[name] = { ...j, seconds: Math.round((performance.now() - t0) / 100) / 10, frames_with_unread_cells_pct: Math.round((seen.filter((v) => v > 0).length / (seen.length || 1)) * 100), unread_cells_mean_pct: Math.round((seen.reduce((a, b) => a + b, 0) / (seen.length || 1)) * 1000) / 10 };
+      checks[`${name}_at_60fps`] = j.ok;
+    }
+    // jumps (dragging the scrollbar): reported, the cells in between show … by design until their chunk is read
+    const r = await frames(6000, (_el, n) => {
+      if (n % 30 === 0) sc.scrollTop = Math.random() * (sc.scrollHeight - sc.clientHeight);
+    });
+    invalid ||= r.hidden;
+    phases.jumps_every_half_second = judge(r.intervals, r.at);
+    const T = (window as unknown as { __tlmTable?: Record<string, number[]> }).__tlmTable;
+    const report = { ...base, valid: !invalid, rows_read_ms: { round_trip: stats(T?.roundTripMs ?? []), decode: stats(T?.decodeMs ?? []), learn_decimals: stats(T?.learnMs ?? []), render_after: stats(T?.renderMs ?? []) }, rows_in_view: rows, row_px: ROW, view_px: [sc.clientWidth, sc.clientHeight], phases, checks, pass: !invalid && Object.values(checks).every(Boolean) };
+    await invoke('gate_report', { report });
+    return;
+  }
+  // gauges: every channel as a card, all on screen (the page zoomed out to fit them), the view moving every frame
+  const w = ((window as unknown as { __tlmGauges?: { renderMs: number[]; turns?: { on: boolean }[] } }).__tlmGauges ??= { renderMs: [] });
+  const renders: number[] = [];
+  const push = w.renderMs.push.bind(w.renderMs);
+  w.renderMs.push = (...v: number[]) => (renders.push(...v), push(...v));
+  // one widget a channel: names that differ only by a number would be grouped into a single bar group
+  const small = /s$/.test(zoomArg ?? '');
+  const widgets = Object.fromEntries(f.info.channels.map((c) => [c.name, small ? { type: 'arc', size: 'S' } : { type: 'arc' }]));
+  (app.setPanes as unknown as (p: unknown) => void)([{ channels: chans, mode: 'gauges', widgets }]);
+  await until(() => document.querySelectorAll('#stack [data-gw]').length >= Math.min(100, chans.length));
+  const cardsAll = () => [...document.querySelectorAll<HTMLElement>('#stack [data-gw]')];
+  const zoomFor = async (z: number) => {
+    (document.documentElement.style as unknown as { zoom: string }).zoom = String(z);
+    await sleep(1500);
+  };
+  const onScreen = () => cardsAll().filter((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && !c.hidden; }).length;
+  let zoom = 1;
+  if (zoomArg) await zoomFor((zoom = Number(zoomArg.replace(/s$/, ''))));
+  else for (; zoom > 0.15 && onScreen() < Math.min(100, chans.length); zoom = Math.round((zoom - 0.05) * 100) / 100) await zoomFor(zoom);
+  await until(() => cardsAll().filter((c) => c.querySelector('svg')).length >= Math.min(100, chans.length) * 0.9, 20_000);
+  const cards = cardsAll();
+  const span = 1_000_000_000; // a second in view, moving over the file
+  const full = Number(f.last - f.first);
+  renders.length = 0;
+  w.turns = [];
+  const warm = await frames(2000, (el) => {
+    const a = (el / 1000) * 0.2 * span;
+    api.setView(f.first + BigInt(Math.round(a)), f.first + BigInt(Math.round(a + span)));
+    api.draw();
+  });
+  renders.length = 0;
+  const sync: number[] = [];
+  const r = await frames(15_000, (el) => {
+    const t = performance.now();
+    const a = (((el / 1000) * 0.3 * span) % Math.max(1, full - 2 * span)) + 0;
+    api.setView(f.first + BigInt(Math.round(a)), f.first + BigInt(Math.round(a + span)));
+    api.draw();
+    sync.push(performance.now() - t);
+  });
+  void warm;
+  await sleep(300);
+  const j = judge(r.intervals, r.at);
+  const rs = stats(renders);
+  const turns = (w.turns ?? []) as { on: boolean }[];
+  const checks = { median_widget_frame_lt_2ms: rs.n > 0 && rs.p50 < 2, no_turns: turns.every((t) => !t.on), all_cards_drawn_at_60fps: j.ok };
+  const report = {
+    ...base,
+    valid: !r.hidden,
+    page_zoom: zoom,
+    cards: cards.length,
+    cards_on_screen: onScreen(),
+    cards_with_svg: cards.filter((c) => c.querySelector('svg')).length,
+    // the page's time to bring every card up to a frame (derive the cards, patch the DOM), one entry per frame the core answered
+    widget_frame_ms: rs,
+    frames: j,
+    draw_ms: stats(api.drawMs.slice(-j.frames)),
+    // the script's own time in each frame (set the view, draw); the rest of the interval is the webview's style, layout and paint
+    frame_script_ms: stats(sync),
+    turn_passes: turns.length,
+    turn_passes_on: turns.filter((t) => t.on).length,
+    checks,
+    pass: !r.hidden && Object.values(checks).every(Boolean),
+  };
+  await invoke('gate_report', { report });
 }

@@ -159,11 +159,13 @@ def run_app(bins, channels, rate, seconds, work):
     endpoint = f"tcp://127.0.0.1:{port}"
     desc = os.path.join(work, "sender.toml")
     subprocess.run([gen, "--channels", str(channels), "--rate", str(rate), "--descriptor-out", desc], check=True)
-    sender = subprocess.Popen([gen, "--send", endpoint, "--channels", str(channels), "--rate", str(rate), "--seconds", str(seconds)],
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    # the sender writes when its schedule starts, for the page to time each sample from its due time to its draw
+    stamp = os.path.join(work, "start-stamp.json")
+    sender = subprocess.Popen([gen, "--send", endpoint, "--channels", str(channels), "--rate", str(rate), "--seconds", str(seconds),
+                               "--start-stamp", stamp], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     time.sleep(0.3)
     env = dict(os.environ, TLMBENCH_GATE3=endpoint, TLMBENCH_GATE3_DESCRIPTOR=desc, TLMBENCH_GATE3_SECONDS=str(seconds),
-               TLMBENCH_RECORDINGS=work)
+               TLMBENCH_GATE3_STAMP=stamp, TLMBENCH_RECORDINGS=work)
     cmd = (["caffeinate", "-d"] if sys.platform == "darwin" else []) + [app]
     out = subprocess.run(cmd, env=env, capture_output=True, text=True).stdout
     sent = json.loads(sender.communicate()[0] or "{}")
@@ -198,6 +200,10 @@ def run_app(bins, channels, rate, seconds, work):
         "upload_ms": report.get("upload_ms"),
         "draw_ms": report.get("draw_ms"),
         "long_frames": report.get("long_frames"),
+        # sample to screen: the age of the newest drawn sample at each frame (D-live-10), and the data's update rate (D-live-12)
+        "latency_draw_ms": report.get("latency_draw_ms"),
+        "data_updates_per_s": report.get("data_updates_per_s"),
+        "data_update_interval_ms": report.get("data_update_interval_ms"),
         "checks": report.get("checks"),
         "error": report.get("error") or h.get("error"),
         "pass": valid and report.get("pass", False) and verified.get("ok") is True,

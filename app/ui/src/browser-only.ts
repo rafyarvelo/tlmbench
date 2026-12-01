@@ -427,7 +427,7 @@ export async function installBrowserOnly(): Promise<void> {
 
   const commands: Commands = {
     ...stubs,
-    launch: () => ({ file: null, gate: null, gateMode: null, gateSeconds: null }),
+    launch: () => ({ file: null, gate: null, gateMode: null, gateSeconds: null, gateStamp: null }),
     'plugin:dialog|open': (a) => {
       const o = (a.options ?? {}) as { directory?: boolean; multiple?: boolean };
       if (o.directory) return pickFolder(); // read-only, where the browser has the picker (null: cancelled or none)

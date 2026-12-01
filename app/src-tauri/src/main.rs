@@ -3918,17 +3918,19 @@ fn echo(bytes: u32) -> Response {
     Response::new(vec![0; bytes.min(64 << 20) as usize])
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct Launch {
     file: Option<String>,
-    /// "1" (Phase 1), "2" (Phase 2), "3" (Phase 3: `file` is the source's endpoint), "4" (Phase 4: `file` is the
+    /// "perf" (the release-app measurements), "1" (Phase 1), "2" (Phase 2), "3" (Phase 3: `file` is the source's endpoint), "4" (Phase 4: `file` is the
     /// format matrix's manifest), "self" (the self-test: `file` is the recording it opens), or None.
     gate: Option<&'static str>,
     /// Gate 2: "reopen" (the pyramid is cached) or "first" (a first-ever open). Gate 3: the frames' descriptor.
     gate_mode: Option<String>,
     /// Gate 3: how long to follow the stream, in seconds.
     gate_seconds: Option<f64>,
+    /// Gate 3: a JSON file the sender writes when it starts (`tlmbench-gen --start-stamp`), for the display latency.
+    gate_stamp: Option<String>,
 }
 
 #[tauri::command]
@@ -3941,26 +3943,45 @@ fn launch() -> Launch {
             gate: Some("3"),
             gate_mode: env("TLMBENCH_GATE3_DESCRIPTOR"),
             gate_seconds: seconds,
+            gate_stamp: env("TLMBENCH_GATE3_STAMP"),
+        };
+    }
+    // the release-app measurements: `TLMBENCH_GATEPERF=<file>`, `TLMBENCH_GATEPERF_MODE=table|gauges` (ci/perf_app.py)
+    if let Some(file) = env("TLMBENCH_GATEPERF") {
+        return Launch {
+            file: Some(file),
+            gate: Some("perf"),
+            gate_mode: env("TLMBENCH_GATEPERF_MODE"),
+            ..Default::default()
         };
     }
     // the app's self-test in its real window (D-test-05; app/ui/src/selftest.ts)
     if let Some(file) = env("TLMBENCH_SELFTEST") {
-        return Launch { file: Some(file), gate: Some("self"), gate_mode: None, gate_seconds: None };
+        return Launch { file: Some(file), gate: Some("self"), gate_mode: None, gate_seconds: None, gate_stamp: None };
     }
     if let Some(manifest) = env("TLMBENCH_GATE4") {
-        return Launch { file: Some(manifest), gate: Some("4"), gate_mode: None, gate_seconds: None };
+        return Launch { file: Some(manifest), gate: Some("4"), gate_mode: None, gate_seconds: None, gate_stamp: None };
     }
     if let Some(file) = env("TLMBENCH_GATE2") {
-        return Launch { file: Some(file), gate: Some("2"), gate_mode: env("TLMBENCH_GATE2_MODE"), gate_seconds: None };
+        return Launch {
+            file: Some(file),
+            gate: Some("2"),
+            gate_mode: env("TLMBENCH_GATE2_MODE"),
+            gate_seconds: None,
+            gate_stamp: None,
+        };
     }
     match env("TLMBENCH_GATE") {
-        Some(file) => Launch { file: Some(file), gate: Some("1"), gate_mode: None, gate_seconds: None },
+        Some(file) => {
+            Launch { file: Some(file), gate: Some("1"), gate_mode: None, gate_seconds: None, gate_stamp: None }
+        }
         None => Launch {
             // the first file named on the command line (a relative one from the working folder)
             file: install::file_args(std::env::args(), &std::env::current_dir().unwrap_or_default()).into_iter().next(),
             gate: None,
             gate_mode: None,
             gate_seconds: None,
+            gate_stamp: None,
         },
     }
 }

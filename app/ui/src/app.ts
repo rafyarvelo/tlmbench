@@ -16,7 +16,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 
 import { type AxesStyle, drawAxes, duration, fileTime, frequency, PAD, readoutTime, setTimeFormat, spanText, timeLabel, type YAxis } from './axes';
-import { type LiveHealth, runGate, runGate2, runGate3, runGate4 } from './gate';
+import { type LiveHealth, runGate, runGate2, runGate3, runGate4, runGatePerf } from './gate';
 import { type Axis, createRenderer, type GlTrace, LINE_WIDTH, type Rect, type Rgba } from './gl';
 
 /** How opaque the min/max band under a reduced line is. */
@@ -906,6 +906,20 @@ function draw(): void {
     drawMs.push(performance.now() - drawAt);
     if (drawMs.length > 4000) drawMs.shift();
   }
+  gateOnDraw?.();
+}
+
+/** For the gates: called after every frame's draw (the live latency measurement). */
+let gateOnDraw: (() => void) | null = null;
+
+/** The time (ns) of the newest real point the panes hold, which is what the last draw put on screen; null before any. */
+function drawnEdge(): bigint | null {
+  let edge: bigint | null = null;
+  for (const h of held.values()) {
+    const n = newestReal(h.reply);
+    if (n != null && (edge == null || n < edge)) edge = n;
+  }
+  return edge;
 }
 
 function drawFrame(): void {
@@ -6515,6 +6529,10 @@ export const gateApi = {
   connect: (endpoint: string, descriptor: string) =>
     openLive({ endpoint, descriptor, name: '', record: true }, false, { kind: 'tcp', name: '', record: true, port: '', baud: '115200', address: '', path: '', descriptor, recording: '', speed: 1, startAt: 0, loop: false }),
   liveWindow: (s: number) => liveActions.setWindow(s),
+  set onDraw(f: (() => void) | null) {
+    gateOnDraw = f;
+  },
+  drawnEdge,
   liveHealth: () => live.health as LiveHealth | null,
   stopLive: async () => {
     const f = state.file;
@@ -6546,8 +6564,8 @@ export const gateApi = {
   /** Adds a file to the tab in front, on its timeline (what the import dialog's "This tab" does). */
   addToTab: (path: string) => addToTab(path),
   /** Replaces the panes of the tab in front (channel numbers each) and selects the first. */
-  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; beside?: boolean; under?: boolean }[]) => {
-    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}) }));
+  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; beside?: boolean; under?: boolean }[]) => {
+    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}) }));
     stack.sel = 0;
     normalize();
     renderPanes();
@@ -6613,10 +6631,11 @@ export const gateApi = {
 };
 
 if (settings.folder) void showFolder(settings.folder);
-const launch = await invoke<{ file: string | null; gate: '1' | '2' | '3' | '4' | 'self' | null; gateMode: string | null; gateSeconds: number | null }>('launch');
-if (launch.gate === 'self' && launch.file) await (await import('./selftest')).runSelftest(gateApi, launch.file);
+const launch = await invoke<{ file: string | null; gate: '1' | '2' | '3' | '4' | 'self' | 'perf' | null; gateMode: string | null; gateSeconds: number | null; gateStamp: string | null }>('launch');
+if (launch.gate === 'perf' && launch.file) await runGatePerf(gateApi, launch.file, launch.gateMode ?? 'table');
+else if (launch.gate === 'self' && launch.file) await (await import('./selftest')).runSelftest(gateApi, launch.file);
 else if (launch.gate === '4' && launch.file) await runGate4(gateApi, launch.file);
-else if (launch.gate === '3' && launch.file) await runGate3(gateApi, launch.file, launch.gateMode ?? '', launch.gateSeconds ?? 60);
+else if (launch.gate === '3' && launch.file) await runGate3(gateApi, launch.file, launch.gateMode ?? '', launch.gateSeconds ?? 60, launch.gateStamp);
 else if (launch.gate === '2' && launch.file) await runGate2(gateApi, launch.file, launch.gateMode === 'first' ? 'first' : 'reopen');
 else if (launch.gate === '1' && launch.file) {
   await openPath(launch.file);

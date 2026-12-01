@@ -371,13 +371,29 @@
     inflight = true;
     try {
       const chs = [...fetched];
+      const t0 = performance.now();
       const buf = await invoke<ArrayBuffer>('rows', { file: f, channels: chs, span: { t0: ui.view.t0, t1: ui.view.t1 }, offset, limit, query: querying ? (q?.token ?? null) : null });
-      got = { key: k, offset, rows: decodeRows(buf), at: new Map(chs.map((ch, c) => [ch, c])) };
+      const t1 = performance.now();
+      const rows = decodeRows(buf);
+      const t2 = performance.now();
+      got = { key: k, offset, rows, at: new Map(chs.map((ch, c) => [ch, c])) };
       // a channel no chart has drawn learns its decimals from the rows read
       got.rows.values.forEach((col, c) => {
         let [lo2, hi2] = [Infinity, -Infinity];
         for (const v of col) if (Number.isFinite(v)) [lo2, hi2] = [Math.min(lo2, v), Math.max(hi2, v)];
         if (chs[c] != null) learnDecimals(f, chs[c], lo2, hi2);
+      });
+      // for the perf gate (ci/perf_app.py): what a read cost: the round trip, decoding, learning decimals, and the
+      // page's rendering of the rows that followed
+      const t3 = performance.now();
+      const m = ((window as unknown as { __tlmTable?: Record<string, number[]> }).__tlmTable ??= { roundTripMs: [], decodeMs: [], learnMs: [], renderMs: [] });
+      queueMicrotask(() => {
+        const now = performance.now();
+        [t1 - t0, t2 - t1, t3 - t2, now - t3].forEach((v, i) => {
+          const a = m[['roundTripMs', 'decodeMs', 'learnMs', 'renderMs'][i]];
+          a.push(v);
+          if (a.length > 500) a.shift();
+        });
       });
     } catch {
       got = null;

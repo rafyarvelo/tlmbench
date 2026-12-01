@@ -64,6 +64,10 @@ struct Args {
     append: Option<PathBuf>,
     #[arg(long, requires = "append")]
     rotate_at: Option<f64>,
+    /// Write {"start_unix_ms": …} here when --send starts its schedule (record n is due n / --rate seconds later): a
+    /// receiver on the same machine can then time each record from its due time to the screen
+    #[arg(long, requires = "send")]
+    start_stamp: Option<PathBuf>,
     /// Write the descriptor of --send's records here (a receiver's --descriptor)
     #[arg(long)]
     descriptor_out: Option<PathBuf>,
@@ -426,7 +430,7 @@ fn main() -> io::Result<()> {
         std::fs::write(path, stream::descriptor(a.channels, a.rate).to_toml())?;
     }
     if let Some(to) = &a.send {
-        return stream::send(to, a.channels, a.rate, a.seconds, a.seed);
+        return stream::send(to, a.channels, a.rate, a.seconds, a.seed, a.start_stamp.as_deref());
     }
     if let Some(path) = &a.append {
         return stream::append(path, a.channels, a.rate, a.seconds, a.seed, a.rotate_at);

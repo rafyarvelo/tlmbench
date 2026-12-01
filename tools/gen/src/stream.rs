@@ -62,7 +62,14 @@ fn record(sig: &mut Signal, i: u64, vals: &mut [f32], out: &mut Vec<u8>) {
 }
 
 /// Streams `rate × seconds` records to `to`; prints a JSON report (how many, and whether it kept pace).
-pub fn send(to: &Endpoint, channels: usize, rate: u64, seconds: f64, seed: u64) -> io::Result<()> {
+pub fn send(
+    to: &Endpoint,
+    channels: usize,
+    rate: u64,
+    seconds: f64,
+    seed: u64,
+    stamp: Option<&Path>,
+) -> io::Result<()> {
     let total = (rate as f64 * seconds).round() as u64;
     let rs = 8 + 4 * channels;
     let mut sig = Signal::new(seed, channels, rate);
@@ -93,6 +100,11 @@ pub fn send(to: &Endpoint, channels: usize, rate: u64, seconds: f64, seed: u64) 
     };
     let mut buf = Vec::with_capacity(per_write * rs);
     let (started, mut sent, mut behind_max) = (Instant::now(), 0u64, 0f64);
+    if let Some(p) = stamp {
+        let ms =
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3);
+        std::fs::write(p, serde_json::json!({ "start_unix_ms": ms }).to_string())?;
+    }
     while sent < total {
         let due = ((started.elapsed().as_secs_f64() * rate as f64) as u64).min(total);
         if due <= sent {
