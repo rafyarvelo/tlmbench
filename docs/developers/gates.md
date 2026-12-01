@@ -47,7 +47,9 @@ on a nearly full disk writes slow to 74 MB/s and the build takes 20 s.
 `just gate3 core` judges the live path without the app (`ci/gate3.py`): `tlmbench-gen --send` streams records (a u64
 sequence number and an f32 per channel) at 4M samples/s to `tlmbench record` on localhost, for 60 s in each of two
 shapes, 4 channels at 1 MHz and 32 at 125 kHz, over TCP and then UDP. Each recording is then checked record by record
-against the sender (`tlmbench-gen --verify`) and deleted. Then it tails a growing CSV (`tlmbench-gen --append`, lines
+against the sender (`tlmbench-gen --verify`) and deleted. Since Dec 1 every recording is raw (the bytes as received,
+read back through the session's copy of the descriptor), so a run covers the capture and the decode beside it: "dropped
+by the ring" counts the capture's dropped bytes too, and "recorded" is the records the decoder wrote. Then it tails a growing CSV (`tlmbench-gen --append`, lines
 cut mid-way, truncated once half-way) at 1M and 4M samples/s with `tlmbench record file://…`. It needs about 2 GB
 free while a run lasts and takes about 7 minutes; `just gate3 core 5` runs 5 s each, for a quick check.
 
