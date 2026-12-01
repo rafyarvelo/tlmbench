@@ -108,7 +108,8 @@ run('channels', async ({ p, check, text, visible, fake, paneCount, until, wait }
 
   // files: right-click, Show only these, Close all with Undo
   await p.click('#explorer .row.file[data-path$="hover.csv"]', { button: 'right' });
-  check('a file has a right-click menu', (await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent))).join() === 'Open,Open with layout ▸,Open only this,Import settings…,Format descriptor…,Compare with flight.tlm,Add to this tab,Make primary,Alignment and channel prefix…,Open with its default app,Close this file,Close all files');
+  const fm = (await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent))).join().replace(/Show in File Explorer|Open in file manager/, 'Show in Finder');
+  check('a file has a right-click menu', fm === 'Open,Open with layout ▸,Open only this,Import settings…,Format descriptor…,Compare with flight.tlm,Add to this tab,Make primary,Alignment and channel prefix…,Open with its default app,Show in Finder,Close this file,Close all files', fm);
   await p.click('.filemenu [data-fm="open"]');
   check('Open opens it', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'hover.csv'));
   check('Show only these is an icon in the Explorer header, there with or without a file open (sheet A2)', await p.isVisible('.phd #onlyOpen'));
