@@ -1548,9 +1548,14 @@
       fake.calls.push(cmd);
       const f = commands[cmd];
       if (!f) throw `the fake core has no command ${cmd}`;
+      // when each live_state call came and when its reply went (t_live: the app's own wait between a reply and its next poll)
+      const lv = cmd === 'live_state' ? { at: performance.now(), done: 0 } : null;
+      if (lv) (fake.livePolls ??= []).push(lv);
       // `fake.slow[cmd]`: that command takes this many ms (the busy line and the tab placeholder)
       await new Promise((ok) => setTimeout(ok, fake.slow?.[cmd] ?? 1));
-      return f(args ?? {});
+      const out = f(args ?? {});
+      if (lv) lv.done = performance.now();
+      return out;
     },
     transformCallback(cb, once = false) {
       const id = nextCb++;

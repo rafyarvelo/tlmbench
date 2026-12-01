@@ -55,14 +55,16 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   const v1 = await app('view');
   // the source is asked how far it has recorded about every frame while following (D-live-10: a 100 ms poll alone cost
   // the display latency 50 ms on average), not every 100 ms
-  const polls = () => p.evaluate(() => window.__tlmFake.calls.filter((c) => c === 'live_state').length);
-  // counted against the page's own frames over the same time: a fixed count per 600 ms failed when the full suite's
-  // load slowed the headless page's frames (Dec 1); the claim is per frame, not per wall-clock time. One poll is in
-  // flight at a time, so it is about every second frame here (0.5 a frame); the old 100 ms poll was 0.23
-  const n1 = await polls();
-  const frames = await p.evaluate(() => new Promise((ok) => { let n = 0; const t0 = performance.now(); const f = () => (++n, performance.now() - t0 < 600 ? requestAnimationFrame(f) : ok(n)); requestAnimationFrame(f); }));
-  const n2 = await polls();
-  check('following polls the source every frame or so', frames >= 4 && n2 - n1 >= frames * 0.4, { polls: n2 - n1, frames });
+  // Measured as the app's own wait between a poll's reply and its next poll, against the page's frame interval over the
+  // same time: a count of polls per wall-clock time (and per frame) fell with the suite's load, which stretches each
+  // round trip, and failed twice (Dec 1); the wait doesn't: one or two frames now (the poll goes on the frame after the
+  // reply is handled: 27 ms at 17 ms frames here), 70 to 95 ms with the old 100 ms timer.
+  const k0 = await p.evaluate(() => (window.__tlmFake.livePolls ?? []).length);
+  const frame = await p.evaluate(() => new Promise((ok) => { const ts = []; const f = (t) => (ts.push(t), ts.length < 40 ? requestAnimationFrame(f) : ok(ts)); requestAnimationFrame(f); }));
+  const gaps = await p.evaluate((k) => { const l = window.__tlmFake.livePolls.slice(k); return l.slice(1).map((x, i) => x.at - l[i].done).filter((g) => g >= 0); }, k0);
+  const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  const fms = med(frame.slice(1).map((t, i) => t - frame[i]));
+  check('following polls the source again at the next frame, not on a 100 ms timer', gaps.length >= 5 && med(gaps) <= Math.max(2.5 * fms, 25) && med(gaps) < 70, { waitMs: Math.round(med(gaps) ?? -1), frameMs: Math.round(fms), polls: gaps.length + 1 });
   const v2 = await app('view');
   check('the view follows now', BigInt(v2.t1) > BigInt(v1.t1) && Math.abs(span(v2) - 30) < 0.01, [v1, v2]);
   await p.click('#liveStrip [data-lwin="10"]');
