@@ -97,7 +97,7 @@ On the right of the header:
 
 ### The ⋯ menu
 
-For charts: **Event markers in this pane** and **Axis and scale…**. Then **Rename pane…**, **Close others**, **Close panes below**, **Close pane**, **Duplicate**, **Duplicate beside**, **Duplicate for file N**, **Split right**, **Split down**, **Add a pane below**. On a wide window some of these also show as buttons in the header.
+For charts: **Event markers in this pane** and **Axis and scale…**. Then **Rename pane…**, **Clear all channels** (the pane stays; Undo or ⌘Z puts them back), **Close others**, **Close panes below**, **Close pane**, **Duplicate**, **Duplicate beside**, **Duplicate for file N**, **Split right**, **Split down**, **Add a pane below**. On a wide window some of these also show as buttons in the header.
 
 ## The overview strip
 

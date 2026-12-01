@@ -8,6 +8,7 @@
   import { chCss, chLimits, chName, chUnit, limitText, openChannelEditor, twinIn } from '../display.svelte';
   import {
     addChannels,
+    clearPane,
   newPaneBeside,
   newPaneBefore,
   MAX_PER_ROW,
@@ -357,6 +358,7 @@
         ]
       : []),
     { label: 'Rename pane…', data: { pm: 'rename' }, run: () => startRename(i), disabled: lk, tip: lk ? LOCKED : undefined },
+    { label: 'Clear all channels', data: { pm: 'clear' }, run: () => clearPane(i), disabled: !stack.panes[i]?.channels.length },
     { label: 'Close others', run: () => closeOthers(i), disabled: stack.panes.length < 2 },
     { label: 'Close panes below', run: () => closeBelow(i), disabled: !hasBelow(i) },
     { label: 'Close pane', run: () => closePane(i) },

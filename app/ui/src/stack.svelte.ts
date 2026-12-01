@@ -572,6 +572,28 @@ export function clearChannels(): void {
   note('Removed every channel from the panes.', stepBack(() => edit(() => (stack.panes = before))));
 }
 
+/** Takes every channel out of pane `i`, keeping the pane, with Undo (a pane's ⋯ menu: owner, Windows test plan note 8). */
+export function clearPane(i: number): void {
+  if (!stack.panes[i]?.channels.length) return;
+  if (viewLocked()) return edit(() => {});
+  const before = copy(stack.panes);
+  const sel = stack.sel;
+  const name = paneTitle(i);
+  edit(() => {
+    stack.panes[i].channels = [];
+    stack.sel = i;
+  });
+  note(
+    `Removed every channel from ${name}.`,
+    stepBack(() =>
+      edit(() => {
+        stack.panes = before;
+        stack.sel = sel;
+      }),
+    ),
+  );
+}
+
 /** Closes every pane, with Undo. */
 export function clearPanes(): void {
   const before = copy(stack.panes);

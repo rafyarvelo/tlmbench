@@ -169,3 +169,6 @@ deleted at the release tag (R8).
 - **Dec 1, "every pane as" says what it left (Windows test plan, note 7).** Charts / Tables / Both leave values,
   gauges, spectrum, checks and XY panes as they are (expected); when at least one was left, a note says so: "Values
   panes stay as they are." (or "Values and XY panes …"). For the design's top bar (all-panes switch).
+- **Dec 1, Clear all channels in a pane's ⋯ menu (Windows test plan, note 8).** After Rename pane…: takes every
+  channel out of that pane and keeps the pane; a note "Removed every channel from pane N." with Undo, one ⌘Z step.
+  Greyed on an empty pane; the ⋯ menu is off while the layout is locked. For the design's pane menu.
