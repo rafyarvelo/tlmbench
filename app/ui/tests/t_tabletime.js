@@ -36,7 +36,8 @@ run('tabletime', async ({ p, check, text, until, fake }) => {
   await until(() => document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip === '/data/rows.csv');
   if (!(await p.$(T))) await openTable();
   check('a file with no time: the hint says samples', await until(() => /\(samples\)/.test(document.querySelector('[data-table] [data-filter="t"]')?.placeholder ?? '')), await ph().catch(() => null));
-  check('...and its Time column shows sample numbers', /^\d+$/.test(await text(`${T} [data-row="7"] span:nth-child(2)`)), await text(`${T} [data-row="7"] span:nth-child(2)`));
+  // the new file's rows arrive after its tab and the hint do: wait for them
+  check('...and its Time column shows sample numbers', await until((sel) => /^\d+$/.test(document.querySelector(sel)?.textContent.trim() ?? ''), `${T} [data-row="7"] span:nth-child(2)`), await text(`${T} [data-row="7"] span:nth-child(2)`));
   await p.fill(`${T} [data-filter="t"]`, '> 500');
   const [k2, all2] = (await counts()) ?? [];
   check('"> 500" keeps the rows after sample 500', all2 > 501 && k2 === all2 - 501, [k2, all2, await stat()]);
