@@ -166,8 +166,12 @@ fn rows_filtered_and_sorted() {
     let firsts: Vec<&str> = two.lines().skip(1).map(|l| l.split(',').next().unwrap()).collect();
     assert_eq!(firsts, ["198999", "197999", "196999"]);
 
-    // or, and the time column (absolute ns: the first 5 ms hold rows 0..50)
-    let either = rows(&["--filter", "amps=0 or 1", "--filter", "time=< 1767225600005000000"]);
+    // or, and the time column (seconds from the first sample, as the app's table: the first 5 ms hold rows 0..50)
+    let either = rows(&["--filter", "amps=0 or 1", "--filter", "time=< 0.005"]);
+    let firsts: Vec<&str> = either.lines().skip(1).map(|l| l.split(',').next().unwrap()).collect();
+    assert_eq!(firsts, ["0", "1"]);
+    // and `row`, the sample index
+    let either = rows(&["--filter", "amps=0 or 1", "--filter", "row=< 50"]);
     let firsts: Vec<&str> = either.lines().skip(1).map(|l| l.split(',').next().unwrap()).collect();
     assert_eq!(firsts, ["0", "1"]);
 

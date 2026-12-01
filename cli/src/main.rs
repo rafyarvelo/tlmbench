@@ -336,7 +336,8 @@ enum Query {
         #[command(flatten)]
         span: Span,
         /// A column filter, `channel=expression` (repeat; all must pass): `> 1.5`, `1..2`, `blank`, joined with
-        /// `and` / `or`. The channel `time` filters the time in ns
+        /// `and` / `or`. The channel `time` filters the time in seconds from the file's first sample, as the app's
+        /// table does, and `row` the sample index
         #[arg(long = "filter")]
         filters: Vec<String>,
         /// A sort key: a channel (or `time`), `:desc` after it for descending, as `volts:desc` (repeat for several;
@@ -1062,7 +1063,11 @@ fn query(what: Query, common: &Common) -> Result<(), Fail> {
             let (o, chans) = groups.pop().unwrap();
             let (t0, t1) = span_of(o, &span)?;
             let col = |name: &str| -> Result<Col, Fail> {
-                if name == "time" { Ok(Col::Time) } else { Ok(Col::Channel(channels(o, &[name.to_owned()])?[0])) }
+                match name {
+                    "time" => Ok(Col::Time),
+                    "row" => Ok(Col::Sample),
+                    _ => Ok(Col::Channel(channels(o, &[name.to_owned()])?[0])),
+                }
             };
             let filters = filters
                 .iter()

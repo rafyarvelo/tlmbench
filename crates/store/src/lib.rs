@@ -866,8 +866,13 @@ impl Opened {
         let first = self.rec.lower_bound(t0);
         let count = self.rec.lower_bound(t1).max(first) - first;
         let own = self.rec.info().channels.len();
+        // the Time column filters and sorts in seconds from the file's first sample, as typed ("> 60"; the prototype's),
+        // or in sample numbers where it shows them: raw nanoseconds made "> 60" pass every row (owner, Windows and Mac
+        // test plans 3.5, Nov 30)
+        let base = self.rec.info().t_first.unwrap_or(0);
         let read = |col: Col, r: std::ops::Range<usize>| match col {
-            Col::Time => self.rec.read_times(r.start, r.end).into_iter().map(|t| t as f64).collect(),
+            Col::Time => self.rec.read_times(r.start, r.end).into_iter().map(|t| (t - base) as f64 / 1e9).collect(),
+            Col::Sample => r.map(|i| i as f64).collect(),
             Col::Channel(c) if c >= own => match held {
                 Some(h) => h(c, &self.rec.read_times(r.start, r.end)),
                 None => vec![f64::NAN; r.len()],

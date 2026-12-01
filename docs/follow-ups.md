@@ -130,3 +130,15 @@ deleted at the release tag (R8).
   (was 33). Now 37 ms at the median and 55 updates a second with 4 channels at 1 MHz, 58 ms and 32 a second with 32
   channels at 125 kHz; the budget is still missed at the 95th percentile (57 and 83 ms). For the design's Performance
   table and Live section: the display rate is "about every frame", not 30 Hz.
+- **Dec 1, the table's Time filter (test plans 3.5).** A filter on the Time column compared raw nanoseconds, so "> 60"
+  passed every row. It now reads seconds from the file's first sample whatever the time format, as the prototype does
+  (hint "e.g. > 60 (s)"); on a file with no time, whose Time column shows sample numbers, it reads sample numbers
+  (hint "e.g. > 500 (samples)": after sample 500 of the file). `table_query` and `table_mask` take `unit: "samples"`
+  on the time's filter for that. Sorting by Time is unchanged. The CLI's `query rows --filter time=...` follows (it
+  took ns) and `--filter row=...` takes the sample index. For the design's Table section (filter row).
+- **Dec 1, raw capture of plugin and packet streams (owner, for rc.5).** A live stream decoded by a plugin or a
+  custom packet description is recorded raw only: the bytes as received to `source-N.<ext>`, the extension chosen in
+  the Connect dialog (default: the plugin's or descriptor's own file pattern), and reopened through that plugin or
+  descriptor like any file of that format; no `.tlm` beside it. Fixed-width descriptor streams keep `.tlm`, which is
+  their raw records plus a header. Replaces "each packet type is recorded as a source of its own" for these streams.
+  For the design's Live section (session format).

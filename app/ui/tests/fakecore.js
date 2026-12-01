@@ -134,6 +134,9 @@
     if (!route || route.m === o.group.members[0]) return valueAt(r, ch, i);
     return valueAt(route.r, route.local, Math.min(route.r.samples - 1, Math.floor((i * route.r.rate) / r.rate)));
   }
+  // a table column's value at row `i`, as the core reads it for a filter or sort: the time in seconds from the file's
+  // first sample ("> 60"), `n` the sample number (a Time filter with unit "samples"), else the channel's cell
+  const colValue = (file, r) => (col, i) => (col === 't' ? (Number(timeAt(r, i)) - Number(timeAt(r, 0))) / 1e9 : col === 'n' ? i : cellValue(file, r, Number(col.slice(1)), i));
   function groupRoute(o, ch) {
     let first = 0;
     for (let i = 0; i < o.group.members.length; i++) {
@@ -1100,8 +1103,8 @@
       const r = fake.open.get(file)?.r;
       if (!r) throw 'that file is not open';
       fake.maskCalls.push({ owner, filters });
-      const preds = filters.map((f) => [f.col, parseFilter(f.expr).test]);
-      const val = (col, i) => (col === 't' ? Number(timeAt(r, i)) : cellValue(file, r, Number(col.slice(1)), i));
+      const preds = filters.map((f) => [f.col === 't' && f.unit === 'samples' ? 'n' : f.col, parseFilter(f.expr).test]);
+      const val = colValue(file, r);
       let kept = 0;
       const runs = [];
       for (let i = 0; i < r.samples; i++) {
@@ -1132,8 +1135,8 @@
       const lower = (t) => Math.max(0, Math.min(r.samples, Math.ceil(Number(BigInt(t) - (r.t0 ?? T0)) / Number(dtNs(r)))));
       const a = lower(span.t0);
       const b = Math.max(a, lower(span.t1));
-      const val = (col, i) => (col === 't' ? Number(timeAt(r, i)) : cellValue(file, r, Number(col.slice(1)), i));
-      const preds = filters.map((f) => [f.col, parseFilter(f.expr).test]);
+      const val = colValue(file, r);
+      const preds = filters.map((f) => [f.col === 't' && f.unit === 'samples' ? 'n' : f.col, parseFilter(f.expr).test]);
       let ids = [];
       for (let i = a; i < b; i++) if (preds.every(([c, t]) => t(val(c, i)))) ids.push(i - a);
       const cmp = (x, y) => {

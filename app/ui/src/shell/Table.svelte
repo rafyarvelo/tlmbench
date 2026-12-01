@@ -148,8 +148,11 @@
     setTable(i, { filters: text.trim() ? { ...rest, [id]: text } : rest });
   }
   const tfilt = $derived(pane?.tfilt ?? {});
-  /** The filters the core can read, as the query takes them. */
-  let good = $state<{ col: string; expr: string }[]>([]);
+  /** The Time column shows sample numbers (a file with no time), so its filter takes them; otherwise seconds from
+   *  the start, whatever the time format (the prototype's "> 1560 (s)"). */
+  const tSamples = $derived(ui.time === 'samples');
+  /** The filters the core can read, as the query takes them (the time's with its unit when it is sample numbers). */
+  let good = $state<{ col: string; expr: string; unit?: 'samples' }[]>([]);
   /** The filter looks at every row (Whole file, or Apply to charts), not just the rows in view. */
   const whole = $derived(good.length > 0 && (tfilt.scope === 'file' || !!tfilt.apply));
   const owner = ++nextToken;
@@ -168,6 +171,7 @@
     const f = vFile;
     const spec = whole ? { t0: vFirst, t1: vEnd } : { t0: vT0, t1: vT1 };
     const texts = { ...filters };
+    const samples = tSamples;
     const keys = sort.map((k) => ({ col: k.col, desc: k.desc }));
     clearTimeout(timer);
     timer = setTimeout(async () => {
@@ -178,7 +182,9 @@
         if (e) bad[id] = e;
       }
       errors = bad;
-      const ok = Object.entries(texts).filter(([id, t]) => t.trim() && !bad[id]).map(([col, expr]) => ({ col, expr }));
+      const ok = Object.entries(texts)
+        .filter(([id, t]) => t.trim() && !bad[id])
+        .map(([col, expr]) => (col === 't' && samples ? { col, expr, unit: 'samples' as const } : { col, expr }));
       if (JSON.stringify(ok) !== JSON.stringify(good)) good = ok;
       if (running) void invoke('table_cancel', { token: running.token });
       if (!ok.length && !keys.length) {
@@ -826,11 +832,11 @@
                   class="tfin"
                   class:bad={errors[col.id]}
                   data-filter={col.id}
-                  placeholder={col.id === 't' ? 'Filter' : 'e.g. > 1.5'}
+                  placeholder={col.id === 't' ? (tSamples ? 'e.g. > 500 (samples)' : 'e.g. > 60 (s)') : 'e.g. > 1.5'}
                   spellcheck="false"
                   aria-label="Filter {col.label}"
                   disabled={sortLocked()}
-                  data-tip={sortLocked() ? 'Filters are locked. Unlock, or allow table sort and filter while locked in Settings.' : (errors[col.id] ?? '> 1.5, 1..2, blank; join with and / or')}
+                  data-tip={sortLocked() ? 'Filters are locked. Unlock, or allow table sort and filter while locked in Settings.' : (errors[col.id] ?? (col.id === 't' ? (tSamples ? 'Sample numbers: > 500, 100..200; join with and / or' : 'Seconds from the start: > 60, 10..20; join with and / or') : '> 1.5, 1..2, blank; join with and / or'))}
                   value={filters[col.id] ?? ''}
                   oninput={(e) => setFilter(col.id, e.currentTarget.value)}
                 />

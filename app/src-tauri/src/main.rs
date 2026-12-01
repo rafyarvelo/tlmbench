@@ -2060,6 +2060,10 @@ struct ColSpec {
     expr: String,
     #[serde(default)]
     desc: bool,
+    /// `samples` on the time's filter: it reads in sample numbers, as the Time column of a file with no time shows
+    /// them; otherwise in seconds from the start.
+    #[serde(default)]
+    unit: String,
 }
 
 /// A column the table's file can sort and filter by: its own, or (in a tab of several files) any file's, held
@@ -2072,8 +2076,9 @@ fn own_col(o: &StoreOpened, g: Option<&Group>, c: Col) -> Result<Col, String> {
     }
 }
 
-fn col_of(s: &str) -> Result<Col, String> {
+fn col_of(s: &str, unit: &str) -> Result<Col, String> {
     match s {
+        "t" if unit == "samples" => Ok(Col::Sample),
         "t" => Ok(Col::Time),
         _ => s.strip_prefix('c').and_then(|n| n.parse().ok()).map(Col::Channel).ok_or_else(|| format!("column {s:?}")),
     }
@@ -2114,12 +2119,12 @@ async fn table_query<R: tauri::Runtime>(
     let mut fs = Vec::new();
     for f in &filters {
         if let Some(p) = Filter::parse(&f.expr)? {
-            fs.push((own_col(&o, g.as_deref(), col_of(&f.col)?)?, p));
+            fs.push((own_col(&o, g.as_deref(), col_of(&f.col, &f.unit)?)?, p));
         }
     }
     let sort = sort
         .iter()
-        .map(|k| Ok(SortKey { col: own_col(&o, g.as_deref(), col_of(&k.col)?)?, descending: k.desc }))
+        .map(|k| Ok(SortKey { col: own_col(&o, g.as_deref(), col_of(&k.col, "")?)?, descending: k.desc }))
         .collect::<Result<Vec<_>, String>>()?;
     let stop = Arc::new(AtomicBool::new(false));
     files.cancels.lock().unwrap().insert(token, stop.clone());
@@ -2275,7 +2280,7 @@ async fn table_mask<R: tauri::Runtime>(
     let mut fs = Vec::new();
     for f in &filters {
         if let Some(p) = Filter::parse(&f.expr)? {
-            fs.push((own_col(&o, g.as_deref(), col_of(&f.col)?)?, p));
+            fs.push((own_col(&o, g.as_deref(), col_of(&f.col, &f.unit)?)?, p));
         }
     }
     if fs.is_empty() {

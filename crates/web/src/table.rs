@@ -28,7 +28,8 @@ pub struct RowQuery {
 }
 
 /// One column of a table query: `t` (the time) or `c<channel>`, with the filter text (filters) or whether the sort
-/// is descending (sorts).
+/// is descending (sorts). `unit: "samples"` on the time's filter reads it in sample numbers, as the Time column of a
+/// file with no time shows them; otherwise in seconds from the start.
 #[derive(Deserialize)]
 struct ColSpec {
     col: String,
@@ -36,10 +37,13 @@ struct ColSpec {
     expr: String,
     #[serde(default)]
     desc: bool,
+    #[serde(default)]
+    unit: String,
 }
 
-fn col_of(sl: &[Slot], s: &str) -> Result<Col, String> {
+fn col_of(sl: &[Slot], s: &str, unit: &str) -> Result<Col, String> {
     let c = match s {
+        "t" if unit == "samples" => Col::Sample,
         "t" => Col::Time,
         _ => {
             s.strip_prefix('c').and_then(|n| n.parse().ok()).map(Col::Channel).ok_or_else(|| format!("column {s:?}"))?
@@ -55,7 +59,7 @@ fn filters_of(sl: &[Slot], a: &Value) -> Result<Vec<(Col, Filter)>, String> {
     let mut fs = Vec::new();
     for f in arg::<Vec<ColSpec>>(a, "filters")? {
         if let Some(p) = Filter::parse(&f.expr)? {
-            fs.push((col_of(sl, &f.col)?, p));
+            fs.push((col_of(sl, &f.col, &f.unit)?, p));
         }
     }
     Ok(fs)
@@ -70,12 +74,16 @@ fn held_at(s: &Slot, local: usize, t: i64) -> f64 {
         .unwrap_or(f64::NAN)
 }
 
-/// A column's shown values for the primary's samples `r` (NaN where missing or not held; the time in ns), as the
-/// table shows them.
+/// A column's shown values for the primary's samples `r` (NaN where missing or not held; the time in seconds from the
+/// primary's first sample, as a filter is typed: "> 60", and the sample number from 0), as the table shows them.
 fn read(sl: &[Slot], col: Col, r: Range<usize>) -> Vec<f64> {
     let (d, pm) = (sl[0].ds, &sl[0].map);
     match col {
-        Col::Time => d.read_times(r.start, r.end).into_iter().map(|t| pm.apply(t) as f64).collect(),
+        Col::Time => {
+            let base = d.read_times(0, 1.min(d.len)).first().map_or(0, |&t| pm.apply(t));
+            d.read_times(r.start, r.end).into_iter().map(|t| (pm.apply(t) - base) as f64 / 1e9).collect()
+        }
+        Col::Sample => r.map(|i| i as f64).collect(),
         Col::Channel(c) => match route(sl, c) {
             Some((0, l)) => {
                 let raw = &d.cols[l].raw;
@@ -116,7 +124,7 @@ pub fn query(st: &mut State, a: &Value) -> Result<Reply, String> {
     let filters = filters_of(&sl, a)?;
     let sort = arg::<Vec<ColSpec>>(a, "sort")?
         .iter()
-        .map(|k| Ok(SortKey { col: col_of(&sl, &k.col)?, descending: k.desc }))
+        .map(|k| Ok(SortKey { col: col_of(&sl, &k.col, "")?, descending: k.desc }))
         .collect::<Result<Vec<_>, String>>()?;
     let (d, pm) = (sl[0].ds, &sl[0].map);
     let first = d.lower_bound(pm.inverse(t0));
@@ -288,13 +296,17 @@ mod tests {
 
     /// `n` samples at 1 kHz; channel `x` is `x(i)`, channel `on` is 1 for the first 500 ms of every second, else 0.
     fn file(n: usize) -> Ds {
+        file_at(n, TimeSource::Rate { hz: 1000.0 }, RateTimes::from_rate(0, 1000.0, n))
+    }
+
+    fn file_at(n: usize, source: TimeSource, times: RateTimes) -> Ds {
         let mut d = Ds::new(
             "f",
             "export",
             None,
             n,
-            TimeSource::Rate { hz: 1000.0 },
-            Tm::Rate(RateTimes::from_rate(0, 1000.0, n)),
+            source,
+            Tm::Rate(times),
             ["x", "on"]
                 .iter()
                 .map(|n| ChannelInfo {
@@ -457,6 +469,52 @@ mod tests {
         let a = json!({ "file": 0, "channels": [0], "span": { "t0": "0", "t1": "10000000" }, "offset": 0, "limit": 100, "query": null });
         let (first, total, flag, _, _, _) = rows(&mut st, a).unwrap();
         assert_eq!((first, total, flag), (0, 10, 0));
+    }
+
+    #[test]
+    fn the_time_column_filters_in_seconds_from_the_start() {
+        // owner, test plans 3.5 (Nov 30): "> 60" on Time compared raw nanoseconds and passed every row
+        let mut st = State::default();
+        // 3000 samples at 1 kHz from 5 s: seconds count from the first sample, not from 0
+        st.files.push(Some(file_at(
+            3000,
+            TimeSource::Rate { hz: 1000.0 },
+            RateTimes::from_rate(5_000_000_000, 1000.0, 3000),
+        )));
+        let r = q(&mut st, json!([{ "col": "t", "expr": "< 1" }]), json!([]), 9, None);
+        assert_eq!(r["matched"], 1000, "the first second, not the samples before 1 ns: {r}");
+        let r = q(&mut st, json!([{ "col": "t", "expr": "1.5..2" }]), json!([]), 10, Some(9));
+        assert_eq!(r["matched"], 501);
+        // sorting by time is unchanged: the last sample first
+        q(&mut st, json!([]), json!([{ "col": "t", "desc": true }]), 11, Some(10));
+        assert_eq!(page(&mut st, 11, 0, 1).3, [2999]);
+    }
+
+    #[test]
+    fn the_time_column_of_a_file_with_no_time_filters_in_sample_numbers() {
+        // owner, Dec 1: a Time column that shows sample numbers takes them ("> 500"); `unit: "samples"` says so
+        let mut st = State::default();
+        st.files.push(Some(file_at(3000, TimeSource::Index, RateTimes::from_rate(0, 1.0, 3000))));
+        let samples = |e: &str| json!([{ "col": "t", "expr": e, "unit": "samples" }]);
+        // a sample a second: the whole file is 3000 s
+        let whole = |st: &mut State, f: Value, token: u32| {
+            let a = json!({ "file": 0, "span": { "t0": "0", "t1": "3000000000000" }, "filters": f, "sort": [], "token": token });
+            json(st, "table_query", a)
+        };
+        let r = whole(&mut st, samples("> 500"), 1);
+        assert_eq!(r["matched"], 2499, "after sample 500: {r}");
+        let (_, _, _, i, _) = page(&mut st, 1, 0, 1);
+        assert_eq!(i, [501]);
+        let r = whole(&mut st, samples("10..19"), 2);
+        assert_eq!(r["matched"], 10);
+        // a rate file's Time column in samples, too: sample numbers, not seconds
+        let mut st = state(3000);
+        let r = q(&mut st, samples("< 1500"), json!([]), 3, None);
+        assert_eq!(r["matched"], 1500, "{r}");
+        // and Apply to charts reads it the same way
+        let m =
+            json(&mut st, "table_mask", json!({ "file": 0, "owner": 5, "filters": samples(">= 2000"), "token": 4 }));
+        assert_eq!(m["matched"], 1000, "{m}");
     }
 
     #[test]

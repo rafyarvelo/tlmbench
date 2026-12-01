@@ -120,10 +120,13 @@ fn number(s: &str) -> Option<f64> {
         .flatten()
 }
 
-/// A table column: the time, or a channel by index.
+/// A table column: the time, the sample number, or a channel by index. A reader gives the time in seconds from the
+/// file's first sample (as a filter is typed: "> 60") and the sample number from 0 at the file's first sample (a Time
+/// column of a file with no time shows sample numbers, and its filter takes them: "> 500").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Col {
     Time,
+    Sample,
     Channel(usize),
 }
 
@@ -293,6 +296,7 @@ mod tests {
             Col::Channel(0) => a[r].to_vec(),
             Col::Channel(_) => b[r].to_vec(),
             Col::Time => r.map(|i| i as f64 * 1e6).collect(),
+            Col::Sample => r.map(|i| i as f64).collect(),
         }
     }
 

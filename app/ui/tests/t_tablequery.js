@@ -72,6 +72,13 @@ run('tablequery', async ({ p, check, text, until, settingsLS, wait, fake }) => {
   await wait(1200);
   check('sort and filter come back after a reload', (await p.inputValue(`${T} [data-filter="c0"]`)) === '1..1.3' && (await p.getAttribute(`${T} [data-col="c1"]`, 'aria-sort')) === 'ascending');
   check('and the rows are queried again', await until(() => /of 200,000 rows/.test(document.querySelector('[data-table] [data-tstat]').textContent)), await stat());
+  // the Time column filters in seconds from the start (owner, test plans 3.5: it passed every row)
+  await p.click(`${T} [data-clear]`);
+  await until(() => /^200,000 rows in view/.test(document.querySelector('[data-table] [data-tstat]').textContent));
+  check('the Time filter says it takes seconds', /\(s\)/.test((await p.getAttribute(`${T} [data-filter="t"]`, 'placeholder')) ?? ''));
+  await p.fill(`${T} [data-filter="t"]`, '< 1');
+  const tsec = await until(() => { const m = /^([\d,]+) of 200,000 rows/.exec(document.querySelector('[data-table] [data-tstat]').textContent); return m && Number(m[1].replace(/,/g, '')); }, null, 6000);
+  check('...and "< 1" keeps the first second\'s rows (1 kHz), not only a sample at 0 ns', tsec === 1000, [tsec, await stat()]);
   await p.click(`${T} [data-clear]`);
   check('Clear sort and filters', await until(() => /^200,000 rows in view/.test(document.querySelector('[data-table] [data-tstat]').textContent)) && (await p.inputValue(`${T} [data-filter="c0"]`)) === '' && !(await p.$(`${T} [data-clear]`)), await stat());
   const after = (await settingsLS()).layouts['/data/flight.tlm'][0];

@@ -327,7 +327,7 @@ Options:
   -c, --channel <CHANNELS>              Channel name or number (repeat for several; default: all)
       --from <FROM>                     Start: an ISO 8601 time, or seconds from the first sample (default: the first sample)
       --until <UNTIL>                   End, exclusive, as for --from (default: after the last sample)
-      --filter <FILTERS>                A column filter, `channel=expression` (repeat; all must pass): `> 1.5`, `1..2`, `blank`, joined with `and` / `or`. The channel `time` filters the time in ns
+      --filter <FILTERS>                A column filter, `channel=expression` (repeat; all must pass): `> 1.5`, `1..2`, `blank`, joined with `and` / `or`. The channel `time` filters the time in seconds from the file's first sample, as the app's table does, and `row` the sample index
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --sort <SORT>                     A sort key: a channel (or `time`), `:desc` after it for descending, as `volts:desc` (repeat for several; the first is the main key)
       --offset <OFFSET>                 Rows to skip, after sorting [default: 0]

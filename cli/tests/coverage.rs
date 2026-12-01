@@ -185,11 +185,8 @@ fn rows_are_filtered_sorted_paged_and_counted() {
     assert_eq!(lines.len(), 4);
     assert!(lines[1..].iter().all(|l| l.ends_with(",4")), "{lines:?}");
     assert!(err_of(&o).contains("12 rows match"), "{}", err_of(&o));
-    // the time column filters in ns, and sorts ascending by name or with :asc
-    let o = run(
-        cache.path(),
-        &["query", "rows", s(&f), "-c", "volts", "--filter", "time=> 5000000000", "--sort", "time:asc"],
-    );
+    // the time column filters in seconds from the first sample, and sorts ascending by name or with :asc
+    let o = run(cache.path(), &["query", "rows", s(&f), "-c", "volts", "--filter", "time=> 5", "--sort", "time:asc"]);
     assert!(o.status.success(), "{}", err_of(&o));
     let out = out_of(&o);
     assert_eq!(out.lines().count(), 11, "{out}");

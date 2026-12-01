@@ -417,3 +417,60 @@ fn a_group_answers_stats_widgets_and_progress_across_its_files() {
     assert_eq!(w(0), (Some(7000.0), Some(6000.0), Some(7000.0)));
     assert_eq!(w(1), (Some(3000.0), Some(2000.0), Some(3000.0)));
 }
+
+/// A one-channel file of 100 samples (values 0..100) with time `time`, opened.
+fn opened_with(dir: &Path, time: TimeSpec) -> tlmbench_store::Opened {
+    let p = dir.join("one.tlm");
+    let mut d = descriptor("x");
+    d.time = time;
+    let mut f = fs::File::create(&p).unwrap();
+    reference::write_header(&mut f, &d).unwrap();
+    f.write_all(&(0..100).flat_map(|i| (i as f32).to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+    drop(f);
+    Store::new(Some(&dir.join("cache"))).open(&p, None).unwrap()
+}
+
+#[test]
+fn the_time_column_filters_in_seconds_from_the_files_first_sample() {
+    // owner, test plans 3.5 (Nov 30): "> 60" on Time passed every row (the core compared raw nanoseconds); the prototype
+    // reads it as seconds from the start ("e.g. > 1560 (s)")
+    use tlmbench_core::table::{Col, Filter, SortKey};
+    let dir = tempfile::tempdir().unwrap();
+    // 100 samples at 1 kHz starting at 5 s: 5.000 .. 5.099 s
+    let o = opened_with(dir.path(), TimeSpec::Rate { rate_hz: 1000.0, t0_ns: 5_000_000_000 });
+    let all = (5_000_000_000, 5_100_000_000);
+    let go = |_: f64| true;
+    let filt = |t: &str| vec![(Col::Time, Filter::parse(t).unwrap().unwrap())];
+    let (_, rows) = o.select_rows(all, filt("> 0.05"), Vec::new(), &go).unwrap();
+    assert_eq!(rows.ids, (51..100).collect::<Vec<u32>>(), "after 50 ms from the start, not after 0.05 ns");
+    let (_, rows) = o.select_rows(all, filt("0.01..0.02"), Vec::new(), &go).unwrap();
+    assert_eq!(rows.ids, (10..=20).collect::<Vec<u32>>());
+    // sorting by time is unchanged
+    let (_, rows) = o.select_rows(all, Vec::new(), vec![SortKey { col: Col::Time, descending: true }], &go).unwrap();
+    assert_eq!(rows.ids.first(), Some(&99));
+    // a file with no time (a sample a second from 0): seconds from the start still read
+    let dir = tempfile::tempdir().unwrap();
+    let o = opened_with(dir.path(), TimeSpec::Index);
+    let (_, rows) = o.select_rows((0, 100_000_000_000), filt("< 10"), Vec::new(), &go).unwrap();
+    assert_eq!(rows.ids, (0..10).collect::<Vec<u32>>());
+}
+
+#[test]
+fn the_sample_column_filters_in_sample_numbers_from_the_files_first() {
+    // owner, Dec 1: a Time column that shows sample numbers (a file with no time) takes them: "> 50" is after sample 50
+    use tlmbench_core::table::{Col, Filter};
+    let go = |_: f64| true;
+    let filt = |t: &str| vec![(Col::Sample, Filter::parse(t).unwrap().unwrap())];
+    let dir = tempfile::tempdir().unwrap();
+    let o = opened_with(dir.path(), TimeSpec::Index);
+    let (_, rows) = o.select_rows((0, 100_000_000_000), filt("> 50"), Vec::new(), &go).unwrap();
+    assert_eq!(rows.ids, (51..100).collect::<Vec<u32>>());
+    // in a span that starts later, the number is still the file's, not the span's
+    let (first, rows) = o.select_rows((20_000_000_000, 100_000_000_000), filt("< 30"), Vec::new(), &go).unwrap();
+    assert_eq!((first, rows.ids), (20, (0..10).collect::<Vec<u32>>()));
+    // a rate file's samples, too (not its seconds)
+    let dir = tempfile::tempdir().unwrap();
+    let o = opened_with(dir.path(), TimeSpec::Rate { rate_hz: 1000.0, t0_ns: 5_000_000_000 });
+    let (_, rows) = o.select_rows((5_000_000_000, 5_100_000_000), filt("40..49"), Vec::new(), &go).unwrap();
+    assert_eq!(rows.ids, (40..50).collect::<Vec<u32>>());
+}
