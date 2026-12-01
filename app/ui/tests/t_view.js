@@ -110,9 +110,9 @@ run('view', async ({ p, check, text, panes, paneCount, plotAt, settingsLS, until
   await until(() => window.__tlmApp.hoverT() !== null);
   await p.keyboard.press('a');
   check('A places cursor A at the pointer', (await app('cursors')).A === (await app('hoverT')), [await app('cursors'), await app('hoverT')]);
-  check('Measure shows tiles, a table in the channels\' decimals and RMS', await p.evaluate(() => {
+  check('Measure shows tiles, A and B in the channels\' decimals (Δ may show more) and RMS', await p.evaluate(() => {
     const m = document.getElementById('measure');
-    return m.querySelectorAll('.mt').length === 4 && !!m.querySelector('.mt.hi') && /RMS/.test(m.innerText) && [...m.querySelectorAll('tr[data-mrow] td')].every((td) => !/\.\d{5,}/.test(td.textContent));
+    return m.querySelectorAll('.mt').length === 4 && !!m.querySelector('.mt.hi') && /RMS/.test(m.innerText) && [...m.querySelectorAll('tr[data-mrow]')].every((tr) => [...tr.cells].slice(1, 3).every((td) => !/\.\d{5,}/.test(td.textContent)));
   }), await text('#measure'));
   await p.selectOption('#measure [data-mch]', '2');
   check('the channel picker changes the stats', await until(() => document.querySelector('#measure [data-mch]').value === '2' && /Samples/.test(document.getElementById('measure').innerText)));

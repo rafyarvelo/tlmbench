@@ -98,12 +98,15 @@ export const stack = $state({
 /** Decimals each channel's values show, by `file:channel`, learned from the first axis range that drew it. */
 export const decs: Record<string, number> = $state({});
 
-/** Learns channel `ch`'s decimals from a range it was drawn over: four digits at its largest magnitude, 0 to 6 decimals. */
+/** Learns channel `ch`'s decimals from a range it was drawn over: four digits at its largest magnitude, and enough to
+ * tell values three digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9 decimals. */
 export function learnDecimals(file: number, ch: number, lo: number, hi: number): void {
   const k = `${file}:${ch}`;
   const m = Math.max(Math.abs(lo), Math.abs(hi));
   if (k in decs || !Number.isFinite(m) || m === 0) return;
-  decs[k] = Math.max(0, Math.min(6, 3 - Math.floor(Math.log10(m))));
+  const span = Math.abs(hi - lo);
+  const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
+  decs[k] = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
 }
 
 /** A channel's value labels: the person's value map over the file's own texts (a CSV text column, D-ingest-12). */
@@ -122,6 +125,18 @@ export function fmtCh(file: number | null, ch: number, v: number | null | undefi
   const d = settings.chdisp[name]?.dec ?? (file == null ? undefined : decs[`${file}:${ch}`]);
   if (d == null || v == null || !Number.isFinite(v)) return value(v);
   return v.toFixed(d);
+}
+
+/** A measurement (Stats, a cursor's value or Δ) in the channel's decimals, with more when those would hide it: at least
+ * three significant digits (a std dev of 0.000004 on a channel shown to 3 decimals read 0.000 in rc.4); exponent form
+ * below 1e-9. */
+export function fmtMeasure(file: number | null, ch: number, v: number | null | undefined): string {
+  const out = fmtCh(file, ch, v);
+  if (v == null || !Number.isFinite(v) || v === 0 || !/^-?\d+\.?\d*$/.test(out)) return out;
+  const need = 2 - Math.floor(Math.log10(Math.abs(v)));
+  const have = out.includes('.') ? out.length - out.indexOf('.') - 1 : 0;
+  if (need <= have) return out;
+  return need > 9 ? v.toExponential(2) : v.toFixed(need);
 }
 
 /** Called after every edit (app.ts saves the layout and asks for a view). */

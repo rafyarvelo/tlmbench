@@ -40,6 +40,7 @@ import {
   colorIdx,
   duplicate,
   fmtCh,
+  fmtMeasure,
   learnDecimals,
   type AxisKey,
   axisKey,
@@ -1695,12 +1696,14 @@ async function refreshMeasure(): Promise<void> {
   const val = (list: Nearest[], ch: number) => list.find((n) => n.channel === ch)?.value ?? null;
   // a labelled channel's value is text from the file: escaped, since these panels are HTML strings (R6)
   const fv = (ch: number, v: number | null | undefined) => esc(fmtCh(f.id, ch, v));
+  // Δ and the stats keep three significant digits beyond the channel's decimals (a std dev at the 6th decimal read 0.000)
+  const fm = (ch: number, v: number | null | undefined) => esc(fmtMeasure(f.id, ch, v));
   const tile = (k: string, v: string, hi = false) => `<div class="mt${hi ? ' hi' : ''}"><span class="k">${k}</span><span class="v num">${v}</span></div>`;
   const rowsHtml = chans.length
     ? chans
         .map((ch) => {
           const [ya, yb] = [val(va, ch), val(vb, ch)];
-          return `<tr data-mrow="${ch}"><td><span class="sw8" style="background:${colorOf(ch)}"></span>${esc(f.info.channels[ch].name)}</td><td>${fv(ch, ya)}</td><td>${fv(ch, yb)}</td><td>${ya != null && yb != null ? fv(ch, yb - ya) : '—'}</td></tr>`;
+          return `<tr data-mrow="${ch}"><td><span class="sw8" style="background:${colorOf(ch)}"></span>${esc(f.info.channels[ch].name)}</td><td>${fv(ch, ya)}</td><td>${fv(ch, yb)}</td><td>${ya != null && yb != null ? fm(ch, yb - ya) : '—'}</td></tr>`;
         })
         .join('')
     : `<tr><td colspan="4" class="mnote">Plot a channel to read values here.</td></tr>`;
@@ -1717,11 +1720,11 @@ async function refreshMeasure(): Promise<void> {
       : st == null
         ? `<p class="mnote">Reading ${esc(nameOf(f.info.path))}… exact stats once it's read (${building}%).</p>`
         : stat('Samples', s ? s.count.toLocaleString() : '—') +
-          stat('Min', s?.min != null ? fv(measureCh!, s.min) + u : '—') +
-          stat('Max', s?.max != null ? fv(measureCh!, s.max) + u : '—') +
-          stat('Mean', s?.mean != null ? fv(measureCh!, s.mean) : '—') +
-          stat('RMS', rms != null ? fv(measureCh!, rms) : '—') +
-          stat('Std dev', sd != null ? fv(measureCh!, sd) : '—') +
+          stat('Min', s?.min != null ? fm(measureCh!, s.min) + u : '—') +
+          stat('Max', s?.max != null ? fm(measureCh!, s.max) + u : '—') +
+          stat('Mean', s?.mean != null ? fm(measureCh!, s.mean) : '—') +
+          stat('RMS', rms != null ? fm(measureCh!, rms) : '—') +
+          stat('Std dev', sd != null ? fm(measureCh!, sd) : '—') +
           (mi[0] ? stat('Missing', mi[0].count.toLocaleString()) + stat('Missing for', duration(mi[0].ns)) : '') +
           stat('Computed in', `${ms.toFixed(ms < 10 ? 1 : 0)} ms`);
   const pick = `<select class="sel" data-mch aria-label="Channel for the stats">${chans.map((ch) => `<option value="${ch}"${ch === measureCh ? ' selected' : ''}>${esc(f.info.channels[ch].name)}</option>`).join('')}</select>`;
@@ -6606,6 +6609,9 @@ export const gateApi = {
 (window as unknown as { __tlmApp: unknown }).__tlmApp = {
   /** Whether a file dropped on the window now opens (tests wait for it before they drop one). */
   dropReady: () => dropListening,
+  /** A channel's decimals learned from a range, and how a measurement of it reads (Stats, cursors). */
+  learnDecimals: (file: number, ch: number, lo: number, hi: number) => learnDecimals(file, ch, lo, hi),
+  fmtMeasure: (file: number, ch: number, v: number) => fmtMeasure(file, ch, v),
   /** The SVG sanitiser shared widgets and icons go through, in the app and in exports (R6's security review). */
   sanitizeSvg: (src: string) => sanitizeSvg(src),
   /** What the folder's .tlmbench/ gave: its dir, categories and widgets (tests of shared configuration). */
