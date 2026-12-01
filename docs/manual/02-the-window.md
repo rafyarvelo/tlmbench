@@ -57,7 +57,7 @@ A dot on a tab means unsaved changes: **Save layout** (⌘S / Ctrl+S) keeps them
 
 - **Save layout**, **Save as…** (turns a file tab into a layout tab, or copies a layout), **Revert changes**.
 - **Share with this folder…** writes the layout to the folder's `.tlmbench/views/`. If the folder is read-only the item becomes **Export file…**, which writes it where you choose.
-- **Export file…**, **Rename…**, **Delete layout**.
+- **Export file…**, and on a layout tab **Pin to the top bar** (**Unpin from the top bar** once pinned), **Rename…**, **Delete layout**.
 - **Move to new window**, **Close tab**, **Close other tabs**, **Close all tabs**.
 
 A layout shared by someone else is read-only: **Save as…** makes your own copy.

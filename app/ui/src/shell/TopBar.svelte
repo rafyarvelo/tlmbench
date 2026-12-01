@@ -391,6 +391,15 @@
           >
           <button class="mi" role="menuitem" data-ws="export" onclick={() => tabAct(actions.exportWs)}><span class="nm">Export file…</span></button>
         {/if}
+        {#if menuTab?.ws}
+          <!-- a layout tab pins as the Layouts list does (owner, Windows test plan 4.6) -->
+          {@const pin = { kind: menuTab.shared ? 'shared' : 'layout', name: menuTab.shared || menuTab.ws } as Pin}
+          {@const on = settings.pins.some((p) => p.kind === pin.kind && p.name === pin.name)}
+          <button class="mi" role="menuitem" data-ws="pin" onclick={() => {
+            const { kind, name } = pin;
+            tabAct(() => actions.togglePin(kind, name));
+          }}><span class="nm">{on ? 'Unpin from the top bar' : 'Pin to the top bar'}</span></button>
+        {/if}
         {#if menuTab?.ws && !menuTab.shared}
           <button class="mi" role="menuitem" data-ws="rename" onclick={() => (startNaming(menuTab!.ws!), (tabMenu!.naming = 'rename'))}><span class="nm">Rename…</span></button>
           <button class="mi" role="menuitem" data-ws="delete" onclick={() => {

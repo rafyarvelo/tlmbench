@@ -248,6 +248,10 @@ deleted at the release tag (R8).
   find. A ⋮⋮ grip now shows beside the number while the pointer is on the header (the prototype's live pane grip), and
   a drag from the header's empty part moves the pane too (not from chips, buttons, the name field or menus). A locked
   view has neither. For the design's panes section (moving panes).
+- **Dec 1, a layout tab's right-click menu pins it (owner, rc.5; Windows test plan 4.6).** The tab menu of a layout
+  (yours or a shared one) now has Pin to the top bar, or Unpin from the top bar when pinned, beside Rename… and Save
+  layout, as the Layouts list's right-click menu has. Renaming a layout now carries its pin to the new name (and back on
+  Undo). For the design's layouts and top bar sections.
 - **Dec 1, a category for several channels (owner, rc.4).** Right-clicking one of several picked channels opened a menu
   whose Move to a category… moved only the first. The menu of several channels now offers it (channels of one file;
   greyed with "Pick channels of one file" otherwise); the dialog names how many, and the move is one Undo step (a single

@@ -2716,6 +2716,8 @@ function setWsName(from: string, to: string): void {
   if (at < 0 || (to !== from && findWs(to))) return;
   settings.workspaces[at] = { ...settings.workspaces[at], name: to };
   for (const t of tabs.list) if (t.ws === from && !t.shared) Object.assign(t, { ws: to, name: to });
+  // its pin on the top bar follows the new name
+  if (settings.pins.some((p) => p.kind === 'layout' && p.name === from)) settings.pins = settings.pins.map((p) => (p.kind === 'layout' && p.name === from ? { ...p, name: to } : p));
   saveSettings();
   mirrorConfig();
   saveSession();

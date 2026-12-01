@@ -111,7 +111,7 @@ The trash button deletes an icon. Icons shared by the folder are listed too, mar
 
 Pin what you open often so it is one click away.
 
-- **Layouts**: in the Layouts sidebar, press the pin button on a layout (yours, or one shared in the folder), or right-click it and choose **Pin to the top bar**.
+- **Layouts**: in the Layouts sidebar, press the pin button on a layout (yours, or one shared in the folder), or right-click it and choose **Pin to the top bar**. A layout's tab has the same item on its right-click menu.
 - **Recipes**: in **Recipes and profiles…**, press **Pin** on a recipe.
 
 Pinned items show as buttons on the top bar. Click a layout to open it, or a recipe to add it to the file in front. Right-click for **Unpin from the top bar**. **Settings › Pinned to the top bar** lists them, lets you pick each one's icon and unpin it with the × button.
