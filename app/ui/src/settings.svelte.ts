@@ -203,6 +203,8 @@ export interface Settings {
   codeWidgets: boolean;
   /** A reduced trace (min and max per pixel column) gets a faint fill between its extremes. */
   envelope: boolean;
+  /** Each y axis without a label of its own shows its channels' unit (owner, Dec 1). Off: only labels you set. */
+  axisUnits: boolean;
   /** The channel the overview is pinned to (null: it follows the selected pane). */
   overviewCh: number | null;
   /** Tooltips (Short retires each after three showings; `tipsSeen` counts them by tip). */
@@ -333,6 +335,7 @@ export const DEFAULTS: Settings = {
   quietUI: false,
   codeWidgets: true,
   envelope: true,
+  axisUnits: true,
   overviewCh: null,
   tooltips: 'short',
   tipsSeen: {},

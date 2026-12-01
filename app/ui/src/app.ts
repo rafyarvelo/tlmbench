@@ -979,7 +979,7 @@ function drawFrame(): void {
       const texts = onAxis.length === 1 ? ui.channels[onAxis[0]]?.labels : undefined;
       // an axis is labelled with its channels' unit unless the pane's settings name it (owner, Dec 1: speed in m/s and
       // in km/h on two axes read as a wrong fit with nothing saying which axis was which)
-      const unitLabel = [...new Set(onAxis.map(chUnit).filter(Boolean))].join(', ');
+      const unitLabel = settings.axisUnits ? [...new Set(onAxis.map(chUnit).filter(Boolean))].join(', ') : '';
       ranges[key] = { ...axisRange(ax, ts), log: ax.log, dec: ax.dec, label: ax.label ?? (unitLabel || undefined), labels: texts?.length ? texts : undefined };
     }
     paneY[i] = ranges;
@@ -6504,6 +6504,8 @@ onSetting((key) => {
   } else if (key === 'drawRaw' || key === 'gapLines') {
     if (key === 'gapLines') state.ovStale = true;
     void requestView();
+  } else if (key === 'axisUnits') {
+    scheduleDraw();
   } else if (key === 'overviewTop') {
     renderOverviewHead();
     scheduleResize();

@@ -34,6 +34,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `quietUI` | `boolean` | `false` | Hides badges and counts until they matter. |
 | `codeWidgets` | `boolean` | `true` | Code widgets run (in a sandboxed frame). Off: they stay value cards and never ask (D-gauge-03). |
 | `envelope` | `boolean` | `true` | A reduced trace (min and max per pixel column) gets a faint fill between its extremes. |
+| `axisUnits` | `boolean` | `true` | Each y axis without a label of its own shows its channels' unit (owner, Dec 1). Off: only labels you set. |
 | `overviewCh` | `number \| null` | `null` | The channel the overview is pinned to (null: it follows the selected pane). |
 | `tooltips` | `Tooltips` | `'short'` | Tooltips (Short retires each after three showings; `tipsSeen` counts them by tip). |
 | `tipsSeen` | `Record<string, number>` | `{}` |  |

@@ -26,7 +26,7 @@ run('shell', async ({ p, check, text, visible, fake, plotAt, settingsLS, until, 
   const narrow = await p.$$eval('#setPanel select[data-set]', (s) => s.filter((x) => x.offsetParent && x.getBoundingClientRect().width < 120).map((x) => x.dataset.set));
   check('every choice is wide enough to read', narrow.length === 0, narrow);
   await p.click('#setPanel [data-sv="all"]');
-  check('All settings shows more', (await rows()).length === 33, await rows()); // 30, Run code widgets (D-gauge-03), and Default line width and style (decision 4)
+  check('All settings shows more', (await rows()).length === 34, await rows()); // 30, Run code widgets (D-gauge-03), Default line width and style (decision 4), Show units on axes (Dec 1)
   await p.click('#setPanel [data-sv="basic"]');
   await p.fill('#setPanel input[type=search]', 'wheel');
   check('search finds an All-only setting by its explanation', (await rows()).join() === 'Zoom speed,Scroll wheel zooms the charts', await rows());

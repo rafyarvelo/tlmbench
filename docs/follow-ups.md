@@ -252,6 +252,9 @@ deleted at the release tag (R8).
   (yours or a shared one) now has Pin to the top bar, or Unpin from the top bar when pinned, beside Rename… and Save
   layout, as the Layouts list's right-click menu has. Renaming a layout now carries its pin to the new name (and back on
   Undo). For the design's layouts and top bar sections.
+- **Dec 1, units on axes is a setting (owner, rc.5).** Settings › Display › Show units on axes (`axisUnits`, on by
+  default) turns off the units the y axes show (see "units on the y axes" above); off, axes show only labels set in Axis
+  and scale…, which then doesn't offer the unit as its placeholder. For the design's chart section (axes) and Settings.
 - **Dec 1, a category for several channels (owner, rc.4).** Right-clicking one of several picked channels opened a menu
   whose Move to a category… moved only the first. The menu of several channels now offers it (channels of one file;
   greyed with "Pick channels of one file" otherwise); the dialog names how many, and the move is one Undo step (a single

@@ -20,7 +20,7 @@ In every mode, Shift-drag or middle-drag pans, and a drag on a y-axis zooms that
 
 **Zoom with the wheel.** Scroll over a plot to zoom at the pointer. A sideways scroll pans. Under **Settings › Mouse**, **Scroll wheel zooms the charts** can be turned off (the wheel then pans and Ctrl/⌘ + wheel zooms), and the zoom speed can be changed. **+** and **−** (or ↑ ↓) zoom about the centre.
 
-**Zoom a y-axis.** Shift + scroll zooms the axis under the pointer, or every axis of the pane when the pointer is over the plot. Drag on an axis to zoom it, and double-click an axis to go back to fitting what is in view. **Axis and scale…** in a pane's ⋯ menu sets exact limits, labels, decimals and log scale. Each axis is labelled with its channels' unit in the plot's top corner (a pane with two units has one on the left, the other on the right), unless you give it a label of its own.
+**Zoom a y-axis.** Shift + scroll zooms the axis under the pointer, or every axis of the pane when the pointer is over the plot. Drag on an axis to zoom it, and double-click an axis to go back to fitting what is in view. **Axis and scale…** in a pane's ⋯ menu sets exact limits, labels, decimals and log scale. Each axis is labelled with its channels' unit in the plot's top corner (a pane with two units has one on the left, the other on the right), unless you give it a label of its own. **Settings › Show units on axes** turns the units off.
 
 **Back and Fit.**
 - **Back** (⌥← / Alt+←, or Backspace) returns to the previous view. ⌥→ / Alt+→ goes forward again.

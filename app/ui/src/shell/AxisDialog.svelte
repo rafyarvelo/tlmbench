@@ -3,6 +3,7 @@
 <script lang="ts">
   import { type AxisKey, axisOf, resetAxes, setAxis, units } from '../stack.svelte';
   import { actions } from '../ui.svelte';
+  import { settings } from '../settings.svelte';
 
   let { i, x, y, onclose }: { i: number; x: number; y: number; onclose: () => void } = $props();
 
@@ -58,7 +59,7 @@
               class="sel"
               data-ax="label"
               value={ax.label ?? ''}
-              placeholder={unit || 'none'}
+              placeholder={(settings.axisUnits && unit) || 'none'}
               onchange={(e) => setAxis(i, key, { label: e.currentTarget.value.trim() || undefined })}
             /></label
           >

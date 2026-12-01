@@ -57,6 +57,7 @@
     { key: 'lineStyle', section: 'Display', label: 'Default line style', hint: 'Every line without a style of its own. A channel\'s own style wins.', options: [['solid', 'Solid'], ['dashed', 'Dashed']] },
     { key: 'gapLines', section: 'Display', label: 'Gaps in lines', hint: 'Break the line where data is missing (a time jump, a missing value, rows that Apply to charts leaves out), or connect across it with a dashed segment so a gap is never mistaken for data.', options: [['break', 'Break the line'], ['connect', 'Connect with a dashed line']] },
     { key: 'envelope', section: 'Display', label: 'Min/max band under reduced lines', hint: 'When a view has more samples than pixels, a line shows the lowest and highest value of each pixel column. This shades between them, so a spike or a noisy stretch reads as an area.' },
+    { key: 'axisUnits', section: 'Display', label: 'Show units on axes', hint: "Each chart's y axis names its channels' unit, unless you set a label for it in the pane's settings. Off: axes show only labels you set." },
     { key: 'overviewTop', section: 'Display', label: 'Overview above the panes' },
     { key: 'measureAuto', section: 'Display', label: 'Open Measure when both cursors are placed', hint: 'It closes again when you clear the cursors, unless you opened it yourself.' },
     { key: 'showPerf', section: 'Display', label: 'Show performance details', hint: 'A status bar with the last view: points drawn, how they were reduced, and the round trip.' },

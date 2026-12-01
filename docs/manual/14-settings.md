@@ -42,6 +42,7 @@ Settings are app-wide and apply to every window at once. The exceptions are layo
 | **Default line style** | **Solid** or **Dashed**. A channel's own style wins. | Solid |
 | **Gaps in lines** | Where data is missing (a time jump, a missing value): **Break the line**, or **Connect with a dashed line** so a gap is never mistaken for data. | Break the line |
 | **Min/max band under reduced lines** | When a view has more samples than pixels, shades between the lowest and highest value of each pixel column, so a spike or a noisy stretch reads as an area. | On |
+| **Show units on axes** | Each chart's y axis names its channels' unit, unless you set a label for it in **Axis and scale…**. Off: axes show only labels you set. | On |
 | **Overview above the panes** | Puts the overview strip above the panes instead of below. | Off |
 | **Open Measure when both cursors are placed** | Measure closes again when you clear the cursors, unless you opened it yourself. | On |
 | **Show performance details** | A status bar with the last view: points drawn, how they were reduced, and the round trip. | Off |
