@@ -407,15 +407,89 @@ impl Source {
         }
         let all: Vec<Arc<Counters>> = ends.iter().map(|e| e.2.clone()).collect();
         let cap = opts.ring_bytes.unwrap_or(raw::RAW_RING);
-        let (raw, handles) = match raw::start(endpoint, raw_file, file, cap, demux, ends, all, stop, opts) {
-            Ok(r) => r,
-            Err(e) => return undo(sources, e),
-        };
+        let (raw, handles) =
+            match raw::start(endpoint, raw_file, file, cap, raw::Decoding::Packets(demux), ends, all, stop, opts) {
+                Ok(r) => r,
+                Err(e) => return undo(sources, e),
+            };
         for s in &mut sources {
             s.raw = Some(raw.clone());
         }
         *ingest.lock().unwrap() = handles;
         Ok(sources)
+    }
+
+    /// Starts reading a stream from a socket or serial port that a decoder plugin decodes, recorded raw (owner, Dec 1):
+    /// the bytes as received go to `raw_file` (which must not exist), and the live view's records are decoded from that
+    /// file by `plugin` as it grows, into `scratch` (see [`raw::follow_plugin`]). Its layout is the plugin's schema, so
+    /// its file there appears once the plugin can open what has come.
+    pub fn start_plugin(
+        endpoint: Endpoint,
+        plugin: Arc<dyn tlmbench_decode::plugin::DecoderPlugin>,
+        raw_file: &Path,
+        scratch: &Arc<raw::Scratch>,
+        opts: &Options,
+    ) -> io::Result<Source> {
+        if matches!(endpoint, Endpoint::File(_) | Endpoint::Replay(_)) {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "a plugin decodes a live stream from a socket or a serial port: open a file of its kind as a file",
+            ));
+        }
+        let file = OpenOptions::new().write(true).create_new(true).open(raw_file)?;
+        let ring_bytes = raw::DECODED_RING;
+        let (producer, consumer) = rtrb::RingBuffer::<u8>::new(ring_bytes);
+        let (counters, parts) = (Arc::new(Counters::default()), Arc::new(Parts::default()));
+        let stop = Arc::new(AtomicBool::new(false));
+        let base = scratch.dir().join("plugin");
+        // the layout comes with the plugin's schema: the writer opens the file then
+        let mut w = Writer::new(&base, consumer, parts.clone());
+        let writer = {
+            let counters = counters.clone();
+            thread::Builder::new().name(format!("record {}", base.display())).spawn(move || {
+                if let Err(e) = w.run(&counters) {
+                    counters.fail(e);
+                }
+            })?
+        };
+        let mut source = Source {
+            endpoint: endpoint.clone(),
+            ring_bytes,
+            counters: counters.clone(),
+            parts: parts.clone(),
+            stop: stop.clone(),
+            started: Instant::now(),
+            ingest: Arc::new(Mutex::new(Vec::new())),
+            part: None,
+            writer: Some(writer),
+            raw: None,
+            scratch: Some(scratch.clone()),
+        };
+        let cap = opts.ring_bytes.unwrap_or(raw::RAW_RING);
+        let end = (producer, ring_bytes, counters.clone(), parts, 1);
+        match raw::start(
+            endpoint,
+            raw_file,
+            file,
+            cap,
+            raw::Decoding::Plugin(plugin),
+            vec![end],
+            vec![counters],
+            stop,
+            opts,
+        ) {
+            Ok((raw, handles)) => {
+                source.raw = Some(raw);
+                *source.ingest.lock().unwrap() = handles;
+                Ok(source)
+            }
+            Err(e) => {
+                source.counters.ended.store(true, Ordering::Release);
+                drop(source);
+                let _ = std::fs::remove_file(raw_file);
+                Err(e)
+            }
+        }
     }
 
     /// The packet type this source records, in a packet stream.
@@ -1170,6 +1244,9 @@ struct SourceEntry {
     files: Vec<String>,
     endpoint: String,
     descriptor: Option<String>,
+    /// The decoder plugin that decodes it (its name).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plugin: Option<String>,
 }
 
 impl Session {
@@ -1214,7 +1291,12 @@ impl Session {
         let source = Source::start(endpoint.clone(), descriptor, &base, opts)?;
         self.next += 1;
         let name = descriptor.and_then(|d| d.name.clone());
-        self.sources.push(SourceEntry { files: Vec::new(), endpoint: endpoint.to_string(), descriptor: name });
+        self.sources.push(SourceEntry {
+            files: Vec::new(),
+            endpoint: endpoint.to_string(),
+            descriptor: name,
+            plugin: None,
+        });
         self.update(self.sources.len() - 1, &source)?;
         Ok(source)
     }
@@ -1243,10 +1325,43 @@ impl Session {
         raw::write_decoder(&self.dir, d, &file)?;
         for s in &sources {
             let name = s.part().map(str::to_owned).or_else(|| d.name.clone());
-            self.sources.push(SourceEntry { files: Vec::new(), endpoint: endpoint.to_string(), descriptor: name });
+            self.sources.push(SourceEntry {
+                files: Vec::new(),
+                endpoint: endpoint.to_string(),
+                descriptor: name,
+                plugin: None,
+            });
             self.update(self.sources.len() - 1, s)?;
         }
         Ok(sources)
+    }
+
+    /// Starts recording a stream that the decoder plugin `plugin` decodes into the session as its next `source-N`,
+    /// raw to `source-N.<ext>` (`opts.raw_ext`, else the plugin's own extension; see [`raw::check_plugin_extension`]).
+    /// See [`Source::start_plugin`].
+    pub fn add_plugin_source(
+        &mut self,
+        endpoint: Endpoint,
+        plugin: Arc<dyn tlmbench_decode::plugin::DecoderPlugin>,
+        opts: &Options,
+    ) -> io::Result<Source> {
+        let info = plugin.info().clone();
+        let ext = match &opts.raw_ext {
+            Some(e) => raw::check_plugin_extension(&info, e).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?,
+            None => raw::plugin_extension(&info),
+        };
+        let file = format!("source-{}.{ext}", self.next);
+        let scratch = raw::Scratch::create(opts.decoded_root.as_deref())?;
+        let source = Source::start_plugin(endpoint.clone(), plugin, &self.dir.join(&file), &scratch, opts)?;
+        self.next += 1;
+        self.sources.push(SourceEntry {
+            files: Vec::new(),
+            endpoint: endpoint.to_string(),
+            descriptor: None,
+            plugin: Some(info.name),
+        });
+        self.update(self.sources.len() - 1, &source)?;
+        Ok(source)
     }
 
     /// Notes source `index`'s files in `session.json` (call it when a part starts, or when the source stops).

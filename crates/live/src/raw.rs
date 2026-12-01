@@ -1,8 +1,9 @@
-//! Raw capture (owner, Dec 1): a packet stream (a descriptor with `[packets]`) is recorded as it arrives, the bytes
-//! exactly as received, to the session's `source-N.<ext>`. There is no `.tlm` beside it: the file reopens through the
-//! same descriptor like any file of its kind, and the session keeps a copy of that descriptor naming the file
-//! (`.tlmbench/decoders/source-N.toml`), so it does without the one it was connected with. A fixed-width stream keeps
-//! its `.tlm`, which is already its raw records plus a header.
+//! Raw capture (owner, Dec 1): a packet stream (a descriptor with `[packets]`) or a stream a decoder plugin decodes is
+//! recorded as it arrives, the bytes exactly as received, to the session's `source-N.<ext>`. There is no `.tlm` beside
+//! it: the file reopens like any file of its kind. For a packet stream the session keeps a copy of the descriptor
+//! naming the file (`.tlmbench/decoders/source-N.toml`), so it does without the one it was connected with; a plugin's
+//! recording is named so the plugin claims it (its own file pattern's extension). A fixed-width stream keeps its
+//! `.tlm`, which is already its raw records plus a header.
 //!
 //! Three threads share the work:
 //!
@@ -12,7 +13,9 @@
 //! - **decode** follows that file as it grows, frames its packets by the descriptor's rules (the file reader's,
 //!   `tlmbench_decode::packets::frame_stream`) and hands each packet type's records to its source's writer, which
 //!   appends them to a `.tlm` in a scratch folder (the app cache's `live/`) that the live view follows. That copy is
-//!   dropped with the view: the recording is the raw file.
+//!   dropped with the view: the recording is the raw file. A plugin decodes the file the way it opens one: one that
+//!   follows growth is asked for more each time the file grows, one that doesn't decodes the whole file again, at
+//!   most once a second, and only the rows it hadn't given yet go on (see [`follow_plugin`]).
 //!
 //! The decoder reads a file, so it never drops anything: it waits for the writers instead.
 
@@ -24,7 +27,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use tlmbench_decode::descriptor::Descriptor;
+use tlmbench_decode::descriptor::{DType, Descriptor, Field, TimeSpec, TimeUnit};
+use tlmbench_decode::plugin::{DecoderPlugin, DecoderSession, PluginInfo, PluginSchema};
 
 use crate::{
     Counters, Endpoint, Options, Parts, Ring, connect_tcp, connect_tcp_until, linked, open_serial, packets, pump,
@@ -127,6 +131,38 @@ pub fn write_decoder(session: &Path, d: &Descriptor, file: &str) -> io::Result<P
     Ok(path)
 }
 
+/// The extension a stream `plugin` decodes is recorded raw with, by default: its first `*.<ext>` file pattern's,
+/// else `bin`.
+pub fn plugin_extension(plugin: &PluginInfo) -> String {
+    plugin
+        .files
+        .iter()
+        .find_map(|p| p.strip_prefix("*.").and_then(|e| check_extension(e).ok()))
+        .unwrap_or_else(|| "bin".into())
+}
+
+/// A raw file's extension for a stream `plugin` decodes, as typed ([`check_extension`]): when the plugin names files
+/// by extension (`*.demo`), one of those, so the recording reopens through it. A plugin that names files otherwise
+/// (or not at all) claims its files by their first bytes, so any extension will do.
+pub fn check_plugin_extension(plugin: &PluginInfo, ext: &str) -> Result<String, String> {
+    let e = check_extension(ext)?;
+    let simple: Vec<&str> = plugin.files.iter().filter_map(|p| p.strip_prefix("*.")).collect();
+    let name = format!("source-1.{e}");
+    if simple.is_empty() || plugin.files.iter().any(|p| tlmbench_decode::descriptor::name_matches(p, &name)) {
+        return Ok(e);
+    }
+    let list = simple.iter().map(|x| format!(".{x}")).collect::<Vec<_>>().join(" or ");
+    Err(format!("{} reads {list} files: use {list}, so the recording reopens through it", plugin.name))
+}
+
+/// How a raw stream is decoded for the live view.
+pub(crate) enum Decoding {
+    /// Framed by a descriptor's `[packets]`, a ring per packet type.
+    Packets(packets::Demux),
+    /// By a decoder plugin, into one source.
+    Plugin(Arc<dyn DecoderPlugin>),
+}
+
 /// A packet type's end of the decoder: its ring's producer and size, its source's counters and parts, its record size.
 pub(crate) type End = (rtrb::Producer<u8>, usize, Arc<Counters>, Arc<Parts>, usize);
 
@@ -138,7 +174,7 @@ pub(crate) fn start(
     raw_file: &Path,
     mut file: File,
     cap: usize,
-    mut demux: packets::Demux,
+    decoding: Decoding,
     ends: Vec<End>,
     all: Vec<Arc<Counters>>,
     stop: Arc<AtomicBool>,
@@ -247,7 +283,11 @@ pub(crate) fn start(
                     block: true,
                 })
                 .collect();
-            if let Err(e) = follow(&raw, &mut |b| demux.feed(b, &mut rings)) {
+            let r = match decoding {
+                Decoding::Packets(mut demux) => follow(&raw, &mut |b| demux.feed(b, &mut rings)),
+                Decoding::Plugin(p) => follow_plugin(&raw, p.as_ref(), &mut rings[0], GROWTH_POLL, REDECODE_EVERY),
+            };
+            if let Err(e) = r {
                 fail_all(&all, &e);
             }
             for c in &all {
@@ -278,6 +318,188 @@ fn follow(raw: &Raw, feed: &mut dyn FnMut(&[u8])) -> io::Result<()> {
         f.read_exact(&mut buf[..n])?;
         at += n as u64;
         feed(&buf[..n]);
+    }
+}
+
+/// How often a plugin that follows growth is asked again while the file grows.
+const GROWTH_POLL: Duration = Duration::from_millis(20);
+/// A plugin that doesn't follow growth decodes the whole file again at most this often.
+const REDECODE_EVERY: Duration = Duration::from_secs(1);
+/// A plugin that can't open the file yet (its start isn't all there) fails once this much has come and it still can't.
+const OPEN_WITHIN: u64 = 1 << 20;
+/// Rows asked of a plugin at a time.
+const PLUGIN_ROWS: u32 = 65_536;
+
+/// The `.tlm` layout of a plugin's rows: a time in ns (when timed), then its channels in its order.
+pub(crate) fn plugin_layout(name: &str, schema: &PluginSchema) -> Descriptor {
+    let plain = |name: &str, dtype: DType, offset: u64, unit: Option<String>| Field {
+        name: name.into(),
+        dtype,
+        offset,
+        unit,
+        scale: 1.0,
+        value_offset: 0.0,
+        category: None,
+        bits: None,
+        plugin: None,
+        size: 0,
+        params: None,
+    };
+    let mut d = Descriptor {
+        schema: tlmbench_decode::descriptor::SCHEMA,
+        name: Some(name.into()),
+        files: Vec::new(),
+        endian: Default::default(),
+        header_size: 0,
+        record_size: 0,
+        sequence: None,
+        time: TimeSpec::Index,
+        fields: Vec::new(),
+        packets: None,
+        packet_types: Vec::new(),
+        events: Vec::new(),
+    };
+    let mut at = 0;
+    if schema.timed {
+        d.fields.push(plain("time", DType::I64, 0, None));
+        d.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0 };
+        at = 8;
+    }
+    for c in &schema.channels {
+        d.fields.push(plain(&c.name, c.dtype, at, c.unit.clone()));
+        at += c.dtype.size();
+    }
+    d.record_size = at.max(1);
+    d
+}
+
+/// A plugin's rows on their way to the live view: laid out as [`plugin_layout`], time held where it goes back.
+struct Rows {
+    sizes: Vec<usize>,
+    timed: bool,
+    last: Option<i64>,
+    /// Rows handed on: a plugin that decodes the whole file again skips these.
+    given: u64,
+    out: Vec<u8>,
+}
+
+impl Rows {
+    fn new(schema: &PluginSchema) -> Rows {
+        let sizes = schema.channels.iter().map(|c| c.dtype.size() as usize).collect();
+        Rows { sizes, timed: schema.timed, last: None, given: 0, out: Vec::new() }
+    }
+
+    /// Hands `chunk`'s rows from `from` on to `ring`; a chunk that doesn't match the schema is the plugin's error.
+    fn give(
+        &mut self,
+        who: &str,
+        c: &tlmbench_decode::plugin::Chunk,
+        from: usize,
+        ring: &mut Ring,
+    ) -> Result<(), String> {
+        if c.columns.len() != self.sizes.len()
+            || c.columns.iter().zip(&self.sizes).any(|(col, s)| col.len() != c.rows * s)
+            || (self.timed && c.time.len() != c.rows)
+        {
+            return Err(format!("{who}: a chunk doesn't match its schema"));
+        }
+        self.out.clear();
+        for i in from..c.rows {
+            if self.timed {
+                let mut t = c.time[i];
+                // time that goes back is held, as the file reopens
+                match self.last {
+                    Some(p) if t < p => {
+                        t = p;
+                        ring.counters.rows_back.fetch_add(1, Ordering::Relaxed);
+                    }
+                    _ => self.last = Some(t),
+                }
+                self.out.extend_from_slice(&t.to_le_bytes());
+            }
+            for (col, s) in c.columns.iter().zip(&self.sizes) {
+                self.out.extend_from_slice(&col[i * s..(i + 1) * s]);
+            }
+        }
+        ring.push_always(&self.out);
+        self.given += (c.rows - from) as u64;
+        Ok(())
+    }
+}
+
+/// Decodes the raw file through `plugin` as the capture writes it, until the capture is done and the plugin has
+/// given every row of the whole file. The view's layout starts with the plugin's schema, once it can open the file.
+///
+/// A plugin that follows growth keeps one session: when `next` has nothing more, it is told the file grew and asked
+/// again (every `poll` while it grows). One that doesn't is opened again on the whole file, at most every `every`, and
+/// the rows it gave before are skipped.
+pub(crate) fn follow_plugin(
+    raw: &Raw,
+    plugin: &dyn DecoderPlugin,
+    ring: &mut Ring,
+    poll: Duration,
+    every: Duration,
+) -> io::Result<()> {
+    let who = plugin.info().name.clone();
+    let fail = |e: String| io::Error::other(format!("{who}: {e}"));
+    let grows = plugin.follows_growth();
+    let mut session: Option<Box<dyn DecoderSession>> = None;
+    let mut rows: Option<Rows> = None;
+    // bytes on disk when the plugin last read, and when it was last opened
+    let mut seen = 0u64;
+    let mut opened: Option<std::time::Instant> = None;
+    loop {
+        // `done` before `written`: once done, everything written is counted
+        let done = raw.done.load(Ordering::Acquire);
+        let written = raw.written.load(Ordering::Acquire);
+        let fresh = written > seen;
+        let wait = if grows { !fresh } else { !fresh || opened.is_some_and(|t| t.elapsed() < every) };
+        if wait && !done {
+            thread::sleep(poll.min(every));
+            continue;
+        }
+        if written == 0 {
+            // nothing ever came
+            return Ok(());
+        }
+        if !grows || session.is_none() {
+            opened = Some(std::time::Instant::now());
+            match plugin.open(&raw.file) {
+                Ok(s) => {
+                    if rows.is_none() {
+                        ring.part(plugin_layout(&who, s.schema()));
+                        rows = Some(Rows::new(s.schema()));
+                    }
+                    session = Some(s);
+                }
+                // its start isn't all there yet: try again once more has come
+                Err(_) if !done && written < OPEN_WITHIN => {
+                    seen = written;
+                    continue;
+                }
+                Err(e) => return Err(fail(e)),
+            }
+        } else if fresh || done {
+            session.as_mut().expect("opened").grown();
+        }
+        seen = written;
+        let (s, r) = (session.as_mut().expect("opened"), rows.as_mut().expect("opened"));
+        // a plugin opened again gives its rows from the start: those given before are skipped
+        let mut skip = if grows { 0 } else { r.given };
+        while let Some(c) = s.next(PLUGIN_ROWS).map_err(fail)? {
+            if c.rows == 0 {
+                break;
+            }
+            let from = skip.min(c.rows as u64) as usize;
+            skip -= from as u64;
+            r.give(&who, &c, from, ring).map_err(io::Error::other)?;
+        }
+        if !grows {
+            session = None;
+        }
+        if done {
+            return Ok(());
+        }
     }
 }
 
@@ -526,5 +748,217 @@ fields = [
         assert!(!list_sessions(&root)[0].recording);
         crate::delete_session(&root, &dir).unwrap();
         assert!(!dir.exists());
+    }
+
+    // ---------- a stream a decoder plugin decodes ----------
+
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicUsize;
+
+    use tlmbench_decode::plugin::{Chunk, PluginChannel, Tier, set_plugins};
+
+    /// A decoder plugin for tests: `.tick` files of 12-byte records, a u64 time in µs and an f32 `v`, no header.
+    #[derive(Debug)]
+    struct Ticks {
+        info: PluginInfo,
+        grows: bool,
+        opens: Arc<AtomicUsize>,
+    }
+
+    struct TickSession {
+        path: PathBuf,
+        len: u64,
+        at: u64,
+        schema: PluginSchema,
+    }
+
+    impl Ticks {
+        fn new(grows: bool) -> Arc<Ticks> {
+            let info = PluginInfo {
+                name: "ticks".into(),
+                version: "1".into(),
+                tier: Tier::Native,
+                description: None,
+                files: vec!["*.tick".into()],
+                path: PathBuf::new(),
+            };
+            Arc::new(Ticks { info, grows, opens: Arc::new(AtomicUsize::new(0)) })
+        }
+    }
+
+    impl DecoderPlugin for Ticks {
+        fn info(&self) -> &PluginInfo {
+            &self.info
+        }
+        fn sniff(&self, _: &[u8], _: &str) -> bool {
+            false
+        }
+        fn follows_growth(&self) -> bool {
+            self.grows
+        }
+        fn open(&self, path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+            self.opens.fetch_add(1, Ordering::Relaxed);
+            let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+            if len < 12 {
+                return Err("not a whole record yet".into());
+            }
+            let schema = PluginSchema {
+                channels: vec![PluginChannel { name: "v".into(), unit: Some("m".into()), dtype: DType::F32 }],
+                timed: true,
+            };
+            Ok(Box::new(TickSession { path: path.to_owned(), len, at: 0, schema }))
+        }
+    }
+
+    impl DecoderSession for TickSession {
+        fn schema(&self) -> &PluginSchema {
+            &self.schema
+        }
+        fn next(&mut self, max_rows: u32) -> Result<Option<Chunk>, String> {
+            let n = ((self.len - self.at) / 12).min(max_rows as u64);
+            if n == 0 {
+                return Ok(None);
+            }
+            let mut f = File::open(&self.path).map_err(|e| e.to_string())?;
+            std::io::Seek::seek(&mut f, std::io::SeekFrom::Start(self.at)).map_err(|e| e.to_string())?;
+            let mut b = vec![0u8; n as usize * 12];
+            f.read_exact(&mut b).map_err(|e| e.to_string())?;
+            self.at += n * 12;
+            let time =
+                b.chunks_exact(12).map(|r| u64::from_le_bytes(r[..8].try_into().unwrap()) as i64 * 1000).collect();
+            let v = b.chunks_exact(12).flat_map(|r| r[8..].to_vec()).collect();
+            Ok(Some(Chunk { rows: n as usize, time, columns: vec![v] }))
+        }
+        fn grown(&mut self) {
+            self.len = std::fs::metadata(&self.path).map_or(self.len, |m| m.len());
+        }
+    }
+
+    fn ticks(k: std::ops::Range<u32>) -> Vec<u8> {
+        k.flat_map(|i| [(i as u64 * 500).to_le_bytes().to_vec(), (i as f32 * 0.5).to_le_bytes().to_vec()].concat())
+            .collect()
+    }
+
+    // the decoder plugin list is process-wide
+    static PLUGINS: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn a_plugins_extension_is_its_own_unless_it_reads_its_files_by_their_bytes() {
+        let t = Ticks::new(true);
+        assert_eq!(plugin_extension(&t.info), "tick");
+        assert_eq!(check_plugin_extension(&t.info, ".tick").unwrap(), "tick");
+        let e = check_plugin_extension(&t.info, "bin").unwrap_err();
+        assert!(e.contains("ticks reads .tick files"), "{e}");
+        assert!(check_plugin_extension(&t.info, "tlm").is_err());
+        // named otherwise or not at all: it claims its files by their bytes, so any extension will do
+        let mut info = t.info.clone();
+        info.files = vec!["log_*.dat".into()];
+        assert_eq!(
+            (plugin_extension(&info), check_plugin_extension(&info, "raw").unwrap()),
+            ("bin".into(), "raw".into())
+        );
+        info.files.clear();
+        assert_eq!(check_plugin_extension(&info, "raw").unwrap(), "raw");
+    }
+
+    /// Through a plugin that follows growth: the bytes as sent (split anyhow, a record cut across writes), the plugin
+    /// opened once and asked again as the file grows, rows in the live view while the stream still runs, and the file
+    /// reopening through the plugin with the samples the live view showed.
+    #[test]
+    fn a_plugin_stream_round_trips_and_is_decoded_as_it_grows() {
+        let _g = PLUGINS.lock().unwrap_or_else(|e| e.into_inner());
+        let plugin = Ticks::new(true);
+        let sent = ticks(0..300);
+        let cut = 100 * 12 + 5; // inside a record
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, cache) = (tmp.path().join("Recordings"), tmp.path().join("cache"));
+        let mut session = Session::create(&root).unwrap();
+        let opts = Options { decoded_root: Some(cache.join("live")), ..Options::default() };
+        let source = session.add_plugin_source(Endpoint::Tcp(addr.to_string()), plugin.clone(), &opts).unwrap();
+        let file = session.dir().join("source-1.tick");
+        assert!(file.is_file());
+        assert!(source.decoded_files().is_empty(), "the layout comes with the plugin's schema");
+
+        let (mut s, _) = listener.accept().unwrap();
+        for part in sent[..cut].chunks(7) {
+            s.write_all(part).unwrap();
+        }
+        until("the whole records so far", || source.records_written() == 100);
+        let live = FixedWidth::open_reference(&source.decoded_files()[0]).unwrap();
+        assert_eq!(live.info().samples, 100, "the cut record waits");
+        s.write_all(&sent[cut..]).unwrap();
+        drop(s);
+        let keep = source.scratch();
+        let h = source.wait();
+        assert!(h.ended && h.error.is_none(), "{h:?}");
+        assert_eq!((h.records_written, h.bytes_in, h.bytes_dropped), (300, sent.len() as u64, 0));
+        assert_eq!(h.files, std::slice::from_ref(&file));
+        assert_eq!(std::fs::read(&file).unwrap(), sent, "the bytes as received");
+        assert_eq!(plugin.opens.load(Ordering::Relaxed), 1, "opened once, then followed");
+
+        let mut names: Vec<String> =
+            std::fs::read_dir(session.dir()).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        names.sort();
+        assert_eq!(names, [".held", "session.json", "source-1.tick"]);
+        let json: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(session.dir().join("session.json")).unwrap()).unwrap();
+        assert_eq!(json["sources"][0]["plugin"], "ticks");
+        assert_eq!(json["sources"][0]["files"], serde_json::json!(["source-1.tick"]));
+
+        // reopened as any file of its kind: through the plugin, the same samples
+        set_plugins(vec![plugin.clone() as Arc<dyn DecoderPlugin>]);
+        let opened = tlmbench_decode::open(
+            &file,
+            &tlmbench_decode::OpenOptions { cache_dir: Some(cache.clone()), ..Default::default() },
+        );
+        set_plugins(Vec::new());
+        let opened = opened.unwrap();
+        assert_eq!(opened.info().format, "ticks (plugin)");
+        let live = FixedWidth::open_reference(&h.decoded[0]).unwrap();
+        same_samples(opened.as_ref(), &live);
+        let held = Held::default();
+        assert_eq!((live.value_at(0, 299, &held), live.time_at(299)), (149.5, 149_500_000));
+        drop(keep);
+    }
+
+    /// A plugin that doesn't follow growth is opened again on the whole file, at most once a second, and only the rows
+    /// it hadn't given go on: none twice, none missing.
+    #[test]
+    fn a_plugin_that_does_not_follow_growth_decodes_the_whole_file_again_at_most_once_a_second() {
+        let plugin = Ticks::new(false);
+        let sent = ticks(0..500);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let mut session = Session::create(tmp.path()).unwrap();
+        let opts = Options { decoded_root: Some(tmp.path().join("cache")), ..Options::default() };
+        let started = Instant::now();
+        let source = session.add_plugin_source(Endpoint::Tcp(addr.to_string()), plugin.clone(), &opts).unwrap();
+        let (mut s, _) = listener.accept().unwrap();
+        // five batches over two seconds, each ending inside a record
+        for k in 0..5 {
+            let end = if k == 4 { sent.len() } else { (k + 1) * 1200 + 7 };
+            s.write_all(&sent[k * 1200 + if k == 0 { 0 } else { 7 }..end]).unwrap();
+            if k == 1 {
+                until("rows while the stream runs", || source.records_written() > 0);
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+        drop(s);
+        let keep = source.scratch();
+        let h = source.wait();
+        let secs = started.elapsed().as_secs_f64();
+        assert!(h.error.is_none(), "{h:?}");
+        assert_eq!(h.records_written, 500);
+        let opens = plugin.opens.load(Ordering::Relaxed);
+        assert!((2..=secs.ceil() as usize + 1).contains(&opens), "{opens} opens in {secs:.1} s");
+        let live = FixedWidth::open_reference(&h.decoded[0]).unwrap();
+        let held = Held::default();
+        for i in 0..500 {
+            assert_eq!((live.time_at(i), live.value_at(0, i, &held)), (i as i64 * 500_000, i as f64 * 0.5), "row {i}");
+        }
+        drop(keep);
     }
 }
