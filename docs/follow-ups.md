@@ -148,3 +148,7 @@ deleted at the release tag (R8).
   browser setting or your organization's policy). Open files instead, or drop them on the page." and for the rest of
   the session the page behaves as in a browser with no picker (the start page's "This browser can't open folders",
   no Open folder…). For the design's Browser-only mode section.
+- **Dec 1, a folder in the file manager (Windows test plan, note 1).** Right-click a folder row in Explorer, or the
+  folder header's menu: **Show in Finder** (macOS), **Show in File Explorer** (Windows), **Open in file manager**
+  (Linux) shows that folder in the system's file manager (the same reveal as Show in Finder after an export; the app
+  runs nothing itself). Not in browser-only mode or an HTML export. For the design's Explorer section (folder menu).

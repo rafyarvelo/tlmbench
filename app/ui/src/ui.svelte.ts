@@ -163,6 +163,8 @@ export const actions = {
   /** Closes a file: every tab showing it. */
   closePath: (_path: string) => {},
   openWithSystem: (_path: string) => {},
+  /** Shows a file or folder in the system's file manager (Finder, File Explorer); the app itself runs nothing. */
+  revealPath: (_path: string) => {},
   /** Closes the folder's tabs and forgets its saved session. */
   resetSession: () => {},
   /** Opens a folder's session ('' : the files opened without a folder): its folder in Explorer and its tabs. */

@@ -124,12 +124,16 @@ try {
       for await (const [n] of dir.entries()) names.push(n);
       return names.sort().join() === (window.__plugin ? '.tlmbench,bench.demo,bench.esc,blob.bin,day 1,empty,notes.md,readme.pdf' : '.tlmbench,bench.esc,blob.bin,day 1,empty,notes.md,readme.pdf');
     }));
-    check('the folder menu has no Share… and no Recipes… (a tab writes nothing, recipes come after v1)', await (async () => {
+    check('the folder menu has no Share… and no Recipes…, no Show in Finder (a tab writes nothing, recipes come after v1)', await (async () => {
       await p.click('#exFolder');
       const t = await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent));
       await p.keyboard.press('Escape');
-      return !t.some((x) => /Share|Recipes/.test(x)) && t.some((x) => /Refresh/.test(x));
+      return !t.some((x) => /Share|Recipes|Finder|File Explorer|file manager/.test(x)) && t.some((x) => /Refresh/.test(x));
     })(), await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent)).catch(() => null));
+
+    await p.click('#explorer [data-path="local-folder://runs/day 1"]', { button: 'right' });
+    check("a folder's right-click opens no menu (no file manager to show it in)", !(await p.$('.filemenu')));
+    await p.keyboard.press('Escape');
 
     // the folder's .tlmbench/ (D-brow-10): its categories and widgets reach the app; its descriptor names bench.esc
     const sc = await p.evaluate(() => window.__tlmApp.sharedConfig());

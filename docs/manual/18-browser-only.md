@@ -34,7 +34,7 @@ Needs the app:
 - **Export to HTML** and **Export data**. Save the view as an image works, and saves as a download.
 - **Windows**: more than one window, dragging a tab out, linking time views or cursors between windows. A tab can't be dragged between browser tabs.
 - **Browser access** (another browser showing the app's core), the menu bar, Install command-line tool, opening files from the file manager (Open With, double-click).
-- **Showing the cache in the file manager**. Settings › Clear cache empties it.
+- **Showing the cache or a folder in the file manager** (Show in Finder). Settings › Clear cache empties it.
 
 After v1 (owner, Nov 15, 2026):
 

@@ -25,6 +25,19 @@
   /** Channels picked together (Ctrl/Cmd-click, Shift-click a range, Ctrl+A); `sel` is the one last clicked. */
   let picked = $state<number[]>([]);
   let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean }>(null);
+  /** A folder row's right-click menu. */
+  let dmenu = $state<null | { at: { x: number; y: number }; path: string }>(null);
+  /** The system's file manager, by name (the app has one to show a folder in; a browser tab and an export don't). */
+  const SHOW_FOLDER = /Mac/.test(navigator.platform) ? 'Show in Finder' : /Win/.test(navigator.platform) ? 'Show in File Explorer' : 'Open in file manager';
+  const canReveal = !ui.browserOnly && !ui.viewer;
+  const dirItems = (path: string): MenuItem[] => [{ label: SHOW_FOLDER, data: { dm: 'reveal' }, run: () => actions.revealPath(path) }];
+  function dirMenu(e: MouseEvent, path: string) {
+    if (!canReveal) return;
+    e.preventDefault();
+    e.stopPropagation();
+    fmenu = null;
+    dmenu = { at: { x: e.clientX, y: e.clientY }, path };
+  }
   /** Categories picked together (Cmd/Ctrl-click adds one, Shift-click a range): their channels are the channels picked (D-ui-09). */
   let pickedCats = $state<string[]>([]);
   /** A category's click: plain opens or closes it; Cmd/Ctrl picks it with the others, Shift a range. Returns whether it was a pick. */
@@ -396,7 +409,7 @@
         {#each d.children.filter((c) => (c.dir ? dirShown(c) : fileShown(c))) as c (c.path)}
           {#if c.dir}
             <div class="row dir" role="treeitem" aria-selected="false" aria-expanded={expanded(c.path)} style="--d: {depth}" tabindex="0" data-path={c.path}
-              onclick={() => toggle(c.path)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle(c.path))}>
+              onclick={() => toggle(c.path)} oncontextmenu={(e) => dirMenu(e, c.path)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle(c.path))}>
               <span class="chev" class:on={expanded(c.path)}>{@html ICON.chev}</span>{@html ICON.folder}<span class="nm">{c.name}</span>
             </div>
             {#if expanded(c.path)}{@render dir(c, depth + 1)}{/if}
@@ -462,6 +475,7 @@
     items={[
       { label: 'Open folder…', data: { ex: 'open-folder' }, run: actions.openFolder },
       { label: 'Refresh', note: 'New files show by themselves; a network share may need this', data: { ex: 'refresh' }, disabled: !ui.folder, run: actions.refreshFolder },
+      ...(canReveal ? [{ label: SHOW_FOLDER, data: { ex: 'reveal' }, disabled: !ui.folder, run: () => ui.folder && actions.revealPath(ui.folder.path) }] : []),
       { label: 'Open recording…', kbd: '⌘O', data: { ex: 'open-file' }, run: actions.open },
       { sep: true },
       { label: `Import all ${csvFiles.length} file${csvFiles.length === 1 ? '' : 's'}…`, data: { ex: 'import-all' }, disabled: !csvFiles.length, run: () => actions.importAll(csvFiles) },
@@ -494,6 +508,9 @@
   />
 {/if}
 
+{#if dmenu}
+  <Menu class="filemenu" label={dmenu?.path} at={dmenu?.at} onclose={() => (dmenu = null)} items={dmenu ? dirItems(dmenu.path) : []} />
+{/if}
 {#if fmenu}
   <Menu class="filemenu" label={fmenu?.path} at={fmenu?.at} onclose={() => (fmenu = null)} items={fmenu ? (fmenu.layouts ? layoutItems(fmenu.path) : fileItems(fmenu.path)) : []} />
 {/if}
