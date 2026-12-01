@@ -301,13 +301,14 @@
   const deriveFits = (chs: number[]) => chs.length >= 1 && chs.length <= 2 && chs.every((c) => fileOfCh(c) === fileOfCh(chs[0]));
   /** What can be done with several channels: the selection bar's actions and more (One pane each, Remove from every
    * pane, Derive… across files), in a menu. */
-  const selItems = (chs: number[]): MenuItem[] => [
+  const selItems = (chs: number[], at = smenu?.at ?? { x: 0, y: 0 }): MenuItem[] => [
     { heading: `${chs.length} channels` },
     { label: `Add to pane ${stack.sel + 1}`, data: { sm: 'add' }, run: () => addChannels(chs) },
     { label: 'Open in a new chart', data: { sm: 'chart' }, run: () => newPaneBelowSelected(chs) },
     { label: 'Open in a new table', data: { sm: 'table' }, run: () => newPaneBelowSelected(chs, 'table') },
     { label: 'One pane each', note: 'a chart for each, in this order', data: { sm: 'each' }, run: () => newPaneEach(inOrder(chs)) },
     { sep: true },
+    { label: 'Move to a category…', data: { sm: 'cat' }, disabled: !chs.every((c) => fileOfCh(c) === fileOfCh(chs[0])), tip: chs.every((c) => fileOfCh(c) === fileOfCh(chs[0])) ? undefined : 'Pick channels of one file', run: () => actions.categoryDialog(chs, at.x, at.y) },
     ...(ui.browserOnly ? [] : [{ label: 'Derive…', data: { sm: 'derive' }, disabled: chs.length > 2, tip: chs.length > 2 ? 'Pick one or two channels to derive from' : undefined, run: () => actions.deriveOpen(chs) }]),
     ...(chs.some(inSel) ? [{ label: `Remove from pane ${stack.sel + 1}`, data: { sm: 'remove-pane' }, run: () => removeChannelsFrom(stack.sel, chs) }] : []),
     { label: 'Remove from every pane', data: { sm: 'remove' }, disabled: !chs.some(plottedAnywhere), run: () => removeChannels(chs) },

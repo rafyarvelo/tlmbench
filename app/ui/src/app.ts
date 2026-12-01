@@ -5835,7 +5835,7 @@ function channelMenu(ch: number, x: number, y: number, pane: number | null = nul
   const items: MenuItem[] = [
     { heading: name },
     ...filesItems(ch, pane),
-    { label: 'Move to a category…', meta: groupChannels(f.info.path, f.info.channels).find((g) => g.chs.includes(ch))?.name ?? '', data: { cat: '' }, run: () => categoryDialog(ch, x, y) },
+    { label: 'Move to a category…', meta: groupChannels(f.info.path, f.info.channels).find((g) => g.chs.includes(ch))?.name ?? '', data: { cat: '' }, run: () => categoryDialog([ch], x, y) },
     { label: 'Display…', data: { cm: 'display' }, run: () => openChannelEditor(ch) },
     { label: 'Value labels…', data: { cm: 'labels' }, run: () => openChannelEditor(ch, 'labels') },
     { label: 'Gap factor…', meta: `${gapFactor(ch)}×`, data: { gap: '' }, run: () => gapDialog(ch, x, y) },
@@ -5855,28 +5855,40 @@ function channelMenu(ch: number, x: number, y: number, pane: number | null = nul
 }
 
 /** Moves channel `ch` to a category of your own (a name; empty puts it back where its name says). */
-function categoryDialog(ch: number, x: number, y: number): void {
+/** Moves channels to a category of their own (kept per file, by name), one step in the Undo history; with several, the
+ * box starts empty unless they already share one. */
+function categoryDialog(chs: number[], x: number, y: number): void {
   const f = state.file;
-  if (!f) return;
-  const c = f.info.channels[ch];
-  const key = overrideKey(f.info.path, c.name);
+  if (!f || !chs.length) return;
+  const names = chs.map((ch) => f.info.channels[ch].name);
+  const keys = names.map((n) => overrideKey(f.info.path, n));
   const cats = groupChannels(f.info.path, f.info.channels).map((g) => g.name);
+  const now = [...new Set(keys.map((k) => settings.catOverride[k] ?? ''))];
+  const who = chs.length === 1 ? names[0] : `${chs.length} channels`;
   const el = document.createElement('div');
   el.className = 'dlg';
   el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-label', `Category of ${c.name}`);
+  el.setAttribute('aria-label', `Category of ${who}`);
   el.innerHTML =
-    `<header><b>Category</b><span class="dsub">${esc(c.name)}</span></header>` +
+    `<header><b>Category</b><span class="dsub">${esc(who)}</span></header>` +
     `<div class="dbody"><p>Pick one or type a new name. It's kept for this file.</p>` +
-    `<label class="dfield"><input class="num" type="text" list="catlist" data-cat-input value="${esc(settings.catOverride[key] ?? '')}" placeholder="a category" style="width:180px"><datalist id="catlist">${cats.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label></div>` +
+    `<label class="dfield"><input class="num" type="text" list="catlist" data-cat-input value="${esc(now.length === 1 ? now[0] : '')}" placeholder="a category" style="width:180px"><datalist id="catlist">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></label></div>` +
     `<footer><button class="linkbtn" data-reset>Use the default</button><span class="spacer"></span><button class="btn" data-cancel>Cancel</button><button class="btn primary" data-apply>Move</button></footer>`;
   const input = el.querySelector('input')!;
-  const apply = (name: string) => {
+  const put = (m: Record<string, string | undefined>) => {
     const next = { ...settings.catOverride };
-    if (name.trim()) next[key] = name.trim();
-    else delete next[key];
+    for (const [k, v] of Object.entries(m)) if (v == null) delete next[k];
+    else next[k] = v;
     setSetting('catOverride', next);
+  };
+  const apply = (name: string) => {
+    const to = name.trim() || undefined;
+    const before = Object.fromEntries(keys.map((k) => [k, settings.catOverride[k] as string | undefined]));
+    const after = Object.fromEntries(keys.map((k) => [k, to]));
+    put(after);
     closePopup();
+    if (chs.length > 1) note(`Moved ${who} to ${to ?? 'their default categories'}.`, undoable(() => put(before), () => put(after)));
+    else undoable(() => put(before), () => put(after));
   };
   el.querySelector('[data-apply]')!.addEventListener('click', () => apply(input.value));
   el.querySelector('[data-reset]')!.addEventListener('click', () => apply(''));
@@ -6294,6 +6306,7 @@ Object.assign(actions, {
   importCancel,
   importExtras: () => Promise.all([refreshRecipes(), loadCheckSets()]).then(() => undefined),
   deriveOpen,
+  categoryDialog,
   deriveEdit,
   deriveTemplate,
   deriveExpr: (text: string) => {

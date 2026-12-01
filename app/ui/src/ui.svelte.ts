@@ -208,6 +208,8 @@ export const actions = {
   /** Export data… and Save the view as an image…: open the dialogs, write the files. */
   /** Derive…: a new channel from these channels (none, one, or two), editing a derived channel's recipe, removing it. */
   deriveOpen: (_chs: number[]) => {},
+  /** Moves channels of one file to a category (a dialog at x, y). */
+  categoryDialog: (_chs: number[], _x: number, _y: number) => {},
   deriveEdit: (_ch: number) => {},
   deriveTemplate: (_id: string) => {},
   deriveExpr: (_text: string) => {},
