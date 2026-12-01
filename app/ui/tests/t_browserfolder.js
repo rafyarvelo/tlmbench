@@ -134,6 +134,10 @@ try {
     await p.click('#explorer [data-path="local-folder://runs/day 1"]', { button: 'right' });
     check("a folder's right-click opens no menu (no file manager to show it in)", !(await p.$('.filemenu')));
     await p.keyboard.press('Escape');
+    await p.click('#explorer .row.file[data-path="local://runs/day 1/run a.csv"]', { button: 'right' });
+    const fm = await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent.trim()));
+    check("a file's right-click menu has no Show in Finder either", fm.length > 0 && !fm.some((x) => /Finder|File Explorer|file manager/.test(x)), fm);
+    await p.keyboard.press('Escape');
 
     // the folder's .tlmbench/ (D-brow-10): its categories and widgets reach the app; its descriptor names bench.esc
     const sc = await p.evaluate(() => window.__tlmApp.sharedConfig());

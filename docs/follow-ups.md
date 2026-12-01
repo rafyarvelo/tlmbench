@@ -172,3 +172,7 @@ deleted at the release tag (R8).
 - **Dec 1, Clear all channels in a pane's ⋯ menu (Windows test plan, note 8).** After Rename pane…: takes every
   channel out of that pane and keeps the pane; a note "Removed every channel from pane N." with Undo, one ⌘Z step.
   Greyed on an empty pane; the ⋯ menu is off while the layout is locked. For the design's pane menu.
+- **Dec 1, a file in the file manager (owner).** A file's right-click menu in Explorer has **Show in Finder** (Show in
+  File Explorer on Windows, Open in file manager on Linux) after Open with its default app: it shows the file selected
+  in the system's file manager, as for a folder. Not in browser-only mode or an HTML export. For the design's Explorer
+  section (file menu).

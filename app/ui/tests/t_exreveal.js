@@ -1,6 +1,7 @@
 // Explorer: a folder shows in the system's file manager (Windows test plan note 1): right-click a folder row, or the
 // folder header's menu, › Show in Finder (Show in File Explorer on Windows, Open in file manager on Linux). The app
-// asks the core to reveal it (reveal_path); it runs nothing itself. Browser-only mode has no such item (t_browserfolder).
+// asks the core to reveal it (reveal_path); it runs nothing itself. A file's right-click menu has the same item (Dec 1).
+// Browser-only mode has no such item (t_browserfolder).
 import { run } from './lib.js';
 
 const DIR = '/data/flights';
@@ -31,6 +32,20 @@ run(
     check("the folder header's menu has it too", hdr.some((x) => WORD.test(x)), hdr);
     await p.click('.exmenu [data-ex="reveal"]');
     check('…for the folder Explorer shows', await until(() => (window.__tlmFake.revealedPaths ?? []).includes('/data/flights')), await p.evaluate(() => window.__tlmFake.revealedPaths));
+
+    // a file too: its right-click menu has the same item, after Open with its default app; it selects the file there
+    await p.click('#explorer .row.file[data-path$="esc_bench.csv"]', { button: 'right' });
+    const fitems = await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent.trim()));
+    const at = fitems.findIndex((x) => WORD.test(x));
+    check("a file's right-click menu has it, after Open with its default app", at > 0 && /default app/.test(fitems[at - 1]), fitems);
+    await p.click('.filemenu [data-fm="reveal"]');
+    check('it shows that file in the file manager', await until(() => (window.__tlmFake.revealedPaths ?? []).includes('/data/flights/bench/esc_bench.csv')), await p.evaluate(() => window.__tlmFake.revealedPaths));
+    check('…and opened nothing', !(await p.$('#wsTabs .wstab')));
+    await p.dblclick('#explorer .row.file[data-path$="esc_bench.csv"]');
+    check('an open file has it too', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 2));
+    await p.click('#explorer .row.file[data-path$="esc_bench.csv"]', { button: 'right' });
+    await p.click('.filemenu [data-fm="reveal"]');
+    check('…and shows it', await until(() => (window.__tlmFake.revealedPaths ?? []).filter((x) => x.endsWith('esc_bench.csv')).length === 2), await p.evaluate(() => window.__tlmFake.revealedPaths));
   },
   { files },
 );

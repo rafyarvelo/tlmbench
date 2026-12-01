@@ -29,7 +29,7 @@
   let smenu = $state<null | { at: { x: number; y: number }; chs: number[] }>(null);
   /** A folder row's right-click menu. */
   let dmenu = $state<null | { at: { x: number; y: number }; path: string }>(null);
-  /** The system's file manager, by name (the app has one to show a folder in; a browser tab and an export don't). */
+  /** The system's file manager, by name (the app has one to show a file or folder in; a browser tab and an export don't). */
   const SHOW_FOLDER = /Mac/.test(navigator.platform) ? 'Show in Finder' : /Win/.test(navigator.platform) ? 'Show in File Explorer' : 'Open in file manager';
   const canReveal = !ui.browserOnly && !ui.viewer;
   const dirItems = (path: string): MenuItem[] => [{ label: SHOW_FOLDER, data: { dm: 'reveal' }, run: () => actions.revealPath(path) }];
@@ -373,6 +373,7 @@
     { label: 'Alignment and channel prefix…', data: { fm: 'align' }, disabled: !slotOf(path) || slotOf(path)!.slot === 1, run: () => (alignOpen = slotOf(path)!.slot) },
     // the OS opens the file with its default app (to look at the raw data; owner, v1): the app asks, it runs nothing itself
     { label: 'Open with its default app', data: { fm: 'system' }, run: () => actions.openWithSystem(path) },
+    ...(canReveal ? [{ label: SHOW_FOLDER, data: { fm: 'reveal' }, run: () => actions.revealPath(path) }] : []),
     { label: 'Close this file', data: { fm: 'close' }, disabled: !inTab(path), run: () => (slotOf(path) && !ui.slots.every((x) => x.path === path) ? actions.closeSlot(slotOf(path)!.slot) : actions.closePath(path)) },
     { label: 'Close all files', data: { fm: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile },
   ];
