@@ -1460,8 +1460,10 @@ fn record(
         };
         println!("{v}");
     } else {
+        // a packet stream's types share one raw file: it is printed once
+        let mut printed = std::collections::HashSet::new();
         for (h, p) in healths.iter().zip(&parts) {
-            for f in &h.files {
+            for f in h.files.iter().filter(|f| printed.insert(f.as_path())) {
                 println!("{}", f.display());
             }
             println!(

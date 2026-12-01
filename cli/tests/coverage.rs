@@ -651,8 +651,10 @@ fn record_of_a_packet_stream_in_text_names_each_type_before_its_numbers() {
     let t = out_of(&o);
     assert!(t.lines().any(|l| l.starts_with("gps: 30 records in ")), "{t}");
     assert!(t.lines().any(|l| l.starts_with("imu: 30 records in ")), "{t}");
-    // each type has its file listed before its line
-    assert_eq!(t.lines().filter(|l| l.starts_with(s(sessions.path()))).count(), 2, "{t}");
+    // the types share one raw file: listed once, first
+    let files: Vec<&str> = t.lines().filter(|l| l.starts_with(s(sessions.path()))).collect();
+    assert_eq!(files.len(), 1, "{t}");
+    assert!(t.starts_with(files[0]) && files[0].ends_with("source-1.bin"), "{t}");
 }
 
 #[test]
