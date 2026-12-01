@@ -11,7 +11,7 @@
   import { chBase, chCss, chName, chUnit } from '../display.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
-  import { addChannels, newPaneBelowSelected, newPaneEach, note, panesOf, removeChannels, stack, toggleChannel, undoable } from '../stack.svelte';
+  import { addChannels, newPaneBelowSelected, newPaneEach, note, panesOf, removeChannels, removeChannelsFrom, stack, toggleChannel, undoable } from '../stack.svelte';
   import { tabs } from '../tabs.svelte';
   import { actions, type FolderEntry, ui, viewLocked } from '../ui.svelte';
   import Alignment from './Alignment.svelte';
@@ -295,7 +295,12 @@
     const at = (ch: number) => (shownChans.includes(ch) ? shownChans.indexOf(ch) : shownChans.length + ch);
     return [...chs].sort((a, b) => at(a) - at(b));
   };
-  /** What can be done with several channels: the selection bar's actions, in a menu. */
+  /** The file a channel belongs to in a tab of several files (its slot), else the one file. */
+  const fileOfCh = (ch: number) => ui.slots.find((s) => ch >= s.first && ch < s.first + s.count)?.slot ?? 1;
+  /** Whether these are one or two channels of the same file (the bar offers Derive… for them, as the prototype's). */
+  const deriveFits = (chs: number[]) => chs.length >= 1 && chs.length <= 2 && chs.every((c) => fileOfCh(c) === fileOfCh(chs[0]));
+  /** What can be done with several channels: the selection bar's actions and more (One pane each, Remove from every
+   * pane, Derive… across files), in a menu. */
   const selItems = (chs: number[]): MenuItem[] => [
     { heading: `${chs.length} channels` },
     { label: `Add to pane ${stack.sel + 1}`, data: { sm: 'add' }, run: () => addChannels(chs) },
@@ -304,6 +309,7 @@
     { label: 'One pane each', note: 'a chart for each, in this order', data: { sm: 'each' }, run: () => newPaneEach(inOrder(chs)) },
     { sep: true },
     ...(ui.browserOnly ? [] : [{ label: 'Derive…', data: { sm: 'derive' }, disabled: chs.length > 2, tip: chs.length > 2 ? 'Pick one or two channels to derive from' : undefined, run: () => actions.deriveOpen(chs) }]),
+    ...(chs.some(inSel) ? [{ label: `Remove from pane ${stack.sel + 1}`, data: { sm: 'remove-pane' }, run: () => removeChannelsFrom(stack.sel, chs) }] : []),
     { label: 'Remove from every pane', data: { sm: 'remove' }, disabled: !chs.some(plottedAnywhere), run: () => removeChannels(chs) },
   ];
   /** A right-click on one of several picked channels acts on them all; otherwise the channel's own menu opens. */
@@ -504,12 +510,17 @@
   {:else if targets.length && (pickedCats.length || picked.length > 1 || sel?.startsWith('ch:'))}
     <div class="selbar" id="selBar" role="toolbar" aria-label="Selected channels">
       <span class="cap">{pickedCats.length === 1 ? `${pickedCats[0]} · ${targets.length} channel${targets.length === 1 ? '' : 's'}` : pickedCats.length ? `${pickedCats.length} categories · ${targets.length} channels` : targets.length === 1 ? ui.channels[targets[0]]?.name : `${targets.length} selected`}</span><span class="spacer"></span>
-      <button class="tbtn" data-sel="add" data-tip="Plot in the selected pane" onclick={() => addChannels(targets)}>Add to pane {stack.sel + 1}</button>
-      <button class="tbtn" data-sel="chart" onclick={() => newPaneBelowSelected(targets)}>Chart</button>
-      <button class="tbtn" data-sel="table" onclick={() => newPaneBelowSelected(targets, 'table')}>Table</button>
-      {#if targets.length > 1}<button class="tbtn" data-sel="each" data-tip="A new chart pane for each, in this order" onclick={() => newPaneEach(inOrder(targets))}>One pane each</button>{/if}
-      {#if !ui.browserOnly}<button class="tbtn" data-sel="derive" data-tip={targets.length > 2 ? 'Pick one or two channels to derive from' : 'A new channel computed from this one'} disabled={targets.length > 2} onclick={() => actions.deriveOpen(targets)}>Derive…</button>{/if}
-      <button class="tbtn" data-sel="remove" disabled={!targets.some(plottedAnywhere)} data-tip="Take out of every pane" onclick={() => removeChannels(targets)}>Remove</button>
+      <!-- the prototype's bar (selActions): Add to pane N, Chart, Table, Remove (from pane N, when some are in it),
+           Derive… (one or two channels of one file); the rest (One pane each, Remove from every pane) in the right-click menu -->
+      {#if stack.panes.length}
+        <button class="tbtn primary" data-sel="add" disabled={targets.every(inSel)} data-tip={targets.every(inSel) ? `Already in pane ${stack.sel + 1}` : undefined} onclick={() => addChannels(targets)}>Add to pane {stack.sel + 1}</button>
+      {/if}
+      <!-- Chart and Table as the rows' icons, so five actions fit one row of the default sidebar (owner, Dec 1) -->
+      <button class="tbtn ico" class:primary={!stack.panes.length} data-sel="chart" aria-label="New chart" data-tip="New chart" onclick={() => newPaneBelowSelected(targets)}>{@html ICON.vchart}</button>
+      <button class="tbtn ico" data-sel="table" aria-label="New table" data-tip="New table" onclick={() => newPaneBelowSelected(targets, 'table')}>{@html ICON.vtable}</button>
+      {#if targets.some(inSel)}<button class="tbtn" data-sel="remove" data-tip="Remove from pane {stack.sel + 1}" onclick={() => removeChannelsFrom(stack.sel, targets)}>Remove</button>{/if}
+      {#if !ui.browserOnly && !pickedCats.length && deriveFits(targets)}<button class="tbtn" data-sel="derive" data-tip={targets.length === 2 ? 'A new channel computed from these two' : 'A new channel computed from this one'} onclick={() => actions.deriveOpen(targets)}>Derive…</button>{/if}
+      <button class="ibtn" data-selclear aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => ((picked = []), (pickedCats = []), (sel = null))}>{@html ICON.close}</button>
     </div>
   {/if}
   </div>
@@ -1159,19 +1170,45 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    padding: 8px 10px;
+    gap: 6px 4px;
+    padding: 8px;
     border-top: 1px solid var(--border);
     background: var(--surface);
   }
+  /* the caption and the clear button share the first row, the actions the second (the prototype's .exselbar) */
   .selbar .cap {
-    flex-basis: 100%;
+    flex: 1 0 calc(100% - 40px);
+    order: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .selbar .tbtn {
-    padding: 0 8px;
+    order: 2;
+    min-height: 26px;
+    padding: 0 6px;
+  }
+  .selbar .tbtn.ico {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    padding: 0;
+  }
+  .selbar .tbtn.ico > :global(svg) {
+    width: 14px;
+    height: 14px;
+    vertical-align: 0;
+  }
+  .selbar .tbtn.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: #fff;
+  }
+  .selbar .tbtn.primary:disabled {
+    opacity: 0.45;
+  }
+  .selbar .ibtn {
+    order: 1;
   }
   .selbar .spacer {
     display: none;

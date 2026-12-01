@@ -46,13 +46,15 @@ run('channels', async ({ p, check, text, visible, fake, paneCount, until, wait }
   await p.dragAndDrop(`${ch(1)}`, '#stack', { targetPosition: { x: 400, y: await p.evaluate(() => document.getElementById('stack').getBoundingClientRect().height - 4) } });
   check('dropping on empty space makes a new pane', (await paneCount()) === before + 1, [before, await paneCount()]);
 
-  // a selected channel gets the bar; Remove takes it out of every pane
+  // a selected channel gets the bar; Remove takes it out of the selected pane (the prototype's)
   await p.click(`${ch(0)} .nm`);
   check('one channel selected shows its actions', await visible('#selBar') && /accel_x/i.test(await text('#selBar')));
   await p.click('#selBar [data-sel="add"]');
   check('Add to pane N plots it in the selected pane', (await app('panes'))[await app('sel')].includes(0), await app('panes'));
+  const at = await app('sel');
+  const others = (await app('panes')).filter((c, i) => i !== at && c.includes(0)).length;
   await p.click('#selBar [data-sel="remove"]');
-  check('Remove takes it out of every pane', (await app('panes')).every((c) => !c.includes(0)), await app('panes'));
+  check('Remove takes it out of the selected pane only', !(await app('panes'))[at].includes(0) && (await app('panes')).filter((c) => c.includes(0)).length === others, await app('panes'));
 
   // multi-select
   await p.click(`${ch(1)} .nm`);

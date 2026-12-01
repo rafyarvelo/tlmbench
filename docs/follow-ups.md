@@ -176,3 +176,10 @@ deleted at the release tag (R8).
   File Explorer on Windows, Open in file manager on Linux) after Open with its default app: it shows the file selected
   in the system's file manager, as for a folder. Not in browser-only mode or an HTML export. For the design's Explorer
   section (file menu).
+- **Dec 1, Explorer's selection bar as the prototype's (owner).** The bar for selected channels or a category now has
+  the prototype's actions (`selActions`): **Add to pane N** (primary; **New chart** when there is no pane), new chart
+  and new table, **Remove** (from pane N only, shown when some of them are in it), **Derive…** (one or two channels of
+  one file; not for a category), and × on the caption row to clear. Chart and table are the rows' icons (tips "New
+  chart", "New table") so five actions fit one row of the default 300 px sidebar. One pane each, Remove from every
+  pane and Derive… across a tab's files stay in the selection's right-click menu. For the design's Explorer section
+  (selection).

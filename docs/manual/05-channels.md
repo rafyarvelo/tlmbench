@@ -72,7 +72,7 @@ Tiles, tables and Measure show the text; a value with no label shows as a number
 
 ## Categories in Explorer
 
-Explorer groups a file's channels into categories. The button **Show categories** in Explorer's header switches between the grouped tree and a flat list. A category row has **Add**, **Chart** and **Table** (on hover) to plot the whole group, and a count of channels plotted anywhere out of the total. Click a category to select it: the selection bar at the foot of Explorer offers **Add to pane N**, **Chart**, **Table** and **One pane each** (a chart per channel) for its channels; right-click it for the same. Ctrl/⌘-click selects several categories.
+Explorer groups a file's channels into categories. The button **Show categories** in Explorer's header switches between the grouped tree and a flat list. A category row has **Add**, **Chart** and **Table** (on hover) to plot the whole group, and a count of channels plotted anywhere out of the total. Click a category to select it: the selection bar at the foot of Explorer offers **Add to pane N**, a new chart or table and **Remove** (from pane N) for its channels; right-click it for these and **One pane each** (a chart per channel). Ctrl/⌘-click selects several categories.
 
 A channel's category is, in order of priority:
 
@@ -89,7 +89,7 @@ A derived channel is computed from other channels by an expression. It behaves l
 
 ### Make one
 
-1. Select one or two channels in Explorer, then press **Derive…** in the selection bar. (With nothing selected, press **ƒ** in Explorer's header, or right-click a channel and choose **Derive…**.)
+1. Select one or two channels in Explorer, then press **Derive…** in the selection bar (for channels of two files in one tab, right-click one of them). (With nothing selected, press **ƒ** in Explorer's header, or right-click a channel and choose **Derive…**.)
 2. In **Start from**, pick a template, such as **Delta (change per sample)**, **Moving average (20 samples)** or **Drawdown %**. With two channels selected the templates are **A − B**, **A ÷ B**, **A × B** and **A + B**.
 3. Name it, and edit the **Expression**. Suggestions appear as you type for functions, channel names and, after `== '`, the channel's value labels. **Tab** or **Enter** accepts one.
 4. Read the line under the box: it says what the expression gives, or names the character where it goes wrong.

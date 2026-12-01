@@ -23,10 +23,12 @@ run(
     // plot lat (channel 6) so its place can be followed
     await p.click('#explorer .row.chan[data-ch="6"] .box');
 
-    // Derive… from a channel of each file
+    // Derive… from a channel of each file: in the selection's right-click menu
     await p.click('#explorer .row.chan[data-ch="0"] .nm');
     await p.click('#explorer .row.chan[data-ch="6"] .nm', { modifiers: ['ControlOrMeta'] });
-    await p.click('#selBar [data-sel="derive"]');
+    check('the selection bar offers Derive… for one file only (the prototype\'s): not here', !(await p.$('#selBar [data-sel="derive"]')));
+    await p.click('#explorer .row.chan[data-ch="6"] .nm', { button: 'right' });
+    await p.click('.selmenu [data-sm="derive"]');
     check('the dialog opens', await until(() => !!document.querySelector('#deriveDlg')));
     check('the expression names the other file\'s channel quoted', (await p.inputValue('#deriveDlg [data-r="expr"]')) === 'accel_x - "lat·2"', await p.inputValue('#deriveDlg [data-r="expr"]'));
     await p.fill('#deriveDlg [data-r="name"]', 'Offset');

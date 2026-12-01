@@ -478,6 +478,12 @@ export function removeChannels(chs: number[]): void {
   edit(() => stack.panes.forEach((p) => (p.channels = p.channels.filter((c) => !chs.includes(c)))));
 }
 
+/** Takes these channels out of pane `i` only (Explorer's selection bar: Remove from pane N); the pane stays. */
+export function removeChannelsFrom(i: number, chs: number[]): void {
+  if (!stack.panes[i]) return;
+  edit(() => (stack.panes[i].channels = stack.panes[i].channels.filter((c) => !chs.includes(c))));
+}
+
 /** A new pane (a chart, or a table) at the end of the stack with these channels, selected. */
 export function newPaneWith(chs: number[], mode?: PaneMode, out?: { ch: number; from: number }): void {
   edit(() => {
