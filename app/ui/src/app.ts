@@ -3183,7 +3183,18 @@ function onProgress(file: number, p: Progress): void {
 
 /** Explorer's Open folder: the native picker, then the folder's recordings listed (it is only read). */
 async function chooseFolder(): Promise<void> {
-  const path = await openDialog({ directory: true, multiple: false });
+  let path: string | string[] | null;
+  try {
+    path = await openDialog({ directory: true, multiple: false });
+  } catch (e) {
+    // a browser that has the folder picker but refuses it here (a setting, or an organization's policy): say so, and
+    // from now on offer what a browser with no picker does
+    if (ui.browserOnly) {
+      ui.canFolder = false;
+      note("This browser doesn't allow opening folders here (a browser setting or your organization's policy). Open files instead, or drop them on the page.");
+    } else note(`Couldn't open the folder: ${e}`);
+    return;
+  }
   if (typeof path === 'string') await showFolder(path);
 }
 

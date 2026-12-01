@@ -48,6 +48,28 @@ try {
   check('...and offers Open recording… but no Open folder…', await page.evaluate(() => { const t = document.body.innerText; return /Open recording/.test(t) && !/Open folder/.test(t); }), await page.$eval('body', (b) => b.innerText.slice(0, 300)));
   check('the rail has no Live, Layouts or Rules & checks', !(await page.$('[data-rail="live"]')) && !(await page.$('[data-rail="layouts"]')) && !(await page.$('[data-rail="checks"]')), await page.$$eval('[data-rail]', (e) => e.map((x) => x.dataset.rail)));
   check('with no script error', errs.length === 0, errs);
+
+  // a browser that has the picker but refuses it (a managed Edge: NotAllowedError, Windows test plan note 6): Open
+  // folder says so plainly, then the page offers what a browser with no picker does; a cancel stays a cancel
+  const refused = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  const errs2 = [];
+  refused.on('pageerror', (e) => errs2.push(e.message));
+  await refused.addInitScript(() => {
+    window.__pickerAnswer = 'abort';
+    window.showDirectoryPicker = () => Promise.reject(new DOMException(window.__pickerAnswer === 'abort' ? 'The user aborted a request.' : 'The request is not allowed by the user agent or the platform in the current context.', window.__pickerAnswer === 'abort' ? 'AbortError' : 'NotAllowedError'));
+  });
+  await refused.goto(url);
+  await refused.waitForFunction(() => !!window.__tlmApp, null, { timeout: 30000 });
+  const openFolder = () => refused.evaluate(() => { const b = [...document.querySelectorAll('button')].find((x) => /^Open folder/.test(x.textContent.trim())); b?.click(); return b ? 'clicked' : 'none'; });
+  check('the picker is there, so the start page offers Open folder…', (await openFolder()) !== 'none' && !(await refused.$('#noFolders')));
+  await refused.waitForTimeout(400);
+  check('a cancel says nothing and changes nothing', !/allow opening folders/.test(await refused.$eval('body', (b) => b.innerText)) && !(await refused.$('#noFolders')));
+  await refused.evaluate(() => (window.__pickerAnswer = 'refuse'));
+  await openFolder();
+  check('a refusal says so plainly', await refused.waitForFunction(() => /This browser doesn't allow opening folders here \(a browser setting or your organization's policy\)\. Open files instead, or drop them on the page\./.test(document.body.innerText), null, { timeout: 8000 }).then(() => true, () => false), await refused.$eval('body', (b) => b.innerText.slice(0, 400)));
+  check('...and from then on the start page says this browser can\'t open folders, with no Open folder…', await refused.waitForSelector('#noFolders', { timeout: 8000 }).then(() => true, () => false) && (await openFolder()) === 'none');
+  check('Explorer says the same', await refused.evaluate(() => /This browser/.test(document.querySelector('#explorer')?.innerText ?? '')), await refused.evaluate(() => document.querySelector('#explorer')?.innerText.slice(0, 200)));
+  check('with no script error', errs2.length === 0, errs2);
 } finally {
   await browser.close();
   server.close();

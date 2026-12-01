@@ -57,15 +57,18 @@ async function recall(name: string): Promise<DirHandle | null> {
   }
 }
 
-/** The picker: the folder chosen as its path, or null when the person cancels. Read access only. */
+/** The picker: the folder chosen as its path, or null when the person cancels. Read access only. Any other refusal
+ *  (a managed Edge's policy: NotAllowedError, "not allowed by the user agent or the platform") is thrown, so the page
+ *  can say so rather than do nothing (Windows test plan, note 6). */
 export async function pickFolder(): Promise<string | null> {
   try {
     const h = (await (globalThis as unknown as { showDirectoryPicker(o: { mode: 'read' }): Promise<DirHandle> }).showDirectoryPicker({ mode: 'read' }));
     roots.set(h.name, h);
     void keep(h.name, h);
     return `${FOLDER_PREFIX}${h.name}`;
-  } catch {
-    return null; // cancelled
+  } catch (e) {
+    if ((e as { name?: string } | null)?.name === 'AbortError') return null; // cancelled
+    throw e;
   }
 }
 

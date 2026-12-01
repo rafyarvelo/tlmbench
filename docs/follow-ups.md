@@ -142,3 +142,9 @@ deleted at the release tag (R8).
   descriptor like any file of that format; no `.tlm` beside it. Fixed-width descriptor streams keep `.tlm`, which is
   their raw records plus a header. Replaces "each packet type is recorded as a source of its own" for these streams.
   For the design's Live section (session format).
+- **Dec 1, a folder picker the browser refuses (Windows test plan, note 6).** In browser-only mode on a managed Edge,
+  `showDirectoryPicker` exists but throws NotAllowedError, and Open folder did nothing (every error was taken for a
+  cancel). Now a cancel stays a cancel; any other refusal says "This browser doesn't allow opening folders here (a
+  browser setting or your organization's policy). Open files instead, or drop them on the page." and for the rest of
+  the session the page behaves as in a browser with no picker (the start page's "This browser can't open folders",
+  no Open folder…). For the design's Browser-only mode section.
