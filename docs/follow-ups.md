@@ -166,3 +166,6 @@ deleted at the release tag (R8).
   the hint on every tile. A tile without limits now shows it only while you point at it in the selected pane (the
   line keeps its room, so tiles don't jump); a tile with limits keeps its text ("alarm ≥ 35"); with Quiet interface
   on, the hint is left out. For the design's Values pane and Quiet interface (D-ui-10) sections.
+- **Dec 1, "every pane as" says what it left (Windows test plan, note 7).** Charts / Tables / Both leave values,
+  gauges, spectrum, checks and XY panes as they are (expected); when at least one was left, a note says so: "Values
+  panes stay as they are." (or "Values and XY panes …"). For the design's top bar (all-panes switch).

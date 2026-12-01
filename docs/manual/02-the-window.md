@@ -117,7 +117,7 @@ From left to right:
 2. The **time range** in view, its span, and the time under the pointer. Click the range to choose how times read (chapter 4).
 3. **Mouse mode**: **Box zoom** (B), **Pan** (P), **Cursors** (C).
 4. **Clear cursors** (Esc), **Back** (⌥← / Alt+←), **Fit** (F), **Play back** (Space), **Event markers** (E), **Lock** (L).
-5. On a window at least 1,200 px wide, **Charts / Tables / Both** set every pane's view at once. At 1,300 px, **Remove every channel** and **Remove every pane** appear too.
+5. On a window at least 1,200 px wide, **Charts / Tables / Both** set every pane's view at once. Values, gauges, spectrum, checks and XY panes stay as they are, and a note says so. At 1,300 px, **Remove every channel** and **Remove every pane** appear too.
 6. **Export**: to HTML, data files or an image.
 7. **⋯ More**: **Open recording…**, **Link time view with other windows** and **Link cursors too**, **Overview above the panes**, the all-panes views, **Collapse or expand the sidebar panels**, **Switch theme** (T), **Focus mode**, **Show performance details**, **Settings…**. On a narrower window, Clear, Back, Fit, Play and Lock move into this menu.
 

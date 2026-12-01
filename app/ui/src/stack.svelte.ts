@@ -654,11 +654,19 @@ export function dropPane(from: number, to: number, zone: Zone, copy = false): vo
   });
 }
 
-/** Every pane with channels as a chart, a table or both (panes of values keep their view). */
+/** The views "every pane as…" leaves as they are, by the name a note gives them. */
+const KEEPS: Partial<Record<PaneMode, string>> = { values: 'values', spectrum: 'spectrum', checks: 'checks', gauges: 'gauges', xy: 'XY' };
+/** Every pane with channels as a chart, a table or both (panes of values keep their view, and a note says so: owner,
+ * Windows test plan note 7). */
 export function setAllModes(mode: 'chart' | 'table' | 'both'): void {
+  if (viewLocked()) return edit(() => {});
+  const kept = [...new Set(stack.panes.flatMap((p) => (p.mode && KEEPS[p.mode] ? [KEEPS[p.mode]!] : [])))];
   edit(() => {
-    for (const p of stack.panes) if (!['values', 'spectrum', 'checks', 'gauges', 'xy'].includes(p.mode ?? '')) p.mode = mode;
+    for (const p of stack.panes) if (!(p.mode && KEEPS[p.mode])) p.mode = mode;
   });
+  if (!kept.length) return;
+  const names = kept.length === 1 ? kept[0] : `${kept.slice(0, -1).join(', ')} and ${kept[kept.length - 1]}`;
+  note(`${names[0].toUpperCase()}${names.slice(1)} panes stay as they are.`);
 }
 
 /** The view every pane shares, when they do (else null). */

@@ -23,6 +23,20 @@ run('allmodes', async ({ p, check, until, wait }) => {
   await p.click('[data-allmode="chart"]');
   check('Charts puts them all back', await until(() => window.__tlmApp.modes().every((m) => m === 'chart')), await modes());
 
+  check('no note when every pane changed', !/stay as they are/.test((await p.evaluate(() => document.querySelector('#wsNote')?.textContent)) ?? ''));
+
+  // a Values pane keeps its view, and a note says so (Windows test plan note 7)
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }, { channels: [1], mode: 'values' }]));
+  await until(() => document.querySelectorAll('#stack section.pane').length === 2);
+  await p.click('[data-allmode="table"]');
+  check('Tables leaves a Values pane as it is', await until(() => window.__tlmApp.modes().join() === 'table,values'), await modes());
+  check('…and says so', await until(() => /Values panes stay as they are\./.test(document.querySelector('#wsNote')?.textContent ?? '')), await p.evaluate(() => document.querySelector('#wsNote')?.textContent));
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0], mode: 'values' }, { channels: [1], mode: 'xy' }, { channels: [2] }]));
+  await until(() => document.querySelectorAll('#stack section.pane').length === 3);
+  await p.click('[data-allmode="chart"]');
+  check('two kinds left: the note names both', await until(() => /Values and XY panes stay as they are\./.test(document.querySelector('#wsNote')?.textContent ?? '')), await p.evaluate(() => document.querySelector('#wsNote')?.textContent));
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }, { channels: [1] }]));
+
   // a narrow bar has it in ⋯
   await p.setViewportSize({ width: 1000, height: 900 });
   await wait(300);
