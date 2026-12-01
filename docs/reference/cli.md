@@ -647,13 +647,16 @@ Arguments:
   <ENDPOINT>  tcp://host:port (connects to it), udp://host:port (listens on it), serial://port?baud=rate (a serial port, 115200 baud when not given), or file:///path (follows a growing CSV or .tlm from its start; only read)
 
 Options:
-      --descriptor <DESCRIPTOR>  The frames' format descriptor (TOML); sockets and serial ports need one, files bring their own
-      --out <OUT>                Where the session folder goes (default: $TLMBENCH_RECORDINGS, else the app's Recordings folder)
-      --seconds <SECONDS>        Stop after this many seconds
-      --idle-end <IDLE_END>      UDP: stop once no datagram has come for this many seconds; a file: once it hasn't grown for that long
-      --ring-mb <RING_MB>        The ring buffer's size in MB (default: about 10 s of the descriptor's rate)
-      --reconnect                TCP and serial: connect again whenever the link drops, until stopped (frames sent meanwhile are lost)
-      --ext <EXT>                The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's own file pattern's, else bin; a followed file's own)
-      --json                     The result as one JSON object
-  -h, --help                     Print help
+      --descriptor <DESCRIPTOR>         The frames' format descriptor (TOML); sockets and serial ports need one, files bring their own
+      --out <OUT>                       Where the session folder goes (default: $TLMBENCH_RECORDINGS, else the app's Recordings folder)
+      --seconds <SECONDS>               Stop after this many seconds
+      --idle-end <IDLE_END>             UDP: stop once no datagram has come for this many seconds; a file: once it hasn't grown for that long
+      --ring-mb <RING_MB>               The ring buffer's size in MB (default: about 10 s of the descriptor's rate)
+      --reconnect                       TCP and serial: connect again whenever the link drops, until stopped (frames sent meanwhile are lost)
+      --ext <EXT>                       The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's own file pattern's, else bin; a followed file's own; a plugin's own)
+      --plugin <PLUGIN>                 Decode the stream with this decoder plugin (its name) instead of a descriptor, as the app's Decode with
+      --plugins <PLUGINS>               With --plugin: your plugins folder (default: `plugins/` in the app's data folder)
+      --native-plugin <NATIVE_PLUGINS>  With --plugin: turn on a native plugin of your plugins folder, by file name (repeat)
+      --json                            The result as one JSON object
+  -h, --help                            Print help
 ```

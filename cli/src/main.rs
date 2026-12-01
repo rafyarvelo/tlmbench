@@ -221,9 +221,18 @@ enum Command {
         #[arg(long)]
         reconnect: bool,
         /// The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's
-        /// own file pattern's, else bin; a followed file's own)
+        /// own file pattern's, else bin; a followed file's own; a plugin's own)
         #[arg(long)]
         ext: Option<String>,
+        /// Decode the stream with this decoder plugin (its name) instead of a descriptor, as the app's Decode with
+        #[arg(long, conflicts_with = "descriptor")]
+        plugin: Option<String>,
+        /// With --plugin: your plugins folder (default: `plugins/` in the app's data folder)
+        #[arg(long, requires = "plugin")]
+        plugins: Option<PathBuf>,
+        /// With --plugin: turn on a native plugin of your plugins folder, by file name (repeat)
+        #[arg(long = "native-plugin", requires = "plugin")]
+        native_plugins: Vec<String>,
         /// The result as one JSON object
         #[arg(long)]
         json: bool,
@@ -469,8 +478,31 @@ fn main() -> ExitCode {
         Command::Check(a) => check::run(a),
         Command::Validate { dir, sample, mut common } => validate(dir, sample.as_deref(), &mut common),
         Command::Config { action, common } => config(action, &common),
-        Command::Record { endpoint, descriptor, out, seconds, idle_end, ring_mb, reconnect, ext, json } => {
-            record(endpoint, descriptor.as_deref(), out, seconds, idle_end, ring_mb, reconnect, ext, json)
+        Command::Record {
+            endpoint,
+            descriptor,
+            out,
+            seconds,
+            idle_end,
+            ring_mb,
+            reconnect,
+            ext,
+            plugin,
+            plugins,
+            native_plugins,
+            json,
+        } => {
+            let plugin = match plugin {
+                Some(name) => match record_plugin(&name, plugins, &native_plugins) {
+                    Ok(p) => Some(p),
+                    Err(f) => {
+                        eprintln!("tlmbench: {}", f.1);
+                        return ExitCode::from(f.0);
+                    }
+                },
+                None => None,
+            };
+            record(endpoint, descriptor.as_deref(), plugin, out, seconds, idle_end, ring_mb, reconnect, ext, json)
         }
     };
     match result {
@@ -1389,10 +1421,29 @@ fn group(n: usize) -> String {
     out
 }
 
+/// The decoder plugin `record --plugin` names, loaded from your plugins folder (`--plugins`, else the app's).
+fn record_plugin(
+    name: &str,
+    plugins: Option<PathBuf>,
+    native: &[String],
+) -> Result<std::sync::Arc<dyn tlmbench_decode::plugin::DecoderPlugin>, Fail> {
+    let own = plugins
+        .or_else(|| dirs::data_dir().map(|d| d.join("io.github.rafyarvelo.tlmbench").join("plugins")))
+        .filter(|d| d.is_dir());
+    let found = tlmbench_plugin::install(own.as_deref(), &[], &[], native).found;
+    tlmbench_decode::plugin::plugins().into_iter().find(|p| p.info().name == name).ok_or_else(|| {
+        let loaded: Vec<String> =
+            found.iter().filter(|f| f.kind == Some(tlmbench_plugin::Kind::Decoder)).map(|f| f.name.clone()).collect();
+        let have = if loaded.is_empty() { "none".to_string() } else { loaded.join(", ") };
+        Fail(3, format!("no decoder plugin called \"{name}\" (decoders found: {have})"))
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn record(
     endpoint: tlmbench_live::Endpoint,
     descriptor: Option<&std::path::Path>,
+    plugin: Option<std::sync::Arc<dyn tlmbench_decode::plugin::DecoderPlugin>>,
     out: Option<PathBuf>,
     seconds: Option<f64>,
     idle_end: Option<f64>,
@@ -1422,7 +1473,10 @@ fn record(
         ..Default::default()
     };
     // one source, or one per packet type of a packet stream (one connection)
-    let sources = session.add_sources(endpoint, desc.as_ref(), &opts).map_err(|e| Fail(3, e.to_string()))?;
+    let sources = match plugin {
+        Some(p) => vec![session.add_plugin_source(endpoint, p, &opts).map_err(|e| Fail(3, e.to_string()))?],
+        None => session.add_sources(endpoint, desc.as_ref(), &opts).map_err(|e| Fail(3, e.to_string()))?,
+    };
     let (started, live) = (Instant::now(), std::io::stderr().is_terminal() && !json);
     let mut last = Instant::now();
     let written = |s: &[tlmbench_live::Source]| s.iter().map(|s| s.health().records_written).sum::<u64>();

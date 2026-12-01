@@ -96,3 +96,48 @@ fn a_wasm_decoder_in_the_plugins_folder_opens_its_files_and_is_listed() {
     let text = String::from_utf8_lossy(&tlmbench(&["plugins", "--plugins", p]).stdout).to_string();
     assert!(text.contains("my_decoder.wasm") && text.contains("loaded") && text.contains("--native-plugin"), "{text}");
 }
+
+/// `record --plugin` (owner, Dec 1): the CLI's Decode with. A DEMO stream over TCP, written in odd pieces, is recorded
+/// raw to `source-1.demo` (the plugin's own extension), its records decoded by the plugin as they come; a name no
+/// plugin has is refused with the decoders there are.
+#[test]
+fn record_with_a_plugin_records_the_stream_raw_and_decodes_it() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    std::fs::copy(build("template-decoder", "my_decoder.wasm"), plugins.join("my_decoder.wasm")).unwrap();
+    let mut sent = b"DEMO".to_vec();
+    sent.extend(u32::MAX.to_le_bytes()); // still being written
+    for i in 0..500u64 {
+        sent.extend((i * 1000).to_le_bytes());
+        sent.extend((i as f32 * 0.5).to_le_bytes());
+        sent.extend((i as i16).to_le_bytes());
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let data = sent.clone();
+    let server = std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        for part in data.chunks(333) {
+            s.write_all(part).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    });
+    let out_dir = dir.path().join("sessions");
+    let url = format!("tcp://127.0.0.1:{port}");
+    let (p, o) = (plugins.to_str().unwrap(), out_dir.to_str().unwrap());
+    let r = tlmbench(&["record", &url, "--plugin", "demo", "--plugins", p, "--out", o, "--seconds", "30", "--json"]);
+    server.join().unwrap();
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let v: serde_json::Value = serde_json::from_slice(&r.stdout).unwrap();
+    let file = PathBuf::from(v["file"].as_str().unwrap());
+    assert_eq!(file.file_name().unwrap(), "source-1.demo");
+    assert_eq!(std::fs::read(&file).unwrap(), sent, "the bytes as received");
+    assert_eq!(v["health"]["records_written"], 500, "{v}");
+
+    let bad = tlmbench(&["record", &url, "--plugin", "nope", "--plugins", p, "--out", o]);
+    assert!(!bad.status.success());
+    let e = String::from_utf8_lossy(&bad.stderr);
+    assert!(e.contains("no decoder plugin called \"nope\" (decoders found: demo)"), "{e}");
+}
