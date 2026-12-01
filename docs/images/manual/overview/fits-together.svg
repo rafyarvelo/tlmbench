@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 316" role="img" aria-label="Every kind of data goes through one core, which reads it once into a cache; the app, the command line, Python and a browser tab all ask that core, and each can write data files, HTML exports, images or shared settings." font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker>
+  </defs>
+  <rect width="1080" height="316" rx="12" fill="#ffffff"/>
+  <g font-size="12" font-weight="600" fill="#475569" text-anchor="middle">
+    <text x="130" y="34">YOUR DATA</text><text x="445" y="34">ONE CORE</text><text x="725" y="34">WAYS IN</text><text x="965" y="34">WHAT YOU GET OUT</text>
+  </g>
+  <g stroke="#94a3b8" fill="#f8fafc">
+    <rect x="20" y="52" width="220" height="50" rx="8"/><rect x="20" y="114" width="220" height="50" rx="8"/><rect x="20" y="176" width="220" height="50" rx="8"/><rect x="20" y="238" width="220" height="50" rx="8"/>
+    <rect x="640" y="52" width="170" height="50" rx="8"/><rect x="640" y="114" width="170" height="50" rx="8"/><rect x="640" y="176" width="170" height="50" rx="8"/><rect x="640" y="238" width="170" height="50" rx="8"/>
+    <rect x="860" y="52" width="200" height="50" rx="8"/><rect x="860" y="114" width="200" height="50" rx="8"/><rect x="860" y="176" width="200" height="50" rx="8"/><rect x="860" y="238" width="200" height="50" rx="8"/>
+  </g>
+  <rect x="330" y="52" width="230" height="236" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+  <g fill="#ffffff" stroke="#2563eb"><rect x="350" y="92" width="190" height="56" rx="8"/><rect x="350" y="196" width="190" height="72" rx="8"/></g>
+  <g font-size="13" fill="#0f172a">
+    <text x="34" y="73">CSV, TSV, Parquet, .tlm</text><text x="34" y="135">Binary logs</text><text x="34" y="197">Any other format</text><text x="34" y="259">Live streams</text>
+    <text x="654" y="73">Desktop app</text><text x="654" y="135">Command line</text><text x="654" y="197">Python</text><text x="654" y="259">Browser tab</text>
+    <text x="874" y="73">Data files</text><text x="874" y="135">HTML export</text><text x="874" y="197">Image</text><text x="874" y="259">Share</text>
+    <text x="445" y="76" text-anchor="middle" font-weight="600">Rust, the same everywhere</text>
+    <text x="364" y="115">Decode</text><text x="364" y="219">Cache</text>
+  </g>
+  <g font-size="11.5" fill="#475569">
+    <text x="34" y="91">open as they are</text><text x="34" y="153">+ a descriptor (TOML)</text><text x="34" y="215">+ a decoder plugin (WASM)</text><text x="34" y="277">recorded raw, then a file</text>
+    <text x="654" y="91">every feature</text><text x="654" y="153">scripts and CI</text><text x="654" y="215">NumPy and Arrow</text><text x="654" y="277">WebAssembly, no install</text>
+    <text x="874" y="91">CSV, Parquet, Arrow, HDF5, MAT</text><text x="874" y="153">opens anywhere, no install</text><text x="874" y="215">PNG or SVG of the panes</text><text x="874" y="277">settings to .tlmbench/</text>
+    <text x="364" y="135">built-in, descriptor, plugin</text>
+    <text x="364" y="239">read once; summaries for</text><text x="364" y="255">fast zoom; the file stays as is</text>
+  </g>
+  <g stroke="#64748b" stroke-width="1.4" fill="none" marker-end="url(#a)">
+    <path d="M240 77 L348 114"/><path d="M240 139 L348 120"/><path d="M240 201 L348 126"/><path d="M240 263 L348 132"/>
+    <path d="M445 148 L445 194"/>
+    <path d="M540 232 L638 77"/><path d="M540 232 L638 139"/><path d="M540 232 L638 201"/><path d="M540 232 L638 263"/>
+    <path d="M822 170 L858 170"/>
+  </g>
+  <path d="M822 77 L822 263" stroke="#94a3b8" fill="none"/>
+  <g font-size="11.5" fill="#475569" text-anchor="middle"><text x="285" y="60">reads only</text><text x="453" y="176" text-anchor="start">writes once</text><text x="600" y="60">same answers</text></g>
+</svg>

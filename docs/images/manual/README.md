@@ -38,3 +38,4 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [shortcuts-menu.png](shortcuts-menu.png) | [15-keyboard-and-mouse.md](../../manual/15-keyboard-and-mouse.md) |
 | [cli-check.png](cli-check.png) | [16-command-line.md](../../manual/16-command-line.md) |
 | [browser-folder.png](browser-folder.png) | [18-browser-only.md](../../manual/18-browser-only.md) |
+| [overview/fits-together.svg](overview/fits-together.svg), [overview/which-way-in.svg](overview/which-way-in.svg), [overview/live-recording.svg](overview/live-recording.svg) | [00-how-it-fits-together.md](../../manual/00-how-it-fits-together.md) (drawn by hand, not by `shots.js`) |

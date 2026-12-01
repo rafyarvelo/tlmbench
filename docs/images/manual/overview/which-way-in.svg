@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 400" role="img" aria-label="Which way a format gets in: CSV, TSV, Parquet and .tlm open as they are; fixed-size records or framed packets need a descriptor, plus a payload plugin when a payload needs code; a layout the file describes itself can be turned into a descriptor by a script; anything else needs a decoder plugin." font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+  <defs>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748b"/></marker>
+  </defs>
+  <rect width="820" height="400" rx="12" fill="#ffffff"/>
+  <g stroke="#94a3b8" fill="#f8fafc">
+    <rect x="20" y="20" width="360" height="54" rx="27"/><rect x="20" y="120" width="360" height="54" rx="27"/><rect x="20" y="220" width="360" height="54" rx="27"/><rect x="20" y="320" width="360" height="54" rx="27"/>
+  </g>
+  <g stroke="#2563eb" fill="#eff6ff">
+    <rect x="480" y="20" width="320" height="54" rx="8"/><rect x="480" y="120" width="320" height="54" rx="8"/><rect x="480" y="220" width="320" height="54" rx="8"/><rect x="480" y="320" width="320" height="54" rx="8"/>
+  </g>
+  <g font-size="13" fill="#0f172a">
+    <text x="40" y="44">CSV, TSV, Parquet or .tlm?</text>
+    <text x="40" y="144">Records of one size, or packets</text><text x="40" y="162">with a sync word and a header?</text>
+    <text x="40" y="244">Does each file describe</text><text x="40" y="262">its own layout in a header?</text>
+    <text x="40" y="352">Anything else</text>
+    <text x="496" y="42">Opens as it is</text>
+    <text x="496" y="142">A descriptor (TOML)</text>
+    <text x="496" y="242">A script writes the descriptor</text>
+    <text x="496" y="342">A decoder plugin (WASM)</text>
+  </g>
+  <g font-size="11.5" fill="#475569">
+    <text x="40" y="62">the import dialog asks once how to read a CSV</text>
+    <text x="496" y="60">nothing to set up for Parquet and .tlm</text>
+    <text x="496" y="160">by hand, or built in the Format descriptor form</text>
+    <text x="496" y="260">from the header's field list; or write a plugin</text>
+    <text x="496" y="360">sandboxed; also decodes live streams</text>
+  </g>
+  <g stroke="#64748b" stroke-width="1.4" fill="none" marker-end="url(#b)">
+    <path d="M380 47 L478 47"/><path d="M380 147 L478 147"/><path d="M380 247 L478 247"/><path d="M380 347 L478 347"/>
+    <path d="M200 74 L200 118"/><path d="M200 174 L200 218"/><path d="M200 274 L200 318"/>
+  </g>
+  <g font-size="11.5" fill="#475569"><text x="420" y="41" text-anchor="middle">yes</text><text x="420" y="141" text-anchor="middle">yes</text><text x="420" y="241" text-anchor="middle">yes</text><text x="208" y="100">no</text><text x="208" y="200">no</text><text x="208" y="300">no</text></g>
+  <text x="496" y="194" font-size="11.5" fill="#2563eb">+ a payload plugin when a packet's payload needs code</text>
+</svg>

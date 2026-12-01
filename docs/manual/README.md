@@ -2,6 +2,7 @@
 
 The manual in chapters. `just manual` builds them into one PDF, the one bundled with the app (Help › User manual).
 
+0. [How it fits together](00-how-it-fits-together.md): the core, getting formats in and data out, live recording, recipes
 1. [Getting started](01-getting-started.md)
 2. [The window](02-the-window.md)
 3. [Opening data](03-opening-data.md)
