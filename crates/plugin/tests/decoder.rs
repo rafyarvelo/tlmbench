@@ -143,3 +143,43 @@ fn a_chunk_of_more_rows_than_asked_for_is_refused() {
     let e = open_as("ROWS", Limits::DECODER).unwrap_err();
     assert!(e.contains("65537 rows") && e.contains("65536"), "{e}");
 }
+
+#[test]
+fn a_growing_decoder_follows_a_file_still_being_written_and_a_decoder_does_not_say_it_can() {
+    use std::io::Write;
+    let template = WasmDecoder::load(&build("template-decoder", "my_decoder.wasm")).unwrap();
+    assert!(template.follows_growth());
+    // built for the `decoder` world alone: it still loads, and doesn't follow growth
+    assert!(!hostile(Limits::DECODER).follows_growth());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("live.demo");
+    let record = |i: u32| {
+        let mut b = (i as u64 * 1000).to_le_bytes().to_vec();
+        b.extend((i as f32 * 0.25).to_le_bytes());
+        b.extend((i as i16).to_le_bytes());
+        b
+    };
+    // still being written: an open-ended count, two records and a third cut short
+    let mut f = std::fs::File::create(&path).unwrap();
+    let mut head = b"DEMO".to_vec();
+    head.extend(u32::MAX.to_le_bytes());
+    f.write_all(&head).unwrap();
+    f.write_all(&[record(0), record(1)].concat()).unwrap();
+    f.write_all(&record(2)[..5]).unwrap();
+    f.flush().unwrap();
+    let mut s = template.open(&path).unwrap();
+    let a = s.next(100).unwrap().unwrap();
+    assert_eq!((a.rows, a.time.clone()), (2, vec![0, 1_000_000]));
+    assert!(s.next(100).unwrap().is_none());
+    // the rest of the third record and a fourth arrive: the length it sees grows once told
+    f.write_all(&[&record(2)[5..], &record(3)[..]].concat()).unwrap();
+    f.flush().unwrap();
+    assert!(s.next(100).unwrap().is_none(), "the length it sees grows only when told");
+    s.grown();
+    let b = s.next(100).unwrap().unwrap();
+    assert_eq!((b.rows, b.time.clone()), (2, vec![2_000_000, 3_000_000]));
+    assert_eq!(b.columns[0], [0.5f32, 0.75].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
+    s.grown();
+    assert!(s.next(100).unwrap().is_none());
+}

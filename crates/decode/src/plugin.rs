@@ -71,8 +71,11 @@ pub struct Chunk {
 /// A plugin reading one file.
 pub trait DecoderSession: Send {
     fn schema(&self) -> &PluginSchema;
-    /// The next at most `max_rows` rows; `None` at the end.
+    /// The next at most `max_rows` rows; `None` at the end (for a plugin that follows growth: at the end for now).
     fn next(&mut self, max_rows: u32) -> std::result::Result<Option<Chunk>, String>;
+    /// The file may have grown since `next` last returned `None`: a plugin that follows growth sees its new length
+    /// (and `next` is called again). Others are opened again instead (see [`DecoderPlugin::follows_growth`]).
+    fn grown(&mut self) {}
 }
 
 pub trait DecoderPlugin: Send + Sync + std::fmt::Debug {
@@ -80,6 +83,13 @@ pub trait DecoderPlugin: Send + Sync + std::fmt::Debug {
     /// Whether this plugin decodes a file with these first bytes and this name.
     fn sniff(&self, head: &[u8], name: &str) -> bool;
     fn open(&self, path: &Path) -> std::result::Result<Box<dyn DecoderSession>, String>;
+    /// Whether it can follow a file still being written (a live stream recorded raw, owner Dec 1): after `next`
+    /// returns `None`, the host calls [`DecoderSession::grown`] once the file has grown, then `next` again, and the
+    /// plugin goes on from where it was, leaving a record cut short at the end for later. A plugin that says no is
+    /// opened again on the whole file instead, at most once a second.
+    fn follows_growth(&self) -> bool {
+        false
+    }
 }
 
 static PLUGINS: RwLock<Vec<Arc<dyn DecoderPlugin>>> = RwLock::new(Vec::new());

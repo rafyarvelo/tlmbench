@@ -24,6 +24,7 @@ interface types {
 
 /// The file a decoder reads, by byte ranges.
 interface source {
+    /// The file's length now. For a `growing-decoder` it may grow between calls to `next`.
     len: func() -> u64;
     /// At most `len` bytes from `offset` (fewer at the end of the file).
     read: func(offset: u64, len: u32) -> list<u8>;
@@ -54,6 +55,17 @@ world decoder {
     export start: func() -> result<schema, string>;
     /// The next at most `max-rows` rows, or none at the end. A plugin keeps its own position.
     export next: func(max-rows: u32) -> result<option<chunk>, string>;
+}
+
+/// A decoder that can follow a file still being written: a live stream recorded as received (the Connect dialog's
+/// plugin). After `next` returns none, the host calls `next` again once the file has grown, and `source.len` is then
+/// the new length: go on from where you were, reading `len` again, and leave a record cut short at the end for the
+/// next call. A plugin built for `decoder` alone is opened again on the whole file instead, at most once a second.
+world growing-decoder {
+    include decoder;
+
+    /// True: this decoder follows a growing file as above.
+    export follows-growth: func() -> bool;
 }
 
 /// Alignment: finds the map from a file's clock to the shared one (see the design's "Alignment").

@@ -1,5 +1,6 @@
 //! A native decoder for tests: files that start with `NAT1` followed by little-endian f64 values, one channel
-//! "v" with the row number as its time in milliseconds. Written against `tlmbench_plugin.h`.
+//! "v" with the row number as its time in milliseconds. Written against `tlmbench_plugin.h`. It follows a file still
+//! being written (`tlm_follows_growth`): once its values run out it reads what was added, whole values only.
 #![allow(clippy::missing_safety_doc)]
 
 use std::ffi::c_void;
@@ -44,6 +45,7 @@ pub struct Chunk {
 static CHANNELS: [Channel; 1] = [Channel { name: s("v"), unit: s("m"), dtype: 9 }];
 
 struct Session {
+    path: String,
     values: Vec<f64>,
     next: usize,
     time: Vec<i64>,
@@ -75,7 +77,7 @@ pub unsafe extern "C" fn tlm_open(path: Str, schema: *mut Schema, error: *mut St
         Ok(b) if b.starts_with(b"NAT1") => {
             let values = b[4..].chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect();
             unsafe { *schema = Schema { channels: CHANNELS.as_ptr(), n_channels: 1, timed: 1 } };
-            Box::into_raw(Box::new(Session { values, next: 0, time: Vec::new(), col: std::ptr::null(), cols: [std::ptr::null()] }))
+            Box::into_raw(Box::new(Session { path, values, next: 0, time: Vec::new(), col: std::ptr::null(), cols: [std::ptr::null()] }))
                 as *mut c_void
         }
         _ => {
@@ -88,6 +90,15 @@ pub unsafe extern "C" fn tlm_open(path: Str, schema: *mut Schema, error: *mut St
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tlm_next(session: *mut c_void, max_rows: u32, out: *mut Chunk, _error: *mut Str) -> i32 {
     let st = unsafe { &mut *(session as *mut Session) };
+    if st.next == st.values.len() {
+        // the file may have grown: read the whole values added since
+        let at = 4 + st.values.len() * 8;
+        if let Ok(b) = std::fs::read(&st.path)
+            && b.len() > at
+        {
+            st.values.extend(b[at..].chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())));
+        }
+    }
     let n = (st.values.len() - st.next).min(max_rows as usize).min(3);
     if n == 0 {
         return 0;
@@ -97,6 +108,11 @@ pub unsafe extern "C" fn tlm_next(session: *mut c_void, max_rows: u32, out: *mut
     st.cols = [st.col];
     st.next += n;
     unsafe { *out = Chunk { rows: n, time: st.time.as_ptr(), columns: st.cols.as_ptr() } };
+    1
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tlm_follows_growth() -> i32 {
     1
 }
 

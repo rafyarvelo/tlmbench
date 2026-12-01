@@ -35,4 +35,10 @@ void *tlm_open(tlm_str path, tlm_schema *schema, tlm_str *error);        /* NULL
 int32_t tlm_next(void *session, uint32_t max_rows, tlm_chunk *out, tlm_str *error);  /* 1 a chunk, 0 the end, <0 error */
 void tlm_close(void *session);
 
+/* Optional: 1 if this plugin follows a file still being written (a live stream recorded as received). Then tlm_next
+ * returning 0 means "nothing more for now": the app calls it again once the file has grown, and the plugin goes on
+ * from where it was, checking the file's length again and leaving a record cut short at the end for the next call.
+ * Without it (or 0), the app opens the whole file again instead, at most once a second. */
+int32_t tlm_follows_growth(void);
+
 #endif

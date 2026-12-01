@@ -57,6 +57,8 @@ pub struct WasmDecoder {
     limits: Limits,
     /// Instances for `sniff`: it runs once per unknown file, so one is kept.
     sniffer: Mutex<Option<(Store<Host>, Decoder)>>,
+    /// Built for `growing-decoder` and says it follows a growing file.
+    grows: bool,
 }
 
 impl std::fmt::Debug for WasmDecoder {
@@ -71,10 +73,23 @@ fn instantiate(
     limits: Limits,
     file: Option<std::fs::File>,
 ) -> Result<(Store<Host>, Decoder), String> {
+    instantiate_with(component, linker, limits, file).map(|(s, d, _)| (s, d))
+}
+
+/// Also says what the `growing-decoder` world's `follows-growth` answers (None: a plugin built for `decoder`).
+fn instantiate_with(
+    component: &Component,
+    linker: &Linker<Host>,
+    limits: Limits,
+    file: Option<std::fs::File>,
+) -> Result<(Store<Host>, Decoder, Option<wasmtime::component::TypedFunc<(), (bool,)>>), String> {
     let mut store = wasm::store(limits, file);
     wasm::arm(&mut store, limits);
-    let d = Decoder::instantiate(&mut store, component, linker).map_err(|e| wasm::describe_error(e, "starting"))?;
-    Ok((store, d))
+    let starting = |e| wasm::describe_error(e, "starting");
+    let instance = linker.instantiate(&mut store, component).map_err(starting)?;
+    let d = Decoder::new(&mut store, &instance).map_err(starting)?;
+    let grows = instance.get_typed_func::<(), (bool,)>(&mut store, "follows-growth").ok();
+    Ok((store, d, grows))
 }
 
 impl WasmDecoder {
@@ -86,9 +101,16 @@ impl WasmDecoder {
         let component = wasm::load(path)?;
         let mut linker = wasm::linker().map_err(|e| e.to_string())?;
         Decoder::add_to_linker::<Host, HasSelf<Host>>(&mut linker, |h| h).map_err(|e| e.to_string())?;
-        let (mut store, d) = instantiate(&component, &linker, limits, None)?;
+        let (mut store, d, grows) = instantiate_with(&component, &linker, limits, None)?;
         wasm::arm(&mut store, limits);
         let about = d.call_describe(&mut store).map_err(|e| wasm::describe_error(e, "describe"))?;
+        let grows = match grows {
+            Some(f) => {
+                wasm::arm(&mut store, limits);
+                f.call(&mut store, ()).map_err(|e| wasm::describe_error(e, "follows-growth"))?.0
+            }
+            None => false,
+        };
         let info = PluginInfo {
             name: about.name,
             version: about.version,
@@ -97,13 +119,17 @@ impl WasmDecoder {
             files: about.files,
             path: PathBuf::from(path),
         };
-        Ok(Self { component, linker, info, limits, sniffer: Mutex::new(Some((store, d))) })
+        Ok(Self { component, linker, info, limits, sniffer: Mutex::new(Some((store, d))), grows })
     }
 }
 
 impl DecoderPlugin for WasmDecoder {
     fn info(&self) -> &PluginInfo {
         &self.info
+    }
+
+    fn follows_growth(&self) -> bool {
+        self.grows
     }
 
     fn sniff(&self, head: &[u8], name: &str) -> bool {
@@ -164,5 +190,14 @@ impl DecoderSession for Session {
             return Err(format!("a chunk has {} rows, more than the {max_rows} asked for", c.rows));
         }
         Ok(r.map(|c| Chunk { rows: c.rows as usize, time: c.time, columns: c.columns }))
+    }
+
+    fn grown(&mut self) {
+        // `source.len` is now the file's new length
+        if let Some((f, size)) = &mut self.store.data_mut().file
+            && let Ok(m) = f.metadata()
+        {
+            *size = (*size).max(m.len());
+        }
     }
 }

@@ -71,10 +71,13 @@ type SniffFn = unsafe extern "C" fn(*const u8, usize, Str) -> i32;
 type OpenFn = unsafe extern "C" fn(Str, *mut CSchema, *mut Str) -> *mut c_void;
 type NextFn = unsafe extern "C" fn(*mut c_void, u32, *mut CChunk, *mut Str) -> i32;
 type CloseFn = unsafe extern "C" fn(*mut c_void);
+type GrowsFn = unsafe extern "C" fn() -> i32;
 
 pub struct NativeDecoder {
     lib: Arc<Library>,
     info: PluginInfo,
+    /// It exports `tlm_follows_growth` (optional, within ABI 1) and that says yes.
+    grows: bool,
 }
 
 impl std::fmt::Debug for NativeDecoder {
@@ -131,7 +134,9 @@ impl NativeDecoder {
             files: files.split(';').map(str::trim).filter(|f| !f.is_empty()).map(str::to_owned).collect(),
             path: PathBuf::from(path),
         };
-        Ok(Self { lib: Arc::new(lib), info })
+        // SAFETY: an optional function taking nothing; a plugin without it doesn't follow a growing file
+        let grows = unsafe { lib.get::<GrowsFn>(b"tlm_follows_growth\0") }.is_ok_and(|f| unsafe { f() } == 1);
+        Ok(Self { lib: Arc::new(lib), info, grows })
     }
 }
 
@@ -142,6 +147,10 @@ fn stem(path: &Path) -> String {
 impl DecoderPlugin for NativeDecoder {
     fn info(&self) -> &PluginInfo {
         &self.info
+    }
+
+    fn follows_growth(&self) -> bool {
+        self.grows
     }
 
     fn sniff(&self, head: &[u8], name: &str) -> bool {

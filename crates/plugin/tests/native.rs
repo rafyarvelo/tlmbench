@@ -78,3 +78,28 @@ fn a_native_session_reads_a_file_in_chunks_and_a_file_it_cannot_read_gives_the_p
     assert_eq!(p.open(&bad).err().unwrap(), "not a NAT1 file");
     assert_eq!(p.open(&dir.path().join("gone.nat")).err().unwrap(), "not a NAT1 file");
 }
+
+#[test]
+fn a_native_plugin_that_says_it_follows_growth_reads_what_was_added() {
+    use std::io::Write;
+    let p = plugin();
+    assert!(p.follows_growth());
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("live.nat");
+    let mut f = std::fs::File::create(&file).unwrap();
+    f.write_all(&nat(&[1.0])).unwrap();
+    f.write_all(&2.0f64.to_le_bytes()[..3]).unwrap();
+    f.flush().unwrap();
+    let mut s = p.open(&file).unwrap();
+    assert_eq!(s.next(10).unwrap().unwrap().rows, 1);
+    assert!(s.next(10).unwrap().is_none());
+    // the value cut short is whole now, and another came
+    f.write_all(&2.0f64.to_le_bytes()[3..]).unwrap();
+    f.write_all(&3.0f64.to_le_bytes()).unwrap();
+    f.flush().unwrap();
+    s.grown();
+    let c = s.next(10).unwrap().unwrap();
+    assert_eq!((c.rows, c.time), (2, vec![1_000_000, 2_000_000]));
+    assert_eq!(c.columns[0], [2.0f64, 3.0].iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
+    assert!(s.next(10).unwrap().is_none());
+}
