@@ -1,25 +1,30 @@
-//! Live sources (design: Live streaming). A source reads frames from a socket, or follows a growing file, and records
-//! them as they arrive.
+//! Live sources (design: Live streaming). A source reads a socket, a serial port or a growing file, and records it as it
+//! arrives.
 //!
-//! Each source runs two threads:
+//! **Recordings are always raw** (owner, Dec 1: "doing any translation is confusing"): what is kept is the bytes as
+//! received, in `source-N.<ext>`, and live capture never writes a `.tlm`. A socket or serial port's bytes go to one
+//! file per connection, which reopens like any file of its kind: fixed-width frames and packet streams through the
+//! session's copy of their descriptor (`.tlmbench/decoders/source-N.toml`, naming the file), a plugin's stream through
+//! the plugin (its own extension). A followed file is recorded as the bytes it is appended with, under its own
+//! extension (`source-1.csv`), a part per file at its path (`source-1-2.csv` after a rotation or truncation). A replay
+//! records the records it plays (`source-1.bin`, with its layout's copy). A clock going back never starts a part.
 //!
-//! - **ingest** reads the socket or file, cuts whole records (frames) by the descriptor's record size (or turns CSV
-//!   rows into records, see [`tail`]), and pushes them into a single-producer ring buffer sized for about 10 s at the
-//!   source's rate. It never blocks: records that don't fit are dropped and counted.
-//! - **writer** drains the ring and appends the records to the source's `.tlm` file (the reference format, with the
-//!   descriptor in its header), checks the descriptor's sequence field for lost or repeated frames, and publishes how
-//!   many records are on disk. Readers of the growing file see that many.
+//! The live view follows records decoded from that, in a scratch folder in the app cache (`live/`, see
+//! [`raw::Scratch`]), dropped with the view. For a socket or serial port (see [`raw`]):
 //!
-//! A source's recording comes in parts: one file, unless a tailed file is truncated or replaced (log rotation), or a
-//! socket's time goes back by more than a second (the device reset its clock: owner, W4 Nov 22), when the source
-//! continues in `source-N-2.tlm` and so on, its times as written. The ingest thread queues each part's
-//! descriptor in order with the records, so the writer starts each file at the right record.
+//! - **ingest** reads the socket or port into a byte ring sized for about 10 s at the source's rate. It never blocks:
+//!   bytes that don't fit are dropped and counted (fixed-width frames on a byte stream go whole, or not at all).
+//! - **capture** drains the ring into the raw file and publishes how many bytes are on disk.
+//! - **decode** follows the file as it grows: fixed-width frames back to back, packets framed by the descriptor, or a
+//!   decoder plugin; each source's records go through a ring to its **writer**, which appends them to the scratch
+//!   `.tlm`, checks the descriptor's sequence field for lost or repeated frames, and publishes how many records are on
+//!   disk. Readers of the growing file see that many.
 //!
-//! A live session is a folder, `session-<start>/`, with a `source-N.tlm` per source and a `session.json`. Sessions go
-//! to the app's data folder (see [`recordings_dir`]), never next to the data: they are kept, not cache.
+//! A followed file or a replay is read and decoded by its ingest thread instead ([`tail`], [`replay`]), its bytes
+//! recorded as they come.
 //!
-//! A packet stream (a descriptor with `[packets]`) is recorded raw instead (owner, Dec 1): the bytes as received, in
-//! `source-N.<ext>`, which reopens through the same descriptor like any file of its kind (see [`raw`]).
+//! A live session is a folder, `session-<start>/`, with each source's recording and a `session.json`. Sessions go to the
+//! app's data folder (see [`recordings_dir`]), never next to the data: they are kept, not cache.
 
 mod packets;
 pub mod raw;
@@ -233,7 +238,10 @@ struct Part {
 #[derive(Debug, Default)]
 struct Parts {
     queue: Mutex<VecDeque<Part>>,
+    /// The decoded records' files, part by part (what the live view follows).
     files: Mutex<Vec<PathBuf>>,
+    /// The recording's raw files, part by part (a followed file's, a replay's).
+    raw: Mutex<Vec<PathBuf>>,
 }
 
 /// A running source: frames from `endpoint` recorded to `<base>.tlm` (and `<base>-2.tlm`… after a rotation).
@@ -258,8 +266,13 @@ pub struct Source {
 }
 
 impl Source {
-    /// Starts reading `endpoint` into `<base>.tlm` (which must not exist). Sockets need the frames' `descriptor`; a
-    /// file source takes its layout from the file (a .tlm's header, or a CSV's header and first rows).
+    /// Starts recording `endpoint` raw (owner, Dec 1: recordings are always raw): the bytes as received go to
+    /// `<base>.<ext>` (which must not exist). Sockets need the frames' `descriptor` (fixed-width frames; a packet stream
+    /// starts with [`Source::start_packets`]): the extension is `opts.raw_ext`, else the descriptor's own, and a copy
+    /// of the descriptor naming the file goes to `.tlmbench/decoders/` beside it, so it reopens through it. A followed
+    /// file is recorded as the bytes it is appended with, under its own extension, a part per file at its path (see
+    /// [`tail`]); a replay records the records it plays, with their layout's copy. The live view follows the records
+    /// decoded from that, in a scratch folder (`opts.decoded_root`).
     pub fn start(
         endpoint: Endpoint,
         descriptor: Option<&Descriptor>,
@@ -281,32 +294,112 @@ impl Source {
             }
             (_, None) => return Err(invalid(format!("{endpoint} needs a descriptor for its frames"))),
         };
-        let ring_bytes = opts.ring_bytes.unwrap_or_else(|| first.as_ref().map_or(64 << 20, default_ring));
-        let (producer, consumer) = rtrb::RingBuffer::<u8>::new(ring_bytes);
+        let scratch = raw::Scratch::create(opts.decoded_root.as_deref())?;
+        let stem = base.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let typed = opts.raw_ext.as_deref().map(raw::check_extension).transpose().map_err(invalid)?;
         let counters = Arc::new(Counters::default());
         let parts = Arc::new(Parts::default());
         let stop = Arc::new(AtomicBool::new(false));
-        // a socket's single part is known now: its file exists from the start
-        let mut writer_state = Writer::new(base, consumer, parts.clone());
-        writer_state.watch = first.is_some();
-        if let Some(d) = &first {
-            writer_state.open(d)?;
+        let decoded = scratch.dir().join("source");
+
+        // a socket or serial port: the capture, then fixed-width frames decoded from the file
+        if let Some(d) = first {
+            let ext = typed.unwrap_or_else(|| raw::default_extension(&d));
+            let name = format!("{stem}.{ext}");
+            let raw_file = base.with_file_name(&name);
+            let file = OpenOptions::new().write(true).create_new(true).open(&raw_file)?;
+            let rs = d.record_size as usize;
+            let ring_bytes = raw::DECODED_RING.max(4 * rs);
+            let (producer, consumer) = rtrb::RingBuffer::<u8>::new(ring_bytes);
+            let mut w = Writer::new(&decoded, consumer, parts.clone());
+            let undo = |e: io::Error| {
+                let _ = std::fs::remove_file(&raw_file);
+                Err(e)
+            };
+            if let Err(e) = w.open(&d) {
+                return undo(e);
+            }
+            if let Some(dir) = base.parent()
+                && let Err(e) = raw::write_decoder(dir, &d, &name)
+            {
+                return undo(e);
+            }
+            let writer = {
+                let counters = counters.clone();
+                thread::Builder::new().name(format!("record {}", decoded.display())).spawn(move || {
+                    if let Err(e) = w.run(&counters) {
+                        counters.fail(e);
+                    }
+                })?
+            };
+            let mut source = Source {
+                endpoint: endpoint.clone(),
+                ring_bytes,
+                counters: counters.clone(),
+                parts: parts.clone(),
+                stop: stop.clone(),
+                started: Instant::now(),
+                ingest: Arc::new(Mutex::new(Vec::new())),
+                part: None,
+                writer: Some(writer),
+                raw: None,
+                scratch: Some(scratch),
+            };
+            let cap = opts.ring_bytes.unwrap_or_else(|| default_ring(&d));
+            let end = (producer, ring_bytes, counters.clone(), parts, rs);
+            let decoding = raw::Decoding::Fixed(rs);
+            return match raw::start(endpoint, &raw_file, file, cap, decoding, vec![end], vec![counters], stop, opts) {
+                Ok((r, handles)) => {
+                    source.raw = Some(r);
+                    *source.ingest.lock().unwrap() = handles;
+                    Ok(source)
+                }
+                Err(e) => {
+                    source.counters.ended.store(true, Ordering::Release);
+                    drop(source);
+                    undo(e)
+                }
+            };
         }
 
+        // a followed file or a replay: read and decoded here, the bytes recorded as they come
+        let ring_bytes = opts.ring_bytes.unwrap_or(64 << 20);
+        let (producer, consumer) = rtrb::RingBuffer::<u8>::new(ring_bytes);
+        let mut writer_state = Writer::new(&decoded, consumer, parts.clone());
+        let sink = match &endpoint {
+            Endpoint::File(p) => {
+                // its own extension, so it reopens as it does (a .tlm followed is a .tlm)
+                let own = p.extension().map(|e| e.to_string_lossy().into_owned()).filter(|e| !e.is_empty());
+                let ext = typed.or(own).unwrap_or_else(|| "bin".into());
+                Some(tail::RawParts::new(base.with_file_name(&stem), ext))
+            }
+            _ => {
+                writer_state.tee = Some(Tee::new(base.with_file_name(&stem), typed.unwrap_or_else(|| "bin".into())));
+                None
+            }
+        };
         let ingest = {
             let (endpoint, counters, parts, stop, opts) =
                 (endpoint.clone(), counters.clone(), parts.clone(), stop.clone(), opts.clone());
             thread::Builder::new().name(format!("ingest {endpoint}")).spawn(move || {
-                let rs = first.as_ref().map_or(1, |d| d.record_size as usize);
-                let mut ring =
-                    Ring { producer, rs, cap: ring_bytes, pushed: 0, counters: &counters, parts: &parts, block: false };
+                let mut ring = Ring {
+                    producer,
+                    rs: 1,
+                    cap: ring_bytes,
+                    pushed: 0,
+                    counters: &counters,
+                    parts: &parts,
+                    block: false,
+                };
+                let mut sink = sink;
                 if let Err(e) = match &endpoint {
-                    Endpoint::Tcp(a) => ingest_tcp(a, &mut ring, &stop, &opts, &counters),
-                    Endpoint::Udp(a) => ingest_udp(a, &mut ring, &stop, &opts),
-                    Endpoint::File(p) => tail::follow(p, &mut ring, &stop, &opts),
+                    Endpoint::File(p) => tail::follow(p, &mut ring, &stop, &opts, sink.as_mut().expect("a file's")),
                     Endpoint::Replay(r) => replay::run(r, &mut ring, &stop),
-                    Endpoint::Serial { port, baud } => ingest_serial(port, *baud, &mut ring, &stop, &opts, &counters),
+                    _ => Ok(()),
                 } {
+                    counters.fail(e);
+                }
+                if let Some(Err(e)) = sink.map(|s| s.finish()) {
                     counters.fail(e);
                 }
                 counters.ended.store(true, Ordering::Release);
@@ -314,7 +407,7 @@ impl Source {
         };
         let writer = {
             let counters = counters.clone();
-            thread::Builder::new().name(format!("record {}", base.display())).spawn(move || {
+            thread::Builder::new().name(format!("record {}", decoded.display())).spawn(move || {
                 if let Err(e) = writer_state.run(&counters) {
                     counters.fail(e);
                 }
@@ -331,7 +424,7 @@ impl Source {
             part: None,
             writer: Some(writer),
             raw: None,
-            scratch: None,
+            scratch: Some(scratch),
         })
     }
 
@@ -497,11 +590,11 @@ impl Source {
         self.part.as_deref()
     }
 
-    /// The recording's files so far, part by part; a raw stream's one file.
+    /// The recording's files so far, part by part: the bytes as received (a socket's one file).
     pub fn files(&self) -> Vec<PathBuf> {
         match &self.raw {
             Some(r) => vec![r.file.clone()],
-            None => self.parts.files.lock().unwrap().clone(),
+            None => self.parts.raw.lock().unwrap().clone(),
         }
     }
 
@@ -530,7 +623,7 @@ impl Source {
             // a raw stream: what arrived, and its ring (the type's own only waits on the decoder)
             bytes_in: raw.map_or_else(|| get(&c.bytes_in), |r| get(&r.bytes_in)),
             bytes_dropped: raw.map_or(0, |r| get(&r.dropped)),
-            decoded: if raw.is_some() { self.decoded_files() } else { Vec::new() },
+            decoded: self.decoded_files(),
             records_in: get(&c.records_in),
             records_dropped: get(&c.dropped),
             records_written: c.written.load(Ordering::Acquire),
@@ -674,16 +767,6 @@ fn resolve(addr: &str) -> io::Result<std::net::SocketAddr> {
     addr.to_socket_addrs()?.next().ok_or_else(|| io::Error::new(ErrorKind::NotFound, format!("{addr}: no address")))
 }
 
-fn ingest_tcp(addr: &str, ring: &mut Ring, stop: &AtomicBool, opts: &Options, counters: &Counters) -> io::Result<()> {
-    linked(
-        |first| if first { connect_tcp(addr, stop, opts) } else { connect_tcp_until(addr, stop, None) },
-        |s| read_stream(s, ring, stop),
-        stop,
-        opts,
-        &[counters],
-    )
-}
-
 /// How long a source that lost its link waits between tries to connect again.
 const RETRY: Duration = Duration::from_millis(500);
 
@@ -762,59 +845,11 @@ fn pump(stream: &mut dyn Read, stop: &AtomicBool, feed: &mut dyn FnMut(&[u8])) -
     Ok(())
 }
 
-/// Reads a byte stream (a TCP connection, a serial port) into whole records until it ends or the source stops.
-fn read_stream(stream: &mut dyn Read, ring: &mut Ring, stop: &AtomicBool) -> io::Result<()> {
-    let mut buf = vec![0u8; (1 << 20).max(4 * ring.rs)];
-    let mut have = 0;
-    while !stop.load(Ordering::Acquire) {
-        match stream.read(&mut buf[have..]) {
-            Ok(0) => break,
-            Ok(n) => {
-                ring.counters.bytes_in.fetch_add(n as u64, Ordering::Relaxed);
-                have += n;
-                let whole = have / ring.rs * ring.rs;
-                ring.push(&buf[..whole]);
-                buf.copy_within(whole..have, 0);
-                have -= whole;
-                // a short read means the socket is drained: let a millisecond's frames gather rather than wake for
-                // every segment (that cost a core at 24 MB/s); the socket buffer holds far more than that
-                if n < BATCH {
-                    thread::sleep(GATHER);
-                }
-            }
-            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
-            Err(e) => return Err(e),
-        }
-    }
-    ring.counters.malformed.fetch_add(have as u64, Ordering::Relaxed);
-    Ok(())
-}
-
 /// A serial port's baud rate when the endpoint names none.
 pub const DEFAULT_BAUD: u32 = 115_200;
 
-fn ingest_serial(
-    port: &str,
-    baud: u32,
-    ring: &mut Ring,
-    stop: &AtomicBool,
-    opts: &Options,
-    counters: &Counters,
-) -> io::Result<()> {
-    linked(|_| open_serial(port, baud), |s| read_stream(&mut **s, ring, stop), stop, opts, &[counters])
-}
-
 fn open_serial(port: &str, baud: u32) -> io::Result<Box<dyn serialport::SerialPort>> {
     serialport::new(port, baud).timeout(POLL).open().map_err(|e| io::Error::other(format!("couldn't open {port}: {e}")))
-}
-
-fn ingest_udp(addr: &str, ring: &mut Ring, stop: &AtomicBool, opts: &Options) -> io::Result<()> {
-    pump_udp(addr, stop, opts, &mut |d: &[u8]| {
-        ring.counters.bytes_in.fetch_add(d.len() as u64, Ordering::Relaxed);
-        let whole = d.len() / ring.rs * ring.rs;
-        ring.counters.malformed.fetch_add((d.len() - whole) as u64, Ordering::Relaxed);
-        ring.push(&d[..whole]);
-    })
 }
 
 /// Receives datagrams into `feed` until the source stops (or goes quiet for `opts.idle_end`, once one has come).
@@ -861,14 +896,46 @@ struct Writer {
     file: Option<File>,
     rs: usize,
     seq: Option<SeqCheck>,
-    /// The time field, watched for a reset (a jump back of more than a second starts the next part).
-    clock: Option<TimeWatch>,
-    /// Whether to watch the clock (sockets: a file's time is read as written).
-    watch: bool,
     /// The part being written's descriptor (the next part after a clock reset has the same).
     descriptor: Option<Descriptor>,
     /// Records taken from the ring so far.
     taken: u64,
+    /// A replay's recording: the records it plays, as they come.
+    tee: Option<Tee>,
+}
+
+/// A replay's raw recording: `<base>.<ext>` (then `<base>-2.<ext>`… a part each), the records as played, with a copy
+/// of their layout in `.tlmbench/decoders/` beside it so it reopens through that.
+#[derive(Debug)]
+struct Tee {
+    base: PathBuf,
+    ext: String,
+    file: Option<File>,
+}
+
+impl Tee {
+    fn new(base: PathBuf, ext: String) -> Tee {
+        Tee { base, ext, file: None }
+    }
+
+    fn open(&mut self, d: &Descriptor, parts: &Parts) -> io::Result<()> {
+        if let Some(f) = self.file.take() {
+            f.sync_data()?;
+        }
+        let mut raw = parts.raw.lock().unwrap();
+        let stem = self.base.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let name = match raw.len() {
+            0 => format!("{stem}.{}", self.ext),
+            n => format!("{stem}-{}.{}", n + 1, self.ext),
+        };
+        let path = self.base.with_file_name(&name);
+        self.file = Some(OpenOptions::new().write(true).create_new(true).open(&path)?);
+        if let Some(dir) = path.parent() {
+            raw::write_decoder(dir, d, &name)?;
+        }
+        raw.push(path);
+        Ok(())
+    }
 }
 
 impl Writer {
@@ -880,10 +947,9 @@ impl Writer {
             file: None,
             rs: 1,
             seq: None,
-            clock: None,
-            watch: false,
             descriptor: None,
             taken: 0,
+            tee: None,
         }
     }
 
@@ -902,8 +968,11 @@ impl Writer {
         let mut file = OpenOptions::new().write(true).create_new(true).open(&path)?;
         reference::write_header(&mut file, d)?;
         files.push(path);
+        drop(files);
+        if let Some(t) = &mut self.tee {
+            t.open(d, &self.parts)?;
+        }
         (self.file, self.rs, self.seq) = (Some(file), d.record_size as usize, SeqCheck::new(d));
-        self.clock = if self.watch { TimeWatch::new(d) } else { None };
         self.descriptor = Some(d.clone());
         Ok(())
     }
@@ -932,29 +1001,15 @@ impl Writer {
                 continue;
             }
             let rs = self.rs;
-            // a clock that jumps back: the records before it go to this part, the rest start the next
-            if let Some(w) = &mut self.clock {
-                // a look only: the chunk goes uncommitted, read again below
-                let reset = {
-                    let peek = self.consumer.read_chunk(take).expect("available: checked against slots");
-                    let (a, b) = peek.as_slices();
-                    w.first_reset(a, b, rs)
-                };
-                match reset {
-                    Some(0) => {
-                        let d = self.descriptor.clone().expect("records come after their part");
-                        self.open(&d)?;
-                        continue;
-                    }
-                    Some(k) => take = k * rs,
-                    None => {}
-                }
-            }
             let file = self.file.as_mut().expect("records come after their part");
             let chunk = self.consumer.read_chunk(take).expect("available: checked against slots");
             let (a, b) = chunk.as_slices();
             file.write_all(a)?;
             file.write_all(b)?;
+            if let Some(f) = self.tee.as_mut().and_then(|t| t.file.as_mut()) {
+                f.write_all(a)?;
+                f.write_all(b)?;
+            }
             if let Some(s) = &mut self.seq {
                 // a record may straddle the ring's end
                 let head = a.len() / rs * rs;
@@ -973,6 +1028,9 @@ impl Writer {
             chunk.commit_all();
             self.taken += (take / rs) as u64;
             counters.written.fetch_add((take / rs) as u64, Ordering::Release);
+        }
+        if let Some(f) = self.tee.as_mut().and_then(|t| t.file.take()) {
+            f.sync_data()?;
         }
         match self.file.take() {
             Some(f) => f.sync_data(),
@@ -1023,111 +1081,6 @@ impl SeqCheck {
             c.seq_missing.fetch_add(jump, Ordering::Relaxed);
         }
         self.expect = Some(v.wrapping_add(1) & self.mask);
-    }
-}
-
-/// Watches a socket source's time field for a device that reset its clock: a jump back of more than a second (a counter's
-/// wrap is not one). A smaller step back is kept, held at the latest time as a file's is.
-#[derive(Debug)]
-struct TimeWatch {
-    offset: usize,
-    dtype: DType,
-    bits: Option<(u32, u32)>,
-    big: bool,
-    /// Nanoseconds per raw unit.
-    ns: f64,
-    /// A counter's range: a drop of more than half of it is a wrap.
-    range: Option<i64>,
-    last: Option<f64>,
-}
-
-impl TimeWatch {
-    const RESET_NS: f64 = 1e9;
-
-    fn new(d: &Descriptor) -> Option<TimeWatch> {
-        let (name, ns, range) = match &d.time {
-            TimeSpec::Field { field, unit, .. } => (field, unit.ns() as f64, None),
-            TimeSpec::Counter { field, clock_hz, wraps_at, .. } => {
-                let f = d.fields.iter().find(|f| &f.name == field)?;
-                (field, 1e9 / clock_hz, Some(tlmbench_decode::descriptor::counter_range(f, *wraps_at)?))
-            }
-            _ => return None,
-        };
-        let f = d.fields.iter().find(|f| &f.name == name)?;
-        Some(TimeWatch {
-            offset: f.offset as usize,
-            dtype: f.dtype,
-            bits: f.bits.map(|b| (b.shift, b.width)),
-            big: d.endian == Endian::Big,
-            ns,
-            range,
-            last: None,
-        })
-    }
-
-    /// The raw time of a record, as a number.
-    fn raw(&self, record: &[u8]) -> f64 {
-        let n = self.dtype.size() as usize;
-        let mut b = [0u8; 8];
-        b[..n].copy_from_slice(&record[self.offset..self.offset + n]);
-        if self.big {
-            b[..n].reverse();
-        }
-        let sign = |v: u64, bits: u32| ((v << (64 - bits)) as i64 >> (64 - bits)) as f64;
-        let u = u64::from_le_bytes(b);
-        let v = match self.dtype {
-            DType::F32 => f32::from_le_bytes(b[..4].try_into().expect("4 bytes")) as f64,
-            DType::F64 => f64::from_le_bytes(b),
-            DType::I8 | DType::I16 | DType::I32 | DType::I64 => sign(u, self.dtype.bits()),
-            _ => u as f64,
-        };
-        match self.bits {
-            Some((shift, width)) if !self.dtype.is_float() => ((u >> shift) & ((1u64 << width) - 1)) as f64,
-            _ => v,
-        }
-    }
-
-    /// Whether this record's time is a reset; otherwise it becomes the latest.
-    fn is_reset(&mut self, record: &[u8]) -> bool {
-        let t = self.raw(record);
-        if let Some(l) = self.last
-            && t < l
-        {
-            let drop = l - t;
-            let wrap = self.range.is_some_and(|r| drop > r as f64 / 2.0);
-            if !wrap && drop * self.ns > Self::RESET_NS {
-                return true;
-            }
-            if !wrap {
-                return false; // held at the latest
-            }
-        }
-        self.last = Some(t);
-        false
-    }
-
-    /// The first record (of the whole records in `a` then `b`) whose time is a reset. The next part starts its watch
-    /// afresh.
-    fn first_reset(&mut self, a: &[u8], b: &[u8], rs: usize) -> Option<usize> {
-        let n = (a.len() + b.len()) / rs;
-        let mut rec = vec![0u8; rs];
-        for i in 0..n {
-            let at = i * rs;
-            let r: &[u8] = if at + rs <= a.len() {
-                &a[at..at + rs]
-            } else if at >= a.len() {
-                &b[at - a.len()..at - a.len() + rs]
-            } else {
-                let head = a.len() - at;
-                rec[..head].copy_from_slice(&a[at..]);
-                rec[head..].copy_from_slice(&b[..rs - head]);
-                &rec
-            };
-            if self.is_reset(r) {
-                return Some(i);
-            }
-        }
-        None
     }
 }
 
@@ -1316,7 +1269,7 @@ impl Session {
         };
         let ext = match &opts.raw_ext {
             Some(e) => raw::check_extension(e).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?,
-            None => raw::default_extension(d).expect("a packet descriptor"),
+            None => raw::default_extension(d),
         };
         let file = format!("source-{}.{ext}", self.next);
         let scratch = raw::Scratch::create(opts.decoded_root.as_deref())?;
@@ -1457,16 +1410,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut session = Session::create(dir.path()).unwrap();
         let src = session.add_source(Endpoint::Tcp(addr.to_string()), Some(&desc()), &Options::default()).unwrap();
+        let _keep = src.scratch();
         let h = src.wait();
         let path = h.files[0].clone();
         sender.join().unwrap();
         assert_eq!((h.records_in, h.records_written, h.records_dropped), (100_000, 100_000, 0), "{h:?}");
         assert_eq!((h.sequence_missing, h.sequence_repeated, h.malformed_bytes, h.error.as_deref()), (0, 0, 0, None));
         assert!(h.ended && h.ring_high_water_bytes > 0 && h.ring_high_water_bytes <= h.ring_bytes);
-        assert_eq!(body(&path), sent);
+        assert_eq!(std::fs::read(&path).unwrap(), sent, "the bytes as received (owner, Dec 1: always raw)");
+        assert_eq!(body(&h.decoded[0]), sent, "the live view's records");
         let json: serde_json::Value =
             serde_json::from_slice(&std::fs::read(session.dir().join("session.json")).unwrap()).unwrap();
-        assert_eq!(json["sources"][0]["files"][0], "source-1.tlm");
+        assert_eq!(json["sources"][0]["files"][0], "source-1.bin");
+        // the session's copy of the descriptor names the file, so it reopens like any file of its kind
+        let rec = tlmbench_decode::open(&path, &Default::default()).unwrap();
+        assert_eq!(rec.info().samples, 100_000);
+        assert_eq!(rec.value_at(1, 99_999, &Default::default()), 99_999.0 * 0.5);
         assert!(session.dir().file_name().unwrap().to_str().unwrap().starts_with("session-20"));
     }
 
@@ -1501,7 +1460,7 @@ mod tests {
         assert_eq!(h.ring_bytes as usize % 8, 3, "the ring's size must not be a multiple of the 8-byte record");
         assert_eq!((h.records_in, h.records_written, h.records_dropped), (200_000, 200_000, 0), "{h:?}");
         assert_eq!((h.sequence_missing, h.sequence_repeated, h.malformed_bytes, h.error.as_deref()), (0, 0, 0, None));
-        assert_eq!(body(&path), sent);
+        assert_eq!(std::fs::read(&path).unwrap(), sent);
     }
 
     /// Reconnect (D-live-11): the sender drops the link twice, once mid-record; the source connects again each time,
@@ -1540,7 +1499,8 @@ mod tests {
         let h = src.stop();
         assert_eq!((h.records_written, h.reconnects, h.malformed_bytes), (3000, 2, 3), "{h:?}");
         assert!(h.ended && !h.reconnecting && h.error.is_none() && h.files.len() == 1, "{h:?}");
-        assert_eq!(body(&h.files[0]), records(0..3000));
+        // one file, the frames whole: the third of a record the link dropped in is left out (counted above)
+        assert_eq!(std::fs::read(&h.files[0]).unwrap(), records(0..3000));
 
         // without Reconnect the first drop ends it
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1555,10 +1515,11 @@ mod tests {
         assert_eq!((h.records_written, h.reconnects, h.ended), (10, 0, true));
     }
 
-    /// A device that resets its clock (owner, W4 Nov 22): when a socket's time goes back by more than a second the
-    /// source starts its next part, so a live chart keeps drawing; a smaller step back stays in the part (held).
+    /// A device that resets its clock: its time going back no longer starts a part (owner, Dec 1, replacing W4 Nov
+    /// 22): the connection's bytes are one file, and the live view's records one part, the time held where it goes
+    /// back, as the file reopens.
     #[test]
-    fn a_clock_reset_starts_the_next_part() {
+    fn a_clock_reset_stays_in_one_file() {
         let mut d = desc();
         d.sequence = None;
         d.fields[0].name = "t".into();
@@ -1588,15 +1549,8 @@ mod tests {
         }
         sender.join().unwrap();
         let h = src.stop();
-        assert_eq!(h.files.len(), 2, "{h:?}");
-        let part = |p: &Path| {
-            let bytes = std::fs::read(p).unwrap();
-            let (start, _) = reference::read_header(&bytes).unwrap();
-            bytes[start..].to_vec()
-        };
-        assert_eq!(part(&h.files[0]), first, "the step back of half a second stays in the first part");
-        assert_eq!(part(&h.files[1]), second, "the reset starts the second");
-        assert!(h.files[1].file_name().unwrap().to_str().unwrap().ends_with("-2.tlm"));
+        assert_eq!((h.files.len(), h.decoded.len(), h.records_written), (1, 1, 4000), "{h:?}");
+        assert_eq!(std::fs::read(&h.files[0]).unwrap(), [first, second].concat());
     }
 
     #[test]
@@ -1607,6 +1561,7 @@ mod tests {
         drop(probe);
         let opts = Options { idle_end: Some(Duration::from_millis(300)), ..Options::default() };
         let src = Source::start(Endpoint::Udp(addr.to_string()), Some(&desc()), &dir.path().join("u"), &opts).unwrap();
+        let _keep = src.scratch();
         thread::sleep(Duration::from_millis(100));
         let out = UdpSocket::bind("127.0.0.1:0").unwrap();
         // 0..10, then 15..20 (5 lost), then 17 again, plus 3 stray bytes
@@ -1644,6 +1599,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let ep: Endpoint = format!("serial://{name}?baud=115200").parse().unwrap();
         let src = Source::start(ep, Some(&desc()), &dir.path().join("s"), &Options::default()).unwrap();
+        let _keep = src.scratch();
         thread::sleep(Duration::from_millis(300)); // the port is open and raw before anything is sent
         assert!(src.health().error.is_none(), "{:?}", src.health().error);
         // SAFETY: master is an open descriptor from openpty, owned by this File from here on
@@ -1670,14 +1626,16 @@ mod tests {
             (20_000, 0, 0, &None),
             "{h:?}"
         );
-        assert_eq!(body(&h.files[0]), sent);
+        assert_eq!(std::fs::read(&h.files[0]).unwrap(), sent);
     }
 
     #[test]
     fn a_missing_serial_port_says_so() {
         let dir = tempfile::tempdir().unwrap();
         let ep: Endpoint = "serial:///dev/tlmbench-no-such-port".parse().unwrap();
-        let h = Source::start(ep, Some(&desc()), &dir.path().join("s"), &Options::default()).unwrap().wait();
+        let src = Source::start(ep, Some(&desc()), &dir.path().join("s"), &Options::default()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert!(
             h.ended && h.error.as_deref().is_some_and(|e| e.contains("couldn't open /dev/tlmbench-no-such-port")),
             "{h:?}"

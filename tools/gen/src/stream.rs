@@ -221,7 +221,19 @@ pub fn verify(path: &Path, seed: u64, rate: u64, expect: Option<u64>) -> io::Res
     let mut f = BufReader::with_capacity(8 << 20, File::open(path)?);
     let mut head = vec![0u8; 64 << 10];
     let n = f.get_mut().read(&mut head)?;
-    let (start, d) = reference::read_header(&head[..n]).map_err(|e| io::Error::other(e.to_string()))?;
+    let head = &head[..n];
+    // a live recording is raw (owner, Dec 1): a tailed log's bytes as read, or the frames as received with the
+    // session's copy of their descriptor beside them; a .tlm is the reference format
+    let (start, d) = if head.starts_with(reference::MAGIC) {
+        reference::read_header(head).map_err(|e| io::Error::other(e.to_string()))?
+    } else if head.starts_with(b"time_s") {
+        return verify_csv(path, seed, rate, expect);
+    } else {
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let toml = path.with_file_name(".tlmbench").join("decoders").join(format!("{stem}.toml"));
+        let text = std::fs::read_to_string(&toml).map_err(|e| io::Error::other(format!("{}: {e}", toml.display())))?;
+        (0, Descriptor::parse(&text).map_err(|e| io::Error::other(e.to_string()))?)
+    };
     let channels = d.fields.len() - 1;
     if let TimeSpec::Field { .. } = d.time {
         return verify_tailed(path, start, &d, seed, rate, expect);
@@ -242,6 +254,31 @@ pub fn verify(path: &Path, seed: u64, rate: u64, expect: Option<u64>) -> io::Res
         want.clear();
         record(&mut sig, records, &mut vals, &mut want);
         if first_bad.is_none() && rec != want {
+            first_bad = Some(records);
+        }
+        records += 1;
+    }
+    let ok = first_bad.is_none() && expect.is_none_or(|e| e == records);
+    println!(
+        "{}",
+        serde_json::json!({ "records": records, "expected": expect, "first_mismatch": first_bad, "ok": ok })
+    );
+    Ok(ok)
+}
+
+/// [`verify`] for a raw recording of a tailed --append file: its header line, then rows 0, 1, 2… exactly as appended
+/// (a row cut short at the end, by a truncation, isn't counted).
+fn verify_csv(path: &Path, seed: u64, rate: u64, expect: Option<u64>) -> io::Result<bool> {
+    let text = std::fs::read(path)?;
+    let mut lines = text.split_inclusive(|b| *b == b'\n');
+    let header = lines.next().unwrap_or_default();
+    let channels = header.iter().filter(|b| **b == b',').count();
+    let (mut sig, mut vals, mut row) = (Signal::new(seed, channels, rate), vec![0f32; channels], Vec::new());
+    let (mut records, mut first_bad): (u64, Option<u64>) = (0, None);
+    for line in lines.filter(|l| l.ends_with(b"\n")) {
+        row.clear();
+        csv_row(&mut sig, records, rate, &mut vals, &mut row);
+        if first_bad.is_none() && line != &row[..] {
             first_bad = Some(records);
         }
         records += 1;

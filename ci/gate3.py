@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Gate 3 (4M samples/s with no drops), the core alone: `tlmbench-gen --send` streams to `tlmbench record` on
-localhost, and the recording is then checked against the sender record by record (`tlmbench-gen --verify`).
+localhost, and the recording (raw since Dec 1: the bytes as received, read back through the session's copy of the
+descriptor) is then checked against the sender record by record (`tlmbench-gen --verify`).
 
 Two shapes of 4M f32 samples/s each, 60 s apiece (docs/design.md, Roadmap): 4 channels at 1 MHz and 32 at 125 kHz,
 over TCP (gated) and UDP (reported: localhost UDP can lose datagrams in the kernel before the app sees them, and
@@ -88,7 +89,9 @@ def run_one(bins, transport, channels, rate, seconds, work):
         "sent": sent.get("sent"),
         "received": h.get("records_in"),
         "recorded": h.get("records_written"),
-        "dropped_by_ring": h.get("records_dropped"),
+        # recordings are raw (owner, Dec 1): the capture's ring drops bytes, the decoder's never drops records
+        "dropped_by_ring": (h.get("records_dropped") or 0) + (h.get("bytes_dropped") or 0),
+        "bytes_dropped": h.get("bytes_dropped"),
         "sequence_missing": h.get("sequence_missing"),
         "sequence_repeated": h.get("sequence_repeated"),
         "verified": verified,

@@ -9,6 +9,10 @@
 //! When the file is truncated or replaced (log rotation), the rest of the old file is read, and the new one starts
 //! the recording's next part, read from its top, its schema found again. A row cut short by the rotation is left out
 //! and counted; so is anything written and truncated away between two reads (at most about 20 ms of it).
+//!
+//! The recording is the bytes as read (owner, Dec 1: recordings are always raw), a part per file at the path:
+//! `source-N.<ext>`, then `source-N-2.<ext>`… under the file's own extension, so each reopens as the file would. The
+//! records above are what the live view follows, decoded beside it (see [`RawParts`]).
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -22,7 +26,56 @@ use tlmbench_decode::csv::{self, Schema, TimeColumn};
 use tlmbench_decode::descriptor::{DType, Descriptor, Endian, Field, SCHEMA, TimeSpec, TimeUnit};
 use tlmbench_decode::reference;
 
-use crate::{Options, Ring};
+use crate::{Options, Parts, Ring};
+
+/// A followed file's recording: the bytes as read, a part per file at the path (`<base>.<ext>`, `<base>-2.<ext>`…),
+/// each created with its first bytes.
+#[derive(Debug)]
+pub(crate) struct RawParts {
+    base: std::path::PathBuf,
+    ext: String,
+    file: Option<File>,
+    /// The next bytes start a new part (a new file at the path).
+    fresh: bool,
+}
+
+impl RawParts {
+    pub(crate) fn new(base: std::path::PathBuf, ext: String) -> RawParts {
+        RawParts { base, ext, file: None, fresh: true }
+    }
+
+    /// Another file is at the path now (rotated or truncated): its bytes go to the next part.
+    fn next(&mut self) {
+        self.fresh = true;
+    }
+
+    fn write(&mut self, bytes: &[u8], parts: &Parts) -> io::Result<()> {
+        use std::io::Write;
+        if self.fresh {
+            if let Some(f) = self.file.take() {
+                f.sync_data()?;
+            }
+            let mut raw = parts.raw.lock().unwrap();
+            let stem = self.base.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let name = match raw.len() {
+                0 => format!("{stem}.{}", self.ext),
+                n => format!("{stem}-{}.{}", n + 1, self.ext),
+            };
+            let path = self.base.with_file_name(name);
+            self.file = Some(std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?);
+            raw.push(path);
+            self.fresh = false;
+        }
+        self.file.as_mut().expect("opened above").write_all(bytes)
+    }
+
+    pub(crate) fn finish(self) -> io::Result<()> {
+        match self.file {
+            Some(f) => f.sync_data(),
+            None => Ok(()),
+        }
+    }
+}
 
 const TICK: Duration = Duration::from_millis(20);
 /// Read at most this much at a time, so records reach the ring while a large file is still being read.
@@ -74,7 +127,13 @@ struct Open {
     parser: Parser,
 }
 
-pub(crate) fn follow(path: &Path, ring: &mut Ring, stop: &AtomicBool, opts: &Options) -> io::Result<()> {
+pub(crate) fn follow(
+    path: &Path,
+    ring: &mut Ring,
+    stop: &AtomicBool,
+    opts: &Options,
+    sink: &mut RawParts,
+) -> io::Result<()> {
     let mut cur: Option<Open> = None;
     let mut buf = vec![0u8; READ];
     let mut idle_since = Instant::now();
@@ -84,6 +143,7 @@ pub(crate) fn follow(path: &Path, ring: &mut Ring, stop: &AtomicBool, opts: &Opt
                 Ok(file) => {
                     let id = identity(&file)?;
                     cur = Some(Open { file, id, offset: 0, parser: Parser::new(path) });
+                    sink.next();
                     idle_since = Instant::now();
                 }
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {
@@ -100,6 +160,7 @@ pub(crate) fn follow(path: &Path, ring: &mut Ring, stop: &AtomicBool, opts: &Opt
         if n > 0 {
             open.offset += n as u64;
             ring.counters.bytes_in.fetch_add(n as u64, Ordering::Relaxed);
+            sink.write(&buf[..n], ring.parts)?;
             open.parser.feed(&buf[..n], ring);
             idle_since = Instant::now();
             continue;
@@ -115,6 +176,7 @@ pub(crate) fn follow(path: &Path, ring: &mut Ring, stop: &AtomicBool, opts: &Opt
             if now.is_some_and(|(id, _)| id == open.id) {
                 open.file.seek(SeekFrom::Start(0))?; // truncated in place: read it again from the top
                 (open.offset, open.parser) = (0, Parser::new(path));
+                sink.next();
             } else {
                 cur = None;
             }
@@ -398,7 +460,7 @@ mod tests {
 
     /// Each recorded part's records, read back: (descriptor, rows of f64 with the time first when there is one).
     fn parts(h: &Health) -> Vec<(Descriptor, Vec<Vec<f64>>)> {
-        h.files
+        h.decoded
             .iter()
             .map(|f| {
                 let bytes = std::fs::read(f).unwrap();
@@ -440,12 +502,18 @@ mod tests {
         let head = format!("time_s,count,volts [V],note\r\n{}", csv_rows(0, 1500, true));
         write(&csv, head.as_bytes());
         let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("source-1"), &opts()).unwrap();
+        let _keep = src.scratch();
         let rest = csv_rows(1500, 5000, true);
         for chunk in rest.as_bytes().chunks(997) {
             write(&csv, chunk);
             thread::sleep(Duration::from_millis(3));
         }
         let h = src.wait();
+        // the recording is the file's bytes as read, under its own extension: it reopens as the CSV does
+        assert_eq!(h.files[0].file_name().unwrap(), "source-1.csv");
+        assert_eq!(std::fs::read(&h.files[0]).unwrap(), std::fs::read(&csv).unwrap());
+        let reopened = tlmbench_decode::open(&h.files[0], &Default::default()).unwrap();
+        assert_eq!(reopened.info().samples, 5000);
         assert_eq!(
             (h.records_written, h.rows_skipped, h.rows_back_in_time, h.malformed_bytes, &h.error),
             (5000, 0, 0, 0, &None),
@@ -468,6 +536,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("later.csv");
         let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         thread::sleep(Duration::from_millis(100));
         write(&csv, b""); // exists, empty
         thread::sleep(Duration::from_millis(100));
@@ -485,6 +554,7 @@ mod tests {
         let csv = dir.path().join("log.csv");
         write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 100, false)).as_bytes());
         let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("source-1"), &opts()).unwrap();
+        let _keep = src.scratch();
         thread::sleep(Duration::from_millis(150));
         // truncated in place, times starting over
         std::fs::write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 30, false))).unwrap();
@@ -496,7 +566,11 @@ mod tests {
         let h = src.wait();
         let got = parts(&h);
         let names: Vec<_> = h.files.iter().map(|f| f.file_name().unwrap().to_str().unwrap().to_owned()).collect();
-        assert_eq!(names, ["source-1.tlm", "source-1-2.tlm", "source-1-3.tlm"], "{h:?}");
+        // a part per file at the path, each the bytes as read under the file's own extension (owner, Dec 1)
+        assert_eq!(names, ["source-1.csv", "source-1-2.csv", "source-1-3.csv"], "{h:?}");
+        assert_eq!(h.decoded.len(), 3);
+        let third = std::fs::read_to_string(&h.files[2]).unwrap();
+        assert_eq!(third, "time_s,count,volts [V],note,amps\n1.000,1,1.5,x,0.5\n2.000,2,2.5,y,0.25\n");
         assert_eq!(got.iter().map(|p| p.1.len()).collect::<Vec<_>>(), [100, 30, 2]);
         assert_eq!(got[1].1[0][0], 0.0, "times as written: the second part starts again at 0");
         assert_eq!(got[2].0.fields.len(), 4);
@@ -516,7 +590,9 @@ mod tests {
             }
         }
         write(&csv, text.as_bytes());
-        let h = Source::start(Endpoint::File(csv), None, &dir.path().join("s"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(csv), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert_eq!(
             (h.records_written, h.rows_back_in_time, h.rows_skipped, h.bytes_in),
             (20, 1, 1, text.len() as u64),
@@ -538,6 +614,7 @@ mod tests {
         let body: Vec<u8> = (0u32..5000).flat_map(|s| [s.to_le_bytes(), (s as f32).to_le_bytes()].concat()).collect();
         write(&path, &head[..10]); // even the header arrives in pieces
         let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         thread::sleep(Duration::from_millis(60));
         write(&path, &head[10..]);
         for chunk in body.chunks(333) {
@@ -563,6 +640,7 @@ mod tests {
         let body: Vec<u8> = (0u32..2000).flat_map(|s| [s.to_le_bytes(), (s as f32).to_le_bytes()].concat()).collect();
         write(&path, &head[..3]); // fewer bytes than the magic: undecided until more come
         let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         thread::sleep(Duration::from_millis(60));
         write(&path, &head[3..]);
         for chunk in body.chunks(500) {
@@ -578,6 +656,7 @@ mod tests {
         let log = dir.path().join("grow.log");
         write(&log, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 300, false)).as_bytes());
         let src = Source::start(Endpoint::File(log.clone()), None, &dir.path().join("t"), &opts()).unwrap();
+        let _keep = src.scratch();
         write(&log, csv_rows(300, 600, false).as_bytes());
         let h = src.wait();
         assert_eq!((h.records_written, h.malformed_bytes, &h.error), (600, 0, &None), "read as CSV: {h:?}");
@@ -593,6 +672,7 @@ mod tests {
             (0..400).map(|i| format!("{}.{:03},{},\"note {i},\nsecond line\"\n", i / 1000, i % 1000, i * 3)).collect();
         write(&csv, b"time_s,count,note\n");
         let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         // chunks of 7 bytes cut rows inside their quotes, often right after the quoted line end
         for chunk in rows.as_bytes().chunks(7) {
             write(&csv, chunk);
@@ -611,9 +691,10 @@ mod tests {
     #[test]
     fn a_file_that_never_appears_ends_the_source() {
         let dir = tempfile::tempdir().unwrap();
-        let h = Source::start(Endpoint::File(dir.path().join("never.csv")), None, &dir.path().join("s"), &opts())
-            .unwrap()
-            .wait();
+        let src =
+            Source::start(Endpoint::File(dir.path().join("never.csv")), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert!(h.ended && h.records_written == 0, "{h:?}");
         assert!(h.error.as_deref().is_some_and(|e| e.contains("never.csv doesn't exist")), "{h:?}");
     }
@@ -627,7 +708,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("folder.csv");
         std::fs::create_dir(&folder).unwrap();
-        let h = Source::start(Endpoint::File(folder), None, &dir.path().join("a"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(folder), None, &dir.path().join("a"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert!(h.ended && h.error.is_some() && h.records_written == 0, "{h:?}");
 
         let locked = dir.path().join("locked.csv");
@@ -636,7 +719,9 @@ mod tests {
         if File::open(&locked).is_ok() {
             return; // running as root: nothing is locked
         }
-        let h = Source::start(Endpoint::File(locked), None, &dir.path().join("b"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(locked), None, &dir.path().join("b"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert!(h.ended && h.error.as_deref().is_some_and(|e| e.contains("ermission")), "{h:?}");
     }
 
@@ -647,6 +732,7 @@ mod tests {
         let csv = dir.path().join("run.csv");
         write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 50, false)).as_bytes());
         let src = Source::start(Endpoint::File(csv), None, &dir.path().join("s"), &Options::default()).unwrap();
+        let _keep = src.scratch();
         let t = Instant::now();
         while src.records_written() < 50 {
             assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());
@@ -663,7 +749,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("cut.csv");
         write(&csv, b"t,v\n1,10\n2,20\n3,30");
-        let h = Source::start(Endpoint::File(csv), None, &dir.path().join("s"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(csv), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert_eq!((h.records_written, h.malformed_bytes, &h.error), (3, 0, &None), "{h:?}");
         assert_eq!(parts(&h)[0].1[2], [3e9, 30.0]);
     }
@@ -675,9 +763,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("short.dat");
         write(&path, b"abc");
-        let h = Source::start(Endpoint::File(path), None, &dir.path().join("s"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(path), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert_eq!((h.records_written, h.malformed_bytes, h.bytes_in), (0, 3, 3), "{h:?}");
-        assert!(h.error.is_none() && h.files.is_empty(), "{h:?}");
+        // recorded as read all the same: the bytes as they came
+        assert!(h.error.is_none() && h.decoded.is_empty(), "{h:?}");
+        assert_eq!(std::fs::read(&h.files[0]).unwrap(), b"abc");
     }
 
     /// A .tlm's header may arrive after the 16 bytes that say how long it is.
@@ -691,6 +783,7 @@ mod tests {
         assert!(head.len() > 20);
         write(&path, &head[..20]);
         let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         thread::sleep(Duration::from_millis(100));
         assert_eq!(src.records_written(), 0);
         write(&path, &head[20..]);
@@ -708,7 +801,9 @@ mod tests {
         let mut bytes = vec![b'x'; 12];
         bytes.extend_from_slice(&16u32.to_le_bytes());
         write(&path, &bytes);
-        let h = Source::start(Endpoint::File(path), None, &dir.path().join("s"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(path), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert!(h.ended && h.error.is_some() && h.records_written == 0, "{h:?}");
     }
 
@@ -718,7 +813,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("empty.csv");
         write(&path, b"\n\n\n");
-        let h = Source::start(Endpoint::File(path), None, &dir.path().join("s"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(path), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert!(h.ended && h.error.as_deref().is_some_and(|e| e.contains("no header")), "{h:?}");
         assert_eq!(h.records_written, 0);
     }
@@ -731,6 +828,7 @@ mod tests {
         let csv = dir.path().join("late-quotes.csv");
         write(&csv, b"time_s,count,note\n0.000,0,a\n0.001,1,b\n0.002,2,c\n");
         let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         let t = Instant::now();
         while src.records_written() < 3 {
             assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());
@@ -750,7 +848,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let iso = dir.path().join("iso.csv");
         write(&iso, b"when,v\n2024-01-01T00:00:00.000Z,1\n2024-01-01T00:00:00.500Z,2\n2024-01-01T00:00:01.000Z,3\n");
-        let h = Source::start(Endpoint::File(iso), None, &dir.path().join("a"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(iso), None, &dir.path().join("a"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert_eq!((h.records_written, &h.error), (3, &None), "{h:?}");
         let got = parts(&h);
         assert_eq!(got[0].0.time, TimeSpec::Field { field: "when".into(), unit: TimeUnit::Ns, t0_ns: 0 });
@@ -758,7 +858,9 @@ mod tests {
 
         let plain = dir.path().join("plain.csv");
         write(&plain, b"a,b\n5,2\n3,9\n8,1\n4,7\n");
-        let h = Source::start(Endpoint::File(plain), None, &dir.path().join("b"), &opts()).unwrap().wait();
+        let src = Source::start(Endpoint::File(plain), None, &dir.path().join("b"), &opts()).unwrap();
+        let _keep = src.scratch();
+        let h = src.wait();
         assert_eq!((h.records_written, &h.error), (4, &None), "{h:?}");
         let got = parts(&h);
         assert_eq!(got[0].0.time, TimeSpec::Index);
@@ -773,6 +875,7 @@ mod tests {
         let csv = dir.path().join("log.csv");
         write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 50, false)).as_bytes());
         let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         let t = Instant::now();
         while src.records_written() < 50 {
             assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());
@@ -795,6 +898,7 @@ mod tests {
         let csv = dir.path().join("skipped.csv");
         write(&csv, b"t,v\n1,10\n2,20\n3,30\n");
         let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let _keep = src.scratch();
         let t = Instant::now();
         while src.records_written() < 3 {
             assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());

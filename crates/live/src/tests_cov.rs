@@ -1,12 +1,12 @@
-//! Tests for the paths the first tests don't reach (coverage, R6c.3, Nov 26): refusals, errors, the writer's parts and
-//! clock resets on a ring filled by hand, the time watch for every type, a paused source, a connection that comes
+//! Tests for the paths the first tests don't reach (coverage, R6c.3, Nov 26): refusals, errors, the writer's parts on a
+//! ring filled by hand (a clock going back stays in one part: owner, Dec 1), a paused source, a connection that comes
 //! up late, UDP's idle end, and sessions. Each asserts what the source records or says, not that a line ran.
 
 use std::collections::VecDeque;
 use std::io::Write;
 use std::net::{TcpListener, UdpSocket};
 
-use tlmbench_decode::descriptor::{Bits, Field, TimeUnit};
+use tlmbench_decode::descriptor::TimeUnit;
 
 use super::*;
 use crate::tests_support::desc;
@@ -100,11 +100,11 @@ fn a_source_that_cannot_start_says_why() {
     let e = start(Endpoint::Tcp("127.0.0.1:1".into()), Some(&packets));
     assert!(e.to_string().contains("start_packets"), "{e}");
 
-    // the file of the source's one part exists already: nothing is overwritten
-    std::fs::write(dir.path().join("s.tlm"), b"mine").unwrap();
+    // the recording's file exists already: nothing is overwritten
+    std::fs::write(dir.path().join("s.bin"), b"mine").unwrap();
     let e = start(Endpoint::Tcp("127.0.0.1:1".into()), Some(&desc()));
     assert_eq!(e.kind(), ErrorKind::AlreadyExists);
-    assert_eq!(std::fs::read(dir.path().join("s.tlm")).unwrap(), b"mine");
+    assert_eq!(std::fs::read(dir.path().join("s.bin")).unwrap(), b"mine");
 }
 
 #[test]
@@ -226,6 +226,7 @@ fn a_paused_source_lets_the_frames_go_by() {
     let dir = tempfile::tempdir().unwrap();
     let src = Source::start(Endpoint::Tcp(addr.to_string()), Some(&desc()), &dir.path().join("s"), &Options::default())
         .unwrap();
+    let _keep = src.scratch();
     let (mut s, _) = listener.accept().unwrap();
     s.write_all(&records(0..5)).unwrap();
     until("the first five", || src.records_written() == 5);
@@ -240,7 +241,8 @@ fn a_paused_source_lets_the_frames_go_by() {
     let h = src.wait();
     assert_eq!((h.records_in, h.records_written, h.records_dropped), (10, 10, 0), "{h:?}");
     assert_eq!((h.sequence_missing, h.bytes_in), (5, 120), "the five let go are a gap: {h:?}");
-    assert_eq!(body(&h.files[0]), [records(0..5), records(10..15)].concat());
+    assert_eq!(std::fs::read(&h.files[0]).unwrap(), [records(0..5), records(10..15)].concat());
+    assert_eq!(body(&h.decoded[0]), [records(0..5), records(10..15)].concat());
 }
 
 /// A TCP source started before its device listens keeps trying until `connect_timeout`.
@@ -251,6 +253,7 @@ fn a_tcp_source_connects_when_the_device_comes_up_late() {
     let dir = tempfile::tempdir().unwrap();
     let opts = Options { connect_timeout: Duration::from_secs(10), ..Options::default() };
     let src = Source::start(Endpoint::Tcp(addr.clone()), Some(&desc()), &dir.path().join("s"), &opts).unwrap();
+    let _keep = src.scratch();
     thread::sleep(Duration::from_millis(350));
     assert!(src.health().error.is_none() && !src.health().ended, "still trying");
     let listener = TcpListener::bind(&addr).unwrap();
@@ -276,7 +279,9 @@ fn a_udp_port_in_use_ends_the_source_with_the_reason() {
     let taken = UdpSocket::bind("127.0.0.1:0").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let ep = Endpoint::Udp(taken.local_addr().unwrap().to_string());
-    let h = Source::start(ep, Some(&desc()), &dir.path().join("s"), &Options::default()).unwrap().wait();
+    let src = Source::start(ep, Some(&desc()), &dir.path().join("s"), &Options::default()).unwrap();
+    let _keep = src.scratch();
+    let h = src.wait();
     assert!(h.ended && h.error.is_some(), "{h:?}");
 }
 
@@ -288,6 +293,7 @@ fn a_udp_source_ends_when_it_goes_quiet() {
     let dir = tempfile::tempdir().unwrap();
     let opts = Options { idle_end: Some(Duration::from_millis(250)), ..Options::default() };
     let src = Source::start(Endpoint::Udp(addr.clone()), Some(&desc()), &dir.path().join("s"), &opts).unwrap();
+    let _keep = src.scratch();
     let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
     let mut sent = 0u64;
     while src.health().bytes_in == 0 {
@@ -326,34 +332,6 @@ fn kind(k: ErrorKind) -> io::Result<Vec<u8>> {
 }
 
 #[test]
-fn a_stream_read_goes_on_past_timeouts_and_stops_at_a_real_error() {
-    let (counters, parts) = (Counters::default(), Parts::default());
-    let (producer, mut consumer) = rtrb::RingBuffer::<u8>::new(1 << 12);
-    let mut ring = Ring { producer, rs: 8, cap: 1 << 12, pushed: 0, counters: &counters, parts: &parts, block: false };
-    let stop = AtomicBool::new(false);
-    let mut s = Script(VecDeque::from([
-        kind(ErrorKind::WouldBlock),
-        kind(ErrorKind::Interrupted),
-        kind(ErrorKind::TimedOut),
-        Ok(records(0..3)),
-        kind(ErrorKind::ConnectionReset),
-        Ok(records(3..4)),
-    ]));
-    let e = read_stream(&mut s, &mut ring, &stop).unwrap_err();
-    assert_eq!(e.kind(), ErrorKind::ConnectionReset);
-    assert_eq!((counters.records_in.load(Ordering::Relaxed), counters.bytes_in.load(Ordering::Relaxed)), (3, 24));
-    let got = consumer.read_chunk(24).unwrap();
-    assert_eq!(got.as_slices().0, records(0..3));
-    got.commit_all();
-
-    // a stream that ends part-way through a record counts the stray bytes
-    let mut s = Script(VecDeque::from([Ok(vec![1, 2, 3, 4, 5, 6, 7, 8, 9, 10])]));
-    read_stream(&mut s, &mut ring, &stop).unwrap();
-    assert_eq!(counters.malformed.load(Ordering::Relaxed), 2);
-    assert_eq!(counters.records_in.load(Ordering::Relaxed), 4);
-}
-
-#[test]
 fn a_packet_pump_goes_on_past_timeouts_and_stops_at_a_real_error() {
     let stop = AtomicBool::new(false);
     let mut s = Script(VecDeque::from([
@@ -386,12 +364,11 @@ struct Rig {
 }
 
 impl Rig {
-    fn new(d: &Descriptor, watch: bool) -> Rig {
+    fn new(d: &Descriptor) -> Rig {
         let dir = tempfile::tempdir().unwrap();
         let parts = Arc::new(Parts::default());
         let (producer, consumer) = rtrb::RingBuffer::<u8>::new(1 << 16);
         let mut writer = Writer::new(&dir.path().join("w"), consumer, parts.clone());
-        writer.watch = watch;
         writer.open(d).unwrap();
         Rig { dir, counters: Counters::default(), parts, producer, writer }
     }
@@ -443,21 +420,20 @@ fn ms_clock() -> Descriptor {
     d
 }
 
-/// A clock that goes back by more than a second, found part-way through a batch the writer takes at once: the
-/// records before it end the part, the rest start the next.
+/// A clock that goes back by more than a second no longer starts a part (owner, Dec 1: one file per connection): the
+/// records go on in the one file, as the raw recording reopens.
 #[test]
-fn a_reset_inside_a_batch_splits_it() {
+fn a_clock_going_back_stays_in_one_part() {
     let d = ms_clock();
-    let mut rig = Rig::new(&d, true);
+    let mut rig = Rig::new(&d);
     let sent = [records(0..2000), records(1500..2500), records(0..1000)].concat();
     let mut ring = rig.ring(8);
     ring.push(&sent);
     rig.counters.ended.store(true, Ordering::Release);
     rig.writer.run(&rig.counters).unwrap();
     let files = rig.parts.files.lock().unwrap().clone();
-    assert_eq!(files.len(), 2, "{files:?}");
-    assert_eq!(body(&files[0]), [records(0..2000), records(1500..2500)].concat());
-    assert_eq!(body(&files[1]), records(0..1000));
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert_eq!(body(&files[0]), sent);
     assert_eq!(rig.counters.written.load(Ordering::Relaxed), 4000);
 }
 
@@ -465,18 +441,8 @@ fn a_reset_inside_a_batch_splits_it() {
 #[test]
 fn a_part_that_cannot_be_opened_is_the_sources_error() {
     let d = ms_clock();
-    let mut rig = Rig::new(&d, true);
-    std::fs::write(rig.dir.path().join("w-2.tlm"), b"mine").unwrap();
-    let mut ring = rig.ring(8);
-    ring.push(&[records(0..2000), records(0..10)].concat());
-    rig.counters.ended.store(true, Ordering::Release);
-    let e = rig.writer.run(&rig.counters).unwrap_err();
-    assert_eq!(e.kind(), ErrorKind::AlreadyExists);
-    assert_eq!(rig.counters.written.load(Ordering::Relaxed), 2000);
-    assert_eq!(std::fs::read(rig.dir.path().join("w-2.tlm")).unwrap(), b"mine");
-
-    // the same from a queued part (a followed file that rotated)
-    let mut rig = Rig::new(&d, false);
+    // a queued part (a followed file that rotated)
+    let mut rig = Rig::new(&d);
     std::fs::write(rig.dir.path().join("w-2.tlm"), b"mine").unwrap();
     let mut ring = rig.ring(8);
     ring.push(&records(0..3));
@@ -486,149 +452,30 @@ fn a_part_that_cannot_be_opened_is_the_sources_error() {
     assert_eq!(rig.counters.written.load(Ordering::Relaxed), 3);
 }
 
-/// The same source, through a socket: the writer's error is in its health, and the stream still ends.
+/// Through a socket: a clock that goes back is recorded in the one raw file, and the live view's records stay in one
+/// part too.
 #[test]
-fn a_source_whose_next_part_cannot_be_opened_reports_it() {
+fn a_socket_whose_clock_goes_back_records_one_file() {
     let d = ms_clock();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("s-2.tlm"), b"mine").unwrap();
+    let sent = [records(0..2000), records(0..10)].concat();
+    let data = sent.clone();
     let sender = thread::spawn(move || {
         let (mut s, _) = listener.accept().unwrap();
-        s.write_all(&[records(0..2000), records(0..10)].concat()).unwrap();
+        s.write_all(&data).unwrap();
     });
-    let src =
-        Source::start(Endpoint::Tcp(addr.to_string()), Some(&d), &dir.path().join("s"), &Options::default()).unwrap();
+    let opts = Options { decoded_root: Some(dir.path().join("cache")), ..Options::default() };
+    let src = Source::start(Endpoint::Tcp(addr.to_string()), Some(&d), &dir.path().join("s"), &opts).unwrap();
+    let _keep = src.scratch();
+    let keep = src.scratch();
     let h = src.wait();
     sender.join().unwrap();
-    assert!(h.ended && h.error.as_deref().is_some_and(|e| e.contains("exist")), "{h:?}");
-    assert_eq!(h.files.len(), 1);
-}
-
-fn time_desc(dtype: DType, big: bool, unit: TimeUnit) -> Descriptor {
-    let mut d = desc();
-    d.sequence = None;
-    d.endian = if big { Endian::Big } else { Endian::Little };
-    let mut f: Field = d.fields[0].clone();
-    f.name = "t".into();
-    f.dtype = dtype;
-    f.offset = 0;
-    d.record_size = dtype.size();
-    d.fields = vec![f];
-    d.time = TimeSpec::Field { field: "t".into(), unit, t0_ns: 0 };
-    d
-}
-
-/// `values` encoded as `d`'s time field, one record each.
-fn encode(d: &Descriptor, values: &[f64]) -> Vec<u8> {
-    let dt = d.fields[0].dtype;
-    let big = d.endian == Endian::Big;
-    let mut out = Vec::new();
-    for &v in values {
-        let mut b = match dt {
-            DType::F32 => (v as f32).to_le_bytes().to_vec(),
-            DType::F64 => v.to_le_bytes().to_vec(),
-            _ => (v as i64).to_le_bytes()[..dt.size() as usize].to_vec(),
-        };
-        if big {
-            b.reverse();
-        }
-        out.extend(b);
-    }
-    out
-}
-
-/// The first reset in `values` as the writer finds it, for every way the ring could cut the bytes in two.
-fn reset_at(d: &Descriptor, values: &[f64]) -> Option<usize> {
-    let bytes = encode(d, values);
-    let rs = d.record_size as usize;
-    let mut found = None;
-    for cut in 0..=bytes.len() {
-        let mut w = TimeWatch::new(d).expect("a time field to watch");
-        let r = w.first_reset(&bytes[..cut], &bytes[cut..], rs);
-        assert!(found.is_none() || found == Some(r), "cut at {cut} gave {r:?}, other cuts {found:?}");
-        found = Some(r);
-    }
-    found.unwrap()
-}
-
-#[test]
-fn the_clock_watch_reads_every_kind_of_time_field() {
-    // 1000 ms back is not a reset, more is; a step back is held (the latest time stays)
-    for (dtype, big) in [
-        (DType::F32, false),
-        (DType::F32, true),
-        (DType::F64, false),
-        (DType::F64, true),
-        (DType::U16, false),
-        (DType::U32, true),
-        (DType::I16, true),
-        (DType::I32, false),
-        (DType::I64, true),
-        (DType::U64, false),
-    ] {
-        let d = time_desc(dtype, big, TimeUnit::Ms);
-        assert_eq!(reset_at(&d, &[5000.0, 5000.0, 4500.0, 6000.0, 6000.0]), None, "{dtype:?} big={big}");
-        assert_eq!(reset_at(&d, &[5000.0, 6000.0, 3000.0, 7000.0]), Some(2), "{dtype:?} big={big}");
-        assert_eq!(
-            reset_at(&d, &[5000.0, 6000.0, 5000.0, 6400.0, 5600.0, 0.0]),
-            Some(5),
-            "held at the latest: {dtype:?}"
-        );
-    }
-    // signed: the sign is read
-    let d = time_desc(DType::I16, false, TimeUnit::Ms);
-    assert_eq!(reset_at(&d, &[1000.0, -1000.0, 2000.0]), Some(1));
-    assert_eq!(reset_at(&d, &[-3000.0, -2500.0, -2000.0]), None);
-    // the unit decides what a second is
-    let d = time_desc(DType::U32, false, TimeUnit::Us);
-    assert_eq!(reset_at(&d, &[5_000_000.0, 4_500_000.0, 6_000_000.0]), None);
-    assert_eq!(reset_at(&d, &[5_000_000.0, 3_000_000.0]), Some(1));
-}
-
-#[test]
-fn the_clock_watch_reads_the_bits_of_a_packed_time() {
-    let mut d = time_desc(DType::U16, false, TimeUnit::Ms);
-    d.fields[0].bits = Some(Bits { shift: 4, width: 12 });
-    // the low 4 bits hold something else and are ignored: 0x0F, 0x1F... keep the time field's bits (value << 4)
-    let packed = |ms: u16, low: u16| f64::from((ms << 4) | low);
-    assert_eq!(reset_at(&d, &[packed(3000, 0xF), packed(3500, 0x0), packed(1000, 0x7)]), Some(2));
-    assert_eq!(reset_at(&d, &[packed(3000, 0x0), packed(3500, 0xF), packed(2900, 0x1)]), None);
-}
-
-#[test]
-fn a_counters_wrap_is_not_a_reset_but_a_big_step_back_is() {
-    let mut d = time_desc(DType::U8, false, TimeUnit::Ns);
-    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 100.0, wraps_at: None, t0_ns: 0 };
-    // 250 -> 3: a drop of 247 of a range of 256 is a wrap
-    assert_eq!(reset_at(&d, &[200.0, 250.0, 3.0, 40.0]), None);
-    // 100 -> 20: a drop of 80 ticks is 0.8 s at 100 Hz: held
-    assert_eq!(reset_at(&d, &[100.0, 20.0, 110.0]), None);
-    // 126 -> 0 is 1.26 s at 100 Hz and under half of the range: a reset
-    assert_eq!(reset_at(&d, &[10.0, 126.0, 0.0]), Some(2));
-    // a range that is given
-    let mut d = time_desc(DType::U16, false, TimeUnit::Ns);
-    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1000.0, wraps_at: Some(1000), t0_ns: 0 };
-    assert_eq!(reset_at(&d, &[900.0, 990.0, 5.0, 100.0]), None, "wraps at 1000");
-}
-
-#[test]
-fn some_times_cannot_be_watched() {
-    let mut d = desc();
-    d.time = TimeSpec::Index;
-    assert!(TimeWatch::new(&d).is_none(), "rows are numbered");
-    d.time = TimeSpec::Rate { rate_hz: 10.0, t0_ns: 0 };
-    assert!(TimeWatch::new(&d).is_none(), "a rate has no field");
-    let mut d = time_desc(DType::U16, false, TimeUnit::Ms);
-    d.time = TimeSpec::Field { field: "gone".into(), unit: TimeUnit::Ms, t0_ns: 0 };
-    assert!(TimeWatch::new(&d).is_none());
-    d.time = TimeSpec::Counter { field: "gone".into(), clock_hz: 1.0, wraps_at: None, t0_ns: 0 };
-    assert!(TimeWatch::new(&d).is_none());
-    // a 64-bit counter has no range to wrap in
-    let mut d = time_desc(DType::U64, false, TimeUnit::Ms);
-    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1.0, wraps_at: None, t0_ns: 0 };
-    assert!(TimeWatch::new(&d).is_none());
+    assert!(h.ended && h.error.is_none(), "{h:?}");
+    assert_eq!((h.files.len(), h.decoded.len(), h.records_written), (1, 1, 2010), "{h:?}");
+    assert_eq!(std::fs::read(&h.files[0]).unwrap(), sent);
+    drop(keep);
 }
 
 #[test]
@@ -700,7 +547,7 @@ fn a_session_makes_its_folder_and_keeps_the_sources_files() {
     session.update_files(0, &h.files).unwrap();
     let json: serde_json::Value =
         serde_json::from_slice(&std::fs::read(session.dir().join("session.json")).unwrap()).unwrap();
-    assert_eq!(json["sources"][0]["files"], serde_json::json!(["source-1.tlm"]));
+    assert_eq!(json["sources"][0]["files"], serde_json::json!(["source-1.bin"]));
     assert_eq!(json["sources"][0]["descriptor"], "test");
 
     // the files of a stopped source can be swapped for others
@@ -852,4 +699,27 @@ fn the_start_page_lists_recorded_sessions_newest_first_and_deletes_only_finished
     assert!(!list_sessions(&root)[0].recording);
     delete_session(&root, &dir).unwrap();
     assert!(list_sessions(&root).is_empty());
+}
+
+/// UDP is recorded as the datagrams' bytes, back to back (owner, Dec 1): a frame split across two datagrams is whole
+/// in the file and decoded whole, as the file reopens.
+#[test]
+fn a_frame_split_across_datagrams_is_whole_in_the_recording() {
+    let dir = tempfile::tempdir().unwrap();
+    let probe = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let addr = probe.local_addr().unwrap();
+    drop(probe);
+    let opts = Options { idle_end: Some(Duration::from_millis(300)), ..Options::default() };
+    let src = Source::start(Endpoint::Udp(addr.to_string()), Some(&desc()), &dir.path().join("u"), &opts).unwrap();
+    let _keep = src.scratch();
+    thread::sleep(Duration::from_millis(100));
+    let out = UdpSocket::bind("127.0.0.1:0").unwrap();
+    let sent = records(0..3);
+    for d in [&sent[..12], &sent[12..]] {
+        out.send_to(d, addr).unwrap();
+        thread::sleep(Duration::from_millis(20));
+    }
+    let h = src.wait();
+    assert_eq!((h.records_written, h.sequence_missing, h.malformed_bytes), (3, 0, 0), "{h:?}");
+    assert_eq!(std::fs::read(&h.files[0]).unwrap(), sent);
 }

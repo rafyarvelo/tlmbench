@@ -95,11 +95,10 @@ impl Drop for Scratch {
 }
 
 /// The extension a stream decoded by `d` is recorded raw with, by default: its first `files` pattern's (`*.bin`
-/// gives `bin`), else `bin`. None: `d` records `.tlm` (fixed-width frames, no `[packets]`).
-pub fn default_extension(d: &Descriptor) -> Option<String> {
-    d.packets.as_ref()?;
+/// gives `bin`), else `bin`. Every recording is raw (owner, Dec 1: "doing any translation is confusing").
+pub fn default_extension(d: &Descriptor) -> String {
     let own = d.files.iter().find_map(|p| p.rsplit_once('.').and_then(|(_, e)| check_extension(e).ok()));
-    Some(own.unwrap_or_else(|| "bin".into()))
+    own.unwrap_or_else(|| "bin".into())
 }
 
 /// A raw file's extension as typed (`.bin` or `bin`): letters, digits, `-` and `_`, at most 16, and not `tlm` (the
@@ -119,12 +118,16 @@ pub fn check_extension(ext: &str) -> Result<String, String> {
 }
 
 /// Writes the session's copy of `d` for its raw file `file` (in `session`): `.tlmbench/decoders/<stem>.toml`, its
-/// `files` naming that file alone, so the recording reopens through it wherever the folder goes.
+/// `files` naming that file alone, so the recording reopens through it wherever the folder goes. A stream has no file
+/// header: fixed-width frames are recorded back to back from the first byte.
 pub fn write_decoder(session: &Path, d: &Descriptor, file: &str) -> io::Result<PathBuf> {
     let dir = session.join(".tlmbench").join("decoders");
     std::fs::create_dir_all(&dir)?;
     let mut d = d.clone();
     d.files = vec![file.to_owned()];
+    if d.packets.is_none() {
+        d.header_size = 0;
+    }
     let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
     let path = dir.join(format!("{stem}.toml"));
     std::fs::write(&path, d.to_toml())?;
@@ -161,6 +164,8 @@ pub(crate) enum Decoding {
     Packets(packets::Demux),
     /// By a decoder plugin, into one source.
     Plugin(Arc<dyn DecoderPlugin>),
+    /// Fixed-width frames of this many bytes, read back to back as the file holds them, into one source.
+    Fixed(usize),
 }
 
 /// A packet type's end of the decoder: its ring's producer and size, its source's counters and parts, its record size.
@@ -191,18 +196,49 @@ pub(crate) fn start(
         done: AtomicBool::new(false),
     });
     let (mut producer, mut consumer) = rtrb::RingBuffer::<u8>::new(cap);
+    // fixed-width frames on a byte stream (TCP, serial) are kept aligned: only whole frames reach the file, so a frame
+    // cut short by a link that drops (the rest never comes) is left out and counted, and pausing or a full ring lets
+    // whole frames go. A datagram goes in whole or not at all.
+    let frame = match (&decoding, &endpoint) {
+        (Decoding::Fixed(rs), Endpoint::Tcp(_) | Endpoint::Serial { .. }) => Some(*rs),
+        _ => None,
+    };
+    let datagrams = matches!(endpoint, Endpoint::Udp(_));
     let fail_all = |all: &[Arc<Counters>], e: &dyn std::fmt::Display| all.iter().for_each(|c| c.fail(e));
 
     let ingest = {
         let (raw, all, stop, opts, endpoint) = (raw.clone(), all.clone(), stop.clone(), opts.clone(), endpoint.clone());
         thread::Builder::new().name(format!("ingest {endpoint}")).spawn(move || {
+            let pend = std::cell::RefCell::new(Vec::<u8>::new());
             let mut feed = |b: &[u8]| {
                 raw.bytes_in.fetch_add(b.len() as u64, Ordering::Relaxed);
+                let joined;
+                let b = match frame {
+                    Some(rs) => {
+                        let mut pend = pend.borrow_mut();
+                        pend.extend_from_slice(b);
+                        let whole = pend.len() / rs * rs;
+                        joined = pend.drain(..whole).collect::<Vec<u8>>();
+                        &joined[..]
+                    }
+                    None => b,
+                };
                 // a device's bytes are let go while every type is paused (a gap)
-                if all.iter().all(|c| c.paused.load(Ordering::Relaxed)) {
+                if b.is_empty() || all.iter().all(|c| c.paused.load(Ordering::Relaxed)) {
                     return;
                 }
-                let fit = b.len().min(producer.slots());
+                let room = producer.slots();
+                let fit = match frame {
+                    Some(rs) => b.len().min(room / rs * rs),
+                    None if datagrams => {
+                        if b.len() <= room {
+                            b.len()
+                        } else {
+                            0
+                        }
+                    }
+                    None => b.len().min(room),
+                };
                 if fit > 0 {
                     let mut chunk = producer.write_chunk(fit).expect("fits: checked against slots");
                     let (x, y) = chunk.as_mut_slices();
@@ -218,14 +254,26 @@ pub(crate) fn start(
             let r = match &endpoint {
                 Endpoint::Tcp(a) => linked(
                     |first| if first { connect_tcp(a, &stop, &opts) } else { connect_tcp_until(a, &stop, None) },
-                    |s| pump(s, &stop, &mut feed),
+                    |s| {
+                        let r = pump(s, &stop, &mut feed);
+                        cut_short(&mut pend.borrow_mut(), &all);
+                        r
+                    },
                     &stop,
                     &opts,
                     &held,
                 ),
-                Endpoint::Serial { port, baud } => {
-                    linked(|_| open_serial(port, *baud), |s| pump(&mut **s, &stop, &mut feed), &stop, &opts, &held)
-                }
+                Endpoint::Serial { port, baud } => linked(
+                    |_| open_serial(port, *baud),
+                    |s| {
+                        let r = pump(&mut **s, &stop, &mut feed);
+                        cut_short(&mut pend.borrow_mut(), &all);
+                        r
+                    },
+                    &stop,
+                    &opts,
+                    &held,
+                ),
                 Endpoint::Udp(a) => pump_udp(a, &stop, &opts, &mut feed),
                 Endpoint::File(_) | Endpoint::Replay(_) => Ok(()),
             };
@@ -286,6 +334,30 @@ pub(crate) fn start(
             let r = match decoding {
                 Decoding::Packets(mut demux) => follow(&raw, &mut |b| demux.feed(b, &mut rings)),
                 Decoding::Plugin(p) => follow_plugin(&raw, p.as_ref(), &mut rings[0], GROWTH_POLL, REDECODE_EVERY),
+                Decoding::Fixed(rs) => {
+                    // whole frames go on; a frame cut at the end waits for the rest, and what never comes is malformed
+                    let mut rest = Vec::with_capacity(rs);
+                    let r = follow(&raw, &mut |b| {
+                        let ring = &mut rings[0];
+                        ring.counters.bytes_in.fetch_add(b.len() as u64, Ordering::Relaxed);
+                        let mut b = b;
+                        if !rest.is_empty() {
+                            let take = (rs - rest.len()).min(b.len());
+                            rest.extend_from_slice(&b[..take]);
+                            b = &b[take..];
+                            if rest.len() < rs {
+                                return;
+                            }
+                            ring.push_always(&rest);
+                            rest.clear();
+                        }
+                        let whole = b.len() / rs * rs;
+                        ring.push_always(&b[..whole]);
+                        rest.extend_from_slice(&b[whole..]);
+                    });
+                    rings[0].counters.malformed.fetch_add(rest.len() as u64, Ordering::Relaxed);
+                    r
+                }
             };
             if let Err(e) = r {
                 fail_all(&all, &e);
@@ -296,6 +368,14 @@ pub(crate) fn start(
         })?
     };
     Ok((raw, vec![ingest, capture, decode]))
+}
+
+/// A link ended with part of a frame: the rest never comes, so it is left out of the recording and counted.
+fn cut_short(pend: &mut Vec<u8>, all: &[Arc<Counters>]) {
+    if let Some(c) = all.first() {
+        c.malformed.fetch_add(pend.len() as u64, Ordering::Relaxed);
+    }
+    pend.clear();
 }
 
 /// Reads the raw file as the capture writes it, handing each new piece to `feed`, until the capture is done and
@@ -594,13 +674,13 @@ fields = [
 
     #[test]
     fn the_extension_defaults_to_the_descriptors_own_and_refuses_what_cannot_be_one() {
-        assert_eq!(default_extension(&beacon()).as_deref(), Some("bcn"));
+        assert_eq!(default_extension(&beacon()), "bcn");
         let mut d = beacon();
         d.files = vec!["beacon_*".into(), "*.dat".into()];
-        assert_eq!(default_extension(&d).as_deref(), Some("dat"), "the first pattern with an extension");
+        assert_eq!(default_extension(&d), "dat", "the first pattern with an extension");
         d.files.clear();
-        assert_eq!(default_extension(&d).as_deref(), Some("bin"));
-        assert_eq!(default_extension(&crate::tests_support::desc()), None, "fixed-width frames record .tlm");
+        assert_eq!(default_extension(&d), "bin");
+        assert_eq!(default_extension(&crate::tests_support::desc()), "bin", "fixed-width frames are raw too");
 
         assert_eq!(check_extension(" .Raw ").unwrap(), "Raw");
         assert_eq!(check_extension("pkt_2-b").unwrap(), "pkt_2-b");
