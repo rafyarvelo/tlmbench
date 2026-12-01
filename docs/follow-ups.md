@@ -183,3 +183,9 @@ deleted at the release tag (R8).
   chart", "New table") so five actions fit one row of the default 300 px sidebar. One pane each, Remove from every
   pane and Derive… across a tab's files stay in the selection's right-click menu. For the design's Explorer section
   (selection).
+- **Dec 1, a new set runs on the open file (owner).** A set made with **+ New set** (or Add check…, Check against
+  limits…) while a file is open starts with the editor's **This file** ticked, and saving attaches it to that file
+  under its saved name (before, + New set left it unattached, so it never ran; Add check… attached it as the editor
+  opened, even when cancelled). Untick to save it unattached; with no file open nothing changes. A Checks pane with no
+  channels now also lists, under its sets, the sets not running on this file with **Run here**, as the sidebar does.
+  For the design's Rules and checks section (where a set runs) and the Checks pane view.

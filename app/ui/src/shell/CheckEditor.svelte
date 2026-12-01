@@ -147,7 +147,8 @@
   }
 
   // ----- attaching -----
-  const attachedFile = $derived(ed && ui.path ? (settings.checkAttach.files[ui.path] ?? []).includes(ed.was ?? ed.set.name) : false);
+  /** A set's "This file": a saved set's attachment, or for a new one whether saving attaches it (ticked when made with a file open). */
+  const attachedFile = $derived(ed && ui.path ? (ed.was ? (settings.checkAttach.files[ui.path] ?? []).includes(ed.was) : ed.file === ui.path) : false);
   const attachedLayout = $derived(ed && layout ? (settings.checkAttach.layouts[layout] ?? []).includes(ed.was ?? ed.set.name) : false);
   function attach(kind: 'files' | 'layouts', key: string, on: boolean) {
     const name = ed!.was ?? ed!.set.name;
@@ -239,7 +240,7 @@
   async function save() {
     if (!ed || saving) return;
     saving = true;
-    const err = await actions.checkSave($state.snapshot(ed.set), ed.was);
+    const err = await actions.checkSave($state.snapshot(ed.set), ed.was, ed.was ? null : ed.file);
     saving = false;
     if (err) error = err;
     else close();
@@ -286,7 +287,7 @@
         <div class="ckatt">
           <label class="radio"><input type="checkbox" data-sany bind:checked={ed.set.runs_on_any_file} /><span>Run on every file with these channels</span></label>
           {#if !ed.set.runs_on_any_file}
-            {#if ui.path}<label class="radio"><input type="checkbox" data-sfile checked={attachedFile} onchange={(e) => attach('files', ui.path, e.currentTarget.checked)} /><span>This file</span></label>{/if}
+            {#if ui.path}<label class="radio"><input type="checkbox" data-sfile checked={attachedFile} onchange={(e) => (ed.was ? attach('files', ui.path, e.currentTarget.checked) : (ed.file = e.currentTarget.checked ? ui.path : null))} /><span>This file</span></label>{/if}
             {#if layout}<label class="radio"><input type="checkbox" data-slayout checked={attachedLayout} onchange={(e) => attach('layouts', layout, e.currentTarget.checked)} /><span>Whenever the layout {layout} is in front</span></label>{/if}
           {/if}
           <span class="hint">Runs where it's attached; a check whose channel is missing says "can't run".</span>

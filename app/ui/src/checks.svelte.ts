@@ -110,7 +110,16 @@ export const checks = $state({
   /** The selected row (`set/index`). */
   sel: null as string | null,
   /** The editor: the set being edited (a copy), its original name, and the row to focus. */
-  editor: null as null | { set: CheckSet; was: string | null; focus: number; cats: boolean; /** fill it from the file's limits as it opens (Check against limits…) */ fromLimits?: boolean },
+  editor: null as null | {
+    set: CheckSet;
+    was: string | null;
+    focus: number;
+    cats: boolean;
+    /** fill it from the file's limits as it opens (Check against limits…) */
+    fromLimits?: boolean;
+    /** A new set's "This file": the file it is attached to when saved (the file open as it was made; owner, Dec 1). */
+    file?: string | null;
+  },
   /** The folder run's dialog. */
   folder: false,
   /** A folder run's grid cell that was clicked: once its file is open and has run, go to the first violation in that group. */

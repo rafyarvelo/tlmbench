@@ -74,7 +74,7 @@ A quick start: right-click a channel and choose **Add check…** or **Mark when�
 In the editor choose any of:
 
 - **Run on every file with these channels.** Files where nothing can run don't show it. Where only some groups can run, those run and the rest are folded into "N checks can't run here".
-- **This file**.
+- **This file**. A new set made while a file is open starts with this ticked, so it runs on that file once saved; untick it to save the set without attaching it.
 - **Whenever the layout … is in front**.
 
 An import profile can also name sets, so every file with that CSV header runs them (in the import dialog: **Rules and checks that run on them**). In the panel, a set that isn't running on the open file is listed under **Not running on this file**, with **Run here**; for a set you attached to the file, **Stop** takes it off.
@@ -88,7 +88,7 @@ The panel shows the sets that run on the open file: set, then groups, then rows.
 - Double-click a row, or press the pencil on a set, to edit it. Right-click a row for **Edit this check**, **Select** and the channel actions.
 - In a tab with several files each file has its own folding row with its slot number and a badge.
 
-Results appear in other places too: a count badge on the file's Explorer row and its tab (it flashes when a check starts failing while live), a red dot on channels a failing check reads, each violation as an event in the charts, the overview and the Events panel, and a gauge card that says "✗ check" while the time it reads falls inside a violation. A **Checks** pane view shows the same summary as a pane, so a layout can carry it; with channels in the pane it shows only the checks that read them.
+Results appear in other places too: a count badge on the file's Explorer row and its tab (it flashes when a check starts failing while live), a red dot on channels a failing check reads, each violation as an event in the charts, the overview and the Events panel, and a gauge card that says "✗ check" while the time it reads falls inside a violation. A **Checks** pane view shows the same summary as a pane, so a layout can carry it; with channels in the pane it shows only the checks that read them; with none, it also lists the sets not running on this file, each with **Run here**.
 
 Results are cached by the file's contents and the set's version. On a read-only folder nothing is written next to the recordings.
 

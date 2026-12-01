@@ -1,11 +1,14 @@
 <!-- The Checks pane view: what the rules and checks found on the open file, as a pane, so a layout can carry it. With
      channels in the pane it shows only the checks that read them; with none, every set that ran, by group. It keeps its
      height (the grip under it) and scrolls; a set or a group folds to a line with its counts, kept with the pane (owner,
-     Nov 29: it grew too tall for many checks). -->
+     Nov 29: it grew too tall for many checks). With no channels it also lists the sets not running on this file, each
+     with Run here, as the sidebar does (owner, Dec 1). -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
-  import { checks, ICONCH, outcomeText, WORD } from '../checks.svelte';
+  import { checks, ICONCH, outcomeText, setsFor, WORD } from '../checks.svelte';
+  import { setSetting, settings } from '../settings.svelte';
   import { setFold, stack } from '../stack.svelte';
+  import { tabs } from '../tabs.svelte';
   import { actions, ui } from '../ui.svelte';
 
   let { i }: { i: number } = $props();
@@ -27,6 +30,14 @@
       .filter((x) => x.rows.length),
   );
   const fold = $derived(new Set(stack.panes[i]?.fold ?? []));
+  /** The file the pane reports on (a tab of several: the one Checks shows), and the sets not running on it. */
+  const cpath = $derived(cur ? cur.path : ui.path);
+  const layout = $derived(tabs.list.find((t) => t.key === tabs.active)?.ws ?? null);
+  const idle = $derived(ui.path && !names.length ? checks.sets.filter((s) => !setsFor(cpath, layout).includes(s)) : []);
+  function runHere(set: string) {
+    const A = settings.checkAttach;
+    setSetting('checkAttach', { ...A, files: { ...A.files, [cpath]: [...new Set([...(A.files[cpath] ?? []), set])] } });
+  }
   /** A folded heading's line: how many of its checks failed, warned, passed or couldn't run. */
   function counts(rows: { o?: { verdict: string } }[]): string {
     const n = (v: string) => rows.filter((x) => (x.o?.verdict ?? 'na') === v).length;
@@ -39,7 +50,7 @@
   {#if !ui.path}
     <p class="note">Open a recording to see its checks.</p>
   {:else if !shown.length}
-    <p class="note">{names.length ? 'No checks use these channels.' : 'No checks ran on this file. Attach a set in Rules & checks.'}</p>
+    <p class="note">{names.length ? 'No checks use these channels.' : idle.length ? 'No checks ran on this file.' : 'No checks ran on this file. Attach a set in Rules & checks.'}</p>
   {/if}
   {#each shown as { set, r, rows } (set.name)}
     {@const sk = `s:${set.name}`}
@@ -65,6 +76,14 @@
       {/if}
     </section>
   {/each}
+  {#if idle.length}
+    <div class="cpother" data-cpother>
+      <div class="muted cpot">Not running on this file</div>
+      {#each idle as s (s.name)}
+        <div class="cpos" data-cpidle={s.name}><span>{s.name}</span><button class="linkbtn" data-cprun={s.name} onclick={() => runHere(s.name)}>Run here</button></div>
+      {/each}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -108,6 +127,20 @@
   }
   .note {
     color: var(--fg-muted);
+  }
+  .cpother {
+    margin: 8px 4px 0;
+    font-size: 11.5px;
+  }
+  .cpot {
+    margin-bottom: 2px;
+    font-size: 11px;
+  }
+  .cpos {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 26px;
   }
   .cpg {
     margin: 4px 0 2px;

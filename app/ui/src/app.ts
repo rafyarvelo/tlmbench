@@ -3994,7 +3994,7 @@ async function runChecks(): Promise<void> {
 }
 
 /** Keeps a set (a new one, or an edit; `was` is its name before) and runs everything again. */
-async function checkSetSave(set: CheckSet, was: string | null): Promise<string | null> {
+async function checkSetSave(set: CheckSet, was: string | null, file?: string | null): Promise<string | null> {
   const name = set.name.trim();
   if (!name) return 'A set needs a name';
   if (checks.sets.some((s) => s.name === name && s.name !== was)) return `There's already a set called ${name}`;
@@ -4007,6 +4007,11 @@ async function checkSetSave(set: CheckSet, was: string | null): Promise<string |
     const A = settings.checkAttach;
     const swap = (m: Record<string, string[]>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.map((n) => (n === was ? name : n))]));
     setSetting('checkAttach', { files: swap(A.files), layouts: swap(A.layouts) });
+  }
+  // a new set made while a file is open runs on it from the start, unless the person unticked This file (owner, Dec 1)
+  if (!was && file && !set.runs_on_any_file) {
+    const A = settings.checkAttach;
+    setSetting('checkAttach', { ...A, files: { ...A.files, [file]: [...new Set([...(A.files[file] ?? []), name])] } });
   }
   await loadCheckSets();
   checks.runs = {};
@@ -4206,7 +4211,8 @@ function checkEditor(name: string | null, focus = -1, rule = false, fromLimits =
   const found = name ? checks.sets.find((s) => s.name === name) : null;
   const fresh = fromLimits && !checks.sets.some((s) => s.name === 'Limits') ? 'Limits' : 'New set';
   const set = found ? structuredClone(plain(found)) : newSet(rule ? EVENT_RULES : fresh);
-  checks.editor = { set, was: found?.name ?? null, focus, cats: false, fromLimits: !found && fromLimits };
+  // a new set made while a file is open starts attached to it ("This file" ticked; owner, Dec 1)
+  checks.editor = { set, was: found?.name ?? null, focus, cats: false, fromLimits: !found && fromLimits, file: found ? null : ui.path || null };
 }
 
 /** Save as rule on a table's filter: its tests as a new rule in Event rules, opened in the editor (S5.3-14). */
@@ -4250,8 +4256,7 @@ function checkFor(ch: number, rule: boolean): void {
     checks.editor = { set, was: checks.sets.some((s) => s.name === EVENT_RULES) ? EVENT_RULES : null, focus: set.check.length - 1, cats: false };
   } else {
     const set = { ...newSet(`${name} checks`), runs_on_any_file: false, check: [row] };
-    checks.editor = { set, was: null, focus: 0, cats: false };
-    setSetting('checkAttach', { ...settings.checkAttach, files: { ...settings.checkAttach.files, [f.info.path]: [...(settings.checkAttach.files[f.info.path] ?? []), set.name] } });
+    checks.editor = { set, was: null, focus: 0, cats: false, file: ui.path || f.info.path };
   }
 }
 

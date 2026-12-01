@@ -226,7 +226,8 @@ export const actions = {
   /** Rules & checks: keep a set (the name it had before, for an edit; an error to show, or null), delete one, run one
    *  row on the file in front (the editor's preview), frame a violation, open the editor on a set (null: a new one) at a
    *  row, run everything that applies again. */
-  checkSave: async (_set: CheckSet, _was: string | null): Promise<string | null> => null,
+  /** Saves a set (`was`: its name before, null for a new one); `file`: attach a new set to that file as it is saved. */
+  checkSave: async (_set: CheckSet, _was: string | null, _file?: string | null): Promise<string | null> => null,
   checkDelete: (_name: string) => {},
   checkPreview: async (_c: Check): Promise<Outcome | null> => null,
   checkShow: (_start: string, _end: string) => {},
