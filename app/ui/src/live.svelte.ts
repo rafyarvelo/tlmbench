@@ -28,6 +28,8 @@ export interface Health {
   /** TCP and serial with Reconnect: the link dropped and the source is connecting again; how many times it has. */
   reconnecting?: boolean;
   reconnects?: number;
+  /** The device's clock went back by more than a second this many times; each jumps following to its new time. */
+  clock_resets?: number;
 }
 
 /** Where a trigger stands (tlmbench_store::trigger::Status). */

@@ -2099,6 +2099,10 @@ let traceAt = 0;
 /** A live tab's first source: the id the live commands (state, pause, stop, trigger) take. */
 const liveId = (f: OpenFile) => f.members?.[0].id ?? f.id;
 
+/** Clock resets seen per live file: each new one says so once (owner, Dec 1); how many notes that made (tests). */
+const clockResets = new Map<number, number>();
+let clockNotes = 0;
+
 /** Asks the source in front how far it has recorded (the view follows that). */
 async function pollLive(): Promise<void> {
   const f = state.file;
@@ -2129,6 +2133,13 @@ async function pollLive(): Promise<void> {
     livePolledAt = performance.now();
     live.recorded = Number(f.last - f.first) / 1e9;
     live.health = st.health;
+    // the device's clock went back: following jumps to its new time (the core's next part), said once per jump
+    const resets = st.health.clock_resets ?? 0;
+    if (resets > (clockResets.get(f.id) ?? 0)) {
+      note("The device's clock went back");
+      clockNotes++;
+    }
+    clockResets.set(f.id, resets);
     live.session = st.session;
     live.name = st.name;
     // Explorer names the source as the session does, not by its file
@@ -6607,6 +6618,7 @@ export const gateApi = {
 
 /** What the UI tests read (app/ui/tests): the view, cursors and build state, as plain values. */
 (window as unknown as { __tlmApp: unknown }).__tlmApp = {
+  clockNotes: () => clockNotes,
   /** Whether a file dropped on the window now opens (tests wait for it before they drop one). */
   dropReady: () => dropListening,
   /** A channel's decimals learned from a range, and how a measurement of it reads (Stats, cursors). */

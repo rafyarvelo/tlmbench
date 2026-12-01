@@ -158,6 +158,9 @@ struct LiveEntry {
     name: String,
     /// The session it records into (shared by the sources added to it) and its place there.
     recording: Arc<Mutex<tlmbench_live::Session>>,
+    slot: usize,
+    /// How many recording files `session.json` lists for it (a reconnect or a rotation adds a part).
+    noted: AtomicUsize,
     /// Whether the session is kept: one that isn't recorded lives in the cache and goes with its last source.
     keep: bool,
     /// The last health while the source ran (kept once it stops).
@@ -1584,6 +1587,7 @@ async fn live_connect<R: tauri::Runtime>(
                 .open_live(files_now.last().expect("a source's file exists from the start"))
                 .map_err(|e| e.to_string())?;
             let _ = recording.lock().unwrap().update(first + k, &source);
+            let noted = AtomicUsize::new(source.files().len());
             let name = match (several, source.part()) {
                 (true, Some(p)) => format!("{base} · {p}"),
                 _ => base.clone(),
@@ -1598,6 +1602,8 @@ async fn live_connect<R: tauri::Runtime>(
                 session: session.clone(),
                 name,
                 recording: recording.clone(),
+                slot: first + k,
+                noted,
                 keep,
                 closed: AtomicBool::new(false),
                 _scratch: scratch,
@@ -1628,6 +1634,14 @@ fn register_live<R: tauri::Runtime>(files: &Files, window: &tauri::Window<R>, en
     let follower = entry.clone();
     std::thread::spawn(move || {
         while !follower.closed.load(Ordering::Acquire) {
+            // the recording's parts as they come, in session.json (a crash keeps the list)
+            let files = follower.source.lock().unwrap().as_ref().map(|s| s.files());
+            if let Some(files) = files
+                && files.len() != follower.noted.load(Ordering::Relaxed)
+                && follower.recording.lock().unwrap().update_files(follower.slot, &files).is_ok()
+            {
+                follower.noted.store(files.len(), Ordering::Relaxed);
+            }
             let parts = follower.source.lock().unwrap().as_ref().map(|s| s.decoded_files());
             if let Some(parts) = parts
                 && parts.len() > follower.part.load(Ordering::Relaxed)
@@ -1905,6 +1919,7 @@ fn live_stop(file: u32, files: State<'_, Files>) -> Result<tlmbench_live::Health
         Some(s) => s.stop(),
         None => return Ok(l.last.lock().unwrap().clone()),
     };
+    let _ = l.recording.lock().unwrap().update_files(l.slot, &h.files);
     *l.last.lock().unwrap() = h.clone();
     Ok(h)
 }
