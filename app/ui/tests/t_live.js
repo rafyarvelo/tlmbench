@@ -56,10 +56,13 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   // the source is asked how far it has recorded about every frame while following (D-live-10: a 100 ms poll alone cost
   // the display latency 50 ms on average), not every 100 ms
   const polls = () => p.evaluate(() => window.__tlmFake.calls.filter((c) => c === 'live_state').length);
+  // counted against the page's own frames over the same time: a fixed count per 600 ms failed when the full suite's
+  // load slowed the headless page's frames (Dec 1); the claim is per frame, not per wall-clock time. One poll is in
+  // flight at a time, so it is about every second frame here (0.5 a frame); the old 100 ms poll was 0.23
   const n1 = await polls();
-  await wait(600);
+  const frames = await p.evaluate(() => new Promise((ok) => { let n = 0; const t0 = performance.now(); const f = () => (++n, performance.now() - t0 < 600 ? requestAnimationFrame(f) : ok(n)); requestAnimationFrame(f); }));
   const n2 = await polls();
-  check('following polls the source every frame or so', n2 - n1 >= 9, n2 - n1);
+  check('following polls the source every frame or so', frames >= 4 && n2 - n1 >= frames * 0.4, { polls: n2 - n1, frames });
   const v2 = await app('view');
   check('the view follows now', BigInt(v2.t1) > BigInt(v1.t1) && Math.abs(span(v2) - 30) < 0.01, [v1, v2]);
   await p.click('#liveStrip [data-lwin="10"]');
