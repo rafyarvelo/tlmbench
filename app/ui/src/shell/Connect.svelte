@@ -43,6 +43,7 @@
     loop: true,
     reconnect: true,
     recordTo: '',
+    ext: '',
     ...settings.liveForm,
     ...live.preset,
   };
@@ -61,6 +62,8 @@
   let loop = $state(start.loop);
   let reconnect = $state(start.reconnect ?? true);
   let recordTo = $state(start.recordTo || settings.recordTo || '');
+  /** A stream recorded raw (a packet description's): its file's extension; empty is the descriptor's own. */
+  let ext = $state(start.ext ?? '');
   let save = $state(false);
   const fromSaved = !!live.preset?.id;
   /** Where it opens: a new live tab, or as another source of a session (the tab's key). */
@@ -87,6 +90,9 @@
 
   /** How the frames decode, asked of the core once the form says where they come from. */
   let preview = $state<Preview | string>('');
+  /** The descriptor's default extension when the stream is recorded raw (owner, Dec 1); empty when it records .tlm. */
+  const rawExt = $derived(needsDescriptor && preview && typeof preview !== 'string' ? (preview.raw_ext ?? '') : '');
+  const extShown = $derived(ext.trim().replace(/^\.+/, '') || rawExt);
   /** A read of the stream is running (S5.5-02: a second, only when asked). */
   let reading = $state(false);
   async function readStream() {
@@ -126,7 +132,7 @@
     if (typeof p === 'string' && p) recordTo = p;
   }
   function form(): ConnectForm {
-    return { kind, name: shownName, record, port, baud, address, path, descriptor, recording, speed, startAt, loop, reconnect, recordTo: recordTo === settings.recordTo ? '' : recordTo };
+    return { kind, name: shownName, record, port, baud, address, path, descriptor, recording, speed, startAt, loop, reconnect, recordTo: recordTo === settings.recordTo ? '' : recordTo, ext: ext.trim() };
   }
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -196,7 +202,9 @@
           </select><small>Sources in one session share its recording folder and clock.</small></label>
       {/if}
       {#if !adding}<label class="lvchk"><input type="checkbox" id="lvRecord" bind:checked={record} />Record while streaming</label>
+        {#if record && rawExt}{@render extField()}{/if}
         {#if record}<label class="lvf"><span>Save recordings to</span><div class="lvpick"><input class="sel" id="lvRecordTo" bind:value={recordTo} placeholder="the Recordings folder" spellcheck="false" autocomplete="off" /><button class="tbtn" onclick={chooseDir}>Choose…</button></div><small>Default from Settings › Record live sessions to. Each session is a folder there.</small></label>{:else}<small class="muted lvwhere">Not kept: the recording goes when the source closes.</small>{/if}{/if}
+      {#if adding && rawExt}{@render extField()}{/if}
       {#if !fromSaved}<label class="lvchk"><input type="checkbox" id="lvSave" bind:checked={save} />Save this connection on the start page</label>{/if}
       {#if live.error}<p class="lverr" id="lvErr">{live.error}</p>{/if}
     </div>
@@ -209,11 +217,15 @@
       class="tbtn primary"
       id="lvConnect"
       disabled={!ready || live.connecting}
-      onclick={() => ((live.addTo = target), liveActions.connect({ endpoint, descriptor: needsDescriptor ? descriptor : '', name: shownName, record: adding ? true : record, reconnect: (kind === 'tcp' || kind === 'serial') && reconnect, recordTo: adding ? '' : recordTo.trim() }, save, form()))}
+      onclick={() => ((live.addTo = target), liveActions.connect({ endpoint, descriptor: needsDescriptor ? descriptor : '', name: shownName, record: adding ? true : record, reconnect: (kind === 'tcp' || kind === 'serial') && reconnect, recordTo: adding ? '' : recordTo.trim(), ext: rawExt ? ext.trim() : '' }, save, form()))}
       >{live.connecting ? 'Connecting…' : adding ? 'Add source' : 'Connect'}</button
     >
   </footer>
 </div>
+
+{#snippet extField()}
+  <label class="lvf"><span>File extension</span><input class="sel lvext" id="lvExt" bind:value={ext} placeholder={rawExt} spellcheck="false" autocomplete="off" /><small id="lvExtNote">Recorded as received, to source-N.{extShown}. It reopens through this descriptor.</small></label>
+{/snippet}
 
 {#snippet desc()}
   <label class="lvf"><span>Format descriptor</span><div class="lvpick"><input class="sel" id="lvDesc" bind:value={descriptor} placeholder="frames.toml" spellcheck="false" autocomplete="off" /><button class="tbtn" onclick={() => choose('descriptor')}>Choose…</button></div><small>The same descriptor decodes this logger's recorded files and its live stream.</small></label>
@@ -241,6 +253,10 @@
   }
   .livedlg > header b {
     font-weight: 600;
+  }
+  .lvf input.lvext {
+    width: 120px;
+    flex: none;
   }
   .lvdlg {
     display: grid;

@@ -151,7 +151,7 @@
         <h2>Live recordings</h2>
         {#each recs.slice(0, 8) as r (r.path)}
           <div class="rec conn" data-recording={r.name}>
-            <button class="connopen" disabled={!r.files.length} data-tip={r.path} onclick={go(() => openRec(r))}>{@html ICON.live}<span class="nm">{startedAt(r.started)}</span><span class="dir muted">{r.files.length} file{r.files.length === 1 ? '' : 's'} · {size(r.bytes)}{r.recording ? ' · recording' : ''}</span></button>
+            <button class="connopen" disabled={!r.files.length} data-tip={r.path} onclick={go(() => openRec(r))}>{@html ICON.live}<span class="nm">{startedAt(r.started)}</span><span class="dir muted">{r.files.length ? `${r.files.slice(0, 2).map(name).join(', ')}${r.files.length > 2 ? ` +${r.files.length - 2}` : ''}` : 'no files'} · {size(r.bytes)}{r.recording ? ' · recording' : ''}</span></button>
             {#if !r.recording}<button class="ibtn connx" data-recdel aria-label="Delete the recording of {startedAt(r.started)}" data-tip="Delete from disk" onclick={() => deleteRec(r)}>{@html ICON.trash}</button>{/if}
           </div>
         {:else}

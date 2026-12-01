@@ -15,7 +15,10 @@ export interface Health {
   malformed_bytes: number;
   rows_skipped: number;
   rows_back_in_time: number;
+  /** The recording's files; a packet stream's one raw file (`source-1.bin`). */
   files: string[];
+  /** A raw stream: bytes that found the ring full, missing from the recording. */
+  bytes_dropped?: number;
   ring_bytes: number;
   ring_high_water_bytes: number;
   ended: boolean;
@@ -121,6 +124,8 @@ export interface ConnectArgs {
   reconnect?: boolean;
   /** Where the recording goes; empty: Settings' folder. */
   recordTo?: string;
+  /** A stream recorded raw (a packet description's): its file's extension; empty is the descriptor's own. */
+  ext?: string;
 }
 
 /** What the strip and the dialog do: app.ts fills these in. */
@@ -130,6 +135,8 @@ export interface Preview {
   channels: [string, string | null][];
   values?: [string, number][];
   seen_hz?: number;
+  /** The stream is recorded raw, as received (a packet description's): the file extension it gets by default. */
+  raw_ext?: string;
 }
 
 export const liveActions = {

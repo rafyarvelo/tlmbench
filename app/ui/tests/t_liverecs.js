@@ -9,7 +9,9 @@ run('liverecs', async ({ p, check, until, fake }) => {
   check('the start page lists the recorded sessions, newest first', await until(() => document.querySelectorAll('#startPage [data-recording]').length === 3), await rows());
   const r = await rows();
   check('...in the order the core gives (newest first)', r.map((x) => x.name).join() === 'session-c,session-b,session-a', r);
-  check('...each with its files and size', /2 files · 2\.5 MB/.test(r[1].text) && /1 file · 1\.2 GB/.test(r[2].text), r);
+  check('...each with its files by name and size', /source-1\.tlm, source-2\.tlm · 2\.5 MB/.test(r[1].text) && /source-1\.tlm · 1\.2 GB/.test(r[2].text), r);
+  // a packet stream recorded raw (owner, Dec 1): its file's real name
+  check('...a raw recording under its own name', /source-1\.pkt · 3 kB/.test(r[0].text), r);
   check('the one still recording says so and has no Delete', /recording/.test(r[0].text) && !r[0].del && r[1].del, r);
   check('the list comes from the folder set in Settings', (await fake(() => window.__tlmFake.recordingsAsked.at(-1))) === '/Volumes/Bench/rec');
 
@@ -29,6 +31,6 @@ run('liverecs', async ({ p, check, until, fake }) => {
   files: { '/rec/session-b/source-1.tlm': {}, '/rec/session-b/source-2.tlm': {}, '/rec/session-a/source-1.tlm': {} },
   launch: null,
   settings: { showStart: true, recordTo: '/Volumes/Bench/rec' },
-  setupArg: [S('session-c', '2026-11-30T10:00:00Z', ['source-1.tlm'], 3000, true), S('session-b', '2026-11-29T09:00:00Z', ['source-1.tlm', 'source-2.tlm'], 2_500_000), S('session-a', '2026-11-01T08:00:00Z', ['source-1.tlm'], 1_200_000_000)],
+  setupArg: [S('session-c', '2026-11-30T10:00:00Z', ['source-1.pkt'], 3000, true), S('session-b', '2026-11-29T09:00:00Z', ['source-1.tlm', 'source-2.tlm'], 2_500_000), S('session-a', '2026-11-01T08:00:00Z', ['source-1.tlm'], 1_200_000_000)],
   setup: (fake, recs) => (fake.recordings = recs),
 });

@@ -1164,20 +1164,22 @@
     // a live source: a recording that grows with the clock at its rate, until stopped. A replay's pause stops its clock;
     // a device's doesn't (the recording goes on, with a gap).
     // a packet stream (`spec.types`): a source per packet type from one connection, the first's tab and the others as
-    // siblings (D-ingest-11)
+    // siblings (D-ingest-11), recorded raw to one `source-N.<ext>` (owner, Dec 1: `args.ext`, else `spec.rawExt`, else bin)
     live_connect({ args }) {
       const spec = fake.sources[args.endpoint];
       if (!spec?.types) return commands.live_connect_one({ args });
       fake.liveConnects.push(JSON.parse(JSON.stringify(args)));
+      const ext = (args.ext || spec.rawExt || 'bin').replace(/^\.+/, '');
+      if (ext.toLowerCase() === 'tlm') throw "A raw recording can't be a .tlm file: that's the reference format. Try bin";
       const base = args.name || args.endpoint;
       const all = spec.types.map((t) => {
         fake.sources[`${args.endpoint}#${t}`] = { ...spec, types: undefined };
-        const o = commands.live_connect_one({ args: { ...args, endpoint: `${args.endpoint}#${t}`, name: `${base} · ${t}` }, quiet: true });
+        const o = commands.live_connect_one({ args: { ...args, endpoint: `${args.endpoint}#${t}`, name: `${base} · ${t}` }, quiet: true, file: `/rec/session-1/source-1.${ext}` });
         return { ...o, name: `${base} · ${t}` };
       });
       return { ...all[0], siblings: all.slice(1) };
     },
-    live_connect_one({ args, quiet }) {
+    live_connect_one({ args, quiet, file }) {
       const { endpoint, descriptor, name, record, dir, addTo } = args;
       if (!quiet) fake.liveConnects.push(JSON.parse(JSON.stringify(args)));
       const replay = endpoint.startsWith('replay://');
@@ -1197,7 +1199,7 @@
       Object.defineProperty(r, 'samples', { get: n });
       Object.defineProperty(r, 'done', { get: n });
       const id = nextFile++;
-      const health = () => ({ endpoint, bytes_in: n() * 24, records_in: n(), records_dropped: fake.liveDropped ?? 0, records_written: n(), sequence_missing: 0, sequence_repeated: 0, malformed_bytes: 0, rows_skipped: 0, rows_back_in_time: 0, files: [`/rec/session-1/source-${addTo != null ? 2 : 1}.tlm`], ring_bytes: 1 << 26, ring_high_water_bytes: 4096, ended: stopped != null, error: null, paused, seconds: (clock() - t0) / 1000, ...(fake.reconnecting?.[endpoint] ? { reconnecting: true, reconnects: fake.reconnecting[endpoint] } : {}) });
+      const health = () => ({ endpoint, bytes_in: n() * 24, records_in: n(), records_dropped: fake.liveDropped ?? 0, records_written: n(), sequence_missing: 0, sequence_repeated: 0, malformed_bytes: 0, rows_skipped: 0, rows_back_in_time: 0, files: [file ?? `/rec/session-1/source-${addTo != null ? 2 : 1}.tlm`], ring_bytes: 1 << 26, ring_high_water_bytes: 4096, ended: stopped != null, error: null, paused, seconds: (clock() - t0) / 1000, ...(fake.reconnecting?.[endpoint] ? { reconnecting: true, reconnects: fake.reconnecting[endpoint] } : {}) });
       const live = {
         health,
         name: name || endpoint,
@@ -1271,6 +1273,8 @@
       }
       if (!descriptor) throw "Choose the frames' descriptor to see how they decode";
       const spec = fake.sources[endpoint] ?? { channels: ['rpm', 'temp'] };
+      // a packet description's stream is recorded raw: its default extension comes with the preview
+      if (spec.types) return { detail: `packets of ${spec.types.length} types (${spec.types.join(', ')}), recorded as received`, channels: [], raw_ext: spec.rawExt ?? 'bin' };
       return { detail: '16 bytes a frame, 1000 Hz', channels: spec.channels.map((c) => [c, null]), ...(read ? { values: spec.channels.map((c, k) => [c, 1500 + k]), seen_hz: 1000 } : {}) };
     },
     'plugin:dialog|open': ({ options }) => ((fake.dialogOpts = options), options?.directory ? fake.pickFolder : fake.pick),

@@ -163,6 +163,8 @@ struct LiveEntry {
     /// The last health while the source ran (kept once it stops).
     last: Mutex<tlmbench_live::Health>,
     closed: AtomicBool,
+    /// A raw stream's decoded records, followed by `follow`: kept until the entry goes (last, so after `follow`).
+    _scratch: Option<Arc<tlmbench_live::raw::Scratch>>,
 }
 
 impl LiveEntry {
@@ -1468,6 +1470,8 @@ struct LiveArgs {
     /// TCP and serial: connect again when the link drops (D-live-11).
     #[serde(default)]
     reconnect: bool,
+    /// A raw stream's file extension (a packet description's: `source-N.<ext>`); empty is the descriptor's own.
+    ext: Option<String>,
 }
 
 /// Connects a live source (`tcp://`, `udp://`, `serial://`, `file://` or `replay://`; sockets need the frames'
@@ -1531,7 +1535,13 @@ async fn live_connect<R: tauri::Runtime>(
         let (sources, first, session) = {
             let mut session = recording.lock().unwrap();
             let first = session.sources();
-            let opts = tlmbench_live::Options { reconnect: args.reconnect, ..Default::default() };
+            let opts = tlmbench_live::Options {
+                reconnect: args.reconnect,
+                raw_ext: args.ext.filter(|e| !e.trim().is_empty()),
+                // a raw stream's decoded records go to the cache's live folders, swept after a crash (D-store-11)
+                decoded_root: Some(store.root().join("live")),
+                ..Default::default()
+            };
             let sources = session.add_sources(endpoint.clone(), desc.as_ref(), &opts).map_err(|e| e.to_string())?;
             (sources, first, session.dir().to_owned())
         };
@@ -1555,7 +1565,7 @@ async fn live_connect<R: tauri::Runtime>(
         let several = sources.len() > 1;
         let mut out = Vec::new();
         for (k, source) in sources.into_iter().enumerate() {
-            let files_now = source.files();
+            let files_now = source.decoded_files();
             let live = store
                 .open_live(files_now.last().expect("a source's file exists from the start"))
                 .map_err(|e| e.to_string())?;
@@ -1564,6 +1574,7 @@ async fn live_connect<R: tauri::Runtime>(
                 (true, Some(p)) => format!("{base} · {p}"),
                 _ => base.clone(),
             };
+            let scratch = source.scratch();
             out.push(LiveEntry {
                 last: Mutex::new(source.health()),
                 source: Mutex::new(Some(source)),
@@ -1575,6 +1586,7 @@ async fn live_connect<R: tauri::Runtime>(
                 recording: recording.clone(),
                 keep,
                 closed: AtomicBool::new(false),
+                _scratch: scratch,
             });
         }
         Ok(out)
@@ -1602,7 +1614,7 @@ fn register_live<R: tauri::Runtime>(files: &Files, window: &tauri::Window<R>, en
     let follower = entry.clone();
     std::thread::spawn(move || {
         while !follower.closed.load(Ordering::Acquire) {
-            let parts = follower.source.lock().unwrap().as_ref().map(|s| s.files());
+            let parts = follower.source.lock().unwrap().as_ref().map(|s| s.decoded_files());
             if let Some(parts) = parts
                 && parts.len() > follower.part.load(Ordering::Relaxed)
                 && let Some(Ok(next)) = parts.last().map(|p| store.open_live(p))
@@ -1725,6 +1737,9 @@ struct LivePreview {
     values: Vec<(String, f64)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     seen_hz: Option<f64>,
+    /// A stream recorded raw (a packet description's): the file extension it gets by default.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    raw_ext: Option<String>,
 }
 
 /// Previews how the source decodes. With `read`, a stream is also read for a second (a socket or serial port is opened,
@@ -1750,8 +1765,20 @@ async fn live_preview(endpoint: String, descriptor: Option<String>, read: Option
                     }
                     TimeSpec::Index => ("numbered".to_string(), None),
                 };
+                let raw_ext = tlmbench_live::raw::default_extension(&d);
+                let detail = match &d.packets {
+                    // recorded raw: the bytes as received (owner, Dec 1)
+                    Some(_) if !d.packet_types.is_empty() => {
+                        let types: Vec<&str> = d.packet_types.iter().map(|t| t.name.as_str()).collect();
+                        let n =
+                            if types.len() == 1 { "one type".to_string() } else { format!("{} types", types.len()) };
+                        format!("packets of {n} ({}), recorded as received", types.join(", "))
+                    }
+                    Some(_) => format!("packets, {time}, recorded as received"),
+                    None => format!("{} bytes a frame, {time}", d.record_size),
+                };
                 let mut out = LivePreview {
-                    detail: format!("{} bytes a frame, {time}", d.record_size),
+                    detail,
                     channels: d
                         .fields
                         .iter()
@@ -1760,6 +1787,7 @@ async fn live_preview(endpoint: String, descriptor: Option<String>, read: Option
                         .collect(),
                     values: Vec::new(),
                     seen_hz: None,
+                    raw_ext,
                 };
                 if read {
                     read_stream(&ep, &d, &mut out)?;
@@ -1782,6 +1810,7 @@ fn preview_file(path: &Path) -> Result<LivePreview, String> {
         channels: info.channels.iter().map(|c| (c.name.clone(), c.unit.clone())).collect(),
         values: latest_values(rec.as_ref()),
         seen_hz: None,
+        raw_ext: None,
     })
 }
 

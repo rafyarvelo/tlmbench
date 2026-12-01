@@ -76,6 +76,8 @@ export interface ConnectForm {
   reconnect?: boolean;
   /** Where its recordings go (empty: Settings' Record live sessions to). */
   recordTo?: string;
+  /** A stream recorded raw: its file's extension (empty: the descriptor's own). */
+  ext?: string;
 }
 export interface SavedConnection extends ConnectForm {
   id: string;
