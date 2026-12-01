@@ -1,5 +1,17 @@
 # Release test plan: Windows
 
+WRITING THIS HERE SO I DONT FORGET:
+ 1 - Add a feature in the explorer to right click a folder and open in the system file exporer (e.g. Finder, Windows Explorer, etc)
+ 2 - Add a feature in the explorer with multiple channels selected to add all in individual panes (can be right click or whatever makes sense)
+ 3 - When channels have a category, selecting them needs to have quick buttons to add them all in a pane, table, or chart like the prototype. Should also have the same individual pane feature I suggested in #2 above for categories as well.
+ 4 - For Values panes, "Click to set limits" should may only appear on hover within a selected pane because it adds a lot of clutter for many values. Showing "alarm < ..." or equivalent is fine once a limit is set. Quiet interface may consider hiding that too.
+ 5 - Update browser load on main whenever it makes sense, it's it's currently broken for webassembly builds
+ 6 - Open Folder doesn't work on Microsoft edge
+ 7 - Clicking show every pane as a chart doesn't change Value panes, which I think is expected but maybe it needs a toast message or other popup to tell the user?
+ 8 - The "..." menu from a pane should have the option to clear all channels from the pane
+ 9 - Filter doesn't work on the Time column of a table on windows or Macos, works for the prototype though. Filter works normally on other columns in the app.
+10 - Is it feasible to provide some way to drag an entire pane around instead of one channel at a time? that would be very helpful
+
 One pass per OS, on the release candidate's installers. Each item is a short thing to do and what should happen. After
 `Result:` write **P** (pass) or **F** (fail); add a few words only for an F.
 
@@ -60,11 +72,11 @@ events "Takeoff" and "Hard turn" come from the folder too (`flights/.tlmbench/ev
 **2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result: Pass
 
 **2.4** Open `other/bench.bin` with Open recording…: it opens through its folder's descriptor (altitude, battery, armed).
-Result:
+Result: Pass
 
-**2.5** Open `other/modes.csv`: `mode` shows its words (IDLE, TAXI, CLIMB…) on the chart axis and in values. Result:
+**2.5** Open `other/modes.csv`: `mode` shows its words (IDLE, TAXI, CLIMB…) on the chart axis and in values. Result: Pass
 
-**2.6** Open `browser/bench.tlm` and a Parquet file from `browser/`. Both open. Result:
+**2.6** Open `browser/bench.tlm` and a Parquet file from `browser/`. Both open. Result: Pass for .tlm, unable to test parquet
 
 **2.7** With the app closed, double-click `bench.tlm` in the file manager: the app opens it, in front. Again while it
 runs: a tab of its own. Result:
@@ -72,123 +84,123 @@ runs: a tab of its own. Result:
 **2.8** Right-click `flight-1.csv` › Open With: TelemetryBench is offered (and isn't the default). Result:
 
 **2.9** Drag `flight-gap.csv`, then the `flights` folder, from the file manager onto the window: the file opens; the
-folder opens as Open folder… does. Result:
+folder opens as Open folder… does. Result: Pass
 
 **2.10** Open the `flights` folder in Explorer. Click the folder's ⋯ › **Refresh**, and straight away double-click
 `flight-2.csv`. Do it three times, quickly. Each double-click opens the file (or shows its tab): none is lost. (A UI
-test lost one on CI, Nov 25; this checks whether a person can.) Result:
+test lost one on CI, Nov 25; this checks whether a person can.) Result: Pass
 
 **2.11** Right-click `other/bench.bin` in Explorer › Format descriptor…. Click **+ Add field**: the new field's name is
-selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result:
+selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result: Pass, but unrelated FAIL because the preview shows garbage data after adding a field and removing it. Note the Record Size seemed to update correctly, but the preview was definitely garbage
 
 ## 3. Looking at data
 
 **3.1** On `flight-1.csv`: wheel-zoom, drag to pan, Box zoom, Back, Fit. Each works and the time range updates.
-Result:
+Result: Pass
 
 **3.2** Point at a chart: values at the pointer. Place cursors A and B, open Measure: Δt, Δy, min, max, mean.
-Result:
+Result: Pass
 
-**3.3** `flight-gap.csv`: the 30 s hole is a gap in the line, not a straight line across. Result:
+**3.3** `flight-gap.csv`: the 30 s hole is a gap in the line, not a straight line across. Result: Pass
 
-**3.4** Play: the playhead moves; change the speed; set an A–B loop. Result:
+**3.4** Play: the playhead moves; change the speed; set an A–B loop. Result: Pass
 
 **3.5** Add a Table pane: sort by a column (its ▾ menu); type `> 15` in the filter box under battery_v's header; step
 through the matches (▲ ▼ in the row that appears under the table's bar); tick **Apply to charts** at that row's right. The
 charts leave out the other rows (hatched along the bottom, a "Filtered · N rows hidden" chip).
-Result:
+Result: Fail - Filter does not work for Time column. Other columns work
 
-**3.6** Add an XY pane: altitude against speed. Result:
+**3.6** Add an XY pane: altitude against speed. Result: Pass
 
-**3.7** Light and dark (Settings): everything readable in both; text crisp. Result:
+**3.7** Light and dark (Settings): everything readable in both; text crisp. Result: Pass
 
 **3.8** Select a pane, then click a channel in the Explorer and point at it: icons appear at the row's end over the
 name (add, chart, table; × too if it's plotted). The chart icon opens it in a new pane right below the selected pane;
 so does Add pane, and the selection bar's Chart. Point at a category and at the open file: the same icons. (Added Nov
-25 for your 3.5 note.) Result:
+25 for your 3.5 note.) Result: Pass
 
 ## 4. Panes and layout
 
 **4.1** Drag a channel from the Explorer onto a pane, onto a pane's left and right edges, and between panes. An outline
-shows where it lands, and it lands there. Result:
+shows where it lands, and it lands there. Result: Pass
 
 **4.2** In a pane of two channels, drag one chip to the pane's own left edge, then (another time) its right edge: the
 channel moves to a new pane on that side. Hold Ctrl while dropping: it's copied instead.
-Result:
+Result: Pass
 
 **4.3** Make one pane on top, two side by side, one at the bottom. Close the left one of the pair: the right one widens
-in its row. Ctrl+Z: the pair is back side by side. Same with the right one. Result:
+in its row. Ctrl+Z: the pair is back side by side. Same with the right one. Result: Pass
 
 **4.4** Drag three channels onto categories in the Explorer one after another, close a pane in between; Ctrl+Z four times
-steps back through each, Ctrl+Shift+Z redoes. Result:
+steps back through each, Ctrl+Shift+Z redoes. Result: Pass
 
-**4.5** Save the layout (Save as…), rename it, Ctrl+Z (the name comes back), delete it, Ctrl+Z (it's back). Result:
+**4.5** Save the layout (Save as…), rename it, Ctrl+Z (the name comes back), delete it, Ctrl+Z (it's back). Result: Pass
 
 **4.6** Layouts: right-click a layout › Pin to the top bar; its button opens it; right-click the button › Unpin.
-Result:
+Result: Pass, but the right-click option should also show up when right clicking a tab that is a layout
 
 **4.7** Settings › Quiet interface on: pane headers show only the view menu and ⋯ until you point at them. Should it be
-on by default? Write yes or no in the note. Result: Note (yes/no):
+on by default? Write yes or no in the note. Result: Note (yes/no): Pass - no don't make it the default
 
-**4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result:
+**4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result: Pass
 
 **4.9** Add panes until they don't all fit: a scroll bar shows at the right of the panes without scrolling first; drag
-it to scroll. The wheel over a chart still zooms the chart. Result:
+it to scroll. The wheel over a chart still zooms the chart. Result: Pass
 
 **4.10** Narrow the window until a pane's header shows "+N". Click it: point at a channel in the list and click its ×;
-right-click another › Take out of this pane. Each leaves the pane. Result:
+right-click another › Take out of this pane. Each leaves the pane. Result: Pass
 
 **4.11** Right-click a chart's plot: a menu with the time there (Set cursor A here, Marker here, Fit…) and the
 pane's items. Right-click a gauge, a table's column header, an event in the Events list: each has its own menu. Nowhere
-does the system's menu with Reload show (a text field still offers Cut, Copy, Paste). Result:
+does the system's menu with Reload show (a text field still offers Cut, Copy, Paste). Result: Pass
 
 ## 5. Channels, events, checks
 
-**5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result:
+**5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result: Pass
 
-**5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result:
+**5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result: Pass
 
 **5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. With `flight-2.csv` open in another tab, derive
-one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result:
+one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result: FAIL on a weird bug where putting speed_kmh (the derived channel) on the same pane as speed would not auto fit the axes correctly. Individually the derived channels seemed to work fine
 
 **5.4** Events: add an event by hand; the flight-1 events from the folder (Takeoff, Hard turn) show with a tag saying
-they're from the folder, and say why they can't be edited. Result:
+they're from the folder, and say why they can't be edited. Result: Fail, takeoff and ahrd turn not in events, maybe a make.py issue?
 
 **5.5** Open `flight-bad.csv`. Rules & checks › the folder's "Flight limits": the battery check fails (✗), the others
-pass. Result:
+pass. Result: Pass
 
 **5.6** Rules & checks › Run on folder… › Run: the Report tab opens with each file's result; Pass rates and trends,
-sort by pass rate, click a point: that file opens. Quit and reopen: the Report tab is back. Result:
+sort by pass rate, click a point: that file opens. Quit and reopen: the Report tab is back. Result: Pass
 
 **5.7** Edit a check set: + New category… asks for a name in the app's dialog and picks it; Delete set asks first and
-No keeps it. Result:
+No keeps it. Result: Pass
 
 **5.8** Edit "Flight limits": on the battery check (`battery_v > …`), click **Set as limit**. The row says the limit is set;
-the battery_v chart shows its alarm line at that number. Result:
+the battery_v chart shows its alarm line at that number. Result: Pass
 
 **5.9** In the Report tab, Sets ▾: tick a second set. Both show side by side (each set over its groups); Run again;
 Results as CSV… has a set column. Untick one: the other shows alone. Result:
 
 **5.10** Make a Checks pane (a pane's view menu › Checks) with no channels: its header says "Every check". It keeps its
 height and scrolls (drag the grip under it to resize); click a set's or a group's heading: it folds to one line with its
-counts, and stays folded after switching tabs and back. Result:
+counts, and stays folded after switching tabs and back. Result: Pass, but FAIL because adding a new check never shows up on the pane and the tree is not collapsible
 
 **5.11** In Rules & checks, right-click a check › Move to set ▸ › another set: it moves there (and runs there); the
-note's Undo puts it back where it was. Result:
+note's Undo puts it back where it was. Result: Pass
 
 ## 6. Two files in one tab
 
 **6.1** Right-click `flight-2.csv` › Add to this tab (with flight-1 open): channels read `name·2`; Alignment offers
-Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result:
+Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result: Pass, but a weird mismatch where the right click workes for flight-2 on it's own, but the flight-2 nested under "flight-1 + flight-2" is a left-click. It's probably fine, just wondering if it's intentional
 
-**6.2** A Table with a channel from each file: sort and filter by the second file's column. Result:
+**6.2** A Table with a channel from each file: sort and filter by the second file's column. Result: Pass
 
-**6.3** An XY of file 1's channel against file 2's: a line on the shared timeline. Result:
+**6.3** An XY of file 1's channel against file 2's: a line on the shared timeline. Result: Pass
 
 ## 7. Widgets and gauges
 
 **7.1** A Gauges pane: add widgets; ⋯ › Range… asks for "min, max" in the app's dialog and the widget follows.
-Result:
+Result: Pass
 
 **7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result:
 
