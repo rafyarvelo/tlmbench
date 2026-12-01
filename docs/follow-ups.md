@@ -153,6 +153,20 @@ deleted at the release tag (R8).
   file: `start` reads the length once and `next` ends there), so following a growing file needs either a change to
   the decoder world (the length may grow; after `next` gives none the host calls it again once the file grew) or
   decoding the whole file again on each refresh. Waiting on the owner, with the Connect dialog's way to pick a plugin.
+- **Dec 1, decoder plugins on live streams (owner chose option a, for rc.5).** The WIT gains a `growing-decoder` world
+  (`decoder` plus `export follows-growth: func() -> bool`): after `next` returns none the host calls it again once the
+  file has grown, and `source.len` is the new length. A component built for `decoder` still loads; its stream is decoded
+  by opening the whole file again at most once a second, only the rows not yet given going on. Native plugins may
+  export `tlm_follows_growth` (ABI stays 1). The decoder template is built for `growing-decoder` (a DEMO record count of
+  `0xFFFFFFFF` means still being written); `test-native` follows growth. Live: a serial, UDP or TCP stream a plugin
+  decodes is recorded raw to one `source-N.<ext>` (`Session::add_plugin_source`); the extension defaults to the
+  plugin's first `*.<ext>` pattern and must be one of its `*.<ext>` patterns when it has any (else it claims files by
+  their bytes, and any extension will do), so the file reopens through the plugin with no copy of anything beside it;
+  `session.json` names the plugin. The live view's layout is the plugin's schema (a time in ns when timed, then its
+  channels), known once the plugin can open what has come (it is retried as bytes arrive, up to 1 MB); time going
+  back is held. The Connect dialog's **Decode with** (shown only when a decoder plugin is loaded) picks one instead of
+  a descriptor; its preview says "name version (plugin), recorded as received" and has no Preview a frame. Not built:
+  `tlmbench record` takes a descriptor only (no `--plugin`). For the design's Plugins and Live sections.
 - **Dec 1, a folder picker the browser refuses (Windows test plan, note 6).** In browser-only mode on a managed Edge,
   `showDirectoryPicker` exists but throws NotAllowedError, and Open folder did nothing (every error was taken for a
   cancel). Now a cancel stays a cancel; any other refusal says "This browser doesn't allow opening folders here (a

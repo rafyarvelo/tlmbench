@@ -75,7 +75,7 @@ You can also write the TOML by hand. The same descriptor decodes recorded files 
 
 For formats a descriptor cannot express, the app runs plugins. It never runs other programs or Python.
 
-- **Decoder plugins** read a whole file format. A plugin is a single `.wasm` file in your plugins folder. Open the folder from **Settings › Plugins › Open folder**, drop the file in, and click **Rescan** (the app also reloads a plugin when it changes). Each plugin is listed with its version, its kind and the label **WASM, sandboxed**. A WASM plugin can reach no file or network. Files the plugin claims then open like any other.
+- **Decoder plugins** read a whole file format. A plugin is a single `.wasm` file in your plugins folder. Open the folder from **Settings › Plugins › Open folder**, drop the file in, and click **Rescan** (the app also reloads a plugin when it changes). Each plugin is listed with its version, its kind and the label **WASM, sandboxed**. A WASM plugin can reach no file or network. Files the plugin claims then open like any other. A decoder plugin can also decode a live stream (chapter 10).
 - **Payload plugins** work inside a descriptor. The descriptor names one with `plugin = "name"` for a packet type, or for one field. The app does the framing, checksums and decompression, and the plugin turns the payload bytes into values. A browser tab does not run payload plugins yet; such a file opens in the app.
 - **Native plugins** run at full speed with your rights. They stay off until you tick **On** beside each one in Settings, and only load from your own plugins folder.
 - **Plugins shared in a folder** (in its `.tlmbench/`) wait for your OK: Settings shows "This folder has N plugins waiting for your OK" with a switch to trust them.

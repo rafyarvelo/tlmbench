@@ -19,7 +19,7 @@ TelemetryBench can follow a source while it records: a serial port, a TCP server
 | **TCP** | Connects to a server. | **Host**, **Port** and a **Format descriptor**. |
 | **Tail a file** | Follows a file another program is still writing, like `tail -f`. Recorded from its start; the file is only read. | **File** (a CSV or `.tlm`). It decodes the way opening it does. |
 
-Serial, UDP and TCP need a **Format descriptor** (a TOML file; **Choose…** picks one). It is the same descriptor that decodes the logger's recorded files.
+Serial, UDP and TCP need a **Format descriptor** (a TOML file; **Choose…** picks one). It is the same descriptor that decodes the logger's recorded files. When a decoder plugin is loaded, **Decode with** offers it instead of a descriptor: the plugin decodes the stream as it decodes its files, and the stream's channels show once data arrives (there is no **Preview a frame**).
 
 **Name** defaults from the source; type to change it.
 
@@ -82,6 +82,8 @@ Press **N sources** to open the Sources panel. Each source has a card with its s
 **Record while streaming** is on by default. Each session is a folder `session-<start time>/` with a `.tlm` file for each source and a small `session.json`. It reopens like any recording.
 
 A stream whose descriptor describes packets (a `[packets]` table) is recorded as received instead: the bytes exactly as they arrived, in one file such as `source-1.bin` for the connection, whatever its packet types. **File extension** in the Connect dialog (shown only for such a descriptor) sets the file's extension; it starts from the descriptor's own file pattern (`*.bin` gives `bin`). The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it like any file of that format, a tab of its packet types. While it records, the live tabs decode the file as it grows.
+
+A stream a decoder plugin decodes is recorded as received the same way, to one `source-N.<ext>`. **File extension** starts from the plugin's own (`*.demo` gives `demo`), and must be one the plugin reads, so the file reopens through the plugin like any file of its kind. A plugin made to follow a growing file decodes what arrives as it arrives; an older one decodes the whole file again, at most once a second, so a long session updates more slowly.
 
 - **Save recordings to** in the Connect dialog sets the folder for this connection. Empty uses the default.
 - **Settings › Record live sessions to** sets the default. Without it, recordings go to a **Recordings** folder in the app's data folder.
