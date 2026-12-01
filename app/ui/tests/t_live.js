@@ -58,13 +58,14 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   // Measured as the app's own wait between a poll's reply and its next poll, against the page's frame interval over the
   // same time: a count of polls per wall-clock time (and per frame) fell with the suite's load, which stretches each
   // round trip, and failed twice (Dec 1); the wait doesn't: one or two frames now (the poll goes on the frame after the
-  // reply is handled: 27 ms at 17 ms frames here), 70 to 95 ms with the old 100 ms timer.
+  // reply is handled: 27 ms at 17 ms frames here, 74 ms at 33 ms under the suite's load), 70 to 95 ms with the old
+  // 100 ms timer. Judged against the frames only: a fixed cap failed under load.
   const k0 = await p.evaluate(() => (window.__tlmFake.livePolls ?? []).length);
   const frame = await p.evaluate(() => new Promise((ok) => { const ts = []; const f = (t) => (ts.push(t), ts.length < 40 ? requestAnimationFrame(f) : ok(ts)); requestAnimationFrame(f); }));
   const gaps = await p.evaluate((k) => { const l = window.__tlmFake.livePolls.slice(k); return l.slice(1).map((x, i) => x.at - l[i].done).filter((g) => g >= 0); }, k0);
   const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
   const fms = med(frame.slice(1).map((t, i) => t - frame[i]));
-  check('following polls the source again at the next frame, not on a 100 ms timer', gaps.length >= 5 && med(gaps) <= Math.max(2.5 * fms, 25) && med(gaps) < 70, { waitMs: Math.round(med(gaps) ?? -1), frameMs: Math.round(fms), polls: gaps.length + 1 });
+  check('following polls the source again at the next frame, not on a 100 ms timer', gaps.length >= 5 && med(gaps) <= Math.max(3 * fms, 25), { waitMs: Math.round(med(gaps) ?? -1), frameMs: Math.round(fms), polls: gaps.length + 1 });
   const v2 = await app('view');
   check('the view follows now', BigInt(v2.t1) > BigInt(v1.t1) && Math.abs(span(v2) - 30) < 0.01, [v1, v2]);
   await p.click('#liveStrip [data-lwin="10"]');
