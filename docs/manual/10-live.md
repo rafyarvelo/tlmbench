@@ -1,6 +1,6 @@
 # Live data
 
-TelemetryBench can follow a source while it records: a serial port, a TCP server, UDP datagrams, a CSV or `.tlm` file another program is still writing, or a recording replayed as if it were arriving now. A live tab is an ordinary file tab whose file grows, so every pane, cursor, event, rule and check works on it. Everything that arrives is recorded into a session folder in the app's data folder, never beside your data. A strip above the panes adds what only live data needs: status, a scrubber, the window, a trigger and the sources.
+TelemetryBench can follow a source while it records: a serial port, a TCP server, UDP datagrams, a CSV or `.tlm` file another program is still writing, or a recording replayed as if it were arriving now. A live tab is an ordinary file tab whose file grows, so every pane, cursor, event, rule and check works on it. Everything that arrives is recorded, raw, into a session folder in the app's data folder, never beside your data. A strip above the panes adds what only live data needs: status, a scrubber, the window, a trigger and the sources.
 
 ## Connect a source
 
@@ -79,11 +79,22 @@ Press **N sources** to open the Sources panel. Each source has a card with its s
 
 ## Record, and where recordings go
 
-**Record while streaming** is on by default. Each session is a folder `session-<start time>/` with a `.tlm` file for each source and a small `session.json`. It reopens like any recording.
+**Record while streaming** is on by default. Each session is a folder `session-<start time>/` with each source's recording and a small `session.json`.
 
-A stream whose descriptor describes packets (a `[packets]` table) is recorded as received instead: the bytes exactly as they arrived, in one file such as `source-1.bin` for the connection, whatever its packet types. **File extension** in the Connect dialog (shown only for such a descriptor) sets the file's extension; it starts from the descriptor's own file pattern (`*.bin` gives `bin`). The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it like any file of that format, a tab of its packet types. While it records, the live tabs decode the file as it grows.
+**Recordings are always raw:** the bytes exactly as they arrived, nothing translated. Each reopens like any file of its kind.
 
-A stream a decoder plugin decodes is recorded as received the same way, to one `source-N.<ext>`. **File extension** starts from the plugin's own (`*.demo` gives `demo`), and must be one the plugin reads, so the file reopens through the plugin like any file of its kind. A plugin made to follow a growing file decodes what arrives as it arrives; an older one decodes the whole file again, at most once a second, so a long session updates more slowly.
+| Source | What is recorded |
+| --- | --- |
+| Serial, UDP or TCP with a descriptor | One file per connection, such as `source-1.bin`. The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it. A packet stream's types share the one file. |
+| Serial, UDP or TCP with a plugin | One file per connection, under one of the plugin's extensions, so it reopens through the plugin. |
+| Tail a file | The bytes the file is written with, under its own extension (`source-1.csv`). It reopens as the file does. When the file is rotated or truncated, the new file at the path is the next part, `source-1-2.csv`. |
+| File playback | The records as played, `source-1.bin`, with their layout's copy beside it. |
+
+**File extension** in the Connect dialog sets the recording's extension. It starts from the descriptor's own file pattern (`*.bin` gives `bin`, else `bin`), the plugin's, the followed file's own, or `bin` for playback. A device that resets its clock does not start a new file: time that goes back is held, as the file reopens. While a source records, its live tab decodes the recording as it grows (in the app's cache, dropped when the tab closes).
+
+Fixed-width frames over TCP or a serial port are kept whole: a frame cut short when the link drops is left out (and counted as malformed), so the rest of the file stays aligned. UDP datagrams are recorded back to back as they came, so a frame split across two datagrams is whole in the file. A datagram that ends part-way through a frame shifts every frame after it, so a sender should put whole frames in each datagram.
+
+A plugin made to follow a growing file decodes what arrives as it arrives; an older one decodes the whole file again, at most once a second, so a long session updates more slowly.
 
 - **Save recordings to** in the Connect dialog sets the folder for this connection. Empty uses the default.
 - **Settings › Record live sessions to** sets the default. Without it, recordings go to a **Recordings** folder in the app's data folder.
@@ -108,7 +119,7 @@ A live tab's rules and checks run again every couple of seconds on what has been
 
 ## Record from the command line: `tlmbench record`
 
-`tlmbench record` records a source into a new session folder until it ends, without opening the app. It prints the stream's health when it stops.
+`tlmbench record` records a source, raw, into a new session folder until it ends, without opening the app. It prints the stream's health when it stops.
 
 ```
 tlmbench record udp://0.0.0.0:9000 --descriptor frames.toml --out sessions --seconds 600
@@ -129,7 +140,7 @@ tlmbench record udp://0.0.0.0:9000 --descriptor frames.toml --out sessions --sec
 | `--idle-end N` | UDP: stop once no datagram has come for this many seconds. A file: once it hasn't grown for that long. |
 | `--ring-mb N` | The ring buffer's size in MB (default: about 10 seconds of the descriptor's rate). |
 | `--reconnect` | TCP and serial: connect again whenever the link drops, until stopped. Frames sent meanwhile are lost. |
-| `--ext EXT` | A packet stream is recorded as received: its file's extension (default: the descriptor's own file pattern's, else `bin`). |
+| `--ext EXT` | The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's own file pattern's, else `bin`; a followed file's own). |
 | `--json` | The result as one JSON object. |
 
 Open the recorded session folder in the app like any other recording, or check it with `tlmbench check` (chapter 8).

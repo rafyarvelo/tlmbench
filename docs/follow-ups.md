@@ -167,6 +167,22 @@ deleted at the release tag (R8).
   back is held. The Connect dialog's **Decode with** (shown only when a decoder plugin is loaded) picks one instead of
   a descriptor; its preview says "name version (plugin), recorded as received" and has no Preview a frame. Not built:
   `tlmbench record` takes a descriptor only (no `--plugin`). For the design's Plugins and Live sections.
+- **Dec 1, recordings are always raw (owner: "Recordings should always be raw, doing any translation is
+  confusing").** Every live recording is the bytes as received, `source-N.<ext>`; live capture never writes a `.tlm`.
+  A socket or serial port with a fixed-width descriptor: one file per connection (extension from the Connect dialog or
+  `record --ext`, default the descriptor's pattern, else `bin`), the descriptor copied to the session's
+  `.tlmbench/decoders/source-N.toml` with `header_size` 0 (a stream has no file header). Fixed-width frames on TCP or
+  serial are kept whole: a frame a dropped link cuts short is left out and counted as malformed, and pausing or a full
+  ring lets whole frames go, so the file stays aligned. UDP datagrams are written back to back as received: a frame
+  split across two datagrams is whole in the file (the live view and a reopen read it as one byte stream), but a
+  datagram that ends part-way through a frame shifts every frame after it, where the old per-datagram framing dropped
+  only the stray bytes. Recommended: senders put whole frames in each datagram; the owner may want a choice. A
+  followed file: the bytes as read under its own extension (`source-1.csv`, reopening as the CSV does), a part per
+  file at the path (`source-1-2.csv` after a rotation or truncation). A replay: the records as played (`source-1.bin`)
+  with their layout's copy. A clock going back never starts a part (replaces W4, Nov 22): a live chart holds at the
+  latest time until a reset device's clock passes it. The live view always reads records decoded into the cache's
+  `live/`, dropped with the tab. `tlmbench-gen --verify` reads a raw recording through the session's descriptor copy,
+  or a raw CSV row by row. For the design's Live section (session format, "Recording", the W4 note).
 - **Dec 1, a folder picker the browser refuses (Windows test plan, note 6).** In browser-only mode on a managed Edge,
   `showDirectoryPicker` exists but throws NotAllowedError, and Open folder did nothing (every error was taken for a
   cancel). Now a cancel stays a cancel; any other refusal says "This browser doesn't allow opening folders here (a
