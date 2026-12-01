@@ -41,6 +41,16 @@ run(
     check('slot 2 channel reads `gps · lat`', await p.evaluate(() => document.body.innerText.includes('gps · lat')));
     check('and is drawn', await until(() => window.__tlmApp.drawn().some((d) => d && d.includes(6))));
 
+    // a file's row under the tab's row has the file's right-click menu, as its own row does (Windows test plan 6.1)
+    await p.click('#explorer .row.slot[data-slot="2"]', { button: 'right' });
+    const slotMenu = await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent)).catch(() => []);
+    check('right-click on slot 2 opens its file menu (Alignment, Make primary, Close this file)', slotMenu.some((t) => /^Alignment and channel prefix/.test(t)) && slotMenu.some((t) => /^Make primary/.test(t)) && slotMenu.some((t) => /^Close this file/.test(t)), slotMenu);
+    check('...with no Alignment section opened by it', !(await p.$('.align[data-align="2"]')));
+    await p.click('.filemenu [data-fm="align"]');
+    check('its Alignment item opens the section', await visible('.align[data-align="2"]'));
+    await p.click('#explorer .row.slot[data-slot="2"]');
+    check('a click on the row folds it again', !(await p.$('.align[data-align="2"]')));
+
     // Alignment: Offset, nudge, a method that fits with a preview
     await p.click('#explorer .row.slot[data-slot="2"]');
     check('the Alignment section opens', await visible('.align[data-align="2"]'));

@@ -572,6 +572,7 @@
 {#snippet slotHead(sl: (typeof ui.slots)[number], depth: number)}
   <div class="row slot" role="treeitem" aria-selected="false" tabindex="0" style="--d: {depth}" data-slot={sl.slot} data-tip={sl.path}
     onclick={() => sl.slot > 1 && (alignOpen = alignOpen === sl.slot ? null : sl.slot)}
+    oncontextmenu={(e) => fileMenu(e, sl.path)}
     onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), sl.slot > 1 && (alignOpen = alignOpen === sl.slot ? null : sl.slot))}>
     <b class="slotn">{sl.slot}</b><span class="nm">{sl.name}</span>{#if stateById(sl.file)}{@const ss = stateById(sl.file)!}<span class="meta lvst" data-state={ss} data-lvstate>{WORD[ss]}</span>{/if}
     {#if sl.slot === 1}<span class="meta" data-primary>primary</span>{:else}<span class="meta" data-asum>{sl.align.locked ? 'locked · ' : ''}{alignWord(sl)}</span>{/if}
