@@ -293,3 +293,35 @@ fn a_layout_matches_its_shared_view_and_keeps_the_view_files_and_range() {
     let text = std::fs::read_to_string(dir.join("views/flight.tlmview.json")).unwrap();
     assert!(text.contains("\"files\"") && text.contains("a.chen") && text.contains("\"y\""), "{text}");
 }
+
+#[test]
+fn folder_events_match_a_recording_opened_by_a_path_that_isnt_resolved() {
+    // The test plan's 5.4 on Windows: the folder's events name `flight-1.csv`, the `.tlmbench/` found above the folder
+    // is resolved (`\\?\C:\...`) while the file's path is as the dialog gave it, so the name came out empty. A symlink
+    // gives the same mismatch here (and macOS's /var is /private/var).
+    let tmp = tempfile::tempdir().unwrap();
+    let real = tmp.path().join("real");
+    std::fs::create_dir_all(real.join(".tlmbench/events")).unwrap();
+    std::fs::write(real.join("flight-1.csv"), "time,a\n0,1\n").unwrap();
+    std::fs::write(
+        real.join(".tlmbench/events/flight-1.toml"),
+        "schema = 1\nrecording = \"flight-1.csv\"\nidentity = \"\"\n\n[[event]]\nid = \"ev-takeoff\"\nname = \"Takeoff\"\nstart = 5000000000\nduration = 0\n",
+    )
+    .unwrap();
+    #[cfg(unix)]
+    let folder = {
+        let link = tmp.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        link
+    };
+    #[cfg(not(unix))]
+    let folder = real.clone();
+    let dirs: Vec<PathBuf> = config::nearest(&folder).into_iter().collect();
+    assert_eq!(dirs.len(), 1);
+    let file = folder.join("flight-1.csv");
+    assert_eq!(config::relative_name(dirs[0].parent().unwrap(), &file).as_deref(), Some("flight-1.csv"));
+    let got = config::shared_events_for(&dirs, "some-identity", &file);
+    assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["Takeoff"]);
+    // a file outside the folder has no name there
+    assert_eq!(config::relative_name(&real, tmp.path()), None);
+}

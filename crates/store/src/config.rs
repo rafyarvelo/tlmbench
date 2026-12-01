@@ -941,6 +941,25 @@ pub fn update_renamed(dir: &Path, recs: &[Recording]) -> Result<usize, String> {
     Ok(n)
 }
 
+/// `path`'s name inside `folder` with `/` between parts, or None when it isn't inside. Compares like with like: the
+/// paths as given first, then both resolved (a folder found by `nearest` is resolved, `\\?\C:\...` on Windows and
+/// `/private/var/...` on macOS, while a file's path is as the dialog gave it).
+pub fn relative_name(folder: &Path, path: &Path) -> Option<String> {
+    let rel = |f: &Path, p: &Path| p.strip_prefix(f).ok().map(|r| r.to_string_lossy().replace('\\', "/"));
+    rel(folder, path).or_else(|| {
+        let f = fs::canonicalize(folder).ok()?;
+        let p = fs::canonicalize(path).ok()?;
+        rel(&f, &p)
+    })
+}
+
+/// The events the open folder's `.tlmbench/` folders share for the recording at `path` with this identity: by identity,
+/// else by the recording's name relative to the folder that holds the first `.tlmbench/`.
+pub fn shared_events_for(dirs: &[PathBuf], identity: &str, path: &Path) -> Vec<Event> {
+    let name = dirs.first().and_then(|d| d.parent()).and_then(|parent| relative_name(parent, path)).unwrap_or_default();
+    shared_events(dirs, identity, &name)
+}
+
 /// The events a `.tlmbench/` folder shares for a recording (matched by identity, else by name), as read-only events of
 /// source `shared`.
 pub fn shared_events(dirs: &[PathBuf], identity: &str, name: &str) -> Vec<Event> {

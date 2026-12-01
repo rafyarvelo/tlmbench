@@ -921,10 +921,8 @@ fn with_shared(
     identity: &str,
 ) -> Vec<tlmbench_store::events::Event> {
     let dirs = tlmbench_store::config::overlay();
-    if let Some(parent) = dirs.first().and_then(|d| d.parent()) {
-        let name =
-            Path::new(path).strip_prefix(parent).map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
-        for e in tlmbench_store::config::shared_events(&dirs, identity, &name) {
+    if !dirs.is_empty() {
+        for e in tlmbench_store::config::shared_events_for(&dirs, identity, Path::new(path)) {
             if !mine.iter().any(|m| m.id == e.id) {
                 mine.push(e);
             }
@@ -3032,8 +3030,8 @@ struct TimeMapIn {
 
 /// A file's name for a time map: relative to the folder with `/`, else the path.
 fn rel_name(folder: &str, path: &Path) -> String {
-    match path.strip_prefix(folder) {
-        Ok(r) if !folder.is_empty() => r.to_string_lossy().replace('\\', "/"),
+    match tlmbench_store::config::relative_name(Path::new(folder), path) {
+        Some(r) if !folder.is_empty() => r,
         _ => path.to_string_lossy().into_owned(),
     }
 }
@@ -3502,6 +3500,8 @@ fn watch_folder<R: tauri::Runtime>(path: Option<String>, app: AppHandle<R>) -> R
     let pending = Arc::new(AtomicBool::new(false));
     let folder = path.clone();
     let root = std::path::PathBuf::from(&path);
+    // the watcher may report resolved paths (macOS gives /private/var/... for /var/...): strip either form
+    let resolved = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
     let mut w = notify::recommended_watcher(move |ev: notify::Result<notify::Event>| {
         let Ok(ev) = ev else { return };
         use notify::event::ModifyKind;
@@ -3514,7 +3514,7 @@ fn watch_folder<R: tauri::Runtime>(path: Option<String>, app: AppHandle<R>) -> R
             !matches!(ev.kind, EventKind::Access(_) | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_)));
         // the app's own files in .tlmbench/ and hidden files aren't listed
         let shown = ev.paths.iter().any(|p| {
-            let rel = p.strip_prefix(&root).unwrap_or(p);
+            let rel = p.strip_prefix(&root).or_else(|_| p.strip_prefix(&resolved)).unwrap_or(p);
             !rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'))
         });
         if !listed || !shown || pending.swap(true, Ordering::AcqRel) {
