@@ -542,7 +542,12 @@ pub(crate) fn follow_plugin(
             // nothing ever came
             return Ok(());
         }
-        if !grows || session.is_none() {
+        let following = session.as_mut().filter(|_| grows);
+        if let Some(s) = following {
+            if fresh || done {
+                s.grown();
+            }
+        } else {
             opened = Some(std::time::Instant::now());
             match plugin.open(&raw.file) {
                 Ok(s) => {
@@ -559,8 +564,6 @@ pub(crate) fn follow_plugin(
                 }
                 Err(e) => return Err(fail(e)),
             }
-        } else if fresh || done {
-            session.as_mut().expect("opened").grown();
         }
         seen = written;
         let (s, r) = (session.as_mut().expect("opened"), rows.as_mut().expect("opened"));
@@ -904,9 +907,9 @@ fields = [
             let mut b = vec![0u8; n as usize * 12];
             f.read_exact(&mut b).map_err(|e| e.to_string())?;
             self.at += n * 12;
-            let time =
-                b.chunks_exact(12).map(|r| u64::from_le_bytes(r[..8].try_into().unwrap()) as i64 * 1000).collect();
-            let v = b.chunks_exact(12).flat_map(|r| r[8..].to_vec()).collect();
+            let (recs, _) = b.as_chunks::<12>();
+            let time = recs.iter().map(|r| u64::from_le_bytes(r[..8].try_into().unwrap()) as i64 * 1000).collect();
+            let v = recs.iter().flat_map(|r| r[8..].to_vec()).collect();
             Ok(Some(Chunk { rows: n as usize, time, columns: vec![v] }))
         }
         fn grown(&mut self) {

@@ -76,13 +76,16 @@ fn instantiate(
     instantiate_with(component, linker, limits, file).map(|(s, d, _)| (s, d))
 }
 
+/// The `growing-decoder` world's `follows-growth`.
+type GrowsFunc = wasmtime::component::TypedFunc<(), (bool,)>;
+
 /// Also says what the `growing-decoder` world's `follows-growth` answers (None: a plugin built for `decoder`).
 fn instantiate_with(
     component: &Component,
     linker: &Linker<Host>,
     limits: Limits,
     file: Option<std::fs::File>,
-) -> Result<(Store<Host>, Decoder, Option<wasmtime::component::TypedFunc<(), (bool,)>>), String> {
+) -> Result<(Store<Host>, Decoder, Option<GrowsFunc>), String> {
     let mut store = wasm::store(limits, file);
     wasm::arm(&mut store, limits);
     let starting = |e| wasm::describe_error(e, "starting");
