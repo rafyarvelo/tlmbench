@@ -176,6 +176,7 @@ Records a live source into a new session folder until it ends or `--seconds` pas
 | `--idle-end <n>` | UDP: stop once no datagram has come for this long; a file: once it hasn't grown for that long |
 | `--ring-mb <n>` | The ring buffer's size in MB (default: about 10 s of the descriptor's rate) |
 | `--reconnect` | TCP and serial: connect again whenever the link drops, until stopped (frames sent meanwhile are lost) |
+| `--ext <ext>` | A packet stream (a descriptor with `[packets]`) is recorded raw, as received: its file's extension (default: the descriptor's own file pattern's, else `bin`) |
 | `--json` | The result as one JSON object |
 
 ### `tlmbench cache`

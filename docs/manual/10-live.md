@@ -81,6 +81,8 @@ Press **N sources** to open the Sources panel. Each source has a card with its s
 
 **Record while streaming** is on by default. Each session is a folder `session-<start time>/` with a `.tlm` file for each source and a small `session.json`. It reopens like any recording.
 
+A stream whose descriptor describes packets (a `[packets]` table) is recorded as received instead: the bytes exactly as they arrived, in one file such as `source-1.bin` for the connection, whatever its packet types. **File extension** in the Connect dialog (shown only for such a descriptor) sets the file's extension; it starts from the descriptor's own file pattern (`*.bin` gives `bin`). The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it like any file of that format, a tab of its packet types. While it records, the live tabs decode the file as it grows.
+
 - **Save recordings to** in the Connect dialog sets the folder for this connection. Empty uses the default.
 - **Settings › Record live sessions to** sets the default. Without it, recordings go to a **Recordings** folder in the app's data folder.
 - They are never written next to your data, and the cache's size limit never deletes them: they are your data. The start page lists them, and you delete them yourself.
@@ -125,6 +127,7 @@ tlmbench record udp://0.0.0.0:9000 --descriptor frames.toml --out sessions --sec
 | `--idle-end N` | UDP: stop once no datagram has come for this many seconds. A file: once it hasn't grown for that long. |
 | `--ring-mb N` | The ring buffer's size in MB (default: about 10 seconds of the descriptor's rate). |
 | `--reconnect` | TCP and serial: connect again whenever the link drops, until stopped. Frames sent meanwhile are lost. |
+| `--ext EXT` | A packet stream is recorded as received: its file's extension (default: the descriptor's own file pattern's, else `bin`). |
 | `--json` | The result as one JSON object. |
 
 Open the recorded session folder in the app like any other recording, or check it with `tlmbench check` (chapter 8).

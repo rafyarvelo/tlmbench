@@ -142,6 +142,17 @@ deleted at the release tag (R8).
   descriptor like any file of that format; no `.tlm` beside it. Fixed-width descriptor streams keep `.tlm`, which is
   their raw records plus a header. Replaces "each packet type is recorded as a source of its own" for these streams.
   For the design's Live section (session format).
+  Built Dec 1 for packet descriptions: one `source-N.<ext>` per connection, whatever its packet types (the types keep
+  their tab and card each); the Connect dialog's **File extension** shows only for such a descriptor, and `tlmbench
+  record --ext` does the same; `tlm` is refused. The session keeps a copy of the descriptor naming the file
+  (`.tlmbench/decoders/source-N.toml` in the session folder), so it reopens through it wherever the folder goes. While
+  live, a decoder follows the raw file as it is written and frames it by the file reader's rules into each type's
+  records in the cache's `live/` (dropped with the tab); a clock that goes back stays in the one part, held, as the
+  file reopens (the W4 next part applies to fixed-width sockets only). Pausing lets bytes go only while every type of
+  the connection is paused. **Open: plugin streams.** Live has no plugin decoding yet (a decoder plugin reads a whole
+  file: `start` reads the length once and `next` ends there), so following a growing file needs either a change to
+  the decoder world (the length may grow; after `next` gives none the host calls it again once the file grew) or
+  decoding the whole file again on each refresh. Waiting on the owner, with the Connect dialog's way to pick a plugin.
 - **Dec 1, a folder picker the browser refuses (Windows test plan, note 6).** In browser-only mode on a managed Edge,
   `showDirectoryPicker` exists but throws NotAllowedError, and Open folder did nothing (every error was taken for a
   cancel). Now a cancel stays a cancel; any other refusal says "This browser doesn't allow opening folders here (a

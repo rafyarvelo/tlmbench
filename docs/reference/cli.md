@@ -653,6 +653,7 @@ Options:
       --idle-end <IDLE_END>      UDP: stop once no datagram has come for this many seconds; a file: once it hasn't grown for that long
       --ring-mb <RING_MB>        The ring buffer's size in MB (default: about 10 s of the descriptor's rate)
       --reconnect                TCP and serial: connect again whenever the link drops, until stopped (frames sent meanwhile are lost)
+      --ext <EXT>                A packet stream (a descriptor with [packets]) is recorded raw, as received: its file's extension (default: the descriptor's own file pattern's, else bin)
       --json                     The result as one JSON object
   -h, --help                     Print help
 ```
