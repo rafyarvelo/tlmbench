@@ -23,6 +23,13 @@ is the one list (owner, Nov 28). Notes for whoever builds them:
 ## Distribution (owner, Nov 15)
 
 - A Homebrew cask first, then winget, Flathub and crates.io as the owner ranks them (release decision 10).
+- Windows signing (owner, Dec 1, 2026): SignPath Foundation declined the project for "not enough recognition", so v1
+  ships unsigned on Windows. Reapply once v1 has releases, downloads and stars behind it. The plan then: two signing requests per
+  release, each approved by hand (the app and CLI first, then the setup and `.msi` built around them), with
+  `signpath/github-action-submit-signing-request` in `release.yml`; the policy page gets its SignPath sections back (git
+  history, Nov 30). Another free route: the
+  Microsoft Store (free for individual developers; Microsoft signs MSIX packages), which needs an MSIX packaging step in
+  CI and Store certification for each release. winget makes installing easier but doesn't remove SmartScreen's warning.
 
 ## Ideas and measured limits (from the step notes, Nov 2 to Nov 11)
 

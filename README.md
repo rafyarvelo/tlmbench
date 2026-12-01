@@ -37,8 +37,8 @@ Download the app for your system from the [Releases page](https://github.com/raf
 macOS (Apple silicon and Intel), an installer, `.msi` or portable zip for Windows, a `.deb` or AppImage for Linux. The
 command line comes with the app (Help › Install command-line tool…) and on its own for each OS; Python is
 `pip install tlmbench`. v1 isn't notarised by Apple or signed for Windows yet, so the first open needs one extra click:
-[`docs/install.md`](docs/install.md) says where, for each OS, and how to check a download. Windows signing will come
-from SignPath Foundation: see the [Code signing policy](docs/code-signing-policy.md).
+[`docs/install.md`](docs/install.md) says where, for each OS, and how to check a download (see the
+[Code signing policy](docs/code-signing-policy.md)).
 
 **[System requirements](docs/install.md#system-requirements)** · **[What it's built from](docs/install.md#what-its-built-from)**:
 every third-party package with its licence ([`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md)) and as a CycloneDX

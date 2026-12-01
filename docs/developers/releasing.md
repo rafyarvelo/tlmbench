@@ -23,7 +23,8 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
 
 Signing (nothing is paid for in v1): macOS builds are ad-hoc signed (`signingIdentity: "-"` in
 `tauri.release.conf.json`) and not notarised, so a user opens the app once through System Settings › Privacy & Security
-› Open Anyway; Windows is signed by SignPath Foundation once it accepts the project (unsigned until then). The secrets
+› Open Anyway; Windows is unsigned (SignPath Foundation's free program turned the project down in Dec 2026 for too little recognition;
+reapplying after v1 is in `docs/post-v1.md`). The secrets
 below stay supported for a paid identity later: `APPLE_CERTIFICATE` (a base64 Developer ID Application `.p12`),
 `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and
 `APPLE_TEAM_ID` (tauri signs and notarises), and `WINDOWS_CERTIFICATE` (a base64 `.pfx`) with

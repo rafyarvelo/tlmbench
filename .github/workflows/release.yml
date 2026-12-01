@@ -11,7 +11,7 @@ name: Release
 # Run it by hand (workflow_dispatch) to build and test everything and publish nothing at all.
 #
 # Signing (decision 3, changed Nov 22: nothing paid for v1): macOS is ad-hoc signed (tauri.release.conf.json), not
-# notarised; Windows is unsigned until SignPath Foundation accepts the project (its step replaces the .pfx one). The
+# notarised; Windows is unsigned (SignPath Foundation declined, Dec 2026; see docs/post-v1.md). The
 # secrets below stay supported for a paid identity later; without them the smoke tests still run. macOS: APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
 # APPLE_ID, APPLE_PASSWORD (an app-specific password), APPLE_TEAM_ID: tauri signs with the hardened runtime and
 # notarises with notarytool. Windows: WINDOWS_CERTIFICATE (base64 .pfx) and WINDOWS_CERTIFICATE_PASSWORD.

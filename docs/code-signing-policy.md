@@ -1,38 +1,23 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+TelemetryBench's releases aren't code-signed with a publisher certificate. Windows builds are unsigned, and macOS builds
+are ad-hoc signed but not notarised. That's why the first open needs one extra click on each system:
+[`install.md`](install.md) says where.
 
-## What is signed
-
-The Windows files of each [release](https://github.com/rafyarvelo/tlmbench/releases), and only files built from this
-repository's source:
-
-- the app, `TelemetryBench.exe`, and the command line, `tlmbench.exe` (on their own and in the portable zip);
-- the installer, `TelemetryBench-<version>-windows-x64-setup.exe`;
-- the Windows Installer package, `TelemetryBench-<version>-windows-x64.msi`.
-
-Every signed file carries the product name TelemetryBench and the release's version.
-
-## How a release is signed
-
-The files are built by the release workflow, [`.github/workflows/release.yml`](../.github/workflows/release.yml), on
-GitHub-hosted runners when a version tag (`v*`) is pushed. The workflow sends the built files to SignPath, which checks
-that they come from that workflow run on this repository, and signs them only after an approver has approved the request.
-Every release is approved by hand. A release signs in two requests: the app and the command line first, then the
-installer and the `.msi` built around the signed app, so every program a user runs is signed.
+What you can check instead: every file of a [release](https://github.com/rafyarvelo/tlmbench/releases) is built from
+this repository's source by the release workflow, [`.github/workflows/release.yml`](../.github/workflows/release.yml), on
+GitHub-hosted runners, when a version tag (`v*`) is pushed. Each file is listed with its checksum in `SHA256SUMS` and has
+a build-provenance attestation tying it to that workflow run. [Checking a download](install.md#checking-a-download)
+shows how to verify both.
 
 Third-party libraries built into the app are listed with their licences in
-[`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md); they are compiled from source into our files, and no upstream
-project's own binaries are signed with this certificate.
+[`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md). They're compiled from source into our files.
 
 ## Team roles
 
-- Committers and reviewers: [rafyarvelo](https://github.com/rafyarvelo) (the maintainer); changes from anyone else come
-  as pull requests, which the maintainer reviews before they are merged.
-- Approvers: [rafyarvelo](https://github.com/rafyarvelo).
-
-Everyone in these roles uses multi-factor authentication for GitHub and SignPath.
+- Committers and reviewers: [rafyarvelo](https://github.com/rafyarvelo) (the maintainer). Changes from anyone else come
+  as pull requests, which the maintainer reviews before they're merged.
+- Releases are tagged and published by the maintainer, who uses multi-factor authentication for GitHub.
 
 ## Privacy policy
 
@@ -49,5 +34,5 @@ What that covers in practice:
 
 ## Reporting a problem
 
-If you believe a signed file was not built from this repository, or was signed against this policy, open an
-[issue](https://github.com/rafyarvelo/tlmbench/issues) or write to SignPath at support@signpath.io.
+If you believe a release file wasn't built from this repository, open an
+[issue](https://github.com/rafyarvelo/tlmbench/issues).

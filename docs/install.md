@@ -74,9 +74,10 @@ want them gone.
 
 ## Windows
 
-1. Run `TelemetryBench-<version>-windows-x64-setup.exe`. v1 isn't code-signed yet (it will be once SignPath
-   Foundation's free signing for open-source projects is in place: [Code signing policy](code-signing-policy.md)), so Windows SmartScreen may say "Windows protected
-   your PC": click **More info**, then **Run anyway**.
+1. Run `TelemetryBench-<version>-windows-x64-setup.exe`. Windows builds aren't code-signed
+   ([Code signing policy](code-signing-policy.md)), so Windows SmartScreen may say "Windows protected your PC": click
+   **More info**, then **Run anyway**. It asks again for each new version. A managed work PC may not allow unsigned
+   apps at all: ask your IT department, or use the [browser-only mode](https://rafyarvelo.github.io/tlmbench/app/).
 2. The installer adds TelemetryBench to the Start menu. It needs Microsoft Edge WebView2, which Windows 10 and 11
    already have; on an older system the installer fetches it.
 3. The installer puts the app's folder on your user PATH, so a new terminal finds `tlmbench`; the uninstall takes it
