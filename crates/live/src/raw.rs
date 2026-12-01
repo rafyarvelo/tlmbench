@@ -43,15 +43,21 @@ pub(crate) const DECODED_RING: usize = 4 << 20;
 /// A raw stream's capture, shared by the connection's sources.
 #[derive(Debug)]
 pub(crate) struct Raw {
-    /// The recording: the bytes as received.
+    /// The recording: the bytes as received (its first part).
     pub file: PathBuf,
+    /// Its parts and where each starts in the stream: fixed-width frames on TCP or serial get a part per connection,
+    /// so a frame a dropped link cuts short stays (strictly raw) at the end of its file and the next file starts on a
+    /// frame (owner, Dec 1).
+    parts: std::sync::Mutex<Vec<(PathBuf, u64)>>,
+    /// Where in the stream the next connection's bytes start, for the capture to start their part.
+    cuts: std::sync::Mutex<std::collections::VecDeque<u64>>,
     /// The ring's size, and the most it has held.
     pub cap: usize,
     pub high: AtomicU64,
     /// Bytes received, and those that found the ring full (missing from the file).
     pub bytes_in: AtomicU64,
     pub dropped: AtomicU64,
-    /// Bytes on disk: the decoder reads up to here.
+    /// Bytes on disk, all parts: the decoder reads up to here.
     written: AtomicU64,
     /// The ingest thread has ended, and then the capture has written all it received.
     ingest_ended: AtomicBool,
@@ -184,9 +190,12 @@ pub(crate) fn start(
     all: Vec<Arc<Counters>>,
     stop: Arc<AtomicBool>,
     opts: &Options,
+    copy: Option<Descriptor>,
 ) -> io::Result<(Arc<Raw>, Vec<JoinHandle<()>>)> {
     let raw = Arc::new(Raw {
         file: raw_file.to_owned(),
+        parts: std::sync::Mutex::new(vec![(raw_file.to_owned(), 0)]),
+        cuts: Default::default(),
         cap,
         high: AtomicU64::new(0),
         bytes_in: AtomicU64::new(0),
@@ -195,10 +204,10 @@ pub(crate) fn start(
         ingest_ended: AtomicBool::new(false),
         done: AtomicBool::new(false),
     });
-    let (mut producer, mut consumer) = rtrb::RingBuffer::<u8>::new(cap);
-    // fixed-width frames on a byte stream (TCP, serial) are kept aligned: only whole frames reach the file, so a frame
-    // cut short by a link that drops (the rest never comes) is left out and counted, and pausing or a full ring lets
-    // whole frames go. A datagram goes in whole or not at all.
+    let (producer, mut consumer) = rtrb::RingBuffer::<u8>::new(cap);
+    // fixed-width frames on a byte stream (TCP, serial) are kept aligned: pausing or a full ring lets whole frames go,
+    // and each connection starts a part, so a frame a dropped link cuts short is kept at the end of its file (strictly
+    // raw: the reader leaves a trailing partial frame out). A datagram goes in whole or not at all, back to back.
     let frame = match (&decoding, &endpoint) {
         (Decoding::Fixed(rs), Endpoint::Tcp(_) | Endpoint::Serial { .. }) => Some(*rs),
         _ => None,
@@ -210,6 +219,37 @@ pub(crate) fn start(
         let (raw, all, stop, opts, endpoint) = (raw.clone(), all.clone(), stop.clone(), opts.clone(), endpoint.clone());
         thread::Builder::new().name(format!("ingest {endpoint}")).spawn(move || {
             let pend = std::cell::RefCell::new(Vec::<u8>::new());
+            let producer = std::cell::RefCell::new(producer);
+            // bytes into the ring so far: where the next connection starts
+            let pushed = std::cell::Cell::new(0u64);
+            let paused = || all.iter().all(|c| c.paused.load(Ordering::Relaxed));
+            // puts `b` in the ring, whole frames (or a whole datagram, or all of `whole`) or as much as fits
+            let put = |b: &[u8], whole: bool| {
+                let mut producer = producer.borrow_mut();
+                let room = producer.slots();
+                let fit = match frame {
+                    _ if whole || datagrams => {
+                        if b.len() <= room {
+                            b.len()
+                        } else {
+                            0
+                        }
+                    }
+                    Some(rs) => b.len().min(room / rs * rs),
+                    None => b.len().min(room),
+                };
+                if fit > 0 {
+                    let mut chunk = producer.write_chunk(fit).expect("fits: checked against slots");
+                    let (x, y) = chunk.as_mut_slices();
+                    let k = x.len();
+                    x.copy_from_slice(&b[..k]);
+                    y.copy_from_slice(&b[k..fit]);
+                    chunk.commit_all();
+                }
+                pushed.set(pushed.get() + fit as u64);
+                raw.dropped.fetch_add((b.len() - fit) as u64, Ordering::Relaxed);
+                raw.high.fetch_max((cap - producer.slots()) as u64, Ordering::Relaxed);
+            };
             let mut feed = |b: &[u8]| {
                 raw.bytes_in.fetch_add(b.len() as u64, Ordering::Relaxed);
                 let joined;
@@ -224,31 +264,20 @@ pub(crate) fn start(
                     None => b,
                 };
                 // a device's bytes are let go while every type is paused (a gap)
-                if b.is_empty() || all.iter().all(|c| c.paused.load(Ordering::Relaxed)) {
+                if !b.is_empty() && !paused() {
+                    put(b, false);
+                }
+            };
+            // a connection ended: a frame it cut short is kept as it came, and the next connection starts a part
+            let link_ended = || {
+                if frame.is_none() {
                     return;
                 }
-                let room = producer.slots();
-                let fit = match frame {
-                    Some(rs) => b.len().min(room / rs * rs),
-                    None if datagrams => {
-                        if b.len() <= room {
-                            b.len()
-                        } else {
-                            0
-                        }
-                    }
-                    None => b.len().min(room),
-                };
-                if fit > 0 {
-                    let mut chunk = producer.write_chunk(fit).expect("fits: checked against slots");
-                    let (x, y) = chunk.as_mut_slices();
-                    let k = x.len();
-                    x.copy_from_slice(&b[..k]);
-                    y.copy_from_slice(&b[k..fit]);
-                    chunk.commit_all();
+                let cut = std::mem::take(&mut *pend.borrow_mut());
+                if !cut.is_empty() && !paused() {
+                    put(&cut, true);
                 }
-                raw.dropped.fetch_add((b.len() - fit) as u64, Ordering::Relaxed);
-                raw.high.fetch_max((cap - producer.slots()) as u64, Ordering::Relaxed);
+                raw.cuts.lock().unwrap().push_back(pushed.get());
             };
             let held: Vec<&Counters> = all.iter().map(|c| &**c).collect();
             let r = match &endpoint {
@@ -256,7 +285,7 @@ pub(crate) fn start(
                     |first| if first { connect_tcp(a, &stop, &opts) } else { connect_tcp_until(a, &stop, None) },
                     |s| {
                         let r = pump(s, &stop, &mut feed);
-                        cut_short(&mut pend.borrow_mut(), &all);
+                        link_ended();
                         r
                     },
                     &stop,
@@ -267,7 +296,7 @@ pub(crate) fn start(
                     |_| open_serial(port, *baud),
                     |s| {
                         let r = pump(&mut **s, &stop, &mut feed);
-                        cut_short(&mut pend.borrow_mut(), &all);
+                        link_ended();
                         r
                     },
                     &stop,
@@ -288,9 +317,10 @@ pub(crate) fn start(
         let (raw, all) = (raw.clone(), all.clone());
         thread::Builder::new().name(format!("record {}", raw_file.display())).spawn(move || {
             let r = (|| -> io::Result<()> {
+                let (mut consumed, mut part_start) = (0u64, 0u64);
                 loop {
                     let ended = raw.ingest_ended.load(Ordering::Acquire);
-                    let n = consumer.slots();
+                    let mut n = consumer.slots();
                     if n == 0 {
                         if ended {
                             break;
@@ -298,11 +328,31 @@ pub(crate) fn start(
                         thread::sleep(Duration::from_millis(1));
                         continue;
                     }
+                    // the next connection's bytes start its part (one opened only once a byte of it has come)
+                    let (reached, next) = {
+                        let mut cuts = raw.cuts.lock().unwrap();
+                        let mut reached = false;
+                        while cuts.front().is_some_and(|c| *c <= consumed) {
+                            cuts.pop_front();
+                            reached = true;
+                        }
+                        (reached, cuts.front().copied())
+                    };
+                    // a connection that brought nothing leaves its part as it is
+                    if reached && consumed > part_start {
+                        file.sync_data()?;
+                        file = next_part(&raw, consumed, copy.as_ref())?;
+                        part_start = consumed;
+                    }
+                    if let Some(c) = next {
+                        n = n.min((c - consumed) as usize);
+                    }
                     let chunk = consumer.read_chunk(n).expect("available: checked against slots");
                     let (a, b) = chunk.as_slices();
                     file.write_all(a)?;
                     file.write_all(b)?;
                     chunk.commit_all();
+                    consumed += n as u64;
                     raw.written.fetch_add(n as u64, Ordering::Release);
                 }
                 file.sync_data()
@@ -332,30 +382,42 @@ pub(crate) fn start(
                 })
                 .collect();
             let r = match decoding {
-                Decoding::Packets(mut demux) => follow(&raw, &mut |b| demux.feed(b, &mut rings)),
+                Decoding::Packets(mut demux) => follow(&raw, &mut |b| demux.feed(b, &mut rings), &mut || {}),
                 Decoding::Plugin(p) => follow_plugin(&raw, p.as_ref(), &mut rings[0], GROWTH_POLL, REDECODE_EVERY),
                 Decoding::Fixed(rs) => {
                     // whole frames go on; a frame cut at the end waits for the rest, and what never comes is malformed
-                    let mut rest = Vec::with_capacity(rs);
-                    let r = follow(&raw, &mut |b| {
-                        let ring = &mut rings[0];
-                        ring.counters.bytes_in.fetch_add(b.len() as u64, Ordering::Relaxed);
-                        let mut b = b;
-                        if !rest.is_empty() {
-                            let take = (rs - rest.len()).min(b.len());
-                            rest.extend_from_slice(&b[..take]);
-                            b = &b[take..];
-                            if rest.len() < rs {
-                                return;
+                    let rest = std::cell::RefCell::new(Vec::with_capacity(rs));
+                    let cut_off = std::cell::Cell::new(0u64);
+                    let r = follow(
+                        &raw,
+                        &mut |b| {
+                            let mut rest = rest.borrow_mut();
+                            let ring = &mut rings[0];
+                            ring.counters.bytes_in.fetch_add(b.len() as u64, Ordering::Relaxed);
+                            let mut b = b;
+                            if !rest.is_empty() {
+                                let take = (rs - rest.len()).min(b.len());
+                                rest.extend_from_slice(&b[..take]);
+                                b = &b[take..];
+                                if rest.len() < rs {
+                                    return;
+                                }
+                                ring.push_always(&rest);
+                                rest.clear();
                             }
-                            ring.push_always(&rest);
+                            let whole = b.len() / rs * rs;
+                            ring.push_always(&b[..whole]);
+                            rest.extend_from_slice(&b[whole..]);
+                        },
+                        // a part's trailing partial frame (a connection cut it short) is left out, as the reader does
+                        &mut || {
+                            let mut rest = rest.borrow_mut();
+                            cut_off.set(cut_off.get() + rest.len() as u64);
                             rest.clear();
-                        }
-                        let whole = b.len() / rs * rs;
-                        ring.push_always(&b[..whole]);
-                        rest.extend_from_slice(&b[whole..]);
-                    });
-                    rings[0].counters.malformed.fetch_add(rest.len() as u64, Ordering::Relaxed);
+                        },
+                    );
+                    let left = cut_off.get() + rest.borrow().len() as u64;
+                    rings[0].counters.malformed.fetch_add(left, Ordering::Relaxed);
                     r
                 }
             };
@@ -370,25 +432,52 @@ pub(crate) fn start(
     Ok((raw, vec![ingest, capture, decode]))
 }
 
-/// A link ended with part of a frame: the rest never comes, so it is left out of the recording and counted.
-fn cut_short(pend: &mut Vec<u8>, all: &[Arc<Counters>]) {
-    if let Some(c) = all.first() {
-        c.malformed.fetch_add(pend.len() as u64, Ordering::Relaxed);
+/// Opens the recording's next part (`<stem>-2.<ext>`…), starting at `at` in the stream, with its descriptor copy.
+fn next_part(raw: &Raw, at: u64, copy: Option<&Descriptor>) -> io::Result<File> {
+    let mut parts = raw.parts.lock().unwrap();
+    let first = &raw.file;
+    let stem = first.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let ext = first.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    let name = format!("{stem}-{}{ext}", parts.len() + 1);
+    let path = first.with_file_name(&name);
+    let file = File::options().write(true).create_new(true).open(&path)?;
+    if let (Some(d), Some(dir)) = (copy, path.parent()) {
+        write_decoder(dir, d, &name)?;
     }
-    pend.clear();
+    parts.push((path, at));
+    Ok(file)
 }
 
-/// Reads the raw file as the capture writes it, handing each new piece to `feed`, until the capture is done and
-/// everything it wrote has been read.
-fn follow(raw: &Raw, feed: &mut dyn FnMut(&[u8])) -> io::Result<()> {
+impl Raw {
+    /// The recording's files, part by part.
+    pub fn files(&self) -> Vec<PathBuf> {
+        self.parts.lock().unwrap().iter().map(|p| p.0.clone()).collect()
+    }
+}
+
+/// Reads the raw file as the capture writes it, part by part, handing each new piece to `feed` (and calling `boundary`
+/// where a part ends and the next starts), until the capture is done and everything it wrote has been read.
+fn follow(raw: &Raw, feed: &mut dyn FnMut(&[u8]), boundary: &mut dyn FnMut()) -> io::Result<()> {
     let mut f = File::open(&raw.file)?;
+    let mut part = 0;
     let mut buf = vec![0u8; 1 << 20];
     let mut at = 0u64;
     loop {
         let done = raw.done.load(Ordering::Acquire);
-        let ready = raw.written.load(Ordering::Acquire) - at;
+        let written = raw.written.load(Ordering::Acquire);
+        // the capture lists a part before writing past its start
+        let next = raw.parts.lock().unwrap().get(part + 1).cloned();
+        if let Some((path, start)) = &next
+            && at == *start
+        {
+            f = File::open(path)?;
+            part += 1;
+            boundary();
+            continue;
+        }
+        let ready = next.map_or(written, |(_, start)| start.min(written)) - at;
         if ready == 0 {
-            if done {
+            if done && at == written {
                 return Ok(());
             }
             thread::sleep(Duration::from_millis(1));

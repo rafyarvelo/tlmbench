@@ -3,11 +3,14 @@
 //!
 //! **Recordings are always raw** (owner, Dec 1: "doing any translation is confusing"): what is kept is the bytes as
 //! received, in `source-N.<ext>`, and live capture never writes a `.tlm`. A socket or serial port's bytes go to one
-//! file per connection, which reopens like any file of its kind: fixed-width frames and packet streams through the
+//! file per connection (fixed-width frames on TCP or serial: `source-N-2.<ext>` after a reconnect, so a frame a dropped
+//! link cut short stays at the end of its file and the next starts on a frame), which reopens like any file of its kind: fixed-width frames and packet streams through the
 //! session's copy of their descriptor (`.tlmbench/decoders/source-N.toml`, naming the file), a plugin's stream through
 //! the plugin (its own extension). A followed file is recorded as the bytes it is appended with, under its own
 //! extension (`source-1.csv`), a part per file at its path (`source-1-2.csv` after a rotation or truncation). A replay
-//! records the records it plays (`source-1.bin`, with its layout's copy). A clock going back never starts a part.
+//! records the records it plays (`source-1.bin`, with its layout's copy). A clock going back never starts a part of the
+//! recording, which keeps the times as written; the live view's records start their next part there, so following
+//! jumps to the device's new time (owner, Dec 1).
 //!
 //! The live view follows records decoded from that, in a scratch folder in the app cache (`live/`, see
 //! [`raw::Scratch`]), dropped with the view. For a socket or serial port (see [`raw`]):
@@ -199,6 +202,9 @@ pub struct Health {
     /// The link dropped and the source is connecting again (with [`Options::reconnect`]); how many times it has.
     pub reconnecting: bool,
     pub reconnects: u64,
+    /// The device's clock went back by more than a second this many times: each starts the live view's next part
+    /// (the recording keeps its times as written).
+    pub clock_resets: u64,
 }
 
 #[derive(Debug, Default)]
@@ -218,6 +224,7 @@ struct Counters {
     paused: AtomicBool,
     reconnecting: AtomicBool,
     reconnects: AtomicU64,
+    clock_resets: AtomicU64,
     error: Mutex<Option<String>>,
 }
 
@@ -312,6 +319,8 @@ impl Source {
             let ring_bytes = raw::DECODED_RING.max(4 * rs);
             let (producer, consumer) = rtrb::RingBuffer::<u8>::new(ring_bytes);
             let mut w = Writer::new(&decoded, consumer, parts.clone());
+            // a device that resets its clock: the view's next part (the recording keeps its times)
+            w.watch = true;
             let undo = |e: io::Error| {
                 let _ = std::fs::remove_file(&raw_file);
                 Err(e)
@@ -348,7 +357,18 @@ impl Source {
             let cap = opts.ring_bytes.unwrap_or_else(|| default_ring(&d));
             let end = (producer, ring_bytes, counters.clone(), parts, rs);
             let decoding = raw::Decoding::Fixed(rs);
-            return match raw::start(endpoint, &raw_file, file, cap, decoding, vec![end], vec![counters], stop, opts) {
+            return match raw::start(
+                endpoint,
+                &raw_file,
+                file,
+                cap,
+                decoding,
+                vec![end],
+                vec![counters],
+                stop,
+                opts,
+                Some(d),
+            ) {
                 Ok((r, handles)) => {
                     source.raw = Some(r);
                     *source.ingest.lock().unwrap() = handles;
@@ -472,6 +492,8 @@ impl Source {
             // one part: the time is held where it goes back, as the raw file reopens
             let base = scratch.dir().join(format!("type-{}", k + 1));
             let mut w = Writer::new(&base, consumer, parts.clone());
+            // a device that resets its clock: the view's next part (the recording keeps its times)
+            w.watch = true;
             if let Err(e) = w.open(&record) {
                 return undo(sources, e);
             }
@@ -501,7 +523,8 @@ impl Source {
         let all: Vec<Arc<Counters>> = ends.iter().map(|e| e.2.clone()).collect();
         let cap = opts.ring_bytes.unwrap_or(raw::RAW_RING);
         let (raw, handles) =
-            match raw::start(endpoint, raw_file, file, cap, raw::Decoding::Packets(demux), ends, all, stop, opts) {
+            match raw::start(endpoint, raw_file, file, cap, raw::Decoding::Packets(demux), ends, all, stop, opts, None)
+            {
                 Ok(r) => r,
                 Err(e) => return undo(sources, e),
             };
@@ -537,6 +560,8 @@ impl Source {
         let base = scratch.dir().join("plugin");
         // the layout comes with the plugin's schema: the writer opens the file then
         let mut w = Writer::new(&base, consumer, parts.clone());
+        // a device that resets its clock: the view's next part (the recording keeps its times)
+        w.watch = true;
         let writer = {
             let counters = counters.clone();
             thread::Builder::new().name(format!("record {}", base.display())).spawn(move || {
@@ -570,6 +595,7 @@ impl Source {
             vec![counters],
             stop,
             opts,
+            None,
         ) {
             Ok((raw, handles)) => {
                 source.raw = Some(raw);
@@ -593,7 +619,7 @@ impl Source {
     /// The recording's files so far, part by part: the bytes as received (a socket's one file).
     pub fn files(&self) -> Vec<PathBuf> {
         match &self.raw {
-            Some(r) => vec![r.file.clone()],
+            Some(r) => r.files(),
             None => self.parts.raw.lock().unwrap().clone(),
         }
     }
@@ -641,6 +667,7 @@ impl Source {
             seconds: self.started.elapsed().as_secs_f64(),
             reconnecting: c.reconnecting.load(Ordering::Acquire),
             reconnects: get(&c.reconnects),
+            clock_resets: get(&c.clock_resets),
         }
     }
 
@@ -902,6 +929,10 @@ struct Writer {
     taken: u64,
     /// A replay's recording: the records it plays, as they come.
     tee: Option<Tee>,
+    /// The time field, watched for a reset (a jump back of more than a second starts the view's next part; a socket's
+    /// decoded records only).
+    clock: Option<TimeWatch>,
+    watch: bool,
 }
 
 /// A replay's raw recording: `<base>.<ext>` (then `<base>-2.<ext>`… a part each), the records as played, with a copy
@@ -950,6 +981,8 @@ impl Writer {
             descriptor: None,
             taken: 0,
             tee: None,
+            clock: None,
+            watch: false,
         }
     }
 
@@ -973,6 +1006,7 @@ impl Writer {
             t.open(d, &self.parts)?;
         }
         (self.file, self.rs, self.seq) = (Some(file), d.record_size as usize, SeqCheck::new(d));
+        self.clock = if self.watch { TimeWatch::new(d) } else { None };
         self.descriptor = Some(d.clone());
         Ok(())
     }
@@ -1001,6 +1035,25 @@ impl Writer {
                 continue;
             }
             let rs = self.rs;
+            // a clock that jumps back: the records before it go to this part, the rest start the next
+            if let Some(w) = &mut self.clock {
+                // a look only: the chunk goes uncommitted, read again below
+                let reset = {
+                    let peek = self.consumer.read_chunk(take).expect("available: checked against slots");
+                    let (a, b) = peek.as_slices();
+                    w.first_reset(a, b, rs)
+                };
+                match reset {
+                    Some(0) => {
+                        let d = self.descriptor.clone().expect("records come after their part");
+                        self.open(&d)?;
+                        counters.clock_resets.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
+                    Some(k) => take = k * rs,
+                    None => {}
+                }
+            }
             let file = self.file.as_mut().expect("records come after their part");
             let chunk = self.consumer.read_chunk(take).expect("available: checked against slots");
             let (a, b) = chunk.as_slices();
@@ -1036,6 +1089,113 @@ impl Writer {
             Some(f) => f.sync_data(),
             None => Ok(()),
         }
+    }
+}
+
+/// Watches a socket source's decoded time for a device that reset its clock: a jump back of more than a second (a
+/// counter's wrap is not one). The live view's records then start their next part, so following jumps to the device's
+/// new time at once (owner, Dec 1); the recording keeps the times as written. A smaller step back is kept, held at the
+/// latest time as a file's is.
+#[derive(Debug)]
+struct TimeWatch {
+    offset: usize,
+    dtype: DType,
+    bits: Option<(u32, u32)>,
+    big: bool,
+    /// Nanoseconds per raw unit.
+    ns: f64,
+    /// A counter's range: a drop of more than half of it is a wrap.
+    range: Option<i64>,
+    last: Option<f64>,
+}
+
+impl TimeWatch {
+    const RESET_NS: f64 = 1e9;
+
+    fn new(d: &Descriptor) -> Option<TimeWatch> {
+        let (name, ns, range) = match &d.time {
+            TimeSpec::Field { field, unit, .. } => (field, unit.ns() as f64, None),
+            TimeSpec::Counter { field, clock_hz, wraps_at, .. } => {
+                let f = d.fields.iter().find(|f| &f.name == field)?;
+                (field, 1e9 / clock_hz, Some(tlmbench_decode::descriptor::counter_range(f, *wraps_at)?))
+            }
+            _ => return None,
+        };
+        let f = d.fields.iter().find(|f| &f.name == name)?;
+        Some(TimeWatch {
+            offset: f.offset as usize,
+            dtype: f.dtype,
+            bits: f.bits.map(|b| (b.shift, b.width)),
+            big: d.endian == Endian::Big,
+            ns,
+            range,
+            last: None,
+        })
+    }
+
+    /// The raw time of a record, as a number.
+    fn raw(&self, record: &[u8]) -> f64 {
+        let n = self.dtype.size() as usize;
+        let mut b = [0u8; 8];
+        b[..n].copy_from_slice(&record[self.offset..self.offset + n]);
+        if self.big {
+            b[..n].reverse();
+        }
+        let sign = |v: u64, bits: u32| ((v << (64 - bits)) as i64 >> (64 - bits)) as f64;
+        let u = u64::from_le_bytes(b);
+        let v = match self.dtype {
+            DType::F32 => f32::from_le_bytes(b[..4].try_into().expect("4 bytes")) as f64,
+            DType::F64 => f64::from_le_bytes(b),
+            DType::I8 | DType::I16 | DType::I32 | DType::I64 => sign(u, self.dtype.bits()),
+            _ => u as f64,
+        };
+        match self.bits {
+            Some((shift, width)) if !self.dtype.is_float() => ((u >> shift) & ((1u64 << width) - 1)) as f64,
+            _ => v,
+        }
+    }
+
+    /// Whether this record's time is a reset; otherwise it becomes the latest.
+    fn is_reset(&mut self, record: &[u8]) -> bool {
+        let t = self.raw(record);
+        if let Some(l) = self.last
+            && t < l
+        {
+            let drop = l - t;
+            let wrap = self.range.is_some_and(|r| drop > r as f64 / 2.0);
+            if !wrap && drop * self.ns > Self::RESET_NS {
+                return true;
+            }
+            if !wrap {
+                return false; // held at the latest
+            }
+        }
+        self.last = Some(t);
+        false
+    }
+
+    /// The first record (of the whole records in `a` then `b`) whose time is a reset. The next part starts its watch
+    /// afresh.
+    fn first_reset(&mut self, a: &[u8], b: &[u8], rs: usize) -> Option<usize> {
+        let n = (a.len() + b.len()) / rs;
+        let mut rec = vec![0u8; rs];
+        for i in 0..n {
+            let at = i * rs;
+            let r: &[u8] = if at + rs <= a.len() {
+                &a[at..at + rs]
+            } else if at >= a.len() {
+                &b[at - a.len()..at - a.len() + rs]
+            } else {
+                let head = a.len() - at;
+                rec[..head].copy_from_slice(&a[at..]);
+                rec[head..].copy_from_slice(&b[..rs - head]);
+                &rec
+            };
+            if self.is_reset(r) {
+                return Some(i);
+            }
+        }
+        None
     }
 }
 
@@ -1122,6 +1282,16 @@ fn held(dir: &Path) -> bool {
     }
 }
 
+/// The size of everything under `dir`, its folders' too (a session's `.tlmbench/` copy of its descriptors).
+fn size_of(dir: &Path) -> u64 {
+    std::fs::read_dir(dir).map_or(0, |rd| {
+        rd.flatten()
+            .filter_map(|e| Some((e.path(), e.file_type().ok()?, e.metadata().ok()?)))
+            .map(|(p, t, m)| if t.is_dir() { size_of(&p) } else { m.len() })
+            .sum()
+    })
+}
+
 /// The sessions recorded under `root`, newest first; a folder without a `session.json` that reads isn't one.
 pub fn list_sessions(root: &Path) -> Vec<SessionInfo> {
     let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
@@ -1146,8 +1316,7 @@ pub fn list_sessions(root: &Path) -> Vec<SessionInfo> {
                     }
                     all
                 });
-            let bytes = std::fs::read_dir(&dir)
-                .map_or(0, |rd| rd.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum());
+            let bytes = size_of(&dir);
             Some(SessionInfo {
                 path: dir.display().to_string(),
                 name: e.file_name().to_string_lossy().into_owned(),
@@ -1498,9 +1667,18 @@ mod tests {
         assert!(!src.health().ended, "a dropped link with Reconnect doesn't end the source");
         let h = src.stop();
         assert_eq!((h.records_written, h.reconnects, h.malformed_bytes), (3000, 2, 3), "{h:?}");
-        assert!(h.ended && !h.reconnecting && h.error.is_none() && h.files.len() == 1, "{h:?}");
-        // one file, the frames whole: the third of a record the link dropped in is left out (counted above)
-        assert_eq!(std::fs::read(&h.files[0]).unwrap(), records(0..3000));
+        assert!(h.ended && !h.reconnecting && h.error.is_none(), "{h:?}");
+        // a part per connection, strictly raw (owner, Dec 1): the third of a record the link dropped in stays at the
+        // end of its file, and the next connection's file starts on a record
+        let names: Vec<_> = h.files.iter().map(|f| f.file_name().unwrap().to_str().unwrap().to_owned()).collect();
+        assert_eq!(names, ["source-1.bin", "source-1-2.bin", "source-1-3.bin"]);
+        assert_eq!(std::fs::read(&h.files[0]).unwrap(), records(0..1000));
+        assert_eq!(std::fs::read(&h.files[1]).unwrap(), [records(1000..2000), vec![1, 2, 3]].concat());
+        assert_eq!(std::fs::read(&h.files[2]).unwrap(), records(2000..3000));
+        // each reopens through its own descriptor copy, the trailing partial record left out by the reader
+        for f in &h.files {
+            assert_eq!(tlmbench_decode::open(f, &Default::default()).unwrap().info().samples, 1000, "{f:?}");
+        }
 
         // without Reconnect the first drop ends it
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1515,11 +1693,10 @@ mod tests {
         assert_eq!((h.records_written, h.reconnects, h.ended), (10, 0, true));
     }
 
-    /// A device that resets its clock: its time going back no longer starts a part (owner, Dec 1, replacing W4 Nov
-    /// 22): the connection's bytes are one file, and the live view's records one part, the time held where it goes
-    /// back, as the file reopens.
+    /// A device that resets its clock (owner, Dec 1, after W4 Nov 22): the recording keeps the times as written, and
+    /// the live view's records start their next part, so following jumps to the device's new time at once.
     #[test]
-    fn a_clock_reset_stays_in_one_file() {
+    fn a_clock_reset_jumps_the_view_and_keeps_the_file() {
         let mut d = desc();
         d.sequence = None;
         d.fields[0].name = "t".into();
@@ -1549,8 +1726,11 @@ mod tests {
         }
         sender.join().unwrap();
         let h = src.stop();
-        assert_eq!((h.files.len(), h.decoded.len(), h.records_written), (1, 1, 4000), "{h:?}");
-        assert_eq!(std::fs::read(&h.files[0]).unwrap(), [first, second].concat());
+        // a part per connection (the second link), each the bytes as received with the times as written; the live
+        // view's records start their next part at the reset, so following jumps to the device's new time
+        assert_eq!((h.files.len(), h.decoded.len(), h.records_written, h.clock_resets), (2, 2, 4000, 1), "{h:?}");
+        assert_eq!(std::fs::read(&h.files[0]).unwrap(), first);
+        assert_eq!(std::fs::read(&h.files[1]).unwrap(), second);
     }
 
     #[test]
