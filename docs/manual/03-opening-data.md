@@ -69,7 +69,7 @@ A descriptor with several packet types opens each type as its own recording. The
 
 **Where descriptors live.** **Save** keeps a descriptor in the app's cache, for this computer. **Share…** writes it to the open folder's `.tlmbench/decoders/` as a `.toml` file, after asking, so everyone who opens the folder (or its git repository) decodes the files the same way. This is one of the few writes next to your data, and it only happens when you click it. Share is available when the file is inside the folder Explorer shows.
 
-You can also write the TOML by hand. The same descriptor decodes recorded files and the live stream from the same logger.
+You can also write the TOML by hand. The same descriptor decodes recorded files and the live stream from the same logger. A live stream over UDP is recorded as its datagrams came, back to back, so a sender should put whole records in each datagram (chapter 10).
 
 ## Plugins
 

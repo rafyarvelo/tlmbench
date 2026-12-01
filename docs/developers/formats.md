@@ -56,6 +56,12 @@ frames (a live source counts the lost ones); `[packets]` frames records in packe
 packet type to a payload plugin. `crates/decode/src/descriptor.rs` has the full schema (unknown keys are rejected).
 A folder's `.tlmbench/decoders/` holds the descriptors it shares; the ones you save yourself stay with the app.
 
+The same descriptor decodes the live stream from the logger, which is recorded raw, the bytes as received (Dec 1): a
+session keeps a copy of it (`header_size = 0`, a stream has no file header) naming its recording. Over UDP the datagrams
+are recorded back to back, exactly as received, and read as one byte stream, so **a sender should put whole records in
+each datagram**: one that ends part-way through a record shifts every record after it. Over TCP or a serial port each
+connection is a file of its own, and a record cut short at its end is left out by the reader.
+
 ## The cache
 
 Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), never beside the data:

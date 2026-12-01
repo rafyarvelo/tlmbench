@@ -170,13 +170,14 @@ Records a live source into a new session folder until it ends or `--seconds` pas
 | Option / argument | What it does |
 | --- | --- |
 | `<endpoint>` | `tcp://host:port` (connects), `udp://host:port` (listens), `serial://port?baud=rate` (115200 baud if not given), or `file:///path` (follows a growing CSV or `.tlm` from its start; only read) |
-| `--descriptor <file>` | The frames' format descriptor (TOML). Sockets and serial ports need one; files bring their own |
+| `--descriptor <file>` | The frames' format descriptor (TOML). Sockets and serial ports need one (or `--plugin`); files bring their own |
 | `--out <dir>` | Where the session folder goes (default `$TLMBENCH_RECORDINGS`, else the app's Recordings folder) |
 | `--seconds <n>` | Stop after this many seconds |
 | `--idle-end <n>` | UDP: stop once no datagram has come for this long; a file: once it hasn't grown for that long |
 | `--ring-mb <n>` | The ring buffer's size in MB (default: about 10 s of the descriptor's rate) |
 | `--reconnect` | TCP and serial: connect again whenever the link drops, until stopped (frames sent meanwhile are lost) |
-| `--ext <ext>` | The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's own file pattern's, else `bin`; a followed file's own) |
+| `--ext <ext>` | The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's own file pattern's, else `bin`; a followed file's own; a plugin's own) |
+| `--plugin <name>` | Decode the stream with this decoder plugin instead of a descriptor, as the app's Decode with. `--plugins <dir>`: your plugins folder (default: the app's); `--native-plugin <file>`: turn on a native one (repeat) |
 | `--json` | The result as one JSON object |
 
 ### `tlmbench cache`

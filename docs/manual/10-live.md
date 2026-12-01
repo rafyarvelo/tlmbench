@@ -90,9 +90,13 @@ Press **N sources** to open the Sources panel. Each source has a card with its s
 | Tail a file | The bytes the file is written with, under its own extension (`source-1.csv`). It reopens as the file does. When the file is rotated or truncated, the new file at the path is the next part, `source-1-2.csv`. |
 | File playback | The records as played, `source-1.bin`, with their layout's copy beside it. |
 
-**File extension** in the Connect dialog sets the recording's extension. It starts from the descriptor's own file pattern (`*.bin` gives `bin`, else `bin`), the plugin's, the followed file's own, or `bin` for playback. A device that resets its clock does not start a new file: time that goes back is held, as the file reopens. While a source records, its live tab decodes the recording as it grows (in the app's cache, dropped when the tab closes).
+**File extension** in the Connect dialog sets the recording's extension. It starts from the descriptor's own file pattern (`*.bin` gives `bin`, else `bin`), the plugin's, the followed file's own, or `bin` for playback. While a source records, its live tab decodes the recording as it grows (in the app's cache, dropped when the tab closes).
 
-Fixed-width frames over TCP or a serial port are kept whole: a frame cut short when the link drops is left out (and counted as malformed), so the rest of the file stays aligned. UDP datagrams are recorded back to back as they came, so a frame split across two datagrams is whole in the file. A datagram that ends part-way through a frame shifts every frame after it, so a sender should put whole frames in each datagram.
+Fixed-width frames over TCP or a serial port get a file per connection: after the link drops and connects again, the recording goes on in `source-1-2.bin`. A frame the drop cut short stays, as it came, at the end of its file; reading the file leaves that partial frame out. Pausing lets whole frames go, so the file stays aligned.
+
+UDP datagrams are recorded back to back, exactly as they came. A frame split across two datagrams is whole in the file, but a datagram that ends part-way through a frame shifts every frame after it. **A sender should put whole records in each datagram.**
+
+When the device's clock goes back (it reset), the recording keeps the times as written. The live tab jumps to the device's new time at once and says *The device's clock went back*.
 
 A plugin made to follow a growing file decodes what arrives as it arrives; an older one decodes the whole file again, at most once a second, so a long session updates more slowly.
 
@@ -134,13 +138,14 @@ tlmbench record udp://0.0.0.0:9000 --descriptor frames.toml --out sessions --sec
 
 | Option | What it does |
 | --- | --- |
-| `--descriptor FILE` | The frames' format descriptor. Sockets and serial ports need one; files bring their own. |
+| `--descriptor FILE` | The frames' format descriptor. Sockets and serial ports need one (or `--plugin`); files bring their own. |
 | `--out DIR` | Where the session folder goes. Default: `$TLMBENCH_RECORDINGS`, else the app's Recordings folder. |
 | `--seconds N` | Stop after this many seconds. |
 | `--idle-end N` | UDP: stop once no datagram has come for this many seconds. A file: once it hasn't grown for that long. |
 | `--ring-mb N` | The ring buffer's size in MB (default: about 10 seconds of the descriptor's rate). |
 | `--reconnect` | TCP and serial: connect again whenever the link drops, until stopped. Frames sent meanwhile are lost. |
-| `--ext EXT` | The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's own file pattern's, else `bin`; a followed file's own). |
+| `--ext EXT` | The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's own file pattern's, else `bin`; a followed file's own; a plugin's own). |
+| `--plugin NAME` | Decode the stream with this decoder plugin instead of a descriptor, as **Decode with** does in the app. `--plugins DIR` is your plugins folder (default: the app's); `--native-plugin FILE` turns on a native one. |
 | `--json` | The result as one JSON object. |
 
 Open the recorded session folder in the app like any other recording, or check it with `tlmbench check` (chapter 8).

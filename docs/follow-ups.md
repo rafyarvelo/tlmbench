@@ -183,6 +183,16 @@ deleted at the release tag (R8).
   latest time until a reset device's clock passes it. The live view always reads records decoded into the cache's
   `live/`, dropped with the tab. `tlmbench-gen --verify` reads a raw recording through the session's descriptor copy,
   or a raw CSV row by row. For the design's Live section (session format, "Recording", the W4 note).
+- **Dec 1, the owner's answers on raw recordings.** (1) UDP: datagrams back to back, exactly as received; the manual
+  (chapters 03 and 10) and the descriptor docs (`docs/developers/formats.md`) say a sender should put whole records in
+  each datagram. (2) TCP and serial, fixed-width: strictly raw, a record cut short by a dropped link is kept; each
+  connection is a file of its own (`source-N-2.<ext>` after a reconnect, with its descriptor copy), so the reader leaves
+  that trailing partial out and the next file starts on a record. A pause still lets whole records go. (3) A device's
+  clock going back: the recording keeps the times as written; the live view's decoded records start their next part
+  there (the W4 clock watch, now on the view only), so following jumps to the device's new time, and the tab says "The
+  device's clock went back" once per jump (`Health::clock_resets`). (4) `tlmbench record --plugin <name>` (with
+  `--plugins`, `--native-plugin`), the CLI's Decode with. Also: the start page's session size counts its `.tlmbench/`,
+  and the app keeps `session.json` up to date as parts come (a reconnect or a rotation). For the design's Live section.
 - **Dec 1, a folder picker the browser refuses (Windows test plan, note 6).** In browser-only mode on a managed Edge,
   `showDirectoryPicker` exists but throws NotAllowedError, and Open folder did nothing (every error was taken for a
   cancel). Now a cancel stays a cancel; any other refusal says "This browser doesn't allow opening folders here (a
