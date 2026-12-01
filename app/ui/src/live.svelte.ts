@@ -124,8 +124,10 @@ export interface ConnectArgs {
   reconnect?: boolean;
   /** Where the recording goes; empty: Settings' folder. */
   recordTo?: string;
-  /** A stream recorded raw (a packet description's): its file's extension; empty is the descriptor's own. */
+  /** A stream recorded raw (a packet description's or a plugin's): its file's extension; empty is their own. */
   ext?: string;
+  /** A decoder plugin (its name) that decodes the stream instead of a descriptor. */
+  plugin?: string;
 }
 
 /** What the strip and the dialog do: app.ts fills these in. */
@@ -155,7 +157,7 @@ export const liveActions = {
   show: (_key: number) => {},
   /** Arms a trigger, or stops it (null); returns why it couldn't. */
   trigger: async (_spec: TriggerForm | null): Promise<string | null> => null,
-  preview: async (_endpoint: string, _descriptor: string, _read = false): Promise<Preview | string> => '',
+  preview: async (_endpoint: string, _descriptor: string, _read = false, _plugin = ''): Promise<Preview | string> => '',
   /** Keeps the changes made to a saved connection in the Connect dialog, without connecting (D-ui-01). */
   saveConnection: (_id: string, _form: ConnectForm) => {},
   /** Opens the Connect dialog: for a session in front, "+ Add source" (its source joins it). */

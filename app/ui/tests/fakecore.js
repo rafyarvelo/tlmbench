@@ -1165,8 +1165,19 @@
     // a device's doesn't (the recording goes on, with a gap).
     // a packet stream (`spec.types`): a source per packet type from one connection, the first's tab and the others as
     // siblings (D-ingest-11), recorded raw to one `source-N.<ext>` (owner, Dec 1: `args.ext`, else `spec.rawExt`, else bin)
+    // a stream a decoder plugin decodes (`args.plugin`, owner Dec 1): one source, recorded raw to `source-N.<ext>`
+    // (`args.ext`, else the plugin's `ext` in `fake.decoderPlugins`, else bin); a plugin that isn't loaded is refused
     live_connect({ args }) {
       const spec = fake.sources[args.endpoint];
+      if (args.plugin) {
+        const pl = (fake.plugins ?? []).find((p) => p.kind === 'decoder' && p.name === args.plugin && p.status.state === 'loaded');
+        if (!pl) throw `The plugin "${args.plugin}" isn't loaded: Settings › Plugins lists the plugins and why one isn't`;
+        const own = fake.decoderPlugins?.[args.plugin]?.ext ?? 'bin';
+        const ext = (args.ext || own).replace(/^\.+/, '');
+        if (args.ext && fake.decoderPlugins?.[args.plugin]?.ext && ext !== own) throw `${args.plugin} reads .${own} files: use .${own}, so the recording reopens through it`;
+        fake.liveConnects.push(JSON.parse(JSON.stringify(args)));
+        return commands.live_connect_one({ args: { ...args, descriptor: `plugin:${args.plugin}` }, quiet: true, file: `/rec/session-1/source-1.${ext}` });
+      }
       if (!spec?.types) return commands.live_connect_one({ args });
       fake.liveConnects.push(JSON.parse(JSON.stringify(args)));
       const ext = (args.ext || spec.rawExt || 'bin').replace(/^\.+/, '');
@@ -1264,8 +1275,12 @@
       const T = L.trigger;
       return T ? { armed: T.armed, count: T.count, last: T.last, pending: false, error: null, spec: T.spec, rule: `prev(${T.spec.channel}) < ${T.spec.level} && ${T.spec.channel} >= ${T.spec.level}` } : { armed: false, count: 0, last: null, pending: false, error: null, spec: null, rule: null };
     },
-    live_preview({ endpoint, descriptor, read }) {
+    live_preview({ endpoint, descriptor, read, plugin }) {
       if (read) fake.previewReads++;
+      if (plugin && !/^(replay|file):/.test(endpoint)) {
+        if (read) throw "A plugin's stream shows its channels in its tab once connected";
+        return { detail: `${plugin} 0.1.0 (plugin), recorded as received`, channels: [], raw_ext: fake.decoderPlugins?.[plugin]?.ext ?? 'bin' };
+      }
       const path = endpoint.replace(/^(replay|file):\/\//, '').replace(/\?.*$/, '');
       if (/^(replay|file):/.test(endpoint)) {
         const r = recording(path, fake.files[path] ?? {});

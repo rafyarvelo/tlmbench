@@ -1,6 +1,6 @@
 <!-- Connect a live source: file playback (a recording replayed as if it were arriving now), a serial port, TCP (the app
      connects to the device), UDP (it listens) or a growing file (followed from its start), with the frames' descriptor
-     for the sockets and a preview of how they decode. It opens a live tab, or adds a source to the session in front,
+     (or a decoder plugin) for the sockets and a preview of how they decode. It opens a live tab, or adds a source to the session in front,
      recording into the Recordings folder unless the switch is off. -->
 <script lang="ts">
   import type { Preview } from '../live.svelte';
@@ -9,6 +9,7 @@
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { type ConnectForm, settings } from '../settings.svelte';
   import { actions } from '../ui.svelte';
+  import { pluginsState, readPlugins } from '../plugins.svelte';
 
   type Kind = ConnectForm['kind'];
   /** The kinds as the prototype lists them: an icon, the name and what it's for. */
@@ -44,6 +45,7 @@
     reconnect: true,
     recordTo: '',
     ext: '',
+    plugin: '',
     ...settings.liveForm,
     ...live.preset,
   };
@@ -64,6 +66,13 @@
   let recordTo = $state(start.recordTo || settings.recordTo || '');
   /** A stream recorded raw (a packet description's): its file's extension; empty is the descriptor's own. */
   let ext = $state(start.ext ?? '');
+  /** A decoder plugin decodes the stream instead of a descriptor (owner, Dec 1): its name, empty for the descriptor. */
+  let plugin = $state(start.plugin ?? '');
+  void readPlugins();
+  /** The decoder plugins that are loaded, and one a saved form names that isn't (connecting says why). */
+  const decoders = $derived([
+    ...new Set([...pluginsState.list.filter((p) => p.kind === 'decoder' && p.status.state === 'loaded').map((p) => p.name), ...(plugin ? [plugin] : [])]),
+  ]);
   let save = $state(false);
   const fromSaved = !!live.preset?.id;
   /** Where it opens: a new live tab, or as another source of a session (the tab's key). */
@@ -80,8 +89,10 @@
           : `${kind}://${address}`,
   );
   const needsDescriptor = $derived(kind === 'serial' || kind === 'udp' || kind === 'tcp');
+  /** The plugin that decodes this stream, when one is chosen (sockets and serial ports only). */
+  const byPlugin = $derived(needsDescriptor ? plugin : '');
   const ready = $derived(
-    kind === 'playback' ? !!recording.trim() : kind === 'file' ? !!path.trim() : !!descriptor.trim() && !!(kind === 'serial' ? port : address).trim(),
+    kind === 'playback' ? !!recording.trim() : kind === 'file' ? !!path.trim() : (!!byPlugin || !!descriptor.trim()) && !!(kind === 'serial' ? port : address).trim(),
   );
   const auto = $derived(
     kind === 'playback' ? (recording ? `${base(recording)} playback` : 'File playback') : kind === 'file' ? base(path) : kind === 'serial' ? base(port) : address,
@@ -104,14 +115,14 @@
   }
   let previewTimer = 0;
   $effect(() => {
-    const [ep, d, can] = [endpoint, descriptor, kind === 'playback' ? !!recording : kind === 'file' ? !!path : !!descriptor];
+    const [ep, d, pl, can] = [endpoint, descriptor, byPlugin, kind === 'playback' ? !!recording : kind === 'file' ? !!path : !!descriptor || !!byPlugin];
     clearTimeout(previewTimer);
     if (!can) {
       preview = '';
       return;
     }
     previewTimer = window.setTimeout(async () => {
-      const r = await liveActions.preview(ep, needsDescriptor ? d : '');
+      const r = await liveActions.preview(ep, needsDescriptor && !pl ? d : '', false, pl);
       if (ep === endpoint) preview = r;
     }, 250);
   });
@@ -132,7 +143,7 @@
     if (typeof p === 'string' && p) recordTo = p;
   }
   function form(): ConnectForm {
-    return { kind, name: shownName, record, port, baud, address, path, descriptor, recording, speed, startAt, loop, reconnect, recordTo: recordTo === settings.recordTo ? '' : recordTo, ext: ext.trim() };
+    return { kind, name: shownName, record, port, baud, address, path, descriptor, recording, speed, startAt, loop, reconnect, recordTo: recordTo === settings.recordTo ? '' : recordTo, ext: ext.trim(), plugin };
   }
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -192,7 +203,7 @@
               <b>{kind === 'playback' || kind === 'file' ? 'First values' : 'Latest frame'}{preview.seen_hz != null ? ` · ${+preview.seen_hz.toPrecision(3)} frames a second` : ''}</b>
               <div class="lvchips" id="lvValues">{#each preview.values as [c, v] (c)}<code>{c} = {+v.toPrecision(6)}</code>{/each}</div>
             {/if}{/if}
-        {#if needsDescriptor && descriptor}<div><button class="tbtn" id="lvRead" disabled={reading} data-tip="Reads the stream for a second to show a frame as it decodes: a UDP port is bound and a device opened for that second, nothing is kept" onclick={readStream}>{reading ? 'Reading…' : 'Preview a frame'}</button> <small class="muted">reads for a second</small></div>{/if}
+        {#if needsDescriptor && descriptor && !byPlugin}<div><button class="tbtn" id="lvRead" disabled={reading} data-tip="Reads the stream for a second to show a frame as it decodes: a UDP port is bound and a device opened for that second, nothing is kept" onclick={readStream}>{reading ? 'Reading…' : 'Preview a frame'}</button> <small class="muted">reads for a second</small></div>{/if}
         </div>
       {/if}
       {#if live.cards.length}
@@ -217,18 +228,25 @@
       class="tbtn primary"
       id="lvConnect"
       disabled={!ready || live.connecting}
-      onclick={() => ((live.addTo = target), liveActions.connect({ endpoint, descriptor: needsDescriptor ? descriptor : '', name: shownName, record: adding ? true : record, reconnect: (kind === 'tcp' || kind === 'serial') && reconnect, recordTo: adding ? '' : recordTo.trim(), ext: rawExt ? ext.trim() : '' }, save, form()))}
+      onclick={() => ((live.addTo = target), liveActions.connect({ endpoint, descriptor: needsDescriptor && !byPlugin ? descriptor : '', plugin: byPlugin, name: shownName, record: adding ? true : record, reconnect: (kind === 'tcp' || kind === 'serial') && reconnect, recordTo: adding ? '' : recordTo.trim(), ext: rawExt ? ext.trim() : '' }, save, form()))}
       >{live.connecting ? 'Connecting…' : adding ? 'Add source' : 'Connect'}</button
     >
   </footer>
 </div>
 
 {#snippet extField()}
-  <label class="lvf"><span>File extension</span><input class="sel lvext" id="lvExt" bind:value={ext} placeholder={rawExt} spellcheck="false" autocomplete="off" /><small id="lvExtNote">Recorded as received, to source-N.{extShown}. It reopens through this descriptor.</small></label>
+  <label class="lvf"><span>File extension</span><input class="sel lvext" id="lvExt" bind:value={ext} placeholder={rawExt} spellcheck="false" autocomplete="off" /><small id="lvExtNote">Recorded as received, to source-N.{extShown}. It reopens through {byPlugin ? `the plugin ${byPlugin}` : 'this descriptor'}.</small></label>
 {/snippet}
 
 {#snippet desc()}
-  <label class="lvf"><span>Format descriptor</span><div class="lvpick"><input class="sel" id="lvDesc" bind:value={descriptor} placeholder="frames.toml" spellcheck="false" autocomplete="off" /><button class="tbtn" onclick={() => choose('descriptor')}>Choose…</button></div><small>The same descriptor decodes this logger's recorded files and its live stream.</small></label>
+  {#if decoders.length}
+    <label class="lvf"><span>Decode with</span><select class="sel" id="lvDecoder" bind:value={plugin}>
+        <option value="">A format descriptor</option>
+        {#each decoders as d (d)}<option value={d}>The plugin {d}</option>{/each}
+      </select></label>
+  {/if}
+  {#if byPlugin}<small class="muted lvwhere" id="lvPluginNote">It decodes the stream as it decodes its files. Its channels show once data arrives.</small>
+  {:else}<label class="lvf"><span>Format descriptor</span><div class="lvpick"><input class="sel" id="lvDesc" bind:value={descriptor} placeholder="frames.toml" spellcheck="false" autocomplete="off" /><button class="tbtn" onclick={() => choose('descriptor')}>Choose…</button></div><small>The same descriptor decodes this logger's recorded files and its live stream.</small></label>{/if}
 {/snippet}
 
 <style>

@@ -76,8 +76,10 @@ export interface ConnectForm {
   reconnect?: boolean;
   /** Where its recordings go (empty: Settings' Record live sessions to). */
   recordTo?: string;
-  /** A stream recorded raw: its file's extension (empty: the descriptor's own). */
+  /** A stream recorded raw: its file's extension (empty: the descriptor's or plugin's own). */
   ext?: string;
+  /** Serial, UDP and TCP: a decoder plugin (its name) decodes the stream instead of the descriptor. */
+  plugin?: string;
 }
 export interface SavedConnection extends ConnectForm {
   id: string;

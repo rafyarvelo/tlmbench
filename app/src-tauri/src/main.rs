@@ -1470,8 +1470,18 @@ struct LiveArgs {
     /// TCP and serial: connect again when the link drops (D-live-11).
     #[serde(default)]
     reconnect: bool,
-    /// A raw stream's file extension (a packet description's: `source-N.<ext>`); empty is the descriptor's own.
+    /// A raw stream's file extension (a packet description's or a plugin's: `source-N.<ext>`); empty is the
+    /// descriptor's or plugin's own.
     ext: Option<String>,
+    /// A decoder plugin (its name) that decodes the stream instead of a descriptor (owner, Dec 1).
+    plugin: Option<String>,
+}
+
+/// The loaded decoder plugin called `name`.
+fn decoder_plugin(name: &str) -> Result<Arc<dyn tlmbench_decode::plugin::DecoderPlugin>, String> {
+    tlmbench_decode::plugin::plugins().into_iter().find(|p| p.info().name == name).ok_or_else(|| {
+        format!("The plugin \"{name}\" isn't loaded: Settings › Plugins lists the plugins and why one isn't")
+    })
 }
 
 /// Connects a live source (`tcp://`, `udp://`, `serial://`, `file://` or `replay://`; sockets need the frames'
@@ -1512,7 +1522,8 @@ async fn live_connect<R: tauri::Runtime>(
     };
     let entries = spawn_blocking(move || -> Result<Vec<LiveEntry>, String> {
         let endpoint: tlmbench_live::Endpoint = args.endpoint.parse()?;
-        let desc = match args.descriptor.filter(|d| !d.is_empty()) {
+        let plugin = args.plugin.filter(|p| !p.is_empty()).map(|p| decoder_plugin(&p)).transpose()?;
+        let desc = match args.descriptor.filter(|d| !d.is_empty() && plugin.is_none()) {
             Some(p) => {
                 let text = std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}"))?;
                 Some(tlmbench_decode_descriptor(&text).map_err(|e| format!("{p}: {e}"))?)
@@ -1542,7 +1553,10 @@ async fn live_connect<R: tauri::Runtime>(
                 decoded_root: Some(store.root().join("live")),
                 ..Default::default()
             };
-            let sources = session.add_sources(endpoint.clone(), desc.as_ref(), &opts).map_err(|e| e.to_string())?;
+            let sources = match plugin {
+                Some(p) => vec![session.add_plugin_source(endpoint.clone(), p, &opts).map_err(|e| e.to_string())?],
+                None => session.add_sources(endpoint.clone(), desc.as_ref(), &opts).map_err(|e| e.to_string())?,
+            };
             (sources, first, session.dir().to_owned())
         };
         // the recording opens once it holds a sample; the other packet types get a moment more to send theirs
@@ -1745,14 +1759,35 @@ struct LivePreview {
 /// Previews how the source decodes. With `read`, a stream is also read for a second (a socket or serial port is opened,
 /// a UDP port bound, then let go) and the latest frame's values and the rate seen come with it (S5.5-02).
 #[tauri::command]
-async fn live_preview(endpoint: String, descriptor: Option<String>, read: Option<bool>) -> Result<LivePreview, String> {
+async fn live_preview(
+    endpoint: String,
+    descriptor: Option<String>,
+    read: Option<bool>,
+    plugin: Option<String>,
+) -> Result<LivePreview, String> {
     spawn_blocking(move || -> Result<LivePreview, String> {
         use tlmbench_decode::descriptor::TimeSpec;
         let ep: tlmbench_live::Endpoint = endpoint.parse().unwrap_or(tlmbench_live::Endpoint::Tcp(String::new()));
         let read = read.unwrap_or(false);
+        let plugin = plugin.filter(|p| !p.is_empty());
         match (&ep, descriptor.filter(|d| !d.is_empty())) {
             (tlmbench_live::Endpoint::Replay(r), _) => preview_file(&r.path),
             (tlmbench_live::Endpoint::File(p), _) => preview_file(p),
+            // a plugin's channels are its schema, known once it reads what came: recorded raw (owner, Dec 1)
+            _ if plugin.is_some() => {
+                let p = decoder_plugin(plugin.as_deref().unwrap_or_default())?;
+                if read {
+                    return Err("A plugin's stream shows its channels in its tab once connected".into());
+                }
+                let i = p.info();
+                Ok(LivePreview {
+                    detail: format!("{} {} (plugin), recorded as received", i.name, i.version),
+                    channels: Vec::new(),
+                    values: Vec::new(),
+                    seen_hz: None,
+                    raw_ext: Some(tlmbench_live::raw::plugin_extension(i)),
+                })
+            }
             (_, Some(p)) => {
                 let text = std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}"))?;
                 let d = tlmbench_decode_descriptor(&text).map_err(|e| format!("{p}: {e}"))?;
