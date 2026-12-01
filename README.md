@@ -7,7 +7,7 @@ vehicles and test benches. Pan and zoom over billions of samples at 60 fps, read
 run the same views, rules and checks from a command line in CI. It never writes next to your data: everything it
 learns about a file lives in its own cache, so a read-only network share works as well as a local disk.
 
-**[User Manual](https://rafyarvelo.github.io/tlmbench/manual/)** · [Try it in your browser](https://rafyarvelo.github.io/tlmbench/app/) · [A sample export](https://rafyarvelo.github.io/tlmbench/sample/) · [Install](docs/install.md) · [System requirements](docs/install.md#system-requirements) · [Developers guide](docs/developers/README.md) · [Code signing policy](docs/code-signing-policy.md)
+**[User Manual](https://rafyarvelo.github.io/tlmbench/manual/)** · [How it fits together](docs/manual/00-how-it-fits-together.md) · [Try it in your browser](https://rafyarvelo.github.io/tlmbench/app/) · [A sample export](https://rafyarvelo.github.io/tlmbench/sample/) · [Install](docs/install.md) · [System requirements](docs/install.md#system-requirements) · [Developers guide](docs/developers/README.md) · [Code signing policy](docs/code-signing-policy.md)
 
 ![TelemetryBench with the Explorer open, three panes of a recording and the overview strip below](docs/images/app.png)
 
@@ -30,6 +30,15 @@ learns about a file lives in its own cache, so a read-only network share works a
 | In a browser tab, no install |
 | --- |
 | ![Browser-only mode: a CSV chosen in the page, read in the tab, four panes](docs/images/app-browser.png) |
+
+## How it fits together
+
+![One core reads every kind of data once into a cache; the app, the command line, Python and a browser tab all ask it, and each can write data files, HTML exports, images or shared settings](docs/images/manual/overview/fits-together.svg)
+
+One Rust core reads each file once into a cache and answers every question about it, the same way in the desktop app,
+the command line, Python and a browser tab. [How it fits together](docs/manual/00-how-it-fits-together.md), the
+manual's first chapter, shows how formats get in (as they are, through a descriptor, or a plugin), how data gets out,
+how live streams are recorded raw, and short recipes for common jobs.
 
 ## Install
 
