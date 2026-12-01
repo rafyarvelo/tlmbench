@@ -5320,7 +5320,6 @@ version = "1.0.0-rc.4"
 dependencies = [
  "blake3",
  "clap",
- "dirs",
  "serde",
  "serde_json",
  "tempfile",
@@ -5463,6 +5462,7 @@ dependencies = [
 name = "tlmbench-plugin"
 version = "1.0.0-rc.4"
 dependencies = [
+ "dirs",
  "libloading 0.8.9",
  "serde",
  "tempfile",
@@ -5489,6 +5489,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tlmbench-core",
  "tlmbench-decode",
+ "tlmbench-export",
  "tlmbench-expr",
  "toml 1.1.8+spec-1.1.0",
  "windows-sys 0.61.2",

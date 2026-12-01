@@ -73,6 +73,7 @@ fn a_wasm_decoder_in_the_plugins_folder_opens_its_files_and_is_listed() {
         (Some("wasm"), Some("0.1.0"))
     );
     assert_eq!(by("my_decoder.wasm")["status"]["state"], "loaded");
+    assert_eq!(by("my_decoder.wasm")["files"], serde_json::json!(["*.demo"]), "the file patterns it opens");
     assert_eq!(by(&gone)["status"]["state"], "off");
     // the author's harness
     let c = tlmbench(&[

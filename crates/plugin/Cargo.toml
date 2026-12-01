@@ -12,6 +12,7 @@ tlmbench-core.workspace = true
 tlmbench-decode.workspace = true
 tlmbench-store.workspace = true
 serde.workspace = true
+dirs.workspace = true
 libloading = "0.8.9"
 wasmtime = { version = "50.0.1", default-features = false, features = ["component-model", "cranelift", "runtime", "std", "parallel-compilation"] }
 wasmtime-wasi = { version = "50.0.1", default-features = false, features = ["p2"] }

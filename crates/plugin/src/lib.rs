@@ -82,6 +82,8 @@ pub struct Found {
     pub name: String,
     pub version: Option<String>,
     pub description: Option<String>,
+    /// The file name patterns a decoder opens (`*` matches any text); empty until loaded, and for the other kinds.
+    pub files: Vec<String>,
     /// Found in a folder's shared `.tlmbench/plugins/` and not the person's own.
     pub shared: bool,
     /// For a shared plugin: that plugins folder, which is what trusting it is keyed by.
@@ -112,11 +114,35 @@ fn files_in(dir: &Path) -> Vec<PathBuf> {
 /// has said to load (by path; an untrusted folder's plugins are only listed), `native_on` the file names of the
 /// native plugins they have turned on.
 pub fn install(own: Option<&Path>, shared: &[PathBuf], trusted: &[String], native_on: &[String]) -> Installed {
+    let own: Vec<PathBuf> = own.map(Path::to_path_buf).into_iter().collect();
+    install_dirs(&own, shared, trusted, native_on)
+}
+
+/// The app's plugins folder (the one Settings › Plugins opens): where the command line and Python look when no
+/// folder is named.
+pub fn app_folder() -> Option<PathBuf> {
+    dirs::data_dir().map(|d| d.join("io.github.rafyarvelo.tlmbench").join("plugins"))
+}
+
+/// What the command line and Python load: the person's plugins folders `own` (the CLI's `--plugins`, Python's
+/// `plugins=`; give [`app_folder`] for the default) and the `plugins/` of each configuration folder in `config`. A
+/// configuration folder the person named is their own choice, so with `trust_config` its plugins load; without, they
+/// are listed as waiting for an OK, as the app lists an untrusted folder's. Folders that don't exist are skipped.
+/// Native plugins load only from `own`, and only those named in `native_on`.
+pub fn install_for_tools(own: &[PathBuf], config: &[PathBuf], trust_config: bool, native_on: &[String]) -> Installed {
+    let own: Vec<PathBuf> = own.iter().filter(|d| d.is_dir()).cloned().collect();
+    let shared: Vec<PathBuf> = config.iter().map(|d| d.join("plugins")).filter(|d| d.is_dir()).collect();
+    let trusted: Vec<String> =
+        if trust_config { shared.iter().map(|d| d.to_string_lossy().into_owned()).collect() } else { Vec::new() };
+    install_dirs(&own, &shared, &trusted, native_on)
+}
+
+fn install_dirs(own: &[PathBuf], shared: &[PathBuf], trusted: &[String], native_on: &[String]) -> Installed {
     let mut found = Vec::new();
     let mut decoders: Vec<Arc<dyn DecoderPlugin>> = Vec::new();
     let mut estimators: Vec<Arc<dyn EstimatorPlugin>> = Vec::new();
     let mut payloads: Vec<Arc<dyn PayloadPlugin>> = Vec::new();
-    let dirs = own.iter().map(|d| (d.to_path_buf(), false)).chain(shared.iter().map(|d| (d.clone(), true)));
+    let dirs = own.iter().map(|d| (d.clone(), false)).chain(shared.iter().map(|d| (d.clone(), true)));
     for (dir, is_shared) in dirs {
         for path in files_in(&dir) {
             let file = path.file_name().unwrap().to_string_lossy().into_owned();
@@ -129,6 +155,7 @@ pub fn install(own: Option<&Path>, shared: &[PathBuf], trusted: &[String], nativ
                 name: path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
                 version: None,
                 description: None,
+                files: Vec::new(),
                 shared: is_shared,
                 folder: is_shared.then(|| dir.to_string_lossy().into_owned()),
                 status: Status::Loaded,
@@ -197,4 +224,5 @@ fn fill(f: &mut Found, kind: Kind, info: &tlmbench_decode::plugin::PluginInfo) {
     f.name = info.name.clone();
     f.version = Some(info.version.clone());
     f.description = info.description.clone();
+    f.files = info.files.clone();
 }

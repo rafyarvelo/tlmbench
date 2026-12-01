@@ -816,22 +816,16 @@ fn inspect(file: &std::path::Path, common: &Common) -> Result<(), Fail> {
 
 /// Your plugins folder: `--plugins`, else the app's (the same one Settings › Plugins opens).
 fn own_plugins(common: &Common) -> Option<PathBuf> {
-    common.plugins.clone().or_else(|| dirs::data_dir().map(|d| d.join("io.github.rafyarvelo.tlmbench").join("plugins")))
+    common.plugins.clone().or_else(tlmbench_plugin::app_folder)
 }
 
-/// Loads the plugins once (nothing starts when no folder has any).
+/// Loads the plugins once: your folder and the `plugins/` of each --config folder (trusted: you named it).
 fn load_plugins(common: &Common) -> Vec<tlmbench_plugin::Found> {
     static LOADED: std::sync::OnceLock<Vec<tlmbench_plugin::Found>> = std::sync::OnceLock::new();
     LOADED
         .get_or_init(|| {
-            let own = own_plugins(common).filter(|d| d.is_dir());
-            let shared: Vec<PathBuf> = common.config.iter().map(|d| d.join("plugins")).filter(|d| d.is_dir()).collect();
-            if own.is_none() && shared.is_empty() {
-                return Vec::new();
-            }
-            // a folder named with --config is the person's own choice: its plugins are trusted
-            let trusted: Vec<String> = shared.iter().map(|d| d.to_string_lossy().into_owned()).collect();
-            tlmbench_plugin::install(own.as_deref(), &shared, &trusted, &common.native_plugins).found
+            let own: Vec<PathBuf> = own_plugins(common).into_iter().collect();
+            tlmbench_plugin::install_for_tools(&own, &common.config, true, &common.native_plugins).found
         })
         .clone()
 }
@@ -1427,10 +1421,8 @@ fn record_plugin(
     plugins: Option<PathBuf>,
     native: &[String],
 ) -> Result<std::sync::Arc<dyn tlmbench_decode::plugin::DecoderPlugin>, Fail> {
-    let own = plugins
-        .or_else(|| dirs::data_dir().map(|d| d.join("io.github.rafyarvelo.tlmbench").join("plugins")))
-        .filter(|d| d.is_dir());
-    let found = tlmbench_plugin::install(own.as_deref(), &[], &[], native).found;
+    let own: Vec<PathBuf> = plugins.or_else(tlmbench_plugin::app_folder).into_iter().collect();
+    let found = tlmbench_plugin::install_for_tools(&own, &[], true, native).found;
     tlmbench_decode::plugin::plugins().into_iter().find(|p| p.info().name == name).ok_or_else(|| {
         let loaded: Vec<String> =
             found.iter().filter(|f| f.kind == Some(tlmbench_plugin::Kind::Decoder)).map(|f| f.name.clone()).collect();
