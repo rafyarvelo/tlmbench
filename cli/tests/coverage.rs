@@ -610,11 +610,26 @@ fn record_of_a_packet_stream_reports_each_packet_type_as_its_own_source() {
     let (dir, sessions) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (port, toml, server) = serve_flight(dir.path());
     let url = format!("tcp://127.0.0.1:{port}");
-    let o =
-        plain(&["record", &url, "--descriptor", s(&toml), "--out", s(sessions.path()), "--seconds", "30", "--json"]);
+    let o = plain(&[
+        "record",
+        &url,
+        "--descriptor",
+        s(&toml),
+        "--out",
+        s(sessions.path()),
+        "--seconds",
+        "30",
+        "--ext",
+        "pkt",
+        "--json",
+    ]);
     server.join().unwrap();
     assert!(o.status.success(), "{}", err_of(&o));
     let v: serde_json::Value = serde_json::from_str(out_of(&o).trim()).unwrap();
+    // recorded raw (owner, Dec 1): one file for the connection, under the extension asked for
+    for x in v["sources"].as_array().unwrap() {
+        assert!(x["file"].as_str().unwrap().ends_with("source-1.pkt"), "{v}");
+    }
     let sources = v["sources"].as_array().expect("one entry per packet type");
     let mut types: Vec<(&str, u64)> = sources
         .iter()

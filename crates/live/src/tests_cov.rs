@@ -112,8 +112,9 @@ fn a_packet_source_that_cannot_start_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let opts = Options::default();
     let tcp = || Endpoint::Tcp("127.0.0.1:1".into());
-    let base = |k: usize| dir.path().join(format!("p{k}"));
-    let start = |ep: Endpoint, d: &Descriptor| Source::start_packets(ep, d, &base, &opts).unwrap_err();
+    let raw = dir.path().join("p.bin");
+    let scratch = raw::Scratch::create(Some(dir.path())).unwrap();
+    let start = |ep: Endpoint, d: &Descriptor| Source::start_packets(ep, d, &raw, &scratch, &opts).unwrap_err();
 
     let d = Descriptor::parse(PLAIN).unwrap();
     let e = start(Endpoint::File("/x.csv".into()), &d);
@@ -134,9 +135,10 @@ fn a_packet_source_that_cannot_start_says_why() {
     let e = start(tcp(), &plug);
     assert!(e.to_string().contains("isn't loaded"), "{e}");
 
-    // the type's file exists already
-    std::fs::write(dir.path().join("p0.tlm"), b"mine").unwrap();
+    // the raw file exists already: nothing is overwritten
+    std::fs::write(&raw, b"mine").unwrap();
     assert_eq!(start(tcp(), &d).kind(), ErrorKind::AlreadyExists);
+    assert_eq!(std::fs::read(&raw).unwrap(), b"mine");
 }
 
 fn replay_of(path: &str) -> replay::Replay {
@@ -149,7 +151,8 @@ fn a_packet_stream_on_a_missing_serial_port_fails_every_source() {
     let dir = tempfile::tempdir().unwrap();
     let d = Descriptor::parse(PLAIN).unwrap();
     let ep: Endpoint = "serial:///dev/tlmbench-no-such-port".parse().unwrap();
-    let sources = Source::start_packets(ep, &d, &|k| dir.path().join(format!("p{k}")), &Options::default()).unwrap();
+    let scratch = raw::Scratch::create(Some(dir.path())).unwrap();
+    let sources = Source::start_packets(ep, &d, &dir.path().join("p.bin"), &scratch, &Options::default()).unwrap();
     assert_eq!(sources.len(), 1);
     for s in sources {
         let h = s.wait();
@@ -165,8 +168,9 @@ fn a_packet_stream_over_udp_ends_when_it_goes_quiet() {
     let port = free_port();
     let addr = format!("127.0.0.1:{port}");
     let opts = Options { idle_end: Some(Duration::from_millis(300)), ..Options::default() };
+    let scratch = raw::Scratch::create(Some(dir.path())).unwrap();
     let mut sources =
-        Source::start_packets(Endpoint::Udp(addr.clone()), &d, &|k| dir.path().join(format!("p{k}")), &opts).unwrap();
+        Source::start_packets(Endpoint::Udp(addr.clone()), &d, &dir.path().join("p.bin"), &scratch, &opts).unwrap();
     let src = sources.remove(0);
     let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
     // the source binds on its own thread: send until a datagram has arrived (the packets before it are lost)
@@ -198,8 +202,9 @@ fn a_packet_stream_reconnects() {
         }
     });
     let opts = Options { reconnect: true, ..Options::default() };
+    let scratch = raw::Scratch::create(Some(dir.path())).unwrap();
     let mut sources =
-        Source::start_packets(Endpoint::Tcp(addr), &d, &|k| dir.path().join(format!("p{k}")), &opts).unwrap();
+        Source::start_packets(Endpoint::Tcp(addr), &d, &dir.path().join("p.bin"), &scratch, &opts).unwrap();
     let src = sources.remove(0);
     until("both links' packets", || {
         let h = src.health();
@@ -208,8 +213,8 @@ fn a_packet_stream_reconnects() {
     sender.join().unwrap();
     let h = src.stop();
     assert_eq!((h.records_written, h.reconnects, h.error.as_deref()), (4, 1, None), "{h:?}");
-    assert_eq!(h.files.len(), 1);
-    let rec = tlmbench_decode::fixed::FixedWidth::open_reference(&h.files[0]).unwrap();
+    assert_eq!(h.files, [dir.path().join("p.bin")], "one raw file for both links");
+    let rec = tlmbench_decode::fixed::FixedWidth::open_reference(&h.decoded[0]).unwrap();
     assert_eq!(tlmbench_core::Recording::info(&rec).samples, 4);
 }
 
@@ -324,7 +329,7 @@ fn kind(k: ErrorKind) -> io::Result<Vec<u8>> {
 fn a_stream_read_goes_on_past_timeouts_and_stops_at_a_real_error() {
     let (counters, parts) = (Counters::default(), Parts::default());
     let (producer, mut consumer) = rtrb::RingBuffer::<u8>::new(1 << 12);
-    let mut ring = Ring { producer, rs: 8, cap: 1 << 12, pushed: 0, counters: &counters, parts: &parts };
+    let mut ring = Ring { producer, rs: 8, cap: 1 << 12, pushed: 0, counters: &counters, parts: &parts, block: false };
     let stop = AtomicBool::new(false);
     let mut s = Script(VecDeque::from([
         kind(ErrorKind::WouldBlock),
@@ -399,6 +404,7 @@ impl Rig {
             pushed: 0,
             counters: &self.counters,
             parts: &self.parts,
+            block: false,
         }
     }
 }
@@ -412,7 +418,7 @@ fn queued_parts_start_their_files_at_their_records() {
     let dir = tempfile::tempdir().unwrap();
     let mut writer = Writer::new(&dir.path().join("w"), consumer, parts.clone());
     writer.open(&d).unwrap();
-    let mut ring = Ring { producer, rs: 8, cap: 1 << 16, pushed: 0, counters: &counters, parts: &parts };
+    let mut ring = Ring { producer, rs: 8, cap: 1 << 16, pushed: 0, counters: &counters, parts: &parts, block: false };
     ring.push(&records(0..5));
     let mut narrow = desc();
     narrow.fields.pop();
@@ -715,12 +721,11 @@ fn the_recordings_folder_is_where_the_environment_says() {
     }
 }
 
-/// A packet type's clock that goes back by more than a second starts its next part, like a fixed-record source's;
-/// when that part's file can't be made the type's source says so.
+/// A packet type's clock that goes back by more than a second stays in its one part (time held there, as the raw file
+/// reopens): a raw stream's recording is one file.
 #[test]
-fn a_packet_types_next_part_that_cannot_be_opened_is_its_error() {
+fn a_packet_types_clock_reset_stays_in_one_part() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("p0-2.tlm"), b"mine").unwrap();
     let d = Descriptor::parse(PLAIN).unwrap();
     let p = d.packets.as_ref().unwrap();
     let at = |us: u64| {
@@ -730,18 +735,20 @@ fn a_packet_types_next_part_that_cannot_be_opened_is_its_error() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let sent = [at(5_000_000), at(5_001_000), at(10)].concat();
+    let copy = sent.clone();
     let sender = thread::spawn(move || {
         let (mut s, _) = listener.accept().unwrap();
-        s.write_all(&sent).unwrap();
+        s.write_all(&copy).unwrap();
     });
+    let scratch = raw::Scratch::create(Some(dir.path())).unwrap();
     let mut sources =
-        Source::start_packets(Endpoint::Tcp(addr), &d, &|k| dir.path().join(format!("p{k}")), &Options::default())
+        Source::start_packets(Endpoint::Tcp(addr), &d, &dir.path().join("p.bin"), &scratch, &Options::default())
             .unwrap();
     let h = sources.remove(0).wait();
     sender.join().unwrap();
-    assert!(h.ended && h.error.as_deref().is_some_and(|e| e.contains("exist")), "{h:?}");
-    assert_eq!(h.files.len(), 1);
-    assert_eq!(std::fs::read(dir.path().join("p0-2.tlm")).unwrap(), b"mine");
+    assert!(h.ended && h.error.is_none(), "{h:?}");
+    assert_eq!((h.files.len(), h.decoded.len(), h.records_written), (1, 1, 3));
+    assert_eq!(std::fs::read(&h.files[0]).unwrap(), sent);
 }
 
 /// A session starts a packet stream's sources under their type's names, or the descriptor's when a type has none; a
@@ -784,7 +791,7 @@ length = { offset = 2, type = "u16" }
         serde_json::from_slice(&std::fs::read(session.dir().join("session.json")).unwrap()).unwrap();
     assert_eq!(json["sources"][0]["descriptor"], "beacon", "a stream of one kind has the descriptor's name");
     assert_eq!(json["sources"][1]["descriptor"], "imu");
-    assert_eq!(json["sources"][1]["files"][0], "source-2.tlm");
+    assert_eq!(json["sources"][1]["files"][0], "source-2.bin");
 }
 
 /// A big read goes to the feed whole and without the pause that gathers small ones.

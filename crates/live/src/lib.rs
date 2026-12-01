@@ -17,8 +17,12 @@
 //!
 //! A live session is a folder, `session-<start>/`, with a `source-N.tlm` per source and a `session.json`. Sessions go
 //! to the app's data folder (see [`recordings_dir`]), never next to the data: they are kept, not cache.
+//!
+//! A packet stream (a descriptor with `[packets]`) is recorded raw instead (owner, Dec 1): the bytes as received, in
+//! `source-N.<ext>`, which reopens through the same descriptor like any file of its kind (see [`raw`]).
 
 mod packets;
+pub mod raw;
 pub mod replay;
 pub mod tail;
 #[cfg(test)]
@@ -132,11 +136,24 @@ pub struct Options {
     /// or the source is stopped, and go on recording into the same file (D-live-11). Frames sent meanwhile are lost;
     /// a partial frame at the drop is counted as malformed.
     pub reconnect: bool,
+    /// A raw stream's file extension (`bin` for `source-N.bin`); None: the descriptor's own (see
+    /// [`raw::default_extension`]).
+    pub raw_ext: Option<String>,
+    /// Where a raw stream's decoded records are kept while it is live (the app cache's `live/`); None: the system's
+    /// temporary folder.
+    pub decoded_root: Option<PathBuf>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ring_bytes: None, connect_timeout: Duration::from_secs(10), idle_end: None, reconnect: false }
+        Options {
+            ring_bytes: None,
+            connect_timeout: Duration::from_secs(10),
+            idle_end: None,
+            reconnect: false,
+            raw_ext: None,
+            decoded_root: None,
+        }
     }
 }
 
@@ -159,8 +176,13 @@ pub struct Health {
     /// File sources: rows whose time didn't parse, and rows earlier than the row before (both left out).
     pub rows_skipped: u64,
     pub rows_back_in_time: u64,
-    /// The source's recording, part by part (more than one after a tailed file was rotated).
+    /// The source's recording, part by part (more than one after a tailed file was rotated); a raw stream's one file.
     pub files: Vec<PathBuf>,
+    /// A raw stream: what the live view follows, its records decoded from `files` as it grows (not kept).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decoded: Vec<PathBuf>,
+    /// A raw stream: bytes that found the ring buffer full, so are missing from the recording.
+    pub bytes_dropped: u64,
     pub ring_bytes: u64,
     /// The most the ring buffer has held.
     pub ring_high_water_bytes: u64,
@@ -223,11 +245,16 @@ pub struct Source {
     parts: Arc<Parts>,
     stop: Arc<AtomicBool>,
     started: Instant,
-    /// The thread reading the endpoint: sources of one packet stream share it (and `stop`).
-    ingest: Arc<Mutex<Option<JoinHandle<()>>>>,
+    /// The threads reading the endpoint (and a raw stream's capture and decoder): sources of one packet stream share
+    /// them (and `stop`).
+    ingest: Arc<Mutex<Vec<JoinHandle<()>>>>,
     /// The packet type it records, in a packet stream.
     part: Option<String>,
     writer: Option<JoinHandle<()>>,
+    /// A raw stream's capture, shared by the connection's sources.
+    raw: Option<Arc<raw::Raw>>,
+    /// Where a raw stream's decoded records are, kept while anyone holds it.
+    scratch: Option<Arc<raw::Scratch>>,
 }
 
 impl Source {
@@ -246,7 +273,8 @@ impl Source {
                 d.validate().map_err(|e| invalid(e.to_string()))?;
                 if d.packets.is_some() {
                     return Err(invalid(
-                        "a packet stream records a source per packet type: start it with Source::start_packets".into(),
+                        "a packet stream is recorded raw, a source per packet type: start it with Source::start_packets"
+                            .into(),
                     ));
                 }
                 Some(d.clone())
@@ -270,7 +298,8 @@ impl Source {
                 (endpoint.clone(), counters.clone(), parts.clone(), stop.clone(), opts.clone());
             thread::Builder::new().name(format!("ingest {endpoint}")).spawn(move || {
                 let rs = first.as_ref().map_or(1, |d| d.record_size as usize);
-                let mut ring = Ring { producer, rs, cap: ring_bytes, pushed: 0, counters: &counters, parts: &parts };
+                let mut ring =
+                    Ring { producer, rs, cap: ring_bytes, pushed: 0, counters: &counters, parts: &parts, block: false };
                 if let Err(e) = match &endpoint {
                     Endpoint::Tcp(a) => ingest_tcp(a, &mut ring, &stop, &opts, &counters),
                     Endpoint::Udp(a) => ingest_udp(a, &mut ring, &stop, &opts),
@@ -298,19 +327,23 @@ impl Source {
             parts,
             stop,
             started: Instant::now(),
-            ingest: Arc::new(Mutex::new(Some(ingest))),
+            ingest: Arc::new(Mutex::new(vec![ingest])),
             part: None,
             writer: Some(writer),
+            raw: None,
+            scratch: None,
         })
     }
 
-    /// Starts reading a packet stream (`d` has `[packets]`) from a socket or serial port: one source per packet type,
-    /// all from one connection (owner, Nov 16; ledger D-ingest-11), recorded to `base_for(k)`.tlm for type `k`.
-    /// Stopping any of them ends the connection, and so all of them.
+    /// Starts reading a packet stream (`d` has `[packets]`) from a socket or serial port, recorded raw (owner, Dec 1):
+    /// the bytes as received go to `raw_file` (which must not exist), and the live view's records are decoded from
+    /// that file as it grows, one source per packet type (owner, Nov 16; ledger D-ingest-11), into `scratch`. Stopping
+    /// any of them ends the connection, and so all of them. See [`raw`].
     pub fn start_packets(
         endpoint: Endpoint,
         d: &Descriptor,
-        base_for: &dyn Fn(usize) -> PathBuf,
+        raw_file: &Path,
+        scratch: &Arc<raw::Scratch>,
         opts: &Options,
     ) -> io::Result<Vec<Source>> {
         let invalid = |m: String| io::Error::new(ErrorKind::InvalidInput, m);
@@ -321,25 +354,43 @@ impl Source {
             ));
         }
         let plans = packets::plans(d).map_err(invalid)?;
+        let layouts: Vec<(Option<String>, Descriptor)> =
+            plans.iter().map(|p| (p.name.clone(), p.record.clone())).collect();
+        let demux = packets::Demux::new(d, plans).map_err(invalid)?;
+        // the recording exists from the start (and an existing file is never written over)
+        let file = OpenOptions::new().write(true).create_new(true).open(raw_file)?;
         let stop = Arc::new(AtomicBool::new(false));
-        let ingest = Arc::new(Mutex::new(None));
-        let (mut sources, mut ends) = (Vec::new(), Vec::new());
-        for (k, plan) in plans.iter().enumerate() {
-            let ring_bytes = opts.ring_bytes.unwrap_or_else(|| default_ring(&plan.record));
+        let ingest = Arc::new(Mutex::new(Vec::new()));
+        let (mut sources, mut ends): (Vec<Source>, Vec<raw::End>) = (Vec::new(), Vec::new());
+        // a start that fails part way: the writers started end, and the file goes
+        let undo = |sources: Vec<Source>, e: io::Error| {
+            for s in &sources {
+                s.counters.ended.store(true, Ordering::Release);
+            }
+            drop(sources);
+            let _ = std::fs::remove_file(raw_file);
+            Err(e)
+        };
+        for (k, (name, record)) in layouts.into_iter().enumerate() {
+            // the decoder reads a file: it waits for room rather than dropping, so a small ring will do
+            let ring_bytes = raw::DECODED_RING.max(4 * record.record_size as usize);
             let (producer, consumer) = rtrb::RingBuffer::<u8>::new(ring_bytes);
             let (counters, parts) = (Arc::new(Counters::default()), Arc::new(Parts::default()));
-            let mut w = Writer::new(&base_for(k), consumer, parts.clone());
-            w.watch = true;
-            w.open(&plan.record)?;
+            // one part: the time is held where it goes back, as the raw file reopens
+            let base = scratch.dir().join(format!("type-{}", k + 1));
+            let mut w = Writer::new(&base, consumer, parts.clone());
+            if let Err(e) = w.open(&record) {
+                return undo(sources, e);
+            }
             let writer = {
                 let counters = counters.clone();
-                thread::Builder::new().name(format!("record {}", base_for(k).display())).spawn(move || {
+                thread::Builder::new().name(format!("record {}", base.display())).spawn(move || {
                     if let Err(e) = w.run(&counters) {
                         counters.fail(e);
                     }
                 })?
             };
-            ends.push((producer, ring_bytes, counters.clone(), parts.clone(), plan.record.record_size as usize));
+            ends.push((producer, ring_bytes, counters.clone(), parts.clone(), record.record_size as usize));
             sources.push(Source {
                 endpoint: endpoint.clone(),
                 ring_bytes,
@@ -348,53 +399,22 @@ impl Source {
                 stop: stop.clone(),
                 started: Instant::now(),
                 ingest: ingest.clone(),
-                part: plan.name.clone(),
+                part: name,
                 writer: Some(writer),
+                raw: None,
+                scratch: Some(scratch.clone()),
             });
         }
-        let mut demux = packets::Demux::new(d, plans).map_err(invalid)?;
-        let handle = {
-            let (endpoint, stop, opts) = (endpoint.clone(), stop.clone(), opts.clone());
-            thread::Builder::new().name(format!("ingest {endpoint}")).spawn(move || {
-                let all: Vec<Arc<Counters>> = ends.iter().map(|e| e.2.clone()).collect();
-                let held: Vec<(Arc<Counters>, Arc<Parts>)> = ends.iter().map(|e| (e.2.clone(), e.3.clone())).collect();
-                let mut rings: Vec<Ring> = ends
-                    .into_iter()
-                    .zip(&held)
-                    .map(|((producer, cap, _, _, rs), (c, p))| Ring {
-                        producer,
-                        rs,
-                        cap,
-                        pushed: 0,
-                        counters: c,
-                        parts: p,
-                    })
-                    .collect();
-                let mut feed = |b: &[u8]| demux.feed(b, &mut rings);
-                let held: Vec<&Counters> = all.iter().map(|c| &**c).collect();
-                let r = match &endpoint {
-                    Endpoint::Tcp(a) => linked(
-                        |first| if first { connect_tcp(a, &stop, &opts) } else { connect_tcp_until(a, &stop, None) },
-                        |s| pump(s, &stop, &mut feed),
-                        &stop,
-                        &opts,
-                        &held,
-                    ),
-                    Endpoint::Serial { port, baud } => {
-                        linked(|_| open_serial(port, *baud), |s| pump(&mut **s, &stop, &mut feed), &stop, &opts, &held)
-                    }
-                    Endpoint::Udp(a) => pump_udp(a, &stop, &opts, &mut feed),
-                    Endpoint::File(_) | Endpoint::Replay(_) => Ok(()),
-                };
-                for c in &all {
-                    if let Err(e) = &r {
-                        c.fail(e);
-                    }
-                    c.ended.store(true, Ordering::Release);
-                }
-            })?
+        let all: Vec<Arc<Counters>> = ends.iter().map(|e| e.2.clone()).collect();
+        let cap = opts.ring_bytes.unwrap_or(raw::RAW_RING);
+        let (raw, handles) = match raw::start(endpoint, raw_file, file, cap, demux, ends, all, stop, opts) {
+            Ok(r) => r,
+            Err(e) => return undo(sources, e),
         };
-        *ingest.lock().unwrap() = Some(handle);
+        for s in &mut sources {
+            s.raw = Some(raw.clone());
+        }
+        *ingest.lock().unwrap() = handles;
         Ok(sources)
     }
 
@@ -403,9 +423,23 @@ impl Source {
         self.part.as_deref()
     }
 
-    /// The recording's files so far, part by part.
+    /// The recording's files so far, part by part; a raw stream's one file.
     pub fn files(&self) -> Vec<PathBuf> {
+        match &self.raw {
+            Some(r) => vec![r.file.clone()],
+            None => self.parts.files.lock().unwrap().clone(),
+        }
+    }
+
+    /// What a live view follows, part by part: the recording's files, or a raw stream's records as decoded so far.
+    pub fn decoded_files(&self) -> Vec<PathBuf> {
         self.parts.files.lock().unwrap().clone()
+    }
+
+    /// Where a raw stream's decoded records are: hold it for as long as a view follows them (it is removed with the
+    /// last holder).
+    pub fn scratch(&self) -> Option<Arc<raw::Scratch>> {
+        self.scratch.clone()
     }
 
     /// Records on disk so far, in all parts: readers of the files see at least this many.
@@ -416,9 +450,13 @@ impl Source {
     pub fn health(&self) -> Health {
         let c = &self.counters;
         let get = |a: &AtomicU64| a.load(Ordering::Relaxed);
+        let raw = self.raw.as_deref();
         Health {
             endpoint: self.endpoint.to_string(),
-            bytes_in: get(&c.bytes_in),
+            // a raw stream: what arrived, and its ring (the type's own only waits on the decoder)
+            bytes_in: raw.map_or_else(|| get(&c.bytes_in), |r| get(&r.bytes_in)),
+            bytes_dropped: raw.map_or(0, |r| get(&r.dropped)),
+            decoded: if raw.is_some() { self.decoded_files() } else { Vec::new() },
             records_in: get(&c.records_in),
             records_dropped: get(&c.dropped),
             records_written: c.written.load(Ordering::Acquire),
@@ -428,8 +466,8 @@ impl Source {
             rows_skipped: get(&c.rows_skipped),
             rows_back_in_time: get(&c.rows_back),
             files: self.files(),
-            ring_bytes: self.ring_bytes as u64,
-            ring_high_water_bytes: get(&c.ring_high),
+            ring_bytes: raw.map_or(self.ring_bytes as u64, |r| r.cap as u64),
+            ring_high_water_bytes: raw.map_or_else(|| get(&c.ring_high), |r| get(&r.high)),
             ended: c.ended.load(Ordering::Acquire),
             error: c.error.lock().unwrap().clone(),
             paused: c.paused.load(Ordering::Relaxed),
@@ -459,8 +497,8 @@ impl Source {
     }
 
     fn join(&mut self) {
-        let ingest = self.ingest.lock().unwrap().take();
-        for h in [ingest, self.writer.take()].into_iter().flatten() {
+        let ingest = std::mem::take(&mut *self.ingest.lock().unwrap());
+        for h in ingest.into_iter().chain(self.writer.take()) {
             if h.join().is_err() {
                 self.counters.fail("a source thread panicked");
             }
@@ -493,6 +531,8 @@ struct Ring<'a> {
     pushed: u64,
     counters: &'a Counters,
     parts: &'a Parts,
+    /// Wait for room rather than drop (a raw stream's decoder: it reads a file, which waits for it).
+    block: bool,
 }
 
 impl Ring<'_> {
@@ -509,19 +549,39 @@ impl Ring<'_> {
     /// (pausing between building a batch and pushing it would lose the batch).
     fn push_always(&mut self, bytes: &[u8]) {
         let n = bytes.len() / self.rs;
-        let fit = n.min(self.producer.slots() / self.rs);
-        if fit > 0 {
-            let mut chunk = self.producer.write_chunk(fit * self.rs).expect("fits: checked against slots");
-            let (a, b) = chunk.as_mut_slices();
-            a.copy_from_slice(&bytes[..a.len()]);
-            b.copy_from_slice(&bytes[a.len()..fit * self.rs]);
-            chunk.commit_all();
+        let mut fit = n.min(self.producer.slots() / self.rs);
+        self.write(&bytes[..fit * self.rs]);
+        // waiting: the rest goes in as the writer makes room, unless the writer has stopped (it failed)
+        while self.block && fit < n {
+            let more = (n - fit).min(self.producer.slots() / self.rs);
+            if more == 0 {
+                if self.producer.is_abandoned() || self.counters.error.lock().unwrap().is_some() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(1));
+                continue;
+            }
+            self.write(&bytes[fit * self.rs..(fit + more) * self.rs]);
+            fit += more;
         }
-        self.pushed += fit as u64;
         let c = self.counters;
         c.records_in.fetch_add(n as u64, Ordering::Relaxed);
         c.dropped.fetch_add((n - fit) as u64, Ordering::Relaxed);
         c.ring_high.fetch_max((self.cap - self.producer.slots()) as u64, Ordering::Relaxed);
+    }
+
+    /// Writes whole records that fit (checked by the caller).
+    fn write(&mut self, bytes: &[u8]) {
+        if bytes.is_empty() {
+            return;
+        }
+        let mut chunk = self.producer.write_chunk(bytes.len()).expect("fits: checked against slots");
+        let (a, b) = chunk.as_mut_slices();
+        let k = a.len();
+        a.copy_from_slice(&bytes[..k]);
+        b.copy_from_slice(&bytes[k..]);
+        chunk.commit_all();
+        self.pushed += (bytes.len() / self.rs) as u64;
     }
 
     /// Starts the recording's next part: records pushed from now on go to a new file laid out by `d`.
@@ -1052,7 +1112,13 @@ pub fn list_sessions(root: &Path) -> Vec<SessionInfo> {
                 .map(|f| dir.join(f))
                 .filter(|f| f.is_file())
                 .map(|f| f.display().to_string())
-                .collect();
+                .fold(Vec::new(), |mut all, f| {
+                    // a packet stream's types share their raw file
+                    if !all.contains(&f) {
+                        all.push(f);
+                    }
+                    all
+                });
             let bytes = std::fs::read_dir(&dir)
                 .map_or(0, |rd| rd.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum());
             Some(SessionInfo {
@@ -1091,6 +1157,8 @@ pub struct Session {
     dir: PathBuf,
     started: String,
     sources: Vec<SourceEntry>,
+    /// The next recording's number (`source-N`): a packet stream's types share one raw file.
+    next: usize,
     /// A lock on `.held` while the session is open: the app's cache sweep leaves a session that isn't kept alone until
     /// then, and removes one a process that ended left behind (D-store-11).
     _held: Option<File>,
@@ -1121,7 +1189,7 @@ impl Session {
         }
         let held = File::options().create(true).truncate(false).write(true).open(dir.join(".held"))?;
         let _ = held.try_lock();
-        let s = Session { dir, started, sources: Vec::new(), _held: Some(held) };
+        let s = Session { dir, started, sources: Vec::new(), next: 1, _held: Some(held) };
         s.save()?;
         Ok(s)
     }
@@ -1142,8 +1210,9 @@ impl Session {
         descriptor: Option<&Descriptor>,
         opts: &Options,
     ) -> io::Result<Source> {
-        let base = self.dir.join(format!("source-{}", self.sources.len() + 1));
+        let base = self.dir.join(format!("source-{}", self.next));
         let source = Source::start(endpoint.clone(), descriptor, &base, opts)?;
+        self.next += 1;
         let name = descriptor.and_then(|d| d.name.clone());
         self.sources.push(SourceEntry { files: Vec::new(), endpoint: endpoint.to_string(), descriptor: name });
         self.update(self.sources.len() - 1, &source)?;
@@ -1152,6 +1221,8 @@ impl Session {
 
     /// Starts recording `endpoint` into the session: one source, or one per packet type for a packet stream (a
     /// descriptor with `[packets]`, all from one connection; see [`Source::start_packets`]), as its next `source-N`s.
+    /// A packet stream is recorded raw to one `source-N.<ext>` (`opts.raw_ext`, else the descriptor's own), with the
+    /// session's copy of its descriptor beside it (see [`raw`]).
     pub fn add_sources(
         &mut self,
         endpoint: Endpoint,
@@ -1161,10 +1232,15 @@ impl Session {
         let Some(d) = descriptor.filter(|d| d.packets.is_some()) else {
             return Ok(vec![self.add_source(endpoint, descriptor, opts)?]);
         };
-        let first = self.sources.len();
-        let dir = self.dir.clone();
-        let sources =
-            Source::start_packets(endpoint.clone(), d, &|k| dir.join(format!("source-{}", first + k + 1)), opts)?;
+        let ext = match &opts.raw_ext {
+            Some(e) => raw::check_extension(e).map_err(|e| io::Error::new(ErrorKind::InvalidInput, e))?,
+            None => raw::default_extension(d).expect("a packet descriptor"),
+        };
+        let file = format!("source-{}.{ext}", self.next);
+        let scratch = raw::Scratch::create(opts.decoded_root.as_deref())?;
+        let sources = Source::start_packets(endpoint.clone(), d, &self.dir.join(&file), &scratch, opts)?;
+        self.next += 1;
+        raw::write_decoder(&self.dir, d, &file)?;
         for s in &sources {
             let name = s.part().map(str::to_owned).or_else(|| d.name.clone());
             self.sources.push(SourceEntry { files: Vec::new(), endpoint: endpoint.to_string(), descriptor: name });
@@ -1497,7 +1573,7 @@ mod tests {
     fn a_full_ring_drops_whole_records() {
         let (counters, parts) = (Counters::default(), Parts::default());
         let (producer, mut consumer) = rtrb::RingBuffer::<u8>::new(8 * 10);
-        let mut ring = Ring { producer, rs: 8, cap: 80, pushed: 0, counters: &counters, parts: &parts };
+        let mut ring = Ring { producer, rs: 8, cap: 80, pushed: 0, counters: &counters, parts: &parts, block: false };
         ring.push(&records(0..6));
         ring.push(&records(6..12)); // 4 fit, 2 dropped
         assert_eq!(counters.records_in.load(Ordering::Relaxed), 12);

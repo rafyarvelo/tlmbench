@@ -220,6 +220,10 @@ enum Command {
         /// TCP and serial: connect again whenever the link drops, until stopped (frames sent meanwhile are lost)
         #[arg(long)]
         reconnect: bool,
+        /// A packet stream (a descriptor with [packets]) is recorded raw, as received: its file's extension
+        /// (default: the descriptor's own file pattern's, else bin)
+        #[arg(long)]
+        ext: Option<String>,
         /// The result as one JSON object
         #[arg(long)]
         json: bool,
@@ -465,8 +469,8 @@ fn main() -> ExitCode {
         Command::Check(a) => check::run(a),
         Command::Validate { dir, sample, mut common } => validate(dir, sample.as_deref(), &mut common),
         Command::Config { action, common } => config(action, &common),
-        Command::Record { endpoint, descriptor, out, seconds, idle_end, ring_mb, reconnect, json } => {
-            record(endpoint, descriptor.as_deref(), out, seconds, idle_end, ring_mb, reconnect, json)
+        Command::Record { endpoint, descriptor, out, seconds, idle_end, ring_mb, reconnect, ext, json } => {
+            record(endpoint, descriptor.as_deref(), out, seconds, idle_end, ring_mb, reconnect, ext, json)
         }
     };
     match result {
@@ -1394,6 +1398,7 @@ fn record(
     idle_end: Option<f64>,
     ring_mb: Option<usize>,
     reconnect: bool,
+    ext: Option<String>,
     json: bool,
 ) -> Result<(), Fail> {
     use std::time::{Duration, Instant};
@@ -1413,6 +1418,7 @@ fn record(
         ring_bytes: ring_mb.map(|mb| mb << 20),
         idle_end: idle_end.map(Duration::from_secs_f64),
         reconnect,
+        raw_ext: ext,
         ..Default::default()
     };
     // one source, or one per packet type of a packet stream (one connection)

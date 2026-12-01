@@ -1,10 +1,11 @@
 //! Live packet streams (ledger D-ingest-11): a socket or serial port carrying packets that a descriptor's `[packets]`
-//! table frames. The same rules as a file frame them (`tlmbench_decode::packets::frame_stream`), and each packet type
-//! is recorded as a source of its own (owner, Nov 16), all from one connection.
+//! table frames. The stream is recorded raw (owner, Dec 1; see [`crate::raw`]); the live view's records are decoded
+//! from that file by the same rules as a file is framed (`tlmbench_decode::packets::frame_stream`), each packet type a
+//! source of its own (owner, Nov 16), all from one connection.
 //!
-//! A type's records are written as they are read from a file, the packet header then the record, so its `.tlm` is laid
-//! out by the type's own fields at the same offsets. A field a payload plugin decodes gets its value appended to each
-//! record; a type a payload plugin decodes is written as the plugin's rows (a time, then its channels).
+//! A type's decoded records are as read from a file, the packet header then the record, so its `.tlm` is laid out by
+//! the type's own fields at the same offsets. A field a payload plugin decodes gets its value appended to each record;
+//! a type a payload plugin decodes is written as the plugin's rows (a time, then its channels).
 
 use tlmbench_decode::descriptor::{DType, Descriptor, Endian, Field, Packets, TimeSpec, TimeUnit, params_json};
 use tlmbench_decode::packets::{decompress, frame_stream, packet_records_of};
@@ -385,8 +386,10 @@ plugin = "fake"
         });
         let dir = tempfile::tempdir().unwrap();
         let mut session = Session::create(dir.path()).unwrap();
-        let sources = session.add_sources(Endpoint::Tcp(addr.to_string()), Some(&d), &Options::default()).unwrap();
+        let opts = Options { decoded_root: Some(dir.path().join("cache")), ..Options::default() };
+        let sources = session.add_sources(Endpoint::Tcp(addr.to_string()), Some(&d), &opts).unwrap();
         assert_eq!(sources.iter().map(|s| s.part().unwrap().to_owned()).collect::<Vec<_>>(), ["imu", "status"]);
+        let keep = sources[0].scratch();
         let health: Vec<_> = sources.into_iter().map(|s| s.wait()).collect();
         sender.join().unwrap();
         for h in &health {
@@ -395,18 +398,33 @@ plugin = "fake"
         assert_eq!((health[0].records_written, health[1].records_written), (200, 50));
         assert_eq!(health[0].malformed_bytes, 5 * 4, "the junk was skipped");
         let h = Held::default();
-        let imu = FixedWidth::open_reference(&health[0].files[0]).unwrap();
+        let imu = FixedWidth::open_reference(&health[0].decoded[0]).unwrap();
         let names: Vec<_> = imu.info().channels.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["count", "half"]);
         assert_eq!((imu.value_at(0, 77, &h), imu.value_at(1, 77, &h)), (77.0, 38_500.0));
         assert_eq!(imu.time_at(77), 77_000_000);
-        let status = FixedWidth::open_reference(&health[1].files[0]).unwrap();
+        let status = FixedWidth::open_reference(&health[1].decoded[0]).unwrap();
         assert_eq!(status.info().channels[0].name, "temp");
         assert_eq!((status.value_at(0, 9, &h), status.time_at(9)), (29.0, 36_500_000));
         let json: serde_json::Value =
             serde_json::from_slice(&std::fs::read(session.dir().join("session.json")).unwrap()).unwrap();
         assert_eq!(json["sources"][1]["descriptor"], "status");
-        assert_eq!(json["sources"][1]["files"][0], "source-2.tlm");
+        assert_eq!(json["sources"][1]["files"][0], "source-1.bin", "one raw file for the connection");
+        // the raw file reopens through the descriptor, plugins and all, as the live view decoded it
+        let file = session.dir().join("source-1.bin");
+        let opts = tlmbench_decode::OpenOptions { cache_dir: Some(dir.path().join("cache")), ..Default::default() };
+        let again = tlmbench_decode::open_all(&file, &opts).unwrap();
+        for (rec, live) in again.iter().zip([&imu as &dyn Recording, &status]) {
+            let (a, b) = (rec.info(), live.info());
+            assert_eq!((a.samples, a.channels.len()), (b.samples, b.channels.len()));
+            for i in 0..a.samples {
+                assert_eq!(rec.time_at(i), live.time_at(i));
+                for c in 0..a.channels.len() {
+                    assert_eq!(rec.value_at(c, i, &h), live.value_at(c, i, &h), "{} sample {i}", a.channels[c].name);
+                }
+            }
+        }
+        drop(keep);
     }
 
     fn info(name: &str) -> PluginInfo {
@@ -517,7 +535,15 @@ fields = [
         for (k, &rs) in sizes.iter().enumerate() {
             let (producer, consumer) = rtrb::RingBuffer::<u8>::new(1 << 16);
             outs.push(consumer);
-            rings.push(Ring { producer, rs, cap: 1 << 16, pushed: 0, counters: &counters[k], parts: &parts[k] });
+            rings.push(Ring {
+                producer,
+                rs,
+                cap: 1 << 16,
+                pushed: 0,
+                counters: &counters[k],
+                parts: &parts[k],
+                block: false,
+            });
         }
         for c in chunks {
             demux.feed(c, &mut rings);
