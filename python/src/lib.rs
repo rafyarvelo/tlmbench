@@ -8,7 +8,7 @@ use std::sync::Arc;
 use arrow_array::ffi_stream::FFI_ArrowArrayStream;
 use arrow_array::{ArrayRef, Float64Array, Int64Array, RecordBatch, RecordBatchIterator};
 use arrow_schema::{DataType, Field, Schema};
-use pyo3::exceptions::{PyRuntimeError, PyValueError};
+use pyo3::exceptions::{PyFileNotFoundError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyCapsule};
 use std::collections::HashMap;
@@ -35,16 +35,164 @@ fn store_for(cache: Option<&str>, descriptor_dirs: &[PathBuf]) -> Store {
     Store::new(cache.map(Path::new))
 }
 
+pyo3::create_exception!(
+    _core,
+    PluginError,
+    PyRuntimeError,
+    "A plugin problem: a descriptor names a plugin that isn't loaded, a plugin didn't load, or a native plugin you named \
+     isn't there or fails."
+);
+
+/// What the plugins were loaded from: the same folders, unchanged, don't load (compile) again.
+#[derive(PartialEq)]
+struct Loaded {
+    own: Vec<PathBuf>,
+    config: Vec<PathBuf>,
+    trust_config: bool,
+    native: Vec<String>,
+    files: Vec<(PathBuf, Option<std::time::SystemTime>, u64)>,
+}
+
+static LOADED: std::sync::Mutex<Option<(Loaded, Vec<tlmbench_plugin::Found>)>> = std::sync::Mutex::new(None);
+
+fn files_of(dirs: impl Iterator<Item = PathBuf>) -> Vec<(PathBuf, Option<std::time::SystemTime>, u64)> {
+    let mut v = Vec::new();
+    for d in dirs {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let m = e.metadata().ok();
+            v.push((e.path(), m.as_ref().and_then(|m| m.modified().ok()), m.map_or(0, |m| m.len())));
+        }
+    }
+    v.sort();
+    v
+}
+
+/// Loads the plugins as the command line does (`tlmbench_plugin::install_for_tools`): the folders in `plugins` (else
+/// the app's plugins folder) and the `plugins/` of each of `config` (loaded when `trust_config`, else listed as waiting
+/// for an OK). A native plugin named in `native` that isn't there or doesn't load is a `PluginError`.
+fn load_plugins(
+    py: Python<'_>,
+    plugins: Option<Vec<String>>,
+    native: Option<Vec<String>>,
+    config: &[PathBuf],
+    trust_config: bool,
+) -> PyResult<Vec<tlmbench_plugin::Found>> {
+    let own: Vec<PathBuf> = match plugins {
+        Some(list) => {
+            let list: Vec<PathBuf> = list.into_iter().map(PathBuf::from).collect();
+            if let Some(d) = list.iter().find(|d| !d.is_dir()) {
+                return Err(PyFileNotFoundError::new_err(format!("no plugins folder at {}", d.display())));
+            }
+            list
+        }
+        None => tlmbench_plugin::app_folder().into_iter().collect(),
+    };
+    let native = native.unwrap_or_default();
+    let named = native.clone();
+    let key = Loaded {
+        files: files_of(own.iter().cloned().chain(config.iter().map(|d| d.join("plugins")))),
+        own,
+        config: config.to_vec(),
+        trust_config,
+        native,
+    };
+    // the lock is taken without the GIL held, so another thread opening at the same time waits without blocking this one
+    let found = py.detach(move || {
+        let mut last = LOADED.lock().unwrap_or_else(|e| e.into_inner());
+        match last.as_ref() {
+            Some((k, found)) if *k == key => found.clone(),
+            _ => {
+                let found = tlmbench_plugin::install_for_tools(&key.own, &key.config, trust_config, &key.native).found;
+                *last = Some((key, found.clone()));
+                found
+            }
+        }
+    });
+    for name in &named {
+        match found.iter().find(|f| &f.file == name && f.tier == tlmbench_plugin::Tier::Native && !f.shared) {
+            None => {
+                let have: Vec<&str> = found
+                    .iter()
+                    .filter(|f| f.tier == tlmbench_plugin::Tier::Native && !f.shared)
+                    .map(|f| f.file.as_str())
+                    .collect();
+                let have = if have.is_empty() { "none".to_owned() } else { have.join(", ") };
+                return Err(PluginError::new_err(format!(
+                    "no native plugin {name:?} in the plugins folders (native plugins there: {have})"
+                )));
+            }
+            Some(f) => {
+                if let tlmbench_plugin::Status::Failed(why) = &f.status {
+                    return Err(PluginError::new_err(format!("the native plugin {name} didn't load: {why}")));
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Why opening failed, with what the plugins say: the ones that failed to load and the ones waiting for an OK. A
+/// `PluginError` when plugins are part of the story, else the usual `RuntimeError`.
+fn open_error(e: impl std::fmt::Display, found: &[tlmbench_plugin::Found]) -> PyErr {
+    use tlmbench_plugin::Status;
+    let msg = e.to_string().replace("(Settings › Plugins lists them)", "(tlmbench.plugins() lists them)");
+    let mut notes = Vec::new();
+    for f in found {
+        match &f.status {
+            Status::Failed(why) => notes.push(format!("{} didn't load: {why}", f.file)),
+            Status::Untrusted => notes.push(format!(
+                "{} in {} isn't loaded: name that .tlmbench/ folder in config= to load its plugins",
+                f.file,
+                f.folder.as_deref().unwrap_or("a shared folder")
+            )),
+            _ => {}
+        }
+    }
+    if notes.is_empty() && !msg.contains("plugin") {
+        return err(msg);
+    }
+    let notes = if notes.is_empty() { String::new() } else { format!(". {}", notes.join("; ")) };
+    PluginError::new_err(format!("{msg}{notes}"))
+}
+
+/// Opens a recording. `plugins` are plugins folders (None: the app's), `native_plugins` the native ones to turn on; the
+/// `plugins/` of each `config` folder load when `config` is given (named, so trusted), and are listed otherwise.
 #[pyfunction]
-#[pyo3(signature = (path, descriptor=None, cache=None, config=None))]
-fn open(path: &str, descriptor: Option<&str>, cache: Option<&str>, config: Option<Vec<String>>) -> PyResult<Rec> {
+#[pyo3(signature = (path, descriptor=None, cache=None, config=None, plugins=None, native_plugins=None))]
+#[allow(clippy::too_many_arguments)]
+fn open(
+    py: Python<'_>,
+    path: &str,
+    descriptor: Option<&str>,
+    cache: Option<&str>,
+    config: Option<Vec<String>>,
+    plugins: Option<Vec<String>>,
+    native_plugins: Option<Vec<String>>,
+) -> PyResult<Rec> {
+    let named = config.is_some();
     let config: Vec<PathBuf> = match config {
         Some(c) => c.into_iter().map(PathBuf::from).collect(),
         None => tlmbench_store::config::nearest(Path::new(path)).into_iter().collect(),
     };
+    let found = load_plugins(py, plugins, native_plugins, &config, named)?;
     let store = store_for(cache, &config);
-    let opened = store.open(Path::new(path), descriptor.map(Path::new)).map_err(err)?;
+    let opened = store.open(Path::new(path), descriptor.map(Path::new)).map_err(|e| open_error(e, &found))?;
     Ok(Rec { opened: Arc::new(opened), config })
+}
+
+/// The plugins found and what became of each, as JSON (what `tlmbench plugins --json` prints), loading them as `open`
+/// does with these arguments.
+#[pyfunction]
+#[pyo3(signature = (plugins=None, native_plugins=None, config=None))]
+fn plugins(
+    py: Python<'_>,
+    plugins: Option<Vec<String>>,
+    native_plugins: Option<Vec<String>>,
+    config: Option<Vec<String>>,
+) -> PyResult<String> {
+    let config: Vec<PathBuf> = config.unwrap_or_default().into_iter().map(PathBuf::from).collect();
+    let found = load_plugins(py, plugins, native_plugins, &config, true)?;
+    serde_json::to_string(&found).map_err(err)
 }
 
 fn bytes_i64(py: Python<'_>, v: &[i64]) -> Py<PyBytes> {
@@ -416,6 +564,8 @@ fn config_objects(path: &str) -> PyResult<String> {
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(open, m)?)?;
     m.add_function(wrap_pyfunction!(config_objects, m)?)?;
+    m.add_function(wrap_pyfunction!(plugins, m)?)?;
+    m.add("PluginError", m.py().get_type::<PluginError>())?;
     m.add_class::<Rec>()?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())

@@ -18,6 +18,8 @@ tlmbench-decode = { path = "../crates/decode" }
 tlmbench-store = { path = "../crates/store" }
 tlmbench-expr = { path = "../crates/expr" }
 tlmbench-export = { path = "../crates/export" }
+# WASM decoder, payload and estimator plugins (wasmtime, the app's sandbox) and native ones, loaded as the CLI loads them
+tlmbench-plugin = { path = "../crates/plugin" }
 serde_json = "1.0.154"
 # the Arrow C stream interface: a recording hands its columns to pyarrow, polars, DuckDB... without a copy through Python
 arrow-array = { version = "60.1.0", features = ["ffi"] }

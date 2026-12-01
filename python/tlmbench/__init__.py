@@ -13,6 +13,8 @@
     rec.add_event("Spike", "12.5 s", duration="2 s")       # an event of your own, kept in the app's cache
     rec.events()                                   # yours and the ones shared in .tlmbench/events/
     tlmbench.config("runs/")                       # the nearest .tlmbench/'s recipes, checks, views... as objects
+    tlmbench.open("run.demo", plugins="my-plugins/")   # a format only a plugin decodes (default: the app's plugins folder)
+    tlmbench.plugins()                             # the plugins found: what loaded, and why the rest didn't
     rec.convert("out/flight.parquet", "parquet")
     rec.export_html("site/", layout=...)          # the same folder as `tlmbench export html`
 
@@ -23,6 +25,7 @@ as numbers or "10 s" text, or ISO 8601 text). Nothing is written beside the reco
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
@@ -31,8 +34,16 @@ import numpy as np
 
 from . import _core
 
-__all__ = ["open", "config", "Recording", "ArrowStream", "Channel", "Config", "ConfigObject", "__version__"]
+__all__ = [
+    "open", "plugins", "config", "Recording", "ArrowStream", "Channel", "Plugin", "PluginError", "Config", "ConfigObject",
+    "__version__",
+]
 __version__ = _core.__version__
+
+PluginError = _core.PluginError
+PluginError.__doc__ = """Raised by `open` and `plugins` for a plugin problem: a descriptor names a plugin that isn't loaded, a plugin
+didn't load, or a native plugin you named isn't there or fails. The message names the plugin and why. A `RuntimeError`."""
+PluginError.__module__ = "tlmbench"
 
 
 class ArrowStream:
@@ -253,10 +264,84 @@ class Recording:
         self._rec.delete_event(id)
 
 
-def open(path: str, descriptor: str | None = None, cache: str | None = None, config: Sequence[str] | None = None) -> Recording:
-    """Opens a recording (CSV, Parquet, .tlm, packets, ...). `descriptor` names a format descriptor for a binary file;
-    `config` lists `.tlmbench/` folders to read instead of the nearest one; `cache` overrides the cache folder."""
-    return Recording(_core.open(str(path), descriptor, cache, None if config is None else [str(c) for c in config]))
+def _paths(p: Any) -> list[str] | None:
+    if p is None:
+        return None
+    if isinstance(p, (str, os.PathLike)):
+        p = [p]
+    return [os.path.expanduser(os.fspath(x)) for x in p]
+
+
+def _names(n: Any) -> list[str] | None:
+    if n is None:
+        return None
+    return [n] if isinstance(n, str) else [str(x) for x in n]
+
+
+def open(
+    path: str | os.PathLike[str],
+    descriptor: str | os.PathLike[str] | None = None,
+    cache: str | os.PathLike[str] | None = None,
+    config: Sequence[str | os.PathLike[str]] | None = None,
+    plugins: str | os.PathLike[str] | Sequence[str | os.PathLike[str]] | None = None,
+    native_plugins: str | Sequence[str] | None = None,
+) -> Recording:
+    """Opens a recording (CSV, Parquet, .tlm, packets, a format a plugin decodes, ...). `descriptor` names a format
+    descriptor for a binary file; `config` lists `.tlmbench/` folders to read instead of the nearest one; `cache`
+    overrides the cache folder.
+
+    `plugins` is a plugins folder or a list of them (default: the app's plugins folder, as the CLI's `--plugins`); the
+    `plugins/` of each folder in `config` load too. WASM plugins run in the app's sandbox with its limits. The nearest
+    `.tlmbench/`'s plugins, when `config` isn't given, are listed but not loaded: name the folder in `config` to load
+    them. `native_plugins` names the native plugins (file names) to turn on, as the CLI's `--native-plugin`; the rest stay
+    off. Raises `PluginError` for a plugin problem and `FileNotFoundError` for a `plugins` folder that isn't there."""
+    return Recording(
+        _core.open(
+            os.fspath(path),
+            None if descriptor is None else os.fspath(descriptor),
+            None if cache is None else os.fspath(cache),
+            None if config is None else [os.fspath(c) for c in config],
+            _paths(plugins),
+            _names(native_plugins),
+        )
+    )
+
+
+@dataclass(frozen=True)
+class Plugin:
+    """One plugin file found, as `tlmbench plugins --json` lists it. `kind` is "decoder", "payload" or "estimator" (None
+    when it didn't load), `tier` "wasm" or "native", `files` the file name patterns a decoder opens, `shared` whether it
+    came from a `config` folder, `status` "loaded", "off" (a native plugin not named in `native_plugins`), "untrusted"
+    (in a folder's `.tlmbench/plugins/` not named in `config`) or "failed", and `error` why it failed."""
+
+    file: str
+    path: str
+    name: str
+    kind: str | None
+    tier: str
+    version: str | None
+    description: str | None
+    files: list[str]
+    shared: bool
+    status: str
+    error: str | None
+
+
+def plugins(
+    plugins: str | os.PathLike[str] | Sequence[str | os.PathLike[str]] | None = None,
+    native_plugins: str | Sequence[str] | None = None,
+    config: Sequence[str | os.PathLike[str]] | None = None,
+) -> list[Plugin]:
+    """The plugins in the `plugins` folders (default: the app's plugins folder) and the `plugins/` of each `config`
+    folder, loaded as `open` loads them, with what became of each (the CLI's `tlmbench plugins`)."""
+    found = json.loads(_core.plugins(_paths(plugins), _names(native_plugins), None if config is None else [os.fspath(c) for c in config]))
+    return [
+        Plugin(
+            f["file"], str(f["path"]), f["name"], f["kind"], f["tier"], f["version"], f["description"], f["files"],
+            f["shared"], f["status"]["state"], f["status"].get("why"),
+        )
+        for f in found
+    ]
 
 
 @dataclass(frozen=True)
