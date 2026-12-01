@@ -157,3 +157,8 @@ deleted at the release tag (R8).
   channel, below the selected pane, in Explorer's order (not the order they were picked); the last is selected, a note
   says "Added N panes, one per channel." with Undo (one ⌘Z step). The right-click menu of several selected channels
   carries the bar's actions (a channel alone keeps its own menu). For the design's Explorer section (selection).
+- **Dec 1, a category as a selection (Windows test plan, note 3).** A click on a category row in Explorer now selects it
+  as well as folding or opening it (the prototype's `rowSel` of kind group): the selection bar names it ("motor · 2
+  channels") and acts on its channels (Add to pane N, Chart, Table, One pane each, Derive… for two, Remove); its
+  right-click menu has the same; its hover icons stay. A channel's click selects the channel instead; Esc clears it.
+  With "a click acts" (Settings › Mouse) a category's click only folds, as before. For the design's Explorer section.

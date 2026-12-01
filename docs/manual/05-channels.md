@@ -72,7 +72,7 @@ Tiles, tables and Measure show the text; a value with no label shows as a number
 
 ## Categories in Explorer
 
-Explorer groups a file's channels into categories. The button **Show categories** in Explorer's header switches between the grouped tree and a flat list. A category row has **Add**, **Chart** and **Table** to plot the whole group, and a count of channels plotted anywhere out of the total.
+Explorer groups a file's channels into categories. The button **Show categories** in Explorer's header switches between the grouped tree and a flat list. A category row has **Add**, **Chart** and **Table** (on hover) to plot the whole group, and a count of channels plotted anywhere out of the total. Click a category to select it: the selection bar at the foot of Explorer offers **Add to pane N**, **Chart**, **Table** and **One pane each** (a chart per channel) for its channels; right-click it for the same. Ctrl/⌘-click selects several categories.
 
 A channel's category is, in order of priority:
 

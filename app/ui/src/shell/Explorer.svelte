@@ -42,10 +42,14 @@
   }
   /** Categories picked together (Cmd/Ctrl-click adds one, Shift-click a range): their channels are the channels picked (D-ui-09). */
   let pickedCats = $state<string[]>([]);
-  /** A category's click: plain opens or closes it; Cmd/Ctrl picks it with the others, Shift a range. Returns whether it was a pick. */
+  /** A category's click: plain opens or closes it and selects it (its channels are the ones the selection bar acts on,
+   * as the prototype's); Cmd/Ctrl picks it with the others, Shift a range. Returns whether it was a pick. */
   function clickCat(e: MouseEvent, name: string, visible: Group[]): boolean {
     if (!(e.metaKey || e.ctrlKey || e.shiftKey)) {
-      pickedCats = [];
+      pickedCats = settings.clickMode === 'act' ? [] : [name];
+      picked = pickedCats.length ? catChans(visible, pickedCats) : [];
+      sel = null;
+      pickedFiles = [];
       return false;
     }
     if (e.shiftKey && pickedCats.length) {
@@ -54,8 +58,23 @@
       const b = names.indexOf(name);
       pickedCats = a >= 0 && b >= 0 ? names.slice(Math.min(a, b), Math.max(a, b) + 1) : [name];
     } else pickedCats = pickedCats.includes(name) ? pickedCats.filter((n) => n !== name) : [...pickedCats, name];
-    picked = visible.filter((g) => pickedCats.includes(g.name)).flatMap((g) => g.chs.filter((ch) => chanMatch(ui.channels[ch]) || matcher.test(name)));
+    picked = catChans(visible, pickedCats);
+    sel = null;
+    pickedFiles = [];
     return true;
+  }
+  /** The channels these categories show (the filter's). */
+  const catChans = (visible: Group[], names: string[]) => visible.filter((g) => names.includes(g.name)).flatMap((g) => g.chs.filter((ch) => chanMatch(ui.channels[ch]) || matcher.test(ui.file)));
+  /** A category's right-click: it is selected (unless it is one of the categories picked) and the menu acts on its channels. */
+  function catMenu(e: MouseEvent, name: string, visible: Group[]) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!pickedCats.includes(name)) {
+      pickedCats = [name];
+      picked = catChans(visible, pickedCats);
+      sel = null;
+    }
+    if (picked.length) smenu = { at: { x: e.clientX, y: e.clientY }, chs: picked };
   }
   /** A drop of channels on a category row moves them into it (kept per file, by channel name; Undo puts them back). */
   let catOver = $state<string | null>(null);
@@ -207,7 +226,7 @@
   let fold = $state<HTMLElement | null>(null);
   let more = $state<HTMLElement | null>(null);
   /** The channels the actions below act on: the picked ones, else the selected row. */
-  const targets = $derived(picked.length > 1 ? picked : sel?.startsWith('ch:') ? [Number(sel.slice(3))] : []);
+  const targets = $derived(picked.length > 1 || pickedCats.length ? picked : sel?.startsWith('ch:') ? [Number(sel.slice(3))] : []);
   const groups = $derived(groupChannels(ui.path, ui.channels));
   const categorised = $derived(settings.exCategories && groups.length > 1);
   /** The channel rows in the order they show. */
@@ -216,6 +235,7 @@
   );
   function clickChan(e: MouseEvent, ch: number) {
     const id = `ch:${ch}`;
+    pickedCats = [];
     if (e.metaKey || e.ctrlKey) {
       const cur = picked.length ? picked : sel?.startsWith('ch:') ? [Number(sel.slice(3))] : [];
       picked = cur.includes(ch) ? cur.filter((c) => c !== ch) : [...cur, ch];
@@ -232,6 +252,7 @@
   /** A click on a file row: selects it; Cmd/Ctrl adds or takes it out of the files picked, Shift picks a range. */
   function clickFile(e: MouseEvent, path: string) {
     picked = [];
+    pickedCats = [];
     if (e.metaKey || e.ctrlKey) {
       const cur = pickedFiles.length ? pickedFiles : sel && !sel.startsWith('ch:') ? [sel] : [];
       pickedFiles = cur.includes(path) ? cur.filter((p) => p !== path) : [...cur, path];
@@ -260,6 +281,7 @@
     } else if (e.key === 'Escape' && picked.length) {
       e.stopPropagation();
       picked = [];
+      pickedCats = [];
     }
   }
   function dragChan(e: DragEvent, ch: number) {
@@ -428,7 +450,7 @@
   {#if ui.listing}
     <p class="exlisting muted" role="status" data-listing>Reading {ui.listing.name}…{#if ui.listing.files}{' '}<span class="num">{ui.listing.files.toLocaleString()}</span> files so far{/if}</p>
   {/if}
-  <div class="tree" class:multi={picked.length > 1 || pickedFiles.length > 1} role="tree" aria-label="Recordings" tabindex="-1" onkeydown={treeKey}>
+  <div class="tree" class:multi={(pickedCats.length ? pickedCats.length > 1 : picked.length > 1) || pickedFiles.length > 1} role="tree" aria-label="Recordings" tabindex="-1" onkeydown={treeKey}>
     {#if ui.folder}
       {#snippet dir(d: FolderEntry, depth: number)}
         {#each d.children.filter((c) => (c.dir ? dirShown(c) : fileShown(c))) as c (c.path)}
@@ -478,9 +500,9 @@
       {#if filesOpen.length}<button class="tbtn" data-fsel="close" onclick={() => (actions.closePaths(filesOpen), (pickedFiles = []))}>Close</button>{/if}
       <button class="ibtn" data-fsel="clear" aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => (pickedFiles = [])}>{@html ICON.close}</button>
     </div>
-  {:else if targets.length && (picked.length > 1 || sel?.startsWith('ch:'))}
+  {:else if targets.length && (pickedCats.length || picked.length > 1 || sel?.startsWith('ch:'))}
     <div class="selbar" id="selBar" role="toolbar" aria-label="Selected channels">
-      <span class="cap">{targets.length === 1 ? ui.channels[targets[0]]?.name : `${targets.length} selected`}</span><span class="spacer"></span>
+      <span class="cap">{pickedCats.length === 1 ? `${pickedCats[0]} · ${targets.length} channel${targets.length === 1 ? '' : 's'}` : pickedCats.length ? `${pickedCats.length} categories · ${targets.length} channels` : targets.length === 1 ? ui.channels[targets[0]]?.name : `${targets.length} selected`}</span><span class="spacer"></span>
       <button class="tbtn" data-sel="add" data-tip="Plot in the selected pane" onclick={() => addChannels(targets)}>Add to pane {stack.sel + 1}</button>
       <button class="tbtn" data-sel="chart" onclick={() => newPaneBelowSelected(targets)}>Chart</button>
       <button class="tbtn" data-sel="table" onclick={() => newPaneBelowSelected(targets, 'table')}>Table</button>
@@ -593,6 +615,7 @@
               ondragover={(e) => e.dataTransfer?.types.includes('application/x-tlm-channels') && (e.preventDefault(), (catOver = g.name))}
               ondragleave={() => catOver === g.name && (catOver = null)}
               ondrop={(e) => dropOnCat(e, g.name)}
+              oncontextmenucapture={(e) => catMenu(e, g.name, groups)}
               onclick={(e) => !clickCat(e, g.name, groups) && setSetting('exCatClosed', shut ? settings.exCatClosed.filter((n) => n !== g.name) : [...settings.exCatClosed, g.name])}
               onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pickedCats.length > 1 && pickedCats.includes(g.name) ? addChannels(picked) : (e.currentTarget as HTMLElement).click())}>
               <span class="chev" class:on={!shut}>{@html ICON.chev}</span><span class="nm">{g.name}</span>
@@ -636,9 +659,9 @@
     class="row chan"
     class:on={inSel(ch)}
     class:any={plottedAnywhere(ch)}
-    class:sel={sel === `ch:${ch}` || picked.includes(ch)}
+    class:sel={sel === `ch:${ch}` || (!pickedCats.length && picked.includes(ch))}
     role="treeitem"
-    aria-selected={sel === `ch:${ch}` || picked.includes(ch)}
+    aria-selected={sel === `ch:${ch}` || (!pickedCats.length && picked.includes(ch))}
     tabindex="0"
     draggable={viewLocked() ? undefined : 'true'}
     style="--d: {depth}; --c: {chCss(ch)}"
