@@ -152,3 +152,8 @@ deleted at the release tag (R8).
   folder header's menu: **Show in Finder** (macOS), **Show in File Explorer** (Windows), **Open in file manager**
   (Linux) shows that folder in the system's file manager (the same reveal as Show in Finder after an export; the app
   runs nothing itself). Not in browser-only mode or an HTML export. For the design's Explorer section (folder menu).
+- **Dec 1, one pane per channel (Windows test plan, note 2).** With several channels selected in Explorer, the
+  selection bar and the right-click menu of a selected channel have **One pane each**: a new chart pane for each
+  channel, below the selected pane, in Explorer's order (not the order they were picked); the last is selected, a note
+  says "Added N panes, one per channel." with Undo (one ⌘Z step). The right-click menu of several selected channels
+  carries the bar's actions (a channel alone keeps its own menu). For the design's Explorer section (selection).

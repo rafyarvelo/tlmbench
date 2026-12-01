@@ -501,6 +501,28 @@ export function newPaneBelowSelected(chs: number[], mode?: PaneMode): void {
   });
 }
 
+/** A new chart pane for each channel, in the order given, below the selected pane's row (at the end when none is
+ * selected); the last is selected. One step of Undo, also in the note (owner, Windows test plan note 2). */
+export function newPaneEach(chs: number[]): void {
+  if (!chs.length) return;
+  if (viewLocked()) return void note('The layout is locked.', () => setLocked(false), 'Unlock');
+  const n = stack.panes.length;
+  const at = stack.sel >= 0 && stack.sel < n ? rowOf(stack.sel).slice(-1)[0] + 1 : n;
+  const before = copy(stack.panes);
+  const sel = stack.sel;
+  edit(() => {
+    stack.panes.splice(at, 0, ...chs.map((ch) => ({ channels: [ch] })));
+    stack.sel = at + chs.length - 1;
+  });
+  const back = stepBack(() =>
+    edit(() => {
+      stack.panes = before;
+      stack.sel = sel;
+    }),
+  );
+  note(`Added ${chs.length === 1 ? 'a pane' : `${chs.length} panes`}, one per channel.`, back);
+}
+
 /** A new pane, a row of its own, before pane `before` (a row's first pane). */
 export function newPaneBefore(chs: number[], before: number, mode?: PaneMode, out?: { ch: number; from: number }): void {
   const target = stack.panes[before];

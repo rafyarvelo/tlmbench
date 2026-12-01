@@ -11,7 +11,7 @@
   import { chBase, chCss, chName, chUnit } from '../display.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
-  import { addChannels, newPaneBelowSelected, note, panesOf, removeChannels, stack, toggleChannel, undoable } from '../stack.svelte';
+  import { addChannels, newPaneBelowSelected, newPaneEach, note, panesOf, removeChannels, stack, toggleChannel, undoable } from '../stack.svelte';
   import { tabs } from '../tabs.svelte';
   import { actions, type FolderEntry, ui, viewLocked } from '../ui.svelte';
   import Alignment from './Alignment.svelte';
@@ -25,6 +25,8 @@
   /** Channels picked together (Ctrl/Cmd-click, Shift-click a range, Ctrl+A); `sel` is the one last clicked. */
   let picked = $state<number[]>([]);
   let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean }>(null);
+  /** The right-click menu of several channels picked together (one channel's is the app's channel menu). */
+  let smenu = $state<null | { at: { x: number; y: number }; chs: number[] }>(null);
   /** A folder row's right-click menu. */
   let dmenu = $state<null | { at: { x: number; y: number }; path: string }>(null);
   /** The system's file manager, by name (the app has one to show a folder in; a browser tab and an export don't). */
@@ -266,6 +268,29 @@
     e.dataTransfer?.setData('text/plain', chs.map((c) => ui.channels[c]?.name).join(', '));
   }
   const plottedAnywhere = (ch: number) => stack.panes.some((p) => p.channels.includes(ch));
+  /** Channels in the order Explorer lists them (what "One pane each" keeps). */
+  const inOrder = (chs: number[]) => {
+    const at = (ch: number) => (shownChans.includes(ch) ? shownChans.indexOf(ch) : shownChans.length + ch);
+    return [...chs].sort((a, b) => at(a) - at(b));
+  };
+  /** What can be done with several channels: the selection bar's actions, in a menu. */
+  const selItems = (chs: number[]): MenuItem[] => [
+    { heading: `${chs.length} channels` },
+    { label: `Add to pane ${stack.sel + 1}`, data: { sm: 'add' }, run: () => addChannels(chs) },
+    { label: 'Open in a new chart', data: { sm: 'chart' }, run: () => newPaneBelowSelected(chs) },
+    { label: 'Open in a new table', data: { sm: 'table' }, run: () => newPaneBelowSelected(chs, 'table') },
+    { label: 'One pane each', note: 'a chart for each, in this order', data: { sm: 'each' }, run: () => newPaneEach(inOrder(chs)) },
+    { sep: true },
+    ...(ui.browserOnly ? [] : [{ label: 'Derive…', data: { sm: 'derive' }, disabled: chs.length > 2, tip: chs.length > 2 ? 'Pick one or two channels to derive from' : undefined, run: () => actions.deriveOpen(chs) }]),
+    { label: 'Remove from every pane', data: { sm: 'remove' }, disabled: !chs.some(plottedAnywhere), run: () => removeChannels(chs) },
+  ];
+  /** A right-click on one of several picked channels acts on them all; otherwise the channel's own menu opens. */
+  function chanMenu(e: MouseEvent, ch: number) {
+    if (!(picked.length > 1 && picked.includes(ch))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    smenu = { at: { x: e.clientX, y: e.clientY }, chs: picked };
+  }
   const elsewhere = (ch: number) => (inSel(ch) ? [] : panesOf(ch));
   const listedPath = (path: string) => !unopenable.has(path);
   /** The folder's CSV, TSV and TXT files (what Import all sets up). */
@@ -459,6 +484,7 @@
       <button class="tbtn" data-sel="add" data-tip="Plot in the selected pane" onclick={() => addChannels(targets)}>Add to pane {stack.sel + 1}</button>
       <button class="tbtn" data-sel="chart" onclick={() => newPaneBelowSelected(targets)}>Chart</button>
       <button class="tbtn" data-sel="table" onclick={() => newPaneBelowSelected(targets, 'table')}>Table</button>
+      {#if targets.length > 1}<button class="tbtn" data-sel="each" data-tip="A new chart pane for each, in this order" onclick={() => newPaneEach(inOrder(targets))}>One pane each</button>{/if}
       {#if !ui.browserOnly}<button class="tbtn" data-sel="derive" data-tip={targets.length > 2 ? 'Pick one or two channels to derive from' : 'A new channel computed from this one'} disabled={targets.length > 2} onclick={() => actions.deriveOpen(targets)}>Derive…</button>{/if}
       <button class="tbtn" data-sel="remove" disabled={!targets.some(plottedAnywhere)} data-tip="Take out of every pane" onclick={() => removeChannels(targets)}>Remove</button>
     </div>
@@ -508,6 +534,9 @@
   />
 {/if}
 
+{#if smenu}
+  <Menu class="filemenu selmenu" label="Selected channels" at={smenu?.at} onclose={() => (smenu = null)} items={smenu ? selItems(smenu.chs) : []} />
+{/if}
 {#if dmenu}
   <Menu class="filemenu" label={dmenu?.path} at={dmenu?.at} onclose={() => (dmenu = null)} items={dmenu ? dirItems(dmenu.path) : []} />
 {/if}
@@ -618,6 +647,7 @@
     onclick={(e) => clickChan(e, ch)}
     ondblclick={() => toggleChannel(ch)}
     ondragstart={(e) => dragChan(e, ch)}
+    oncontextmenucapture={(e) => chanMenu(e, ch)}
     onkeydown={(e) => key(e, { kind: 'chan', ch })}
   >
     <button class="box" role="checkbox" aria-checked={inSel(ch)} disabled={viewLocked()} data-tip={viewLocked() ? 'Unlock to change panes' : undefined} aria-label="Plot {c.name} in pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), toggleChannel(ch))}>{#if inSel(ch)}{@html ICON.check}{/if}</button>
