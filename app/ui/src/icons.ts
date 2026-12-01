@@ -4,6 +4,8 @@
 const s = (body: string, extra = 'fill="none" stroke="currentColor" stroke-width="2"') => `<svg viewBox="0 0 24 24" ${extra} aria-hidden="true">${body}</svg>`;
 
 export const ICON = {
+  /** The prototype's pane grip (LV_GRIP): six dots. */
+  grip: s('<circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>', 'fill="currentColor"'),
   logo: s(
     '<path d="M4 3v17h17" stroke="var(--fg-muted)" stroke-width="1.75"/><path d="M7 14.5c1.1-4 2.2-6 3.3-6s2 6 3.3 6 2.1-4.5 3.3-4.5 1.6 1.4 2.4 2.4" stroke="var(--accent)" stroke-width="2"/>',
     'fill="none" stroke-linecap="round" stroke-linejoin="round"',

@@ -79,7 +79,7 @@ The area under the top bar is a stack of panes sharing one time axis. Panes are 
 **Close.** **Close pane** closes one; **Close others** and **Close panes below** close several. A note appears at the bottom with **Undo** for 12 seconds. Undo is also ⌘Z / Ctrl+Z, and redo is ⇧⌘Z / Ctrl+Shift+Z (Ctrl+Y on Windows and Linux). One history covers panes, their channels and views. **Remove every channel** and **Remove every pane** (Pane menu) also have Undo.
 
 **Drag.**
-- Drag a pane by its number to move it. Over another pane, the outer edges (left and right) put it beside, the top and bottom parts start a new row, and the middle merges the channels. Hold Ctrl (Windows and Linux) or ⌥ or ⌘ (Mac) while dropping to copy instead.
+- Drag a pane by the ⋮⋮ grip that shows beside its number when you point at the header (or by the number, or by an empty part of the header) to move it. Over another pane, the outer edges (left and right) put it beside, the top and bottom parts start a new row, and the middle merges the channels. Hold Ctrl (Windows and Linux) or ⌥ or ⌘ (Mac) while dropping to copy instead.
 - Drag a channel chip to another pane to move it, with the same key to copy.
 - Drag the grip at the bottom of a pane to change its height; double-click it to reset.
 

@@ -274,7 +274,7 @@
     // press makes Safari drop the drag it was about to start (owner, Nov 16: chips didn't drag in Safari, Explorer rows did)
     let pressing = false;
     let owed = false;
-    const press = (e: PointerEvent) => (pressing = !!(e.target as HTMLElement).closest('.chip, .pnum'));
+    const press = (e: PointerEvent) => (pressing = !!(e.target as HTMLElement).closest('.chip, .pnum, .pgrip') || e.target === node || !!(e.target as HTMLElement).closest('.spacer'));
     const release = () => {
       if (!pressing) return;
       pressing = false;
@@ -320,6 +320,19 @@
   /** The pane being dragged, as soon as the drag starts (what drops act on); `dragging` is how the stack shows it, which
    * waits for the next task (see `afterDragStart`). */
   let dragFrom: number | null = null;
+  function paneDragStart(e: DragEvent, i: number) {
+    dragFrom = i;
+    afterDragStart(() => (dragging = i));
+    e.dataTransfer?.setData('text/plain', `pane ${i + 1}`);
+    dragLabel(e, stack.panes[i]?.name || `Pane ${i + 1}`);
+  }
+  function paneDragEnd() {
+    dragFrom = dragging = dropAt = zoneAt = gapOver = headGrab = null;
+  }
+  /** The header that a press on its empty part made draggable: a drag from there moves the pane, as the grip does; not
+   * from chips, buttons, the name field or menus (owner, Dec 1). */
+  let headGrab = $state<number | null>(null);
+  const emptyHead = (e: PointerEvent) => !(e.target as HTMLElement).closest('button, input, select, textarea, .chip, .pgrip, .pnum, [role=menu], [role=listbox]');
   let dragging = $state<number | null>(null);
   let dropAt = $state<number | null>(null);
   /** Where on a pane a dragged pane would land: which pane and which part of it. */
@@ -475,7 +488,7 @@
 {/snippet}
 
 <svelte:document onpointerdown={outside} ondragstart={dragStart} ondragend={dragOver} />
-<svelte:window onkeydowncapture={key} ondropcapture={() => setTimeout(dragOver)} onpointermove={(e) => e.buttons === 0 && (carrying || dragging != null) && dragOver()} />
+<svelte:window onpointerup={() => (headGrab = null)} onkeydowncapture={key} ondropcapture={() => setTimeout(dragOver)} onpointermove={(e) => e.buttons === 0 && (carrying || dragging != null) && dragOver()} />
 
 <div id="stack" class="stack" class:nopanes={!stack.panes.length} class:chanover={chanOver === -1} ondragover={(e) => overChans(e, -1)} ondragleave={() => (chanOver = chanSide = null)} ondrop={(e) => dropChans(e, -1)} role="presentation" style="--ph: {rows().length <= 3 ? 150 : rows().length <= 5 ? 125 : 105}px">
   {#each rows() as row, r (r)}
@@ -493,21 +506,24 @@
                 use:fitChips={i}
                 role="group"
                 aria-label="Pane {i + 1}"
+                draggable={headGrab === i ? 'true' : undefined}
+                onpointerdown={(e) => (headGrab = !lk && renaming !== i && e.button === 0 && emptyHead(e) ? i : null)}
+                ondragstart={(e) => e.target === e.currentTarget && paneDragStart(e, i)}
+                ondragend={(e) => e.target === e.currentTarget && paneDragEnd()}
                 oncontextmenu={(e) => context(e, i)}
               >
+                {#if !lk}
+                  <!-- the prototype's grip: shows on hover, so a pane drag is easy to find (owner, Dec 1) -->
+                  <span class="pgrip" data-pgrip role="button" tabindex="-1" aria-label="Drag pane {i + 1}" draggable="true" data-tip={`Drag to move this pane; hold ${COPY_KEY} to copy it`} ondragstart={(e) => paneDragStart(e, i)} ondragend={paneDragEnd}>{@html ICON.grip}</span>
+                {/if}
                 <span
                   class="pnum"
                   role="button"
                   tabindex="-1"
                   draggable={lk ? undefined : 'true'}
                   data-tip={lk ? 'Unlock to move panes' : `Drag to move this pane; hold ${COPY_KEY} to copy it`}
-                  ondragstart={(e) => {
-                    dragFrom = i;
-                    afterDragStart(() => (dragging = i));
-                    e.dataTransfer?.setData('text/plain', `pane ${i + 1}`);
-                    dragLabel(e, p.name || `Pane ${i + 1}`);
-                  }}
-                  ondragend={() => (dragFrom = dragging = dropAt = zoneAt = gapOver = null)}
+                  ondragstart={(e) => paneDragStart(e, i)}
+                  ondragend={paneDragEnd}
                   ondblclick={() => startRename(i)}>{i + 1}</span
                 >
                 {#if renaming === i}
@@ -989,9 +1005,31 @@
     color: var(--accent);
     font-weight: 600;
   }
-  .pnum:hover::before {
-    content: '⋮';
-    margin-right: 1px;
+  .pgrip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 22px;
+    margin: 0 -4px 0 -6px;
+    color: var(--fg-muted);
+    cursor: grab;
+    visibility: hidden;
+  }
+  .pgrip :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+  .phead:hover .pgrip,
+  .pgrip:focus-visible {
+    visibility: visible;
+  }
+  .pgrip:hover {
+    color: var(--accent);
+  }
+  .phead[draggable='true'] {
+    cursor: grab;
   }
   .pmore {
     display: inline-grid;
