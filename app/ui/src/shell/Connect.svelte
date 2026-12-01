@@ -102,7 +102,12 @@
   /** How the frames decode, asked of the core once the form says where they come from. */
   let preview = $state<Preview | string>('');
   /** The descriptor's default extension when the stream is recorded raw (owner, Dec 1); empty when it records .tlm. */
-  const rawExt = $derived(needsDescriptor && preview && typeof preview !== 'string' ? (preview.raw_ext ?? '') : '');
+  /** Every recording is raw (owner, Dec 1): the extension it gets by default. A socket's comes with the preview (its
+   * descriptor's or plugin's own), a followed file keeps its own, a replay's records are bin. */
+  const ownExt = (p: string) => (/\.([A-Za-z0-9_-]{1,16})$/.exec(base(p))?.[1] ?? 'bin');
+  const rawExt = $derived(
+    needsDescriptor ? (preview && typeof preview !== 'string' ? (preview.raw_ext ?? '') : '') : kind === 'file' ? (path.trim() ? ownExt(path.trim()) : '') : recording.trim() ? 'bin' : '',
+  );
   const extShown = $derived(ext.trim().replace(/^\.+/, '') || rawExt);
   /** A read of the stream is running (S5.5-02: a second, only when asked). */
   let reading = $state(false);
@@ -235,7 +240,7 @@
 </div>
 
 {#snippet extField()}
-  <label class="lvf"><span>File extension</span><input class="sel lvext" id="lvExt" bind:value={ext} placeholder={rawExt} spellcheck="false" autocomplete="off" /><small id="lvExtNote">Recorded as received, to source-N.{extShown}. It reopens through {byPlugin ? `the plugin ${byPlugin}` : 'this descriptor'}.</small></label>
+  <label class="lvf"><span>File extension</span><input class="sel lvext" id="lvExt" bind:value={ext} placeholder={rawExt} spellcheck="false" autocomplete="off" /><small id="lvExtNote">{kind === 'file' ? `Recorded as the file grows, to source-N.${extShown}. It reopens as the file does.` : kind === 'playback' ? `Recorded as played, to source-N.${extShown}, with its layout beside it.` : `Recorded as received, to source-N.${extShown}. It reopens through ${byPlugin ? `the plugin ${byPlugin}` : 'this descriptor'}.`}</small></label>
 {/snippet}
 
 {#snippet desc()}

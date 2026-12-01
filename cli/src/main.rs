@@ -220,8 +220,8 @@ enum Command {
         /// TCP and serial: connect again whenever the link drops, until stopped (frames sent meanwhile are lost)
         #[arg(long)]
         reconnect: bool,
-        /// A packet stream (a descriptor with [packets]) is recorded raw, as received: its file's extension
-        /// (default: the descriptor's own file pattern's, else bin)
+        /// The recording's file extension: every recording is raw, the bytes as received (default: the descriptor's
+        /// own file pattern's, else bin; a followed file's own)
         #[arg(long)]
         ext: Option<String>,
         /// The result as one JSON object

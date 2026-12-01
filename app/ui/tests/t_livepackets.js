@@ -1,7 +1,8 @@
 // A live packet stream (ledger D-ingest-11, owner Nov 16): one connection, a source per packet type, each in a live tab
 // of its own named for its type. It is recorded raw (owner, Dec 1): one `source-N.<ext>`, the extension chosen in the
-// Connect dialog (a field shown only for a packet description, defaulted from its file pattern); a fixed-width
-// descriptor records .tlm and shows no such field. The fake core stands in for tlmbench-live (its own tests:
+// Connect dialog, defaulted from the descriptor's file pattern. Every recording is raw ("doing any translation is
+// confusing", owner Dec 1): the field shows for every recorded source, a fixed-width stream's (bin without a pattern),
+// a followed file's (its own extension) and a replay's (bin). The fake core stands in for tlmbench-live (its own tests:
 // packets::tests, raw::tests).
 import { run } from './lib.js';
 
@@ -17,7 +18,14 @@ run('livepackets', async ({ p, check, text, fake, until }) => {
   await p.fill('#lvPortNo', '9101');
   await p.fill('#lvDesc', '/data/frames.toml');
   await until(() => /bytes a frame/.test(document.getElementById('lvPreview')?.textContent ?? ''));
-  check('a fixed-width stream records .tlm: no extension field', !(await p.$('#lvExt')));
+  check('a fixed-width stream is recorded raw too: the extension field, bin without a pattern', await until(() => document.getElementById('lvExt')?.placeholder === 'bin') && (await text('#lvExtNote')).includes('It reopens through this descriptor'), await text('#lvExtNote'));
+  await p.click('#liveDlg [data-kind="file"]');
+  await p.fill('#lvPath', '/data/logs/run.csv');
+  check("a followed file keeps its own extension", await until(() => document.getElementById('lvExt')?.placeholder === 'csv') && (await text('#lvExtNote')).includes('source-N.csv. It reopens as the file does'), await text('#lvExtNote'));
+  await p.click('#liveDlg [data-kind="playback"]');
+  await p.fill('#lvRecording', '/data/flight.tlm');
+  check("a replay's records are bin, with their layout", await until(() => document.getElementById('lvExt')?.placeholder === 'bin') && (await text('#lvExtNote')).includes('with its layout beside it'), await text('#lvExtNote'));
+  await p.click('#liveDlg [data-kind="tcp"]');
   await p.fill('#lvPortNo', '9100');
   await p.fill('#lvDesc', '/data/rover.toml');
   check('a packet description shows the file extension field', await until(() => !!document.getElementById('lvExt')), await text('#lvPreview'));

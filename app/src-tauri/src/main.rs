@@ -1800,7 +1800,7 @@ async fn live_preview(
                     }
                     TimeSpec::Index => ("numbered".to_string(), None),
                 };
-                let raw_ext = tlmbench_live::raw::default_extension(&d);
+                let raw_ext = Some(tlmbench_live::raw::default_extension(&d));
                 let detail = match &d.packets {
                     // recorded raw: the bytes as received (owner, Dec 1)
                     Some(_) if !d.packet_types.is_empty() => {
@@ -1879,15 +1879,13 @@ fn read_stream(
     let src = tlmbench_live::Source::start(ep.clone(), Some(d), &base, &tlmbench_live::Options::default())
         .map_err(|e| e.to_string())?;
     std::thread::sleep(std::time::Duration::from_secs(1));
+    // the decoded records, kept until read
+    let _keep = src.scratch();
     let health = src.stop();
     if let Some(e) = health.error.clone() {
         return Err(e);
     }
-    let tlm = std::fs::read_dir(dir.path())
-        .map_err(|e| e.to_string())?
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| p.extension().is_some_and(|x| x == "tlm"));
+    let tlm = health.decoded.last().cloned();
     let rec = tlm.and_then(|p| tlmbench_decode::open(&p, &tlmbench_decode::OpenOptions::default()).ok());
     match rec {
         Some(rec) if rec.info().samples > 0 => {

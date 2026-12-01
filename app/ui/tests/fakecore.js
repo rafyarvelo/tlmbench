@@ -1194,6 +1194,10 @@
       const { endpoint, descriptor, name, record, dir, addTo } = args;
       if (!quiet) fake.liveConnects.push(JSON.parse(JSON.stringify(args)));
       const replay = endpoint.startsWith('replay://');
+      // every recording is raw (owner, Dec 1): a socket's under the descriptor's extension, a followed file's under its
+      // own, a replay's records as bin; `args.ext` wins
+      const own = endpoint.startsWith('file://') ? (/\.([A-Za-z0-9_-]+)$/.exec(endpoint)?.[1] ?? 'bin') : replay ? 'bin' : (fake.sources[endpoint]?.rawExt ?? 'bin');
+      const rawExt = (args.ext || own).replace(/^\.+/, '');
       const spec = fake.sources[endpoint] ?? (replay ? { rate: 1000, already: 1 } : null);
       if (!spec) throw `couldn't connect to ${endpoint}: connection refused`;
       if (!replay && !endpoint.startsWith('file://') && !descriptor) throw `${endpoint} needs a descriptor for its frames`;
@@ -1210,7 +1214,7 @@
       Object.defineProperty(r, 'samples', { get: n });
       Object.defineProperty(r, 'done', { get: n });
       const id = nextFile++;
-      const health = () => ({ endpoint, bytes_in: n() * 24, records_in: n(), records_dropped: fake.liveDropped ?? 0, records_written: n(), sequence_missing: 0, sequence_repeated: 0, malformed_bytes: 0, rows_skipped: 0, rows_back_in_time: 0, files: [file ?? `/rec/session-1/source-${addTo != null ? 2 : 1}.tlm`], ring_bytes: 1 << 26, ring_high_water_bytes: 4096, ended: stopped != null, error: null, paused, seconds: (clock() - t0) / 1000, ...(fake.reconnecting?.[endpoint] ? { reconnecting: true, reconnects: fake.reconnecting[endpoint] } : {}) });
+      const health = () => ({ endpoint, bytes_in: n() * 24, records_in: n(), records_dropped: fake.liveDropped ?? 0, records_written: n(), sequence_missing: 0, sequence_repeated: 0, malformed_bytes: 0, rows_skipped: 0, rows_back_in_time: 0, files: [file ?? `/rec/session-1/source-${addTo != null ? 2 : 1}.${rawExt}`], ring_bytes: 1 << 26, ring_high_water_bytes: 4096, ended: stopped != null, error: null, paused, seconds: (clock() - t0) / 1000, ...(fake.reconnecting?.[endpoint] ? { reconnecting: true, reconnects: fake.reconnecting[endpoint] } : {}) });
       const live = {
         health,
         name: name || endpoint,
@@ -1290,7 +1294,7 @@
       const spec = fake.sources[endpoint] ?? { channels: ['rpm', 'temp'] };
       // a packet description's stream is recorded raw: its default extension comes with the preview
       if (spec.types) return { detail: `packets of ${spec.types.length} types (${spec.types.join(', ')}), recorded as received`, channels: [], raw_ext: spec.rawExt ?? 'bin' };
-      return { detail: '16 bytes a frame, 1000 Hz', channels: spec.channels.map((c) => [c, null]), ...(read ? { values: spec.channels.map((c, k) => [c, 1500 + k]), seen_hz: 1000 } : {}) };
+      return { detail: '16 bytes a frame, 1000 Hz', channels: spec.channels.map((c) => [c, null]), raw_ext: spec.rawExt ?? 'bin', ...(read ? { values: spec.channels.map((c, k) => [c, 1500 + k]), seen_hz: 1000 } : {}) };
     },
     'plugin:dialog|open': ({ options }) => ((fake.dialogOpts = options), options?.directory ? fake.pickFolder : fake.pick),
     // ask() is a confirm message: it answers with the label of the button pressed

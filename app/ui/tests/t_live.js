@@ -95,7 +95,7 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   // Sources: stream health and the recording; Stop
   await p.click('#lvSrcBtn');
   check('the Sources panel has a card for the source', (await p.$$('#lvSources [data-card]')).length === 1 && (await text('#lvSrcBtn')) === '1 source');
-  check('Sources shows the stream health', /1,000 records\/s|99\d records\/s/.test(await text('#lvRate')) && (await text('#lvDrop')) === '0' && (await text('#lvFile')) === 'source-1.tlm', await text('#lvSources'));
+  check('Sources shows the stream health (the recording raw: owner, Dec 1)', /1,000 records\/s|99\d records\/s/.test(await text('#lvRate')) && (await text('#lvDrop')) === '0' && (await text('#lvFile')) === 'source-1.bin', await text('#lvSources'));
   await p.click('#lvStop');
   // the badge changes as Stop returns; the card's Stop goes with the next poll of the cards (CI, Nov 16: checking the button
   // the moment the badge changed raced that poll on a busy runner), so both are waited for together
