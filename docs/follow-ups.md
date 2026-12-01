@@ -244,3 +244,17 @@ deleted at the release tag (R8).
   prototype; only the legend chips said "m/s · L", "km/h · R"). Each axis now shows its channels' unit (the display
   unit when Display… sets one) in the plot's top corner, where a set label goes; a label set for the axis still wins.
   A channel with no unit leaves its axis unlabelled. For the design's chart section (axes).
+- **Dec 1, a category for several channels (owner, rc.4).** Right-clicking one of several picked channels opened a menu
+  whose Move to a category… moved only the first. The menu of several channels now offers it (channels of one file;
+  greyed with "Pick channels of one file" otherwise); the dialog names how many, and the move is one Undo step (a single
+  channel's move is undoable too). For the design's Explorer section (categories).
+- **Dec 1, small numbers in Measure (owner, rc.4).** A channel's decimals were learned from its axis range (four digits
+  at its largest magnitude, at most 6), so a std dev at the 6th decimal read 0.000. Stats (Min, Max, Mean, RMS, Std
+  dev) and the Δ column now keep at least three significant digits beyond those decimals (exponent form below 1e-9);
+  cursor A and B values stay in the channel's decimals, as the charts show them. The learned decimals also follow the
+  range's span (enough to tell values three digits apart, up to 9), so 1.000004 to 1.000006 no longer reads 1.000. For
+  the design's Measure and channel display sections.
+- **Dec 1, Windows ships unsigned (owner).** SignPath Foundation declined the project ("not enough recognition"). v1's
+  Windows files are unsigned (SmartScreen: More info › Run anyway, again for each version); the code signing policy page
+  now says releases aren't publisher-signed and points to `SHA256SUMS` and the build attestations. Reapplying after v1,
+  the Microsoft Store and winget are in `docs/post-v1.md`. For the design's release and distribution section.
