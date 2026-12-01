@@ -3409,19 +3409,19 @@ async function dscOpenForm(path: string, base?: string): Promise<void> {
   Object.assign(dsc, { open: true, path, known, pv: null, pvD: null, error: '', found: null, confirmShare: false, busy: false });
   const k = known.find((x) => (base ? x.path === base : x.claims));
   if (k) dscLoad(k);
-  else Object.assign(dsc, { d: blankFor(path), pick: '', pickShared: false, autoSize: true });
+  else Object.assign(dsc, { d: blankFor(path), pick: '', pickShared: false, autoSize: true, sizeFloor: 1 });
 }
 
 function dscPick(path: string): void {
   const k = dsc.known.find((x) => x.path === path);
   if (k) dscLoad(k);
-  else Object.assign(dsc, { pick: '', pickShared: false, found: null, d: { ...blankFor(dsc.path), name: dsc.d.name, files: dsc.d.files }, autoSize: true });
+  else Object.assign(dsc, { pick: '', pickShared: false, found: null, d: { ...blankFor(dsc.path), name: dsc.d.name, files: dsc.d.files }, autoSize: true, sizeFloor: 1 });
 }
 
 /** Asks the core to decode the file's first records through the form's descriptor (the latest answer wins). */
 async function dscPreview(): Promise<void> {
   const seq = ++dscSeq;
-  if (dsc.autoSize) dsc.d.record_size = fieldsEnd(dsc.d);
+  if (dsc.autoSize) dsc.d.record_size = Math.max(dsc.sizeFloor, fieldsEnd(dsc.d));
   try {
     const sent = editing();
     const pv = await invoke<Preview>('descriptor_preview', { path: dsc.path, descriptor: sent });

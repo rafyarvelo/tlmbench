@@ -100,6 +100,9 @@ export const dsc = $state({
   pickShared: false,
   /** The record size follows the fields until a size is typed. */
   autoSize: true,
+  /** While it follows the fields, it never goes under this: the size it had when a field first grew it (a record's
+   *  padding after its last field stays when that field goes again; test plan 2.11: the preview read garbage). */
+  sizeFloor: 1,
   /** The last Find frames: what it found, or false for nothing. */
   found: null as Frames | null | false,
   tomlOpen: false,

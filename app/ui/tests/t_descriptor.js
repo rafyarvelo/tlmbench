@@ -87,6 +87,18 @@ run(
     check('+ Add field starts after the last field', added.join() === 'field_10,18', added);
     await p.evaluate(() => [...document.querySelectorAll('#dscDlg [data-fi]')].pop().querySelector('[data-fdel]').click());
     check('and × removes it', (await p.$$('#dscDlg [data-fi]')).length === 9);
+    // a record with padding after its last field (17 bytes, the fields end at 16): a field added past it grows the record,
+    // and removing that field again gives back the 17 bytes, not the fields' 16 (test plan 2.11: the preview read garbage)
+    await p.fill('#dscSize', '17');
+    await p.press('#dscSize', 'Tab');
+    check('a typed size is sent', await until(() => window.__tlmFake.previewed.at(-1)?.record_size === 17), (await last()).record_size);
+    await p.click('#dscAdd');
+    check('a field past the record grows it', await until(() => window.__tlmFake.previewed.at(-1)?.record_size === 18), (await last()).record_size);
+    await p.evaluate(() => [...document.querySelectorAll('#dscDlg [data-fi]')].pop().querySelector('[data-fdel]').click());
+    check('removing it gives back the record\'s own size, padding and all', await until(() => window.__tlmFake.previewed.at(-1)?.fields.length === 9) && (await last()).record_size === 17 && (await p.inputValue('#dscSize')) === '17', [(await last()).record_size, await p.inputValue('#dscSize')]);
+    await p.fill('#dscSize', '22');
+    await p.press('#dscSize', 'Tab');
+    await until(() => window.__tlmFake.previewed.at(-1)?.record_size === 22);
     // added and removed within one frame: the new field's focus doesn't go to another field's name (it did, and the next
     // thing typed renamed that field)
     const focused = await p.evaluate(async () => {

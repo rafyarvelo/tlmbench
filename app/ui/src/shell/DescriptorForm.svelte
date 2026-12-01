@@ -90,7 +90,10 @@
     while (d.fields.some((f) => f.name === `field_${n}`)) n++;
     d.fields.push({ name: `field_${n}`, type: 'u16', offset: end });
     const added = d.fields[d.fields.length - 1];
-    if (!dsc.autoSize && end + 2 > d.record_size + (d.packets?.header_size ?? 0)) dsc.autoSize = true;
+    if (!dsc.autoSize && end + 2 > d.record_size + (d.packets?.header_size ?? 0)) {
+      dsc.sizeFloor = d.record_size;
+      dsc.autoSize = true;
+    }
     // its name, ready to type over, once drawn; not another field's, if this one went in the meantime
     requestAnimationFrame(() => {
       const k = d.fields.indexOf(added);
