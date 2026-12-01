@@ -361,7 +361,7 @@ function entry(id: number, channels: number[], t0: bigint, t1: bigint, width: nu
   return { id, channels, gapFactors: channels.map(gapFactor), t0: t0.toString(), t1: t1.toString(), widthPx: width, rawMax, connectGaps: settings.gapLines === 'connect' };
 }
 
-const LIVE_VIEW_EVERY_MS = 33;
+const LIVE_VIEW_EVERY_MS = 16;
 let lastViewAt = 0;
 let viewTimer = 0;
 
@@ -461,8 +461,8 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
     state.pending = true;
     return;
   }
-  // following a live source, views are asked for at most 30 times a second (the design's display rate); frames in
-  // between re-project the last reply
+  // following a live source, views are asked for at most every 16 ms (the design's display rate, 30 to 60 Hz); frames
+  // in between re-project the last reply
   const wait = live.on && live.following ? LIVE_VIEW_EVERY_MS - (performance.now() - lastViewAt) : 0;
   if (wait > 0) {
     if (!viewTimer) viewTimer = window.setTimeout(() => ((viewTimer = 0), void requestView(precision)), wait);
@@ -2149,7 +2149,23 @@ async function pollLive(): Promise<void> {
     /* the tab closed meanwhile */
   }
 }
-setInterval(() => void pollLive(), 100);
+// every 100 ms, and every frame or so while following: the view reaches only as far as the last poll saw, so the
+// poll's period is part of the time from a sample's arrival to its draw (D-live-10, under 50 ms; measured at 115 ms
+// with 100 ms polls on Nov 30)
+const LIVE_POLL_FOLLOWING_MS = 16;
+let polling = false;
+async function pollTick(): Promise<void> {
+  if (!polling) {
+    polling = true;
+    try {
+      await pollLive();
+    } finally {
+      polling = false;
+    }
+  }
+  setTimeout(() => void pollTick(), live.on && live.following ? LIVE_POLL_FOLLOWING_MS : 100);
+}
+void pollTick();
 
 /** How often a live file's checks and rules run again. */
 const LIVE_CHECKS_MS = 2000;

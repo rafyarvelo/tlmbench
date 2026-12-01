@@ -53,7 +53,13 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
 
   // following now: the view's end moves with the recording, over the window
   const v1 = await app('view');
+  // the source is asked how far it has recorded about every frame while following (D-live-10: a 100 ms poll alone cost
+  // the display latency 50 ms on average), not every 100 ms
+  const polls = () => p.evaluate(() => window.__tlmFake.calls.filter((c) => c === 'live_state').length);
+  const n1 = await polls();
   await wait(600);
+  const n2 = await polls();
+  check('following polls the source every frame or so', n2 - n1 >= 9, n2 - n1);
   const v2 = await app('view');
   check('the view follows now', BigInt(v2.t1) > BigInt(v1.t1) && Math.abs(span(v2) - 30) < 0.01, [v1, v2]);
   await p.click('#liveStrip [data-lwin="10"]');

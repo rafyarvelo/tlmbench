@@ -1451,7 +1451,7 @@ fn close_now(file: u32, files: &Files) {
 }
 
 /// How often a live source's file is read again (new samples folded into its pyramid).
-const LIVE_REFRESH: Duration = Duration::from_millis(50);
+const LIVE_REFRESH: Duration = Duration::from_millis(10);
 
 /// How a live source is connected.
 #[derive(Deserialize)]
