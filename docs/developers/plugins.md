@@ -70,10 +70,10 @@ A native decoder says the same with the optional `tlm_follows_growth` (returning
 | Files, network, clock | none: a decoder reads the file only through `source` (byte ranges), an estimator gets only the series it asked for | everything the user can |
 | CPU | a budget per call: 30 s for a decoder's chunk, 2 s for an estimator | none |
 | Memory | a cap: 1 GB for a decoder, 256 MB for an estimator | none |
-| Where it is read from | your plugins folder, the open folder's `.tlmbench/plugins/`, the CLI's `--plugins DIR` | your plugins folder only, and only after you turn each one on in Settings |
+| Where it is read from | your plugins folder, the open folder's `.tlmbench/plugins/` once you trust it; the CLI's `--plugins DIR` and the `plugins/` of each `--config`; Python's `plugins=` (a folder or a list) and the `plugins/` of each folder in `config=` | your plugins folder only, and only after you turn each one on: in Settings, with the CLI's `--native-plugin FILE`, or Python's `native_plugins=[FILE]` |
 | In a browser tab | decoders and estimators run (a worker) | never |
 
-Where the plugins folder is: `plugins/` in the app's data folder; `tlmbench plugins` and Settings › Plugins show the path.
+Where the plugins folder is: `plugins/` in the app's data folder; `tlmbench plugins` and Settings › Plugins show the path. The CLI and Python load through the same function (`tlmbench_plugin::install_for_tools`), so they find, sandbox and list plugins alike; `tlmbench.plugins()` returns what `tlmbench plugins --json` prints.
 
 ## The C interface
 

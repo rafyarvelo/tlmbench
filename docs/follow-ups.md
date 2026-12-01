@@ -258,3 +258,12 @@ deleted at the release tag (R8).
   Windows files are unsigned (SmartScreen: More info › Run anyway, again for each version); the code signing policy page
   now says releases aren't publisher-signed and points to `SHA256SUMS` and the build attestations. Reapplying after v1,
   the Microsoft Store and winget are in `docs/post-v1.md`. For the design's release and distribution section.
+- **Dec 1, plugins in the Python API (owner, rc.5).** `tlmbench.open()` takes `plugins` (a folder or a list; default
+  the app's plugins folder, as the CLI's `--plugins`) and `native_plugins` (file names, as `--native-plugin`): WASM
+  decoder, payload and estimator plugins load in the app's sandbox with its limits, from those folders and the
+  `plugins/` of each `config` folder named; native ones only when named. The nearest `.tlmbench/`'s plugins, found
+  without `config=`, are listed as waiting for an OK and not loaded (the app's trust rule; the CLI never reads them).
+  `tlmbench.plugins()` lists what loaded (`tlmbench plugins --json`, which now also carries each decoder's `files`
+  patterns), and plugin problems raise `tlmbench.PluginError`. The CLI and Python share
+  `tlmbench_plugin::install_for_tools`. The wheel now carries wasmtime. For the design's Python bindings and plugins
+  sections.

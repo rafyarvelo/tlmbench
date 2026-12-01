@@ -54,7 +54,7 @@ The recording keeps a copy of its descriptor, so it reopens even on another comp
 
 **Read a binary log from your own logger.** Right-click the file in Explorer › **Format descriptor…**. Add the fields and check the decoded rows. **Save** keeps it for you; **Share…** puts it in the folder for everyone. The same descriptor also decodes the logger's live stream ([chapter 3](03-opening-data.md), [chapter 10](10-live.md)).
 
-**Read a format a descriptor can't describe.** Start from the decoder template in the [plugins guide](../developers/plugins.md), build it to a `.wasm` file, and drop it into **Settings › Plugins › Open folder**. The app reloads it when it changes. The same plugin decodes the format's live stream if it follows a growing file.
+**Read a format a descriptor can't describe.** Start from the decoder template in the [plugins guide](../developers/plugins.md), build it to a `.wasm` file, and drop it into **Settings › Plugins › Open folder**. The app reloads it when it changes. The same plugin decodes the format's live stream if it follows a growing file. The command line and Python read the same plugins folder, so `tlmbench convert` and `tlmbench.open()` open the format too ([chapter 16](16-command-line.md), [chapter 17](17-python.md#plugins)).
 
 **Hand data to someone using MATLAB.** **Export data…** › **MAT v7.3**, choosing the time span and channels. Or, for many files at once: `tlmbench convert runs/*.bin --to mat --out out/` ([chapter 16](16-command-line.md)).
 

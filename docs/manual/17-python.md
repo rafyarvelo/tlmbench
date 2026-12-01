@@ -25,7 +25,29 @@ rec.t_first, rec.t_last   # nanoseconds
 
 `open(path, descriptor=None, cache=None, config=None)` opens CSV, Parquet, `.tlm` and descriptor-described binary files. The first open decodes into the app's cache, shared with the app and the command line; later opens are fast. `descriptor` names a format descriptor for a binary file. `config` is a list of `.tlmbench/` folders to read instead of the nearest one above the recording. `cache` overrides the cache folder.
 
+`open` also takes `plugins` and `native_plugins`, for files that need a plugin: see [Plugins](#plugins) below.
+
 **Times.** Methods take times as seconds from the first sample (a number, or text such as `"10 s"` or `"250 ms"`), or as ISO 8601 text. Results carry times as integer nanoseconds (`time_ns`). Channels are given by name or by index.
+
+## Plugins
+
+A file that needs a decoder plugin, or a descriptor that names a payload plugin, opens in Python as it does in the app and on the command line:
+
+```python
+rec = tlmbench.open("run.demo")                                  # your plugins folder, as the app's
+rec = tlmbench.open("run.demo", plugins="~/my-plugins")          # another folder, or a list of folders
+rec = tlmbench.open("bench.bin", descriptor="bench.toml", config=["runs/.tlmbench"])   # and that folder's plugins/
+
+for p in tlmbench.plugins():      # what loaded, and why the rest didn't
+    print(p.file, p.kind, p.version, p.status, p.error)
+```
+
+- **Where they're read from.** `plugins` is a folder or a list of folders; by default it's your plugins folder, the one **Settings › Plugins** opens. The `plugins/` of each folder you name in `config` is read too. When you don't name `config`, the nearest `.tlmbench/`'s plugins are listed but not loaded, as the app waits for your OK before it loads a folder's plugins: name the folder in `config` to load them.
+- **WASM plugins** (decoders, payload decoders and alignment estimators) run in the same sandbox as in the app, with the same limits: no files, network or clock, a time budget for each call and a memory cap.
+- **Native plugins** run with your rights, so each stays off until you name its file: `native_plugins=["libmyformat.dylib"]`. They load only from the `plugins` folders, never from a `config` folder.
+- **When something is wrong**, `open` raises `tlmbench.PluginError` (a `RuntimeError`): a descriptor names a plugin that isn't loaded, a plugin didn't load, or a native plugin you named isn't there or fails. The message names the plugin and why. A `plugins` folder that doesn't exist raises `FileNotFoundError`.
+
+`tlmbench.plugins(plugins=None, native_plugins=None, config=None)` loads the same way and returns a list of `Plugin`: `file`, `path`, `name`, `kind` (`"decoder"`, `"payload"` or `"estimator"`), `tier` (`"wasm"` or `"native"`), `version`, `description`, `files` (the file name patterns a decoder opens), `shared` (from a `config` folder), `status` (`"loaded"`, `"off"`, `"untrusted"` or `"failed"`) and `error`. It matches `tlmbench plugins --json`.
 
 ## Read samples
 
