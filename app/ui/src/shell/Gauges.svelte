@@ -14,6 +14,7 @@
   import { cfg } from '../share.svelte';
   import { setWidget, stack, valueMap, type WidgetCfg } from '../stack.svelte';
   import { ui } from '../ui.svelte';
+  import { tabs } from '../tabs.svelte';
   import { decodeXy } from '../wire';
   import Menu, { type MenuItem } from './Menu.svelte';
   import CodeWidget from './CodeWidget.svelte';
@@ -87,6 +88,7 @@
       const t = readT.toString();
       const got = await invoke<{ widgets: { value: number | null; min: number | null; max: number | null; runStart: string | null; trace: (number | null)[] }[] } | null>('widgets_frame', {
         file: f,
+        tab: tabs.active,
         t,
         view: span,
         widgets: chs.map((ch) => ({ channel: ch, minmax: asks.get(ch)!.minmax, run: asks.get(ch)!.run, trace: wantTrace && asks.get(ch)!.trace ? 110 : 0 })),
@@ -115,7 +117,7 @@
       // the change over the last second, for the number widget
       const nums = [...lay].filter(([, L]) => L.type === 'number').map(([ch]) => ch);
       if (nums.length) {
-        const p = await invoke<{ widgets: { value: number | null }[] } | null>('widgets_frame', { file: f, t: (readT - 1_000_000_000n).toString(), view: span, widgets: nums.map((channel) => ({ channel })) });
+        const p = await invoke<{ widgets: { value: number | null }[] } | null>('widgets_frame', { file: f, tab: tabs.active, t: (readT - 1_000_000_000n).toString(), view: span, widgets: nums.map((channel) => ({ channel })) });
         if (p) before = Object.fromEntries(nums.map((ch, k) => [ch, p.widgets[k].value]));
       }
       // XY dots: the view's cloud when the view changed, and the trail up to the reading time
@@ -129,7 +131,7 @@
           const [X, Y] = geo ? [L.ref!.ch, ch] : [ch, L.ref!.ch];
           const ask = { x: X, ys: [Y], rect: null, grid: [120, 120], maxPoints: 160 };
           const pts = async (a: bigint, b: bigint, maxPoints: number) => {
-            const r = decodeXy(await invoke<ArrayBuffer>('xy_points', { file: f, span: { t0: a.toString(), t1: b.toString() }, ask: { ...ask, maxPoints } }));
+            const r = decodeXy(await invoke<ArrayBuffer>('xy_points', { file: f, tab: tabs.active, span: { t0: a.toString(), t1: b.toString() }, ask: { ...ask, maxPoints } }));
             return Array.from(r.series[0]?.x ?? [], (x, q) => [x, r.series[0].y[q]] as [number, number]);
           };
           const trailFrom = geo ? readT - (t1 - t0) / 10n : readT - BigInt(Math.round((cfgOf(ch).trail ?? 2) * 1e9));
@@ -145,7 +147,7 @@
       // each channel's whole-file range, once, for the widgets' scales
       const need = chs.filter((ch) => !(ch in ranges));
       if (need.length) {
-        const st = await invoke<{ channel: number; min: number | null; max: number | null }[] | null>('stats', { file: f, channels: need, span: { t0: ui.view.first, t1: (BigInt(ui.view.end) + 1n).toString() } });
+        const st = await invoke<{ channel: number; min: number | null; max: number | null }[] | null>('stats', { file: f, tab: tabs.active, channels: need, span: { t0: ui.view.first, t1: (BigInt(ui.view.end) + 1n).toString() } });
         if (st) ranges = { ...ranges, ...Object.fromEntries(st.map((s) => [s.channel, s.min != null && s.max != null ? ([s.min, s.max] as [number, number]) : null])) };
       }
       wrote = true;

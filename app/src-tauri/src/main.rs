@@ -1418,8 +1418,24 @@ fn link_send<R: tauri::Runtime>(view: serde_json::Value, window: tauri::Window<R
     let _ = app.emit("view-linked", serde_json::json!({ "from": window.label(), "view": view }));
 }
 
+/// The scope of tab `tab`'s masks in a window: tab keys are each window's own (see [`StoreOpened::set_mask`]).
+fn mask_scope(window: &str, tab: u32) -> String {
+    format!("{window}#{tab}")
+}
+
+/// What tab `tab` of `window` leaves out of the file (its tables' Apply to charts); empty for a request with no tab.
+fn tab_mask(o: &StoreOpened, window: &str, tab: Option<u32>) -> Arc<tlmbench_core::mask::Mask> {
+    tab.map(|t| o.mask(&mask_scope(window, t))).unwrap_or_default()
+}
+
 /// A window closed: it lets go of everything it held.
 fn release_window(label: &str, files: &Files) {
+    // its tabs' masks go with it
+    let prefix = format!("{label}#");
+    let open: Vec<_> = files.open.lock().unwrap().values().cloned().collect();
+    for o in open {
+        o.drop_masks(|s| s.starts_with(&prefix));
+    }
     for id in files.holds.of(label) {
         if files.holds.release(id, label) {
             close_now(id, files);
@@ -1957,15 +1973,19 @@ struct ViewEntry {
 /// batch of the binary wire format (`wire::encode_batch`), so the stack redraws together. `precision` is "coarse"
 /// (from the pyramid alone, drawn first on a cold file) or "exact".
 #[tauri::command]
-async fn view(
+async fn view<R: tauri::Runtime>(
     file: u32,
     generation: u32,
     precision: Option<String>,
     entries: Vec<ViewEntry>,
+    tab: Option<u32>,
+    window: tauri::Window<R>,
     files: State<'_, Files>,
 ) -> Result<Response, String> {
     let o = files.get(file)?;
     let g = files.group(file);
+    // the tab's own Apply to charts (owner, Dec 1: masks are per tab)
+    let mask = tab_mask(&o, window.label(), tab);
     let precision = if precision.as_deref() == Some("coarse") { Precision::Coarse } else { Precision::Exact };
     let n = g.as_ref().map_or_else(|| o.recording().info().channels.len(), |g| g.info().channels.len());
     let mut ids = Vec::with_capacity(entries.len());
@@ -1992,8 +2012,8 @@ async fn view(
     let bytes = spawn_blocking(move || {
         let started = Instant::now();
         let batch = match &g {
-            Some(g) => g.view_batch(&requests, precision),
-            None => o.view_batch(&requests, precision),
+            Some(g) => g.view_batch_masked(&requests, precision, &mask),
+            None => o.view_batch_masked(&requests, precision, &mask),
         };
         // channels and panes reduce together: each trace reports the whole call's time
         let us = started.elapsed().as_micros().min(u32::MAX as u128) as u32;
@@ -2041,9 +2061,17 @@ struct Nearest {
 
 /// Each channel's sample nearest `t`, for hover readouts and cursors: always a real sample.
 #[tauri::command]
-async fn values_at(file: u32, channels: Vec<u32>, t: String, files: State<'_, Files>) -> Result<Vec<Nearest>, String> {
+async fn values_at<R: tauri::Runtime>(
+    file: u32,
+    channels: Vec<u32>,
+    t: String,
+    tab: Option<u32>,
+    window: tauri::Window<R>,
+    files: State<'_, Files>,
+) -> Result<Vec<Nearest>, String> {
     let o = files.get(file)?;
     let g = files.group(file);
+    let mask = tab_mask(&o, window.label(), tab);
     let t = parse_time(&t)?;
     spawn_blocking(move || {
         let n = g.as_ref().map_or_else(|| o.recording().info().channels.len(), |g| g.info().channels.len());
@@ -2052,7 +2080,7 @@ async fn values_at(file: u32, channels: Vec<u32>, t: String, files: State<'_, Fi
         if let Some(g) = &g {
             return channels
                 .iter()
-                .zip(g.readings(&chans, t))
+                .zip(g.readings_masked(&chans, t, &mask))
                 .filter_map(|(&c, r)| {
                     r.map(|r| Nearest {
                         channel: c,
@@ -2063,7 +2091,7 @@ async fn values_at(file: u32, channels: Vec<u32>, t: String, files: State<'_, Fi
                 })
                 .collect();
         }
-        let Some((i, ts, values)) = o.values_at(&chans, t) else { return Vec::new() };
+        let Some((i, ts, values)) = o.values_at_masked(&chans, t, &mask) else { return Vec::new() };
         channels
             .iter()
             .zip(values)
@@ -2317,12 +2345,15 @@ fn runs_in(runs: &[(i64, i64)], t0: i64, t1: i64, min_gap: i64, cap: usize) -> V
 /// the rows any table's Apply to charts leaves out. Runs under a pixel apart are joined, and there are at most 4000
 /// of each.
 #[tauri::command]
-fn table_marks(
+#[allow(clippy::too_many_arguments)]
+fn table_marks<R: tauri::Runtime>(
     file: u32,
     token: Option<u32>,
     t0: String,
     t1: String,
     width_px: u32,
+    tab: Option<u32>,
+    window: tauri::Window<R>,
     files: State<'_, Files>,
 ) -> Result<Marks, String> {
     let o = files.get(file)?;
@@ -2334,23 +2365,28 @@ fn table_marks(
         .map(|q| runs_in(&q.hits, t0, t1, px, MARKS_MAX))
         .unwrap_or_default();
     let rec = o.recording();
-    let mask = o.mask();
+    let mask = tab_mask(&o, window.label(), tab);
     let timed: Vec<(i64, i64)> = mask.runs().iter().map(|r| (rec.time_at(r.start), rec.time_at(r.end - 1))).collect();
     Ok(Marks { hits: text(hits), excluded: text(runs_in(&timed, t0, t1, px, MARKS_MAX)) })
 }
 
-/// Apply to charts: leaves the rows the filters don't pass out of every chart, statistic and value of the file
-/// (`owner` names the table; a new call replaces its last). Always over the whole file. `table_unmask` takes it back.
+/// Apply to charts: leaves the rows the filters don't pass out of every chart, statistic and value of the file that
+/// tab `tab` asks for, and no other tab's (`owner` names the table; a new call replaces its last). Always over the
+/// whole file. `table_unmask` takes it back.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 async fn table_mask<R: tauri::Runtime>(
     file: u32,
+    tab: u32,
     owner: u32,
     filters: Vec<ColSpec>,
     token: u32,
     app: AppHandle<R>,
+    window: tauri::Window<R>,
     files: State<'_, Files>,
 ) -> Result<QueryDone, String> {
     let o = files.get(file)?;
+    let scope = mask_scope(window.label(), tab);
     let g = files.group(file);
     let mut fs = Vec::new();
     for f in &filters {
@@ -2359,7 +2395,7 @@ async fn table_mask<R: tauri::Runtime>(
         }
     }
     if fs.is_empty() {
-        o.set_mask(owner, None);
+        o.set_mask(&scope, owner, None);
         return Ok(QueryDone { matched: 0, total: 0, done: true, hits: 0 });
     }
     let stop = Arc::new(AtomicBool::new(false));
@@ -2385,16 +2421,28 @@ async fn table_mask<R: tauri::Runtime>(
         Some(mask) => {
             let total = info.samples as u64;
             let excluded = mask.excluded() as u64;
-            o.set_mask(owner, Some(mask));
+            o.set_mask(&scope, owner, Some(mask));
             Ok(QueryDone { matched: total - excluded, total, done: true, hits: 0 })
         }
     }
 }
 
-/// Takes back what `table_mask` left out.
+/// Takes back what `table_mask` left out for table `owner` of tab `tab`, or for every table of the tab without an
+/// owner (the tab closed).
 #[tauri::command]
-fn table_unmask(file: u32, owner: u32, files: State<'_, Files>) -> Result<(), String> {
-    files.get(file)?.set_mask(owner, None);
+fn table_unmask<R: tauri::Runtime>(
+    file: u32,
+    tab: u32,
+    owner: Option<u32>,
+    window: tauri::Window<R>,
+    files: State<'_, Files>,
+) -> Result<(), String> {
+    let o = files.get(file)?;
+    let scope = mask_scope(window.label(), tab);
+    match owner {
+        Some(owner) => o.set_mask(&scope, owner, None),
+        None => o.drop_masks(|s| s == scope),
+    }
     Ok(())
 }
 
@@ -2570,15 +2618,18 @@ struct WidgetsFrame {
 /// from the start of `view` to `t`, and the time the current run of equal values began. None (null) for an empty
 /// recording; min and max are null until the pyramid is built.
 #[tauri::command]
-async fn widgets_frame(
+async fn widgets_frame<R: tauri::Runtime>(
     file: u32,
     t: String,
     view: Span,
     widgets: Vec<WidgetAsk>,
+    tab: Option<u32>,
+    window: tauri::Window<R>,
     files: State<'_, Files>,
 ) -> Result<Option<WidgetsFrame>, String> {
     let o = files.get(file)?;
     let g = files.group(file);
+    let mask = tab_mask(&o, window.label(), tab);
     let (t, v0, v1) = (parse_time(&t)?, parse_time(&view.t0)?, parse_time(&view.t1)?);
     spawn_blocking(move || {
         let n = g.as_ref().map_or_else(|| o.recording().info().channels.len(), |g| g.info().channels.len());
@@ -2592,8 +2643,8 @@ async fn widgets_frame(
             })
             .collect();
         let frame = match &g {
-            Some(g) => g.widgets_frame(t, (v0, v1), &reqs),
-            None => o.widgets_frame(t, (v0, v1), &reqs),
+            Some(g) => g.widgets_frame_masked(t, (v0, v1), &reqs, &mask),
+            None => o.widgets_frame_masked(t, (v0, v1), &reqs, &mask),
         };
         frame.map(|f| WidgetsFrame {
             index: f.index as u64,
@@ -2631,9 +2682,17 @@ struct XyAsk {
 /// Little-endian: `TLMX`, u32 series, u32 flags (bit 0 sampled, bit 1 has a range), u32 0, f64 x0, x1, y0, y1; then
 /// per series u32 channel, u32 n, and n × i64 time (ns), n × f64 x, n × f64 y (NaN pairs break the line).
 #[tauri::command]
-async fn xy_points(file: u32, span: Span, ask: XyAsk, files: State<'_, Files>) -> Result<Response, String> {
+async fn xy_points<R: tauri::Runtime>(
+    file: u32,
+    span: Span,
+    ask: XyAsk,
+    tab: Option<u32>,
+    window: tauri::Window<R>,
+    files: State<'_, Files>,
+) -> Result<Response, String> {
     let o = files.get(file)?;
     let g = files.group(file);
+    let mask = tab_mask(&o, window.label(), tab);
     let (t0, t1) = (parse_time(&span.t0)?, parse_time(&span.t1)?);
     let bytes = spawn_blocking(move || {
         let n = g.as_ref().map_or_else(|| o.recording().info().channels.len(), |g| g.info().channels.len()) as u32;
@@ -2648,8 +2707,8 @@ async fn xy_points(file: u32, span: Span, ask: XyAsk, files: State<'_, Files>) -
             max_points: ask.max_points.unwrap_or(100_000) as usize,
         };
         let r = match &g {
-            Some(g) => g.xy_points(&q).ok_or_else(|| "no such channel".to_string())?,
-            None => o.xy_points(&q),
+            Some(g) => g.xy_points_masked(&q, &mask).ok_or_else(|| "no such channel".to_string())?,
+            None => o.xy_points_masked(&q, None, &mask),
         };
         let mut out = Vec::with_capacity(48 + r.series.iter().map(|s| 8 + 24 * s.x.len()).sum::<usize>());
         out.extend_from_slice(b"TLMX");
@@ -2675,14 +2734,17 @@ async fn xy_points(file: u32, span: Span, ask: XyAsk, files: State<'_, Files>) -
 
 /// Exact stats of each channel over `[t0, t1)`; None until the pyramid is built (exact answers wait for it).
 #[tauri::command]
-async fn stats(
+async fn stats<R: tauri::Runtime>(
     file: u32,
     channels: Vec<u32>,
     span: Span,
+    tab: Option<u32>,
+    window: tauri::Window<R>,
     files: State<'_, Files>,
 ) -> Result<Option<Vec<ChannelStats>>, String> {
     let o = files.get(file)?;
     let g = files.group(file);
+    let mask = tab_mask(&o, window.label(), tab);
     let (t0, t1) = (parse_time(&span.t0)?, parse_time(&span.t1)?);
     spawn_blocking(move || {
         let num = |v: f64| (!v.is_nan()).then_some(v);
@@ -2690,8 +2752,8 @@ async fn stats(
         let channels: Vec<u32> = channels.into_iter().filter(|&c| (c as usize) < n).collect();
         let chans: Vec<usize> = channels.iter().map(|&c| c as usize).collect();
         let all = match &g {
-            Some(g) => g.stats(&chans, t0, t1)?,
-            None => o.stats(&chans, t0, t1)?,
+            Some(g) => g.stats_masked(&chans, t0, t1, &mask)?,
+            None => o.stats_masked(&chans, t0, t1, &mask)?,
         };
         Some(
             channels

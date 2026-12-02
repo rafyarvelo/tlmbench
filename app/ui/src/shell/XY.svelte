@@ -12,6 +12,7 @@
   import { settings } from '../settings.svelte';
   import { setXy, stack, xyAxisOf, xyEqualOf } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
+  import { tabs } from '../tabs.svelte';
   import { decodeXy, type XyReply } from '../wire';
 
   let { i }: { i: number } = $props();
@@ -60,7 +61,7 @@
     timer = window.setTimeout(async () => {
       const mine = ++token;
       const ask = { x, ys: yc, rect: z, grid: [Math.round(w * 1.5), Math.round(ph * 1.5)], maxPoints: 100000 };
-      const r = await invoke<ArrayBuffer>('xy_points', { file, span: { t0, t1 }, ask }).then(decodeXy, () => null);
+      const r = await invoke<ArrayBuffer>('xy_points', { file, tab: tabs.active, span: { t0, t1 }, ask }).then(decodeXy, () => null);
       if (mine !== token) return;
       reply = r;
       asked = true;
@@ -80,7 +81,7 @@
       const out: Record<string, number[][]> = {};
       for (const [k, t] of Object.entries(times)) {
         if (t == null) continue;
-        const got = await invoke<{ channel: number; value: number | null }[]>('values_at', { file, channels: [x, ...yc], t }).catch(() => []);
+        const got = await invoke<{ channel: number; value: number | null }[]>('values_at', { file, tab: tabs.active, channels: [x, ...yc], t }).catch(() => []);
         if (got.length === yc.length + 1 && got[0].value != null) out[k] = yc.map((_, q) => [got[0].value as number, got[q + 1].value ?? NaN]);
       }
       if (live) marks = out;

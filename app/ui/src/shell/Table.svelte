@@ -23,6 +23,7 @@
   import { catColor, catName, events, marked, type TlmEvent } from '../events.svelte';
   import { fmtCh, learnDecimals, moveChannel, newPaneBelowSelected, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
+  import { tabs } from '../tabs.svelte';
   import { decodeRows, type Rows } from '../wire';
   import Menu, { type MenuItem } from './Menu.svelte';
 
@@ -157,7 +158,9 @@
   let good = $state<{ col: string; expr: string; unit?: 'samples' }[]>([]);
   /** The filter looks at every row (Whole file, or Apply to charts), not just the rows in view. */
   const whole = $derived(good.length > 0 && (tfilt.scope === 'file' || !!tfilt.apply));
-  const owner = ++nextToken;
+  /** The table's name to the core's masks: its pane's place in the tab, so the same table masks the same way when its tab
+   *  comes back to the front (each tab keeps its own masks; owner, Dec 1). */
+  const owner = $derived(i);
   /** Whether a sort or a valid filter is set, so the rows come from a query. */
   const querying = $derived(sort.length > 0 || Object.entries(filters).some(([id, t]) => t.trim() && !errors[id]));
 
@@ -214,20 +217,34 @@
     if (running && e.payload.token === running.token) running = { token: running.token, done: e.payload.done };
   }).then((u) => (unlisten = u));
 
-  // Apply to charts: the core leaves the rows the filter doesn't pass out of the charts, statistics and values
-  let masked = false;
+  // Apply to charts: the core leaves the rows the filter doesn't pass out of this tab's charts, statistics and values
+  // (every request of the tab names it); another tab on the file keeps its own
+  /** Where this table last masked: the tab, file and owner, while the core holds it. */
+  let maskedAt: { tab: number; file: number; owner: number } | null = null;
   let maskTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const f = vFile;
+    const tab = tabs.active;
+    const own = owner;
     const on = !!tfilt.apply && good.length > 0;
     const filtersNow = good;
     clearTimeout(maskTimer);
     maskTimer = setTimeout(async () => {
       if (f == null) return;
+      const was = maskedAt;
+      // the table now shows another tab's pane: what it masked stays with its own tab
+      if (was && (was.tab !== tab || was.file !== f)) {
+        maskedAt = null;
+        if (ui.filtered?.pane === i) ui.filtered = null;
+      }
+      if (was && was.tab === tab && was.file === f && was.owner !== own) {
+        maskedAt = null;
+        await invoke('table_unmask', { file: f, tab, owner: was.owner }).catch(() => {});
+      }
       if (!on) {
-        if (masked) {
-          masked = false;
-          await invoke('table_unmask', { file: f, owner }).catch(() => {});
+        if (maskedAt) {
+          maskedAt = null;
+          await invoke('table_unmask', { file: f, tab, owner: own }).catch(() => {});
           if (ui.filtered?.pane === i) ui.filtered = null;
           actions.refreshViews();
         }
@@ -235,9 +252,10 @@
       }
       const token = ++nextToken;
       try {
-        const r = await invoke<{ matched: number; total: number; done: boolean }>('table_mask', { file: f, owner, filters: filtersNow, token });
+        const r = await invoke<{ matched: number; total: number; done: boolean }>('table_mask', { file: f, tab, owner: own, filters: filtersNow, token });
         if (!r.done) return;
-        masked = true;
+        maskedAt = { tab, file: f, owner: own };
+        if (tabs.active !== tab) return;
         ui.filtered = { rows: r.total - r.matched, pane: i };
         actions.refreshViews();
       } catch {
@@ -249,12 +267,19 @@
     unlisten?.();
     clearTimeout(timer);
     clearTimeout(maskTimer);
-    const f = ui.view.file;
-    if (masked && f != null) {
-      void invoke('table_unmask', { file: f, owner }).catch(() => {});
-      if (ui.filtered?.pane === i) ui.filtered = null;
-      actions.refreshViews();
-    }
+    if (ui.filtered?.pane === i) ui.filtered = null;
+    // a table taken out of its tab (its pane closed or turned into a chart) takes its mask back; one whose tab went to
+    // the back (or is closing: the tab's masks go with it) leaves it with its tab. Which it was shows a tick later, once
+    // the panes and the front tab have settled.
+    const m = maskedAt;
+    if (m)
+      setTimeout(() => {
+        if (tabs.active !== m.tab || !tabs.list.some((t) => t.key === m.tab)) return;
+        const p = stack.panes[m.owner];
+        if ((p?.mode === 'table' || p?.mode === 'both') && p.tfilt?.apply) return;
+        void invoke('table_unmask', { file: m.file, tab: m.tab, owner: m.owner }).catch(() => {});
+        actions.refreshViews();
+      }, 0);
   });
 
   // what the charts mark: the matches (unless Apply to charts took the other rows away) and the rows left out
@@ -277,10 +302,10 @@
     }
     marksTimer = setTimeout(async () => {
       try {
-        const m = await invoke<{ hits: [string, string][]; excluded: [string, string][] }>('table_marks', { file: f, token: apply ? null : (token ?? null), t0, t1, widthPx: Math.max(200, window.innerWidth) });
+        const m = await invoke<{ hits: [string, string][]; excluded: [string, string][] }>('table_marks', { file: f, tab: tabs.active, token: apply ? null : (token ?? null), t0, t1, widthPx: Math.max(200, window.innerWidth) });
         const run = ([a, b]: [string, string]): [bigint, bigint] => [BigInt(a), BigInt(b)];
         // Whole file: the overview marks the matches over every row
-        const ov = overviewToo ? await invoke<{ hits: [string, string][] }>('table_marks', { file: f, token: token ?? null, t0: ui.view.first, t1: ui.view.end, widthPx: 800 }) : null;
+        const ov = overviewToo ? await invoke<{ hits: [string, string][] }>('table_marks', { file: f, tab: tabs.active, token: token ?? null, t0: ui.view.first, t1: ui.view.end, widthPx: 800 }) : null;
         ui.marks = { pane: i, hits: m.hits.map(run), excluded: m.excluded.map(run), overview: ov ? ov.hits.map(run) : [] };
         actions.redraw();
       } catch {

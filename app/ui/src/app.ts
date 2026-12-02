@@ -502,7 +502,7 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
   const started = performance.now();
   let followUp = false;
   try {
-    const batch: Batch = decodeBatch(await invoke<ArrayBuffer>('view', { file: f.id, generation, precision: want, entries }));
+    const batch: Batch = decodeBatch(await invoke<ArrayBuffer>('view', { file: f.id, tab: tabs.active, generation, precision: want, entries }));
     const ms = performance.now() - started;
     const panes = [...batch.entries].filter(([id]) => id !== OVERVIEW).map(([, reply]) => reply);
     const traces = panes.flatMap((reply) => reply.traces);
@@ -586,7 +586,7 @@ async function requestHover(t: bigint | null): Promise<void> {
   }
   hoverInflight = true;
   try {
-    const got = await invoke<Nearest[]>('values_at', { file: state.file.id, channels: plotted(), t: t.toString() });
+    const got = await invoke<Nearest[]>('values_at', { file: state.file.id, tab: tabs.active, channels: plotted(), t: t.toString() });
     if (hoverWanted != null) {
       state.hover = new Map(got.map((n) => [n.channel, { t: BigInt(n.t), v: n.value }]));
       updateChips();
@@ -610,7 +610,7 @@ async function requestResting(): Promise<void> {
     return;
   }
   const t = state.A ?? (state.t1 > f.last ? f.last : state.t1);
-  const got = await invoke<Nearest[]>('values_at', { file: f.id, channels: chans, t: t.toString() });
+  const got = await invoke<Nearest[]>('values_at', { file: f.id, tab: tabs.active, channels: chans, t: t.toString() });
   if (mine !== restingWanted) return;
   stack.resting = Object.fromEntries(got.map((n) => [n.channel, fmtCh(f.id, n.channel, n.value)]));
   stack.restingLevels = Object.fromEntries(got.map((n) => [n.channel, chLevel(n.channel, n.value)]));
@@ -1706,12 +1706,12 @@ async function refreshMeasure(): Promise<void> {
   if (measureCh == null || !chans.includes(measureCh)) measureCh = chans[0] ?? null;
   const both = ui.cursors;
   const [a, b] = both ? (state.A! <= state.B! ? [state.A!, state.B!] : [state.B!, state.A!]) : [state.t0, state.t1 - 1n];
-  const at = (t: bigint | null) => (t != null && chans.length ? invoke<Nearest[]>('values_at', { file: f.id, channels: chans, t: t.toString() }) : Promise.resolve([] as Nearest[]));
+  const at = (t: bigint | null) => (t != null && chans.length ? invoke<Nearest[]>('values_at', { file: f.id, tab: tabs.active, channels: chans, t: t.toString() }) : Promise.resolve([] as Nearest[]));
   const t0 = performance.now();
   const [va, vb, st, mi] = await Promise.all([
     at(state.A),
     at(state.B),
-    measureCh != null ? invoke<ChannelStats[] | null>('stats', { file: f.id, channels: [measureCh], span: { t0: a.toString(), t1: (b + 1n).toString() } }) : Promise.resolve(null),
+    measureCh != null ? invoke<ChannelStats[] | null>('stats', { file: f.id, tab: tabs.active, channels: [measureCh], span: { t0: a.toString(), t1: (b + 1n).toString() } }) : Promise.resolve(null),
     measureCh != null && f.missing.some((m) => m.channel === measureCh) ? invoke<MissingInfo[]>('missing_between', { file: f.id, channels: [measureCh], t0: a.toString(), t1: b.toString() }) : Promise.resolve([] as MissingInfo[]),
   ]);
   const ms = performance.now() - t0;
@@ -2240,7 +2240,7 @@ async function liveTrace(f: NonNullable<typeof state.file>): Promise<void> {
   traceAt = performance.now();
   try {
     const ch = stack.panes[0]?.channels[0] ?? 0;
-    const batch = decodeBatch(await invoke<ArrayBuffer>('view', { file: f.id, generation: 0, precision: 'coarse', entries: [entry(OVERVIEW, [ch], f.first, f.last + 1n, 300)] }));
+    const batch = decodeBatch(await invoke<ArrayBuffer>('view', { file: f.id, tab: tabs.active, generation: 0, precision: 'coarse', entries: [entry(OVERVIEW, [ch], f.first, f.last + 1n, 300)] }));
     const t = batch.entries.get(OVERVIEW)?.traces[0];
     if (!t || state.file !== f || !t.x.length) return;
     const x0 = t.x[0];
@@ -2403,6 +2403,8 @@ async function closeTab(key: number): Promise<void> {
   const front = key === tabs.active;
   const file = fileOf(key);
   const shared = tabs.list.some((t) => t.key !== key && fileOf(t.key)?.id === file?.id);
+  // the tab's masks (Apply to charts) go with it
+  if (file && shared) void invoke('table_unmask', { file: file.id, tab: key }).catch(() => {});
   if (file && !shared) closeMembers(file);
   tabs.list.splice(i, 1);
   tabData.delete(key);

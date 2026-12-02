@@ -232,6 +232,11 @@
   };
   const indexAt = (r, t) => Number((BigInt(t) - (r.t0 ?? T0)) / dtNs(r));
   const clampI = (r, i) => Math.max(0, Math.min(r.samples - 1, i));
+  /** Whether tab `tab`'s masks (Apply to charts) leave sample `i` out: only that tab's, never another's. */
+  const hidden = (tab) => {
+    const bits = [...fake.maskBits].filter(([k]) => k.startsWith(`${tab}:`)).map(([, v]) => v);
+    return (i) => bits.some((b) => b[i] === 1);
+  };
 
   /** One channel over a viewport: raw samples (and one neighbour each side) up to 4W, else M4 per pixel column. */
   function reduce(r, ch, vp, upTo) {
@@ -337,9 +342,14 @@
     /** Rows each `rows` call returned. */
     rowsAsked: [],
     queries: new Map(),
+    /** Samples each mask leaves out, by `<tab>:<owner>` (each tab masks only its own requests). */
     masks: new Map(),
-    /** The runs of time each mask leaves out, [t0, t1] ns, by owner. */
+    /** The runs of time each mask leaves out, [t0, t1] ns, by `<tab>:<owner>`. */
     maskRuns: new Map(),
+    /** Each mask's left-out samples (1 = left out), by `<tab>:<owner>`. */
+    maskBits: new Map(),
+    /** The tab each view, stats and values_at call named (`view:3`, `stats:3`, ...). */
+    tabsAsked: [],
     marksAsked: [],
     maskCalls: [],
     queriesRun: [],
@@ -956,7 +966,8 @@
       fake.open.delete(file);
       return null;
     },
-    async view({ file, generation, precision, entries }) {
+    async view({ file, tab, generation, precision, entries }) {
+      fake.tabsAsked.push(`view:${tab}`);
       const o = fake.open.get(file);
       if (!o) throw 'that file is not open';
       const r = o.r;
@@ -991,7 +1002,8 @@
       });
       return encodeBatch(generation, parts);
     },
-    values_at({ file, channels, t }) {
+    values_at({ file, tab, channels, t }) {
+      fake.tabsAsked.push(`values_at:${tab}`);
       const r = fake.open.get(file)?.r;
       if (!r) throw 'that file is not open';
       const og = fake.open.get(file);
@@ -1006,11 +1018,13 @@
         return got;
       }
       const i = clampI(r, Math.round(Number(BigInt(t) - (r.t0 ?? T0)) / Number(dtNs(r))));
-      const got = channels.filter((ch) => ch < r.chans.length).map((ch) => ({ channel: ch, index: i, t: String(timeAt(r, i)), value: valueAt(r, ch, i) }));
+      const hide = hidden(tab);
+      const got = channels.filter((ch) => ch < r.chans.length).map((ch) => ({ channel: ch, index: i, t: String(timeAt(r, i)), value: hide(i) ? null : valueAt(r, ch, i) }));
       fake.lastValues = Object.fromEntries(got.map((n) => [n.channel, n.value]));
       return got;
     },
-    stats({ file, channels, span }) {
+    stats({ file, tab, channels, span }) {
+      fake.tabsAsked.push(`stats:${tab}`);
       const r = fake.open.get(file)?.r;
       if (!r) throw 'that file is not open';
       if (!r.built) return null;
@@ -1018,7 +1032,9 @@
       const b = clampI(r, Math.ceil(Number(BigInt(span.t1) - (r.t0 ?? T0)) / Number(dtNs(r))) - 1);
       return channels.map((ch) => {
         let [n, sum, sq, min, max, minI, maxI] = [0, 0, 0, Infinity, -Infinity, a, a];
+        const hide = hidden(tab);
         for (let i = a; i <= b; i++) {
+          if (hide(i)) continue;
           const v = valueAt(r, ch, i);
           n++;
           sum += v;
@@ -1099,33 +1115,45 @@
       return { t0: String(h[0]), t1: String(h[1]), pos: q.ids.indexOf(first) };
     },
     // Apply to charts: the rows the filters don't pass are left out; the fake only counts them
-    table_mask({ file, owner, filters }) {
+    table_mask({ file, tab, owner, filters }) {
       const r = fake.open.get(file)?.r;
       if (!r) throw 'that file is not open';
-      fake.maskCalls.push({ owner, filters });
+      if (tab == null) throw 'a mask belongs to a tab';
+      fake.maskCalls.push({ tab, owner, filters });
       const preds = filters.map((f) => [f.col === 't' && f.unit === 'samples' ? 'n' : f.col, parseFilter(f.expr).test]);
       const val = colValue(file, r);
       let kept = 0;
       const runs = [];
+      const bits = new Uint8Array(r.samples);
       for (let i = 0; i < r.samples; i++) {
         if (preds.every(([c, t]) => t(val(c, i)))) kept++;
+        else bits[i] = 1;
+        if (!bits[i]) continue;
         else if (runs.length && runs.at(-1)[2] === i - 1) [runs.at(-1)[1], runs.at(-1)[2]] = [timeAt(r, i), i];
         else runs.push([timeAt(r, i), timeAt(r, i), i]);
       }
-      fake.masks.set(owner, r.samples - kept);
-      fake.maskRuns.set(owner, runs.map(([a, b]) => [a, b]));
+      fake.masks.set(`${tab}:${owner}`, r.samples - kept);
+      fake.maskRuns.set(`${tab}:${owner}`, runs.map(([a, b]) => [a, b]));
+      fake.maskBits.set(`${tab}:${owner}`, bits);
       return { matched: kept, total: r.samples, done: true, hits: 0 };
     },
     // what the charts mark: the query's matches and what the masks leave out, in the span
-    table_marks({ token, t0, t1, widthPx }) {
-      fake.marksAsked.push({ token, t0, t1, widthPx });
+    table_marks({ tab, token, t0, t1, widthPx }) {
+      fake.marksAsked.push({ tab, token, t0, t1, widthPx });
       const [a, b] = [BigInt(t0), BigInt(t1)];
       const within = (runs) => runs.filter(([x, y]) => y >= a && x < b).map(([x, y]) => [String(x), String(y)]);
-      return { hits: within(fake.queries.get(token)?.hits ?? []), excluded: within([...fake.maskRuns.values()].flat()) };
+      const mine = [...fake.maskRuns].filter(([k]) => k.startsWith(`${tab}:`)).flatMap(([, v]) => v);
+      return { hits: within(fake.queries.get(token)?.hits ?? []), excluded: within(mine) };
     },
-    table_unmask({ owner }) {
-      fake.masks.delete(owner);
-      fake.maskRuns.delete(owner);
+    // one table's mask, or (no owner) every mask of a tab that closed
+    table_unmask({ tab, owner }) {
+      for (const k of [...fake.masks.keys()]) {
+        if (owner == null ? k.startsWith(`${tab}:`) : k === `${tab}:${owner}`) {
+          fake.masks.delete(k);
+          fake.maskRuns.delete(k);
+          fake.maskBits.delete(k);
+        }
+      }
     },
     table_query({ file, span, filters, sort, token, dropToken }) {
       const r = fake.open.get(file)?.r;
