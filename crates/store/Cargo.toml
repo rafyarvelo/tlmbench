@@ -35,6 +35,7 @@ native = ["dep:tlmbench-decode", "dep:memmap2", "dep:rayon", "dep:libc"]
 [dev-dependencies]
 criterion.workspace = true
 tempfile.workspace = true
+tlmbench-export.workspace = true
 
 [[bench]]
 name = "chunks"
