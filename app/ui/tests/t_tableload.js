@@ -1,7 +1,7 @@
 // A table on a file still being read (D-load-04, design Loading: "Rows and the scrollbar show at once; cells not read
 // yet show …"; sort and filter "stays usable"). The app's table reads raw samples, which don't wait for the file's
-// summary build, so its values and its sort and filter work while the file builds; a cell whose row or column the core
-// hasn't answered yet shows … until it has. `fake.slow` makes the rows read slow.
+// summary build, so its values and its sort and filter work while the file builds; a cell whose column the core
+// hasn't answered yet shows … until it has, and a row not read yet is blank (owner, Dec 1). `fake.slow` makes the rows read slow.
 import { run } from './lib.js';
 
 const T = '#stack [data-table]';
@@ -18,11 +18,11 @@ run('tableload', async ({ p, check, until, fake, text }) => {
   check('a filter runs while the file builds', await until(([t]) => /of [\d,]+ rows in view/.test(document.querySelector(`${t} [data-tstat]`)?.textContent ?? ''), [T], 6000), await text(`${T} [data-tstat]`));
   await p.fill(`${T} [data-filter="c0"]`, '');
 
-  // cells not read yet show …: a jump far down with a slow read
+  // rows not read yet are blank: a jump far down with a slow read
   await fake(() => (window.__tlmFake.slow = { rows: 1200 }));
   await p.evaluate((t) => { const sc = document.querySelector(`${t} .tscroll`); sc.scrollTop = sc.scrollHeight / 2; sc.dispatchEvent(new Event('scroll')); }, T);
   const far = await until(([t]) => { const r = [...document.querySelectorAll(`${t} [data-row]`)].map((e) => Number(e.dataset.row)).filter((n) => n > 1000); return r.length && r[2]; }, [T], 3000);
-  check('rows not read yet show … in every cell', far && (await p.evaluate(([t, r]) => [...document.querySelector(`${t} [data-row="${r}"]`).querySelectorAll('[role="gridcell"]')].every((c) => c.textContent.trim() === '…'), [T, far])), far);
+  check('rows not read yet are blank (the owner, rc.4: blank while they load)', far && (await p.evaluate(([t, r]) => [...document.querySelector(`${t} [data-row="${r}"]`).querySelectorAll('[role="gridcell"]')].every((c) => c.textContent.trim() === ''), [T, far])), far);
   check('...then their values when the read comes', await until(([t, r]) => { const v = document.querySelector(`${t} [data-row="${r}"] span:nth-child(3)`)?.textContent.trim(); return v && v !== '…'; }, [T, far], 5000));
   await fake(() => (window.__tlmFake.slow = {}));
 }, { files: { '/data/big.tlm': { built: false } }, launch: '/data/big.tlm' });

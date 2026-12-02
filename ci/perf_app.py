@@ -73,7 +73,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mode", choices=["table", "gauges", "ram"])
     ap.add_argument("--file")
-    ap.add_argument("--zoom", help="gauges: page zoom to hold (default: zoomed out until all 100 cards are on screen)")
+    ap.add_argument("--zoom", help="gauges: page zoom to hold (default: zoomed out until all 100 cards are on screen); table: all puts every channel in the table, not 8")
     a = ap.parse_args()
     data = os.environ.get("TLMBENCH_DATA", os.path.expanduser("~/tlmbench-data"))
     os.makedirs(data, exist_ok=True)

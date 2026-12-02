@@ -33,6 +33,8 @@
   const HEAD_H = 60;
   /** Rows read beyond each edge of the window, so short scrolls need no new read. */
   const MARGIN = 100;
+  /** How long scrolling pauses before the charts' band of the rows in view follows. */
+  const BAND_MS = 120;
 
   const pane = $derived(stack.panes[i]);
   const hidden = $derived(new Set(pane?.hideCols ?? []));
@@ -314,21 +316,28 @@
   let scroller = $state<HTMLDivElement>();
   let scrollTop = $state(0);
   let viewH = $state(200);
-  /** The last reply, and the request it answered. */
-  /** The last reply: its rows, and the channels it holds (only the columns drawn, so where each one's values are). */
-  let got = $state<null | { key: string; offset: number; rows: Rows; at: Map<number, number> }>(null);
+
+  /** The rows read, in blocks of BLOCK rows, for one view (file, times and query). Scrolling draws from what is here; a
+   *  row not read yet is blank at its height while the core reads it, so scrolling never waits on the core (owner, rc.4:
+   *  a table of 773 channels froze the window while it scrolled). The blocks of the last view stay drawn until the new
+   *  view's first reply, so the table doesn't flash blank while the charts pan. */
+  type Block = { first: number; times: BigInt64Array; index: BigUint64Array | null; values: Float64Array[]; at: Map<number, number> };
+  type Cache = { key: string; total: number; first0: number; step: number; blocks: Map<number, Block> };
+  let cache = $state.raw<Cache | null>(null);
+  /** Bumped when blocks are added to the cache (the map itself isn't reactive). */
+  let ver = $state(0);
   let inflight = false;
 
-  const key = $derived(`${ui.view.file}|${ui.view.t0}|${ui.view.t1}|${fetched.join(',')}|${q?.token ?? ''}`);
+  /** The query the rows come from (null: the view's rows in time order). */
+  const qtoken = $derived(querying ? (q?.token ?? null) : null);
+  /** What the rows are: the file, the view's times and the query. Blocks of another key are drawn, never added to. */
+  const key = $derived(`${ui.view.file}|${ui.view.t0}|${ui.view.t1}|${qtoken ?? ''}`);
   /** Rows in view: the last reply's count (kept while the next view is read, so the scrollbar doesn't jump). */
-  const count = $derived(q && querying ? q.matched : (got?.rows.total ?? 0));
+  const count = $derived(q && querying ? q.matched : (cache?.total ?? 0));
   const lo = $derived(Math.max(0, Math.floor(scrollTop / ROW_H)));
   const hi = $derived(Math.min(count, Math.ceil((scrollTop + viewH) / ROW_H) + 1));
   /** Times show to the sample interval of the rows read. */
-  const step = $derived.by(() => {
-    const t = got?.rows.times;
-    return t && t.length > 1 ? Math.max(1, Number(t[t.length - 1] - t[0]) / (t.length - 1)) : 1e6;
-  });
+  const step = $derived(cache?.step ?? 1e6);
 
   /** The event (if any) a row at time `t` is inside, and its tag: ▸ on a range's first row, ◂ on its last, ● on an instant's. */
   function eventAtRow(t: bigint): { e: TlmEvent; tag: string } | null {
@@ -366,34 +375,100 @@
   };
   const anyHeld = $derived(channels.some((ch) => heldCol(ch)));
 
-  async function read(): Promise<void> {
+  /** Rows a block holds. */
+  const BLOCK = 64;
+  /** Blocks kept: those farthest from the rows in view go first. */
+  const KEEP = 256;
+
+  /** Reads the rows in view that aren't read yet (then those within MARGIN of them), one read at a time: a read asks
+   *  for where the table is when it starts, so a fast scroll skips the rows it passed, and a reply for a view that has
+   *  since changed is drawn only until the new view's own reply. Only the drawn columns' channels are read. */
+  async function pump(): Promise<void> {
     const f = ui.view.file;
     if (inflight || f == null) return;
     const k = key;
-    const fresh = got?.key === k;
-    if (fresh && got && lo >= got.offset && Math.min(hi, count) <= got.offset + got.rows.times.length) return;
-    const offset = Math.max(0, lo - MARGIN);
-    const limit = hi - lo + 2 * MARGIN;
+    const chs = [...fetched];
+    const c = cache?.key === k ? cache : null;
+    // the rows in view, from the scroll position (the count isn't known before the first reply)
+    const top = Math.max(0, Math.floor(scrollTop / ROW_H));
+    const end = Math.ceil((scrollTop + viewH) / ROW_H) + 1;
+    const limitRows = c ? c.total : (q && querying ? q.matched : Infinity);
+    const nb = Number.isFinite(limitRows) ? Math.ceil(limitRows / BLOCK) : Infinity;
+    const want = (b: number): boolean => {
+      const bl = c?.blocks.get(b);
+      return !bl || chs.some((ch) => !bl.at.has(ch));
+    };
+    /** The first run of blocks in [b0, b1) that needs reading. */
+    const run = (b0: number, b1: number): null | [number, number] => {
+      b0 = Math.max(0, b0);
+      b1 = Math.min(nb, b1);
+      let a = b0;
+      while (a < b1 && !want(a)) a++;
+      if (a >= b1) return null;
+      let z = a;
+      while (z < b1 && want(z)) z++;
+      return [a, z];
+    };
+    const [v0, v1] = [Math.floor(top / BLOCK), Math.ceil(Math.max(top + 1, end) / BLOCK)];
+    const [m0, m1] = [Math.floor((top - MARGIN) / BLOCK), Math.ceil((end + MARGIN) / BLOCK)];
+    const span = run(v0, v1) ?? run(v0, m1) ?? run(m0, v0);
+    if (!span) return;
     inflight = true;
+    const offset = span[0] * BLOCK;
+    const limit = (span[1] - span[0]) * BLOCK;
+    let rows: Rows | null = null;
+    const t0 = performance.now();
+    let t1 = t0;
     try {
-      const chs = [...fetched];
-      const t0 = performance.now();
-      const buf = await invoke<ArrayBuffer>('rows', { file: f, channels: chs, span: { t0: ui.view.t0, t1: ui.view.t1 }, offset, limit, query: querying ? (q?.token ?? null) : null });
-      const t1 = performance.now();
-      const rows = decodeRows(buf);
-      const t2 = performance.now();
-      got = { key: k, offset, rows, at: new Map(chs.map((ch, c) => [ch, c])) };
-      // a channel no chart has drawn learns its decimals from the rows read
-      got.rows.values.forEach((col, c) => {
-        let [lo2, hi2] = [Infinity, -Infinity];
-        for (const v of col) if (Number.isFinite(v)) [lo2, hi2] = [Math.min(lo2, v), Math.max(hi2, v)];
-        if (chs[c] != null) learnDecimals(f, chs[c], lo2, hi2);
-      });
-      // for the perf gate (ci/perf_app.py): what a read cost: the round trip, decoding, learning decimals, and the
-      // page's rendering of the rows that followed
+      const buf = await invoke<ArrayBuffer>('rows', { file: f, channels: chs, span: { t0: ui.view.t0, t1: ui.view.t1 }, offset, limit, query: qtoken });
+      t1 = performance.now();
+      rows = decodeRows(buf);
+    } catch (e) {
+      rows = null;
+      // for the perf gate's report: why a read failed
+      const m = ((window as unknown as { __tlmTable?: Record<string, unknown[]> }).__tlmTable ??= { roundTripMs: [], decodeMs: [], learnMs: [], renderMs: [] });
+      (m.failures ??= []).push(String(e));
+      if (m.failures.length > 20) m.failures.shift();
+    } finally {
+      inflight = false;
+    }
+    const t2 = performance.now();
+    if (rows) {
+      // a reply for an older view than the one drawn is dropped; one for the view now, or newer than the one drawn, is kept
+      const keep = cache?.key === k ? cache : k === key || cache?.key !== key ? null : undefined;
+      if (keep !== undefined) {
+        const at = new Map(chs.map((ch, i) => [ch, i]));
+        const n = rows.times.length;
+        const t = rows.times;
+        const into: Cache = keep ?? { key: k, total: rows.total, first0: rows.first - offset, step: 1e6, blocks: new Map() };
+        into.total = rows.total;
+        // the span's first sample, from a reply that has rows (one past the end, after the view shrank, has none)
+        if (n > 0) into.first0 = rows.first - offset;
+        if (n > 1) into.step = Math.max(1, Number(t[n - 1] - t[0]) / (n - 1));
+        for (let s0 = 0; s0 < n; s0 += BLOCK) {
+          const s1 = Math.min(n, s0 + BLOCK);
+          into.blocks.set(span[0] + s0 / BLOCK, { first: rows.first + s0, times: t.subarray(s0, s1), index: rows.index?.subarray(s0, s1) ?? null, values: rows.values.map((v) => v.subarray(s0, s1)), at });
+        }
+        // the blocks farthest from the rows in view go when there are too many
+        if (into.blocks.size > KEEP) {
+          const mid = Math.floor(top / BLOCK);
+          const far = [...into.blocks.keys()].sort((x, y) => Math.abs(y - mid) - Math.abs(x - mid));
+          for (const b of far.slice(0, into.blocks.size - KEEP)) into.blocks.delete(b);
+        }
+        if (into !== cache) cache = into;
+        ver++;
+        // a channel no chart has drawn learns its decimals from the rows read
+        rows.values.forEach((col, i) => {
+          let [lo2, hi2] = [Infinity, -Infinity];
+          for (const v of col) if (Number.isFinite(v)) [lo2, hi2] = [Math.min(lo2, v), Math.max(hi2, v)];
+          if (chs[i] != null) learnDecimals(f, chs[i], lo2, hi2);
+        });
+      }
+      // for the perf gate (ci/perf_app.py): what a read cost: the round trip, decoding, taking it in, and the page's
+      // rendering of the rows that followed
       const t3 = performance.now();
       const m = ((window as unknown as { __tlmTable?: Record<string, number[]> }).__tlmTable ??= { roundTripMs: [], decodeMs: [], learnMs: [], renderMs: [] });
-      queueMicrotask(() => {
+      void tick().then(() => {
         const now = performance.now();
         [t1 - t0, t2 - t1, t3 - t2, now - t3].forEach((v, i) => {
           const a = m[['roundTripMs', 'decodeMs', 'learnMs', 'renderMs'][i]];
@@ -401,38 +476,38 @@
           if (a.length > 500) a.shift();
         });
       });
-    } catch {
-      got = null;
-    } finally {
-      inflight = false;
+      // while following a live source, the newest rows stay in sight
+      if (live.on && live.following && scroller) scroller.scrollTop = scroller.scrollHeight;
+      void pump();
     }
-    // while following a live source, the newest rows stay in sight
-    if (live.on && live.following && scroller) scroller.scrollTop = scroller.scrollHeight;
-    void read();
   }
   $effect(() => {
-    void [key, lo, hi];
-    void read();
+    void [key, fetched, lo, hi, viewH];
+    void pump();
   });
 
   type Row = { n: number; t: bigint; v: (ch: number | null) => number | undefined };
-  /** Row `r` of the view, when the last reply holds it; `v(ch)` is channel `ch`'s value (undefined: not read). */
+  /** Row `r` of the view, when it has been read; `v(ch)` is channel `ch`'s value (undefined: not read). */
   function row(r: number): null | Row {
-    const g = got;
-    if (!g) return null;
-    const k = r - g.offset;
-    if (k < 0 || k >= g.rows.times.length) return null;
+    void ver;
+    const c = cache;
+    if (!c || r < 0) return null;
+    const b = c.blocks.get(Math.floor(r / BLOCK));
+    const k = r % BLOCK;
+    if (!b || k >= b.times.length) return null;
     return {
-      n: g.rows.index ? Number(g.rows.index[k]) : g.rows.first + k,
-      t: g.rows.times[k],
+      n: b.index ? Number(b.index[k]) : b.first + k,
+      t: b.times[k],
       v: (ch) => {
-        const c = ch == null ? undefined : g.at.get(ch);
-        return c == null ? undefined : g.rows.values[c]?.[k];
+        const i = ch == null ? undefined : b.at.get(ch);
+        return i == null ? undefined : b.values[i]?.[k];
       },
     };
   }
 
-  // the rows on screen: a shaded band on the charts
+  // the rows on screen: a shaded band on the charts. It moves once scrolling pauses: every move redraws the charts and the
+  // overview, which a scroll of a frame at a time can't afford (S4.2-17); it stays put while the rows in view are read.
+  let bandTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     let [a, b]: [bigint | null, bigint | null] = [null, null];
     for (let r = lo; r < Math.min(hi, count); r++) {
@@ -441,18 +516,24 @@
       if (a == null || t < a) a = t;
       if (b == null || t > b) b = t;
     }
-    const old = ui.bands[i];
-    if (a == null || b == null) {
-      if (old) {
-        delete ui.bands[i];
+    const none = count === 0;
+    clearTimeout(bandTimer);
+    if (a == null && !none) return;
+    bandTimer = setTimeout(() => {
+      const old = ui.bands[i];
+      if (a == null || b == null) {
+        if (old) {
+          delete ui.bands[i];
+          actions.redraw();
+        }
+      } else if (!old || old[0] !== a || old[1] !== b) {
+        ui.bands[i] = [a, b];
         actions.redraw();
       }
-    } else if (!old || old[0] !== a || old[1] !== b) {
-      ui.bands[i] = [a, b];
-      actions.redraw();
-    }
+    }, BAND_MS);
   });
   onDestroy(() => {
+    clearTimeout(bandTimer);
     if (ui.bands[i]) {
       delete ui.bands[i];
       actions.redraw();
@@ -467,7 +548,8 @@
     // a sorted list has no 'next sample': the row at the cursor's time
     if (querying) return x.t === t;
     const next = row(r + 1);
-    return x.t <= t && (next == null ? r === count - 1 || !got || r + 1 - got.offset >= got.rows.times.length : next.t > t);
+    // the next row not read yet: this one is taken as the cursor's
+    return x.t <= t && (next == null || next.t > t);
   }
 
   /** Whether row `r` lies between the cursors. */
@@ -546,9 +628,9 @@
   async function goTo(which: 'A' | 'B') {
     const c = ui.view[which];
     const f = ui.view.file;
-    if (c == null || f == null || !got || !all.length) return;
+    if (c == null || f == null || !cache || !all.length) return;
     if (querying) return;
-    const start = got.rows.first - got.offset;
+    const start = cache.first0;
     const near = await invoke<{ index: number }[]>('values_at', { file: f, channels: [all[0]], t: c });
     if (near[0]) scrollToRow(Math.max(0, Math.min(count - 1, near[0].index - start)));
   }
@@ -577,13 +659,19 @@
   /** Fits column widths to their headers and what the rows read hold. 'view': only the columns in the horizontal view. */
   async function autofit(mode: 'view' | 'contents' | 'headers' | 'reset', only?: string[]) {
     // columns not drawn have no values read: read the same rows for them first
+    // the rows it measures: the run read in view and a margin either side
+    const r1 = Math.min(count, hi + MARGIN);
+    let first = Math.max(0, lo - MARGIN);
+    while (first < r1 && !row(first)) first++;
+    const held: Row[] = [];
+    for (let r = first, x = row(r); r < r1 && x; x = row(++r)) held.push(x);
     let extra: Map<number, number[]> | null = null;
-    if (mode === 'contents' && got && ui.view.file != null) {
-      const want = headers.map(({ col }) => col).filter((col) => col.ch != null && (!only || only.includes(col.id)) && !got!.at.has(col.ch)).map((col) => col.ch!);
+    if (mode === 'contents' && held.length && ui.view.file != null) {
+      const has = (ch: number) => held.every((x) => x.v(ch) !== undefined);
+      const want = headers.map(({ col }) => col).filter((col) => col.ch != null && (!only || only.includes(col.id)) && !has(col.ch)).map((col) => col.ch!);
       if (want.length) {
-        const g = got;
         try {
-          const rows = decodeRows(await invoke<ArrayBuffer>('rows', { file: ui.view.file, channels: want, span: { t0: ui.view.t0, t1: ui.view.t1 }, offset: g.offset, limit: g.rows.times.length, query: querying ? (q?.token ?? null) : null }));
+          const rows = decodeRows(await invoke<ArrayBuffer>('rows', { file: ui.view.file, channels: want, span: { t0: ui.view.t0, t1: ui.view.t1 }, offset: first, limit: held.length, query: qtoken }));
           extra = new Map(want.map((ch, c) => [ch, Array.from(rows.values[c] ?? [])]));
         } catch {
           extra = null;
@@ -610,12 +698,11 @@
       cx.font = headFont;
       // the name and unit, the colour mark, the sort mark and the column menu
       let w = cx.measureText(col.label + (col.unit ? ` ${col.unit}` : '')).width + 16 + 34 + (col.ch != null ? 15 : 0);
-      if (mode !== 'headers' && got) {
+      if (mode !== 'headers' && held.length) {
         cx.font = dataFont;
         const more = col.ch != null ? extra?.get(col.ch) : undefined;
-        for (let k = 0; k < got.rows.times.length; k++) {
-          const x = row(got.offset + k);
-          if (!x) continue;
+        for (let k = 0; k < held.length; k++) {
+          const x = held[k];
           const text = more ? fmtCh(ui.view.file, col.ch ?? 0, more[k]) : cellText(x, col);
           w = Math.max(w, cx.measureText(text).width + pad + 4);
         }
@@ -878,6 +965,7 @@
               tabindex="-1"
               data-row={r}
               data-t={x ? String(x.t) : undefined}
+              data-wait={x ? undefined : ''}
               onclick={(e) => click(e, r)}
               ondblclick={() => dblclick(r)}
               onpointerenter={() => x && actions.hoverAt(x.t)}
@@ -900,7 +988,7 @@
                   class:evch={!!ev && col.ch != null && concerns(ev.e, col.ch)}
                   class:held={c >= 2 && heldCol(col.ch) && x != null && r > 0 && v != null && row(r - 1)?.v(col.ch) === v}
                   style="width: {h.getSize()}px{c < 2 ? `; left: ${leftOf(col.id)}px` : ''}"
-                  role="gridcell">{x == null ? (col.id === 'e' ? '' : '…') : cellText(x, col)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}">{ev.tag}</button>{/if}</span
+                  role="gridcell">{x == null ? '' : cellText(x, col)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}">{ev.tag}</button>{/if}</span
                 >
               {/each}
               {#if span.padR > 0}<span class="tpad" style="width: {span.padR}px" aria-hidden="true"></span>{/if}
@@ -1363,6 +1451,13 @@
     background: var(--plot-bg);
     border-right: 1px solid var(--grid);
     border-bottom: 1px solid var(--grid);
+  }
+  /* the spacers for the columns not drawn paint nothing: a row's right spacer is as wide as every column left (90,000 px
+     for 773 channels), and painting it on every row cost WebKit a frame (S4.2-17) */
+  .trw > span.tpad {
+    padding: 0;
+    background: none;
+    border: 0;
   }
   .trw > span.l {
     justify-content: flex-start;

@@ -75,6 +75,8 @@ run('tablequery', async ({ p, check, text, until, settingsLS, wait, fake }) => {
   // the Time column filters in seconds from the start (owner, test plans 3.5: it passed every row)
   await p.click(`${T} [data-clear]`);
   await until(() => /^200,000 rows in view/.test(document.querySelector('[data-table] [data-tstat]').textContent));
+  // the rows come back before the cleared query is dropped (200 ms later): a filter typed in between would count with it
+  await wait(400);
   check('the Time filter says it takes seconds', /\(s\)/.test((await p.getAttribute(`${T} [data-filter="t"]`, 'placeholder')) ?? ''));
   await p.fill(`${T} [data-filter="t"]`, '< 1');
   const tsec = await until(() => { const m = /^([\d,]+) of 200,000 rows/.exec(document.querySelector('[data-table] [data-tstat]').textContent); return m && Number(m[1].replace(/,/g, '')); }, null, 6000);

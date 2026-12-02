@@ -478,11 +478,16 @@ export async function runGatePerf(api: GateApi, path: string, modeArg: string): 
   if (mode === 'table') {
     // a million rows in view (26 px each: the page's scroll height stays under what a webview can scroll)
     const rows = Math.min(f.info.samples, 1_000_000);
-    (app.setPanes as unknown as (p: unknown) => void)([{ channels: chans.slice(0, 8), mode: 'table' }]);
+    // `table:all`: every channel as a column (the owner's rc.4 file: 773 channels froze the window as it scrolled)
+    (app.setPanes as unknown as (p: unknown) => void)([{ channels: zoomArg === 'all' ? chans : chans.slice(0, 8), mode: 'table' }]);
     app.setView(String(f.first) as never, String(f.first + BigInt(Math.round(dt * rows))) as never);
     const scroller = () => document.querySelector<HTMLElement>('[data-table] .tscroll');
     const ready = await until(() => scroller() && scroller()!.scrollHeight > 100_000 && [...document.querySelectorAll('[data-table] [data-row]')].some((r) => /\d/.test(r.textContent ?? '')));
-    if (!ready) return void (await invoke('gate_report', { report: { ...base, pass: false, error: 'no table with rows' } }));
+    if (!ready) {
+      // what was there instead, to tell a table that never came from one whose rows never filled
+      const seen = { tables: document.querySelectorAll('[data-table]').length, scroll_height: scroller()?.scrollHeight ?? null, rows: document.querySelectorAll('[data-table] [data-row]').length, status: document.querySelector('[data-table] [data-tstat]')?.textContent ?? null, panes: document.querySelectorAll('#stack [data-pane]').length, reads: (window as unknown as { __tlmTable?: Record<string, unknown[]> }).__tlmTable?.roundTripMs?.length ?? 0, failures: (window as unknown as { __tlmTable?: Record<string, unknown[]> }).__tlmTable?.failures ?? [] };
+      return void (await invoke('gate_report', { report: { ...base, pass: false, error: 'no table with rows', seen } }));
+    }
     const sc = scroller()!;
     const ROW = 26;
     const unread = () => {
