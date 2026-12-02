@@ -106,5 +106,6 @@ run(
     await paneMenu(2);
     check('no axes for a table', !(await p.locator('.panemenu .mi', { hasText: 'Axis and scale…' }).count()));
   },
-  { files: { [FILE]: { channels: ['volts', 'amps', 'v2', 'v3', 'm1', 'm2', 'x1', 'x2'], units: ['V', 'A', 'V', 'V', 'mV', 'mV', 'x', 'x'] } } },
+  // two channels to a pane, as these tests read them (the channels are in no group: starter charts would chart volts alone)
+  { files: { [FILE]: { channels: ['volts', 'amps', 'v2', 'v3', 'm1', 'm2', 'x1', 'x2'], units: ['V', 'A', 'V', 'V', 'mV', 'mV', 'x', 'x'] } }, settings: { layouts: { [FILE]: [{ channels: [0, 1] }, { channels: [2, 3] }, { channels: [4, 5] }, { channels: [6, 7] }] } } },
 );

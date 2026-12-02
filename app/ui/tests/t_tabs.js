@@ -78,4 +78,5 @@ run('tabs', async ({ p, check, fake, paneCount, plotAt, until, settingsLS, wait 
   await p.click(tab(A), { button: 'right' });
   await p.locator('.tabmenu .mi', { hasText: /^Close all tabs$/ }).click();
   check('Close all tabs empties the window', await until(() => !document.querySelector('#wsTabs .wstab')) && (await paneCount()) === 0);
-}, { files, launch: A });
+  // b.csv's own panes, a pane per channel (starter charts would chart its first group, volts, alone)
+}, { files, launch: A, settings: { layouts: { [B]: [{ channels: [0] }, { channels: [1] }] } } });

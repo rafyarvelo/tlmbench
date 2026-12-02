@@ -15,7 +15,7 @@ When the app starts it shows the start page. It is also what you see with no fil
 The page has three cards:
 
 - **Open folder…** A folder of runs: CSV, Parquet, `.tlm`, or binary logs with a descriptor.
-- **Open recording…** (⌘O / Ctrl+O) One file, in its own tab with a starter layout.
+- **Open recording…** (⌘O / Ctrl+O) One file, in its own tab, as one table of every channel.
 - **Connect live source…** Serial, UDP, TCP, or a file being written. Live sources have their own chapter.
 
 Under the cards:
@@ -31,7 +31,7 @@ The switch **Show this page at launch** at the bottom turns the page off at star
 1. Press ⌘O / Ctrl+O, or click **Open recording…** on the start page.
 2. Choose a CSV, TSV, Parquet or `.tlm` file.
 3. For a CSV with a header the app has not seen before, the import dialog opens first. Check the time column and the channel names, then click **Open**. [Opening data](03-opening-data.md) explains each option. Later files with the same header open straight away with the same settings.
-4. The file opens in a new tab with a starter layout: one pane per channel up to four, or the channels shared out over four panes.
+4. The file opens in a new tab as one table of every channel, twice the usual height (drag its bottom edge to resize it). From then on it opens with the panes you left it with. To start new files with charts instead, choose **Starter charts** in Settings › **Files opened for the first time**: a chart for each of the first three groups of channels, up to two channels of one unit each.
 
 To work on a whole folder instead, click **Open folder…** (⇧⌘O / Ctrl+Shift+O). Explorer lists the folder's files, and a double-click opens one.
 
@@ -51,7 +51,7 @@ The panes share one time axis. The strip under them is the overview: the whole r
 
 **To read a value**, point at a plot. A line follows the pointer, and each channel chip in the pane header shows its value there. The top bar shows the time under the pointer. To keep values on screen, place cursors: press C, then click twice, or press A and B with the pointer over a plot. [Reading data](04-reading-data.md) covers cursors and Measure.
 
-While a large file is still being read for the first time, panes show a **coarse** label and the unread part is hatched. You can zoom and read values meanwhile. See the last section of chapter 4.
+While a large file is still being read for the first time, its tab says "Opening <name>…" and the line under the top bar says what is happening; charts show a **coarse** label and the unread part is hatched. You can zoom and read values meanwhile. See the last section of chapter 4.
 
 ## Where the cache lives
 

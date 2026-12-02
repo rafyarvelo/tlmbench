@@ -45,7 +45,10 @@ export async function open(opts = {}) {
   if (opts.setup) await p.addInitScript(([src, arg]) => (0, eval)(`(${src})`)(window.__tlmFake, arg), [opts.setup.toString(), opts.setupArg ?? null]);
   // first-launch settings, once per test: a reload finds what the page saved
   // (frames of the page, such as a sandboxed code widget, have no storage: nothing to seed there)
-  if (opts.settings) await p.addInitScript((s) => { try { if (!sessionStorage.getItem('tlm.seeded')) { sessionStorage.setItem('tlm.seeded', '1'); localStorage.setItem('tlmbench.settings', s); } } catch { /* no storage here */ } }, JSON.stringify(opts.settings));
+  // files opened for the first time open as one table since Dec 1 (the design); the tests written for starter charts keep
+  // them unless a test sets the choice itself or asks for the app's own defaults (`appDefaults: true`)
+  const seed = opts.appDefaults ? opts.settings : { fileOpenNew: 'starter', ...(opts.settings ?? {}) };
+  if (seed) await p.addInitScript((s) => { try { if (!sessionStorage.getItem('tlm.seeded')) { sessionStorage.setItem('tlm.seeded', '1'); localStorage.setItem('tlmbench.settings', s); } } catch { /* no storage here */ } }, JSON.stringify(seed));
   // the page code widgets run in: the app serves it from its own scheme; here the Windows form of its address answers
   await p.addInitScript(() => (window.__tlmWidgetHost = 'http://tlmwidget.localhost/host.html'));
   await p.route('http://tlmwidget.localhost/**', (r) => r.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'" }, body: readFileSync(join(DIR, '../../src-tauri/src/widget-host.html'), 'utf8') }));

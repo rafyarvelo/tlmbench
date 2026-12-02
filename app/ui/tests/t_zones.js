@@ -26,7 +26,7 @@ run('zones', async ({ p, check, wait, until, paneCount, visible, text }) => {
   check('Undo restores them', JSON.stringify(await app('panes')) === ch0);
 
   // from a clean three
-  await p.evaluate(() => localStorage.clear());
+  await p.evaluate(() => (localStorage.clear(), localStorage.setItem('tlmbench.settings', JSON.stringify({ fileOpenNew: 'starter' }))));
   await p.reload();
   await wait(1000);
   const orig = await app('panes');

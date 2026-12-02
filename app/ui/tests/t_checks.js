@@ -292,6 +292,8 @@ run(
   },
   {
     files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] } },
+    // its panes as these tests read them (its channels are in no group, so starter charts would chart motor_rpm alone)
+    settings: { layouts: { '/data/flight.tlm': [{ channels: [0, 1] }, { channels: [2, 3] }, { channels: [4] }] } },
     setupArg: [SET, RULES, PARTIAL],
     setup: (fake, [SET, RULES, PARTIAL]) => {
       fake.checkSets = [SET, RULES, PARTIAL];

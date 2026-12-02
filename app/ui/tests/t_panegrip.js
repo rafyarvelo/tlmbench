@@ -25,7 +25,7 @@ run('panegrip', async ({ p, check, wait, until }) => {
   check('dragging the grip moves the pane', (await layout()) === '0/1 | 2', await layout());
 
   // the empty part of the header: from a clean three
-  await p.evaluate(() => localStorage.clear());
+  await p.evaluate(() => (localStorage.clear(), localStorage.setItem('tlmbench.settings', JSON.stringify({ fileOpenNew: 'starter' }))));
   await p.reload();
   await until(() => document.querySelectorAll('#stack .prow').length === 3);
   await settled();

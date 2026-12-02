@@ -334,7 +334,7 @@ export const DEFAULTS: Settings = {
   timeDecimals: 'auto',
   timeAxis: 'auto',
   fileOpen: 'remember',
-  fileOpenNew: 'starter',
+  fileOpenNew: 'table',
   clickMode: 'select',
   quietUI: false,
   codeWidgets: true,
