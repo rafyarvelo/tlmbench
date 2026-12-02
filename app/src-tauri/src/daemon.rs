@@ -554,7 +554,10 @@ mod tests {
             }
             let _ = done.send(());
         });
-        assert!(sent.recv_timeout(Duration::from_secs(20)).is_ok(), "the sender is held up by the client that doesn't read");
+        assert!(
+            sent.recv_timeout(Duration::from_secs(20)).is_ok(),
+            "the sender is held up by the client that doesn't read"
+        );
         let took = started.elapsed();
         let seen = reader.join().unwrap();
         assert_eq!(seen, (0..EVENTS as u64).collect::<Vec<_>>(), "the reading client got every event, in order");
