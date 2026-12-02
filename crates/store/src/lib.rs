@@ -2,9 +2,9 @@
 //! beside the data. The CLI and the app share one root (`--cache`, else `$TLMBENCH_CACHE`, else the OS cache dir).
 //!
 //! Each recording gets a min/max pyramid ([`tlmbench_core::pyramid`]) and a gap index, built once in the
-//! background and kept in `pyr/v2/<key>/`: `manifest.json`, one `c<k>.pyr` per channel (its stored levels back to
-//! back, level 4 first, as 88-byte summaries), `gaps.bin` and, for a time column, `times.bin` (the time of every 64k-th
-//! sample, so a search for a time reads one chunk of the column). The key hashes the source's fingerprint with how it is
+//! background and kept in `pyr/v3/<key>/`: `manifest.json`, `levels.pyr` (each channel's stored levels back to back,
+//! level 4 first, as 88-byte summaries, one channel after another), `gaps.bin` and, for a time column, `times.bin`
+//! (the time of every 64k-th sample, so a search for a time reads one chunk of the column). The key hashes the source's fingerprint with how it is
 //! decoded, so a changed file or descriptor never reads stale summaries.
 //!
 //! A build reads the file once, in order, in blocks of 4^10 samples, writing each block's levels 4–10 in place in
@@ -507,7 +507,7 @@ pub struct Opened {
     store: Store,
     fingerprint: String,
     key: String,
-    /// `pyr/v2`
+    /// `pyr/v3`
     dir: PathBuf,
     loaded: RwLock<Option<Loaded>>,
     cancel: AtomicBool,

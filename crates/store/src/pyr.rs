@@ -29,6 +29,9 @@ use crate::{Error, FOLLOW_EVERY, Opened, Result};
 pub(crate) enum Bytes {
     #[cfg(feature = "native")]
     Map(std::sync::Arc<memmap2::Mmap>),
+    /// Bytes `start..end` of a mapped file: one channel's levels in a recording's pyramid file.
+    #[cfg(feature = "native")]
+    Part(std::sync::Arc<memmap2::Mmap>, usize, usize),
     Mem(std::sync::Arc<[u8]>),
 }
 
@@ -38,6 +41,8 @@ impl std::ops::Deref for Bytes {
         match self {
             #[cfg(feature = "native")]
             Bytes::Map(m) => m,
+            #[cfg(feature = "native")]
+            Bytes::Part(m, a, b) => &m[*a..*b],
             Bytes::Mem(m) => m,
         }
     }
@@ -51,8 +56,13 @@ impl From<memmap2::Mmap> for Bytes {
 }
 
 #[cfg(feature = "native")]
-/// The layout version: the folder under `pyr/`. A layout change bumps it, and old folders age out of the cache.
-pub(crate) const VERSION: &str = "v2";
+/// The layout version: the folder under `pyr/`. A layout change bumps it, and old folders age out of the cache. v3 (Dec 1):
+/// every channel's levels in one file, `levels.pyr`, so a build creates, flushes and maps one file however many channels
+/// the recording has (v2 had a file per channel: a 773-channel file spent 3 s of a 3.3 s build flushing them).
+pub(crate) const VERSION: &str = "v3";
+#[cfg(feature = "native")]
+/// The pyramid file of a recording's cache entry: channel `c`'s levels at `c × total × 88` bytes, level 4 first.
+pub(crate) const LEVELS: &str = "levels.pyr";
 #[cfg(feature = "native")]
 const FORMAT: u32 = 1;
 #[cfg(feature = "native")]
@@ -122,8 +132,8 @@ pub(crate) fn fingerprint_of(dir: &Path) -> Option<String> {
 pub(crate) struct Loaded {
     /// One per channel: every level back to back.
     maps: Vec<Bytes>,
-    /// The files mapped.
-    paths: Vec<PathBuf>,
+    /// Per channel, the file its levels are in and where they start in it (bytes).
+    paths: Vec<(PathBuf, u64)>,
     /// Summaries per level, and where each level starts (in summaries).
     lens: Vec<usize>,
     offsets: Vec<usize>,
@@ -197,9 +207,11 @@ impl Loaded {
         }
         let w = span(MIN_LEVEL);
         let (s0, s1) = (a / w, b.div_ceil(w).min(self.lens[0]));
-        let Ok(f) = File::open(&self.paths[channel]) else { return };
+        let (path, base) = &self.paths[channel];
+        let Ok(f) = File::open(path) else { return };
         let mut buf = vec![0u8; 8 << 20];
-        let (mut at, end) = (((self.offsets[0] + s0) * SUMMARY) as u64, ((self.offsets[0] + s1) * SUMMARY) as u64);
+        let (mut at, end) =
+            (base + ((self.offsets[0] + s0) * SUMMARY) as u64, base + ((self.offsets[0] + s1) * SUMMARY) as u64);
         while at < end {
             let n = buf.len().min((end - at) as usize);
             if read_at(&f, &mut buf[..n], at).is_err() {
@@ -223,24 +235,27 @@ impl Loaded {
         crate::sys::resident_share(bytes).map(|r| r < 0.5)
     }
 
-    fn paths(dir: &Path, channels: usize) -> Vec<PathBuf> {
-        (0..channels).map(|c| dir.join(format!("c{c}.pyr"))).collect()
+    fn paths(dir: &Path, channels: usize, total: usize) -> Vec<(PathBuf, u64)> {
+        let p = dir.join(LEVELS);
+        (0..channels).map(|c| (p.clone(), (c * total * SUMMARY) as u64)).collect()
     }
 
+    /// The pyramid file mapped once, and each channel's part of it.
     fn map(dir: &Path, channels: usize, total: usize) -> Result<Vec<Bytes>> {
-        (0..channels)
-            .map(|c| {
-                let p = dir.join(format!("c{c}.pyr"));
-                let f = File::open(&p).map_err(Error::io(&p))?;
-                let len = f.metadata().map_err(Error::io(&p))?.len();
-                if len != (total * SUMMARY) as u64 {
-                    return Err(Error::Damaged { path: p, why: format!("{len} bytes, expected {}", total * SUMMARY) });
-                }
-                // SAFETY: cache files are only written by a build holding the key's lock, in regions past what
-                // readers use (`done`), before the manifest marks them complete.
-                unsafe { memmap2::Mmap::map(&f) }.map(Bytes::from).map_err(Error::io(&p))
-            })
-            .collect()
+        let p = dir.join(LEVELS);
+        let f = File::open(&p).map_err(Error::io(&p))?;
+        let len = f.metadata().map_err(Error::io(&p))?.len();
+        let per = total * SUMMARY;
+        if len != (channels * per) as u64 {
+            return Err(Error::Damaged { path: p, why: format!("{len} bytes, expected {}", channels * per) });
+        }
+        if per == 0 {
+            return Ok(vec![Bytes::Mem(std::sync::Arc::from(Vec::new())); channels]);
+        }
+        // SAFETY: cache files are only written by a build holding the key's lock, in regions past what readers use
+        // (`done`), before the manifest marks them complete.
+        let m = std::sync::Arc::new(unsafe { memmap2::Mmap::map(&f) }.map_err(Error::io(&p))?);
+        Ok((0..channels).map(|c| Bytes::Part(m.clone(), c * per, (c + 1) * per)).collect())
     }
 
     /// A finished pyramid in `dir`, if there is one that matches `rec`.
@@ -277,7 +292,7 @@ impl Loaded {
         let usable = lens.len();
         Ok(Some(Loaded {
             maps,
-            paths: Self::paths(dir, m.channels),
+            paths: Self::paths(dir, m.channels, offsets[lens.len()]),
             lens,
             offsets,
             usable,
@@ -309,19 +324,9 @@ impl Loaded {
         if !(a.complete && b.complete) || !a.growing.is_empty() || !b.growing.is_empty() || a.lens != b.lens {
             return Ok(None);
         }
-        let paths: Vec<PathBuf> = a.paths.iter().chain(&b.paths).cloned().collect();
-        let total = a.offsets[a.lens.len()];
-        let maps = paths
-            .iter()
-            .map(|p| {
-                let f = File::open(p).map_err(Error::io(p))?;
-                if f.metadata().map_err(Error::io(p))?.len() != (total * SUMMARY) as u64 {
-                    return Err(Error::Damaged { path: p.clone(), why: "wrong size".into() });
-                }
-                // SAFETY: as in `map`: a finished pyramid's files are never written again.
-                unsafe { memmap2::Mmap::map(&f) }.map(Bytes::from).map_err(Error::io(p))
-            })
-            .collect::<Result<Vec<_>>>()?;
+        // a finished pyramid's files are never written again: both maps are shared as they are
+        let paths: Vec<(PathBuf, u64)> = a.paths.iter().chain(&b.paths).cloned().collect();
+        let maps: Vec<Bytes> = a.maps.iter().chain(&b.maps).cloned().collect();
         Ok(Some(Loaded {
             maps,
             paths,
@@ -359,7 +364,7 @@ impl Loaded {
         let maps = Self::map(dir, p.channels, offsets[lens.len()])?;
         let usable = lens.len().min((BLOCK_LEVEL - MIN_LEVEL) as usize + 1);
         let done = (p.blocks_done * span(BLOCK_LEVEL)).min(p.samples);
-        let paths = Self::paths(dir, p.channels);
+        let paths = Self::paths(dir, p.channels, offsets[lens.len()]);
         Ok(Loaded {
             maps,
             paths,
@@ -495,10 +500,10 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
         _ => {
             let _ = fs::remove_dir_all(&building);
             fs::create_dir_all(&building).map_err(Error::io(&building))?;
-            for c in 0..channels {
-                let p = building.join(format!("c{c}.pyr"));
-                File::create(&p).and_then(|f| f.set_len((offs[lens.len()] * SUMMARY) as u64)).map_err(Error::io(&p))?;
-            }
+            let p = building.join(LEVELS);
+            File::create(&p)
+                .and_then(|f| f.set_len((channels * offs[lens.len()] * SUMMARY) as u64))
+                .map_err(Error::io(&p))?;
             0
         }
     };
@@ -509,15 +514,12 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
         )
     };
     record(start)?;
-    let files = (0..channels)
-        .map(|c| {
-            let p = building.join(format!("c{c}.pyr"));
-            File::options().write(true).open(&p).map_err(Error::io(&p))
-        })
-        .collect::<Result<Vec<_>>>()?;
+    let levels_path = building.join(LEVELS);
+    let file = File::options().write(true).open(&levels_path).map_err(Error::io(&levels_path))?;
+    let per_channel = offs[lens.len()];
     let write_level = |c: usize, j: usize, first: usize, level: &[Summary]| {
-        let at = ((offs[j] + first) * SUMMARY) as u64;
-        write_at(&files[c], bytemuck::cast_slice(level), at).map_err(Error::io(&building))
+        let at = ((c * per_channel + offs[j] + first) * SUMMARY) as u64;
+        write_at(&file, bytemuck::cast_slice(level), at).map_err(Error::io(&building))
     };
     let p0 = Progress { format: FORMAT, fingerprint: op.fingerprint.clone(), samples: n, channels, blocks_done: start };
     set(Loaded::open_building(&building, rec, &p0)?);
@@ -579,9 +581,8 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
             }
         }
     }
-    for f in &files {
-        f.sync_data().map_err(Error::io(&building))?;
-    }
+    // one flush for every channel: the manifest, written next, says the levels are whole
+    file.sync_data().map_err(Error::io(&building))?;
     let gaps = rec.gap_index();
     let gp = building.join("gaps.bin");
     fs::write(&gp, bytemuck::cast_slice::<Jump, u8>(&gaps.jumps)).map_err(Error::io(&gp))?;
@@ -604,7 +605,7 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
         },
     )?;
     let _ = fs::remove_file(&progress_path);
-    drop(files);
+    drop(file);
     let built = Loaded::open_built(&final_dir, rec)?.expect("just written");
     set(built);
     let _ = fs::remove_file(&lock_path);
@@ -680,7 +681,7 @@ mod tests {
             let o2 = built(d2.path(), "w.csv", 50_000);
             let g2 = loaded(&o2);
             let l2 = g2.as_ref().unwrap();
-            let p = l2.paths[0].clone();
+            let p = l2.paths[0].0.clone();
             fs::OpenOptions::new().write(true).open(&p).unwrap().set_len(SUMMARY as u64).unwrap();
             l2.warm(0, 0, 50_000);
             // a file that was removed: warm returns without a sound
@@ -691,7 +692,7 @@ mod tests {
     }
 
     /// Two pyramids side by side: only when both are finished, with the same levels; growing ones only with growing ones
-    /// that agree; a file that isn't the size it should be is refused.
+    /// that agree.
     #[test]
     fn two_pyramids_join_only_when_they_agree() {
         let d = tempfile::tempdir().unwrap();
@@ -721,16 +722,7 @@ mod tests {
         // one growing and one not
         assert!(Loaded::concat(&one(vec![0], 8), la).unwrap().is_none());
         assert!(Loaded::concat(la, &one(vec![0], 8)).unwrap().is_none());
-        // a pyramid file that was cut is a damaged entry (Unix: Windows refuses to cut a mapped file)
-        #[cfg(unix)]
-        {
-            let p = la.paths[0].clone();
-            let full = fs::metadata(&p).unwrap().len();
-            let f = fs::OpenOptions::new().write(true).open(&p).unwrap();
-            f.set_len(full - 1).unwrap();
-            let e = Loaded::concat(la, lb).unwrap_err();
-            assert!(matches!(e, Error::Damaged { .. }), "{e}");
-            f.set_len(full).unwrap();
-        }
+        // finished pyramids share their maps: nothing is read again, and each channel keeps its place in its file
+        assert_eq!(both.paths[3], la.paths[1]);
     }
 }

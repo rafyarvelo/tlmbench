@@ -121,7 +121,7 @@ the app reads. [`docs/python-api.md`](../python-api.md) is generated from its do
 
 | State | Where | Written by |
 | --- | --- | --- |
-| The pyramid and gap index | the cache root, `pyr/v2/<key>/` | the store, in the background |
+| The pyramid and gap index | the cache root, `pyr/v3/<key>/` | the store, in the background |
 | Decoded CSV columns, derived channels | the cache root, `csv/<key>/` and `derived/<key>/` | the decoder and the store |
 | Events you add to a recording | the cache root, `events/<fingerprint>.json` | the core |
 | Settings, sessions, recent files, your layouts | `settings.json` in the app's config folder | the app |

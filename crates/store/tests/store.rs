@@ -194,8 +194,8 @@ fn an_interrupted_build_resumes_where_it_stopped() {
         .unwrap();
     assert_eq!(starts, Some(2 << 20), "resumed after two blocks");
     assert_eq!(second.status(), Status::Built);
-    let dir = |root: &Path| root.join("pyr/v2").join(second.key());
-    for f in ["c0.pyr", "c1.pyr", "gaps.bin"] {
+    let dir = |root: &Path| root.join("pyr/v3").join(second.key());
+    for f in ["levels.pyr", "gaps.bin"] {
         assert_eq!(fs::read(dir(c1.path()).join(f)).unwrap(), fs::read(dir(c2.path()).join(f)).unwrap(), "{f}");
     }
 }
@@ -321,7 +321,7 @@ fn gap_factors_apply_per_channel() {
     let o = store.open(&path, None).unwrap();
     o.build(&mut |_, _| {}).unwrap();
     // the time column's chunk index is kept with the pyramid, and searches through it find the same samples
-    let index = fs::read(cache.path().join("pyr/v2").join(o.key()).join("times.bin")).unwrap();
+    let index = fs::read(cache.path().join("pyr/v3").join(o.key()).join("times.bin")).unwrap();
     assert_eq!(index.len(), 8);
     drop(o);
     let o = store.open(&path, None).unwrap();
@@ -352,7 +352,7 @@ fn eviction_keeps_what_is_in_use() {
     store.set_limits(Limits { cap: 1, min_free: 0, keep_newest: false });
     let removed = store.evict().unwrap();
     assert_eq!(removed, vec![stale]);
-    assert!(cache.path().join("pyr/v2").join(opened.key()).is_dir(), "in use: kept");
+    assert!(cache.path().join("pyr/v3").join(opened.key()).is_dir(), "in use: kept");
     drop(opened);
     let removed = store.evict().unwrap();
     assert_eq!(removed.len(), 1, "no longer in use: evicted");

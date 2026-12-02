@@ -69,9 +69,10 @@ Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), nev
 - `csv/<key>/`: a decoded CSV (or Parquet): `manifest.json`, one plain little-endian file per column (`t.i64` for times,
   `c<k>.f64` per numeric column), memory-mapped on reopen. Written to a temporary folder and renamed into place, so a
   failed build leaves nothing.
-- `pyr/v2/<key>/`: the pyramid: `manifest.json`, one `c<k>.pyr` per channel (levels back to back, level 4 first, 88-byte
-  little-endian summaries: first and last times, min and max with their sample indexes, first and last values, sum, sum of
-  squares, count), `gaps.bin` and `times.bin`. The key hashes the source's fingerprint with how it is decoded (descriptor,
+- `pyr/v3/<key>/`: the pyramid: `manifest.json`, `levels.pyr` (every channel in one file, channel after channel; each
+  channel's levels back to back, level 4 first, 88-byte little-endian summaries: first and last times, min and max with
+  their sample indexes, first and last values, sum, sum of squares, count; v2 had a file per channel), `gaps.bin` and
+  `times.bin`. The key hashes the source's fingerprint with how it is decoded (descriptor,
   scale and offset, profile), so a changed file never reads stale summaries. A build resumes after an interruption
   (`progress.json`), and `manifest.json` is written last. The cache is held to its limits (`limits.json`, below): the
   least recently opened entries go first, and entries in use are kept.

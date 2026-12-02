@@ -34,6 +34,8 @@ pub struct FixedWidth {
     /// and page faults on macOS come one at a time.
     spare_reads: Mutex<Vec<Vec<u8>>>,
     spare_columns: Mutex<Vec<Vec<u64>>>,
+    /// Record bytes read from the file for summaries (a build's passes over it: one, however many channels).
+    bytes_read: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// The chunk index of a time field, once the store has it.
     time_index: OnceLock<TimeIndex>,
     /// The records where a counter time base wrapped, found once when the file opens.
@@ -97,6 +99,7 @@ impl FixedWidth {
             read_ahead: Mutex::new(None),
             spare_reads: Mutex::default(),
             spare_columns: Mutex::default(),
+            bytes_read: Default::default(),
             time_index: OnceLock::new(),
             counter_wraps: Vec::new(),
             plateaus: Vec::new(),
@@ -177,6 +180,7 @@ impl FixedWidth {
     /// macOS); copied from memory for bytes not mapped.
     fn read_records(&self, start: usize, end: usize, mut buf: Vec<u8>) -> Vec<u8> {
         let stride = self.desc.record_size as usize;
+        self.bytes_read.fetch_add(((end - start) * stride) as u64, std::sync::atomic::Ordering::Relaxed);
         if matches!(self.bytes, Bytes::Mapped(_)) {
             buf.resize((end - start) * stride, 0);
             let at = (self.header_len + start * stride) as u64;
@@ -420,7 +424,9 @@ impl Channels for FixedWidth {
         if matches!(self.bytes, Bytes::Mapped(_)) && next < next_end {
             let into = spare();
             let (path, header, stride) = (self.info.path.clone(), self.header_len, self.desc.record_size as usize);
+            let counted = self.bytes_read.clone();
             let bytes = std::thread::spawn(move || {
+                counted.fetch_add(((next_end - next) * stride) as u64, std::sync::atomic::Ordering::Relaxed);
                 let mut buf = into;
                 buf.resize((next_end - next) * stride, 0);
                 let f = std::fs::File::open(path).ok();
@@ -757,6 +763,43 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Summarizing every channel of a wide file reads its records once, however many channels it has: a pass over the
+    /// file per channel (O(channels × size)) would read 400 times as much here. The read ahead of the block after the
+    /// last counts too, so the whole file is read at most once plus one block.
+    #[test]
+    fn summaries_of_every_channel_read_the_records_once() {
+        let channels = 400usize;
+        let fields: Vec<Field> = (0..channels).map(|c| field(&format!("c{c}"), DType::F64, c as u64 * 8)).collect();
+        let desc = desc_of(channels as u64 * 8, TimeSpec::Rate { rate_hz: 100.0, t0_ns: 0 }, fields);
+        let n = 3 * 4096usize;
+        let mut data = Vec::new();
+        reference::write_header(&mut data, &desc).unwrap();
+        for i in 0..n {
+            for c in 0..channels {
+                data.extend(((i * 7 + c) as f64).to_le_bytes());
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wide.tlm");
+        std::fs::write(&path, &data).unwrap();
+        let f = FixedWidth::open_reference(&path).unwrap();
+        let block = 4096;
+        for b in (0..n).step_by(block) {
+            let all = Channels::summarize_all(&f, b, b + block);
+            assert_eq!(all.len(), channels);
+        }
+        // let the last read ahead finish before counting
+        if let Some(r) = f.read_ahead.lock().unwrap().take() {
+            let _ = r.bytes.join();
+        }
+        let read = f.bytes_read.load(std::sync::atomic::Ordering::Relaxed);
+        let size = (n * channels * 8) as u64;
+        assert!(
+            read >= size && read <= size + (block * channels * 8) as u64,
+            "read {read} bytes of a {size}-byte file"
+        );
     }
 
     /// Decoded chunks hold each field's values, and views read through them match views read in place.

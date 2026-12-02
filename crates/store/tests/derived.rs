@@ -244,7 +244,7 @@ fn a_recording_joins_its_derived_channels_without_rebuilding_a_pyramid() {
     joined.build(&mut |_, _| {}).unwrap();
     assert_eq!(joined.status(), Status::Built);
     let pyramids =
-        fs::read_dir(store.root().join("pyr").join("v2")).unwrap().flatten().filter(|e| e.path().is_dir()).count();
+        fs::read_dir(store.root().join("pyr").join("v3")).unwrap().flatten().filter(|e| e.path().is_dir()).count();
     assert_eq!(pyramids, 2, "the recording's and the derived entry's");
 
     let info = joined.recording().info();

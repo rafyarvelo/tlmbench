@@ -731,7 +731,7 @@ fn uneven_csv(dir: &Path) -> PathBuf {
 fn built_entry(root: &Path, path: &Path) -> PathBuf {
     let o = Store::new(Some(root)).open(path, None).unwrap();
     o.build(&mut |_, _| {}).unwrap();
-    root.join("pyr/v2").join(o.key())
+    root.join("pyr/v3").join(o.key())
 }
 
 /// A cache entry that was cut short, changed or is missing a file is refused with what is wrong, never read.
@@ -742,8 +742,8 @@ fn a_damaged_cache_entry_is_refused() {
     type Damage = (&'static str, fn(&Path), &'static str);
     let damages: [Damage; 5] = [
         (
-            "c0.pyr cut short",
-            |d| fs::OpenOptions::new().write(true).open(d.join("c0.pyr")).unwrap().set_len(10).unwrap(),
+            "levels.pyr cut short",
+            |d| fs::OpenOptions::new().write(true).open(d.join("levels.pyr")).unwrap().set_len(10).unwrap(),
             "expected",
         ),
         (
@@ -765,7 +765,7 @@ fn a_damaged_cache_entry_is_refused() {
             },
             "wrong size",
         ),
-        ("c0.pyr missing", |d| fs::remove_file(d.join("c0.pyr")).unwrap(), "c0.pyr"),
+        ("levels.pyr missing", |d| fs::remove_file(d.join("levels.pyr")).unwrap(), "levels.pyr"),
     ];
     for (what, damage, why) in damages {
         let root = cache();
@@ -788,7 +788,7 @@ fn a_build_replaces_an_entry_that_was_damaged_meanwhile() {
     let waiting = store.open(&path, None).unwrap(); // nothing built yet
     assert_eq!(waiting.status(), tlmbench_store::Status::Missing);
     let dir = built_entry(root.path(), &path); // another process builds it...
-    fs::OpenOptions::new().write(true).open(dir.join("c1.pyr")).unwrap().set_len(10).unwrap(); // ...and it is damaged
+    fs::OpenOptions::new().write(true).open(dir.join("levels.pyr")).unwrap().set_len(10).unwrap(); // ...and it is damaged
     waiting.build(&mut |_, _| {}).unwrap();
     assert_eq!(waiting.status(), tlmbench_store::Status::Built);
     let again = Store::new(Some(root.path())).open(&path, None).unwrap();
@@ -810,7 +810,7 @@ fn a_build_waits_for_another_process_and_follows_it() {
 
     let root = cache();
     let o = Arc::new(Store::new(Some(root.path())).open(&path, None).unwrap());
-    let lock_path = root.path().join("pyr/v2").join(format!("{}.lock", o.key()));
+    let lock_path = root.path().join("pyr/v3").join(format!("{}.lock", o.key()));
     let lock = fs::File::options().create(true).truncate(false).write(true).open(&lock_path).unwrap();
     lock.lock().unwrap(); // "the other process" is building
 
@@ -823,7 +823,7 @@ fn a_build_waits_for_another_process_and_follows_it() {
     o.cancel();
     waiter.join().unwrap().unwrap();
     assert_eq!(o.status(), tlmbench_store::Status::Missing);
-    assert!(!root.path().join("pyr/v2").join(o.key()).join("manifest.json").exists());
+    assert!(!root.path().join("pyr/v3").join(o.key()).join("manifest.json").exists());
     drop(o);
 
     // the other process finishes: the entry appears whole, and the waiting build takes it as built and says it is done
@@ -838,9 +838,9 @@ fn a_build_waits_for_another_process_and_follows_it() {
         })
     };
     std::thread::sleep(std::time::Duration::from_millis(300));
-    let dest = root.path().join("pyr/v2").join(o.key());
+    let dest = root.path().join("pyr/v3").join(o.key());
     fs::create_dir_all(&dest).unwrap();
-    for f in ["c0.pyr", "c1.pyr", "gaps.bin", "times.bin", "manifest.json"] {
+    for f in ["levels.pyr", "gaps.bin", "times.bin", "manifest.json"] {
         fs::copy(reference.join(f), dest.join(f)).unwrap();
     }
     let last = waiter.join().unwrap().unwrap();
