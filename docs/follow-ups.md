@@ -328,3 +328,10 @@ deleted at the release tag (R8).
   window, closing a table of 193 channels in four such tables went from 2.9 s to 0.16 s. Measured in the release window
   (MacBook Air M1, internal disk): 58 MB, 580 MB and 10 GB first pane 0.2-0.7 s; 10 GB build 15 s (one table) to 38 s
   (starter charts). For the design's primary-file, Overview strip, Loading and Storage sections.
+- **Dec 2, masks per tab (owner, Dec 1: "as the design says").** Apply to charts was one mask per file, shared by every
+  tab and window showing it. Each tab now holds its own: every view, value, statistic, gauge and XY request names its
+  tab, and the core leaves out only that tab's tables' rows. A tab behind another keeps its mask (no flash of every row
+  when it comes back); closing the tab or its window drops it. In a tab of several files the mask is the primary's rows
+  and leaves out the primary's samples only. The filter and Apply are saved with the tab's layout, as before. The design's
+  Filters table already says "This tab's view"; its Tabs line ("Each keeps its own panes, sort and filters") could add
+  "and what Apply to charts leaves out".

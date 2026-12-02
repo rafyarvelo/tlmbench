@@ -78,7 +78,7 @@ Switch a pane to **Table** (or **Chart and table**) from its view button, or use
 - **In view** or **Whole file**: filter the rows in the time view, or every row of the file.
 - **▲** and **▼**: step through the matches. The text between them says "3 of 120" or how many matches there are. Each step puts cursor A on the match and scrolls the table to it. With **Whole file**, the charts follow too.
 - **Save as rule**: keeps the filter as an event rule, whose matches become events in files with these channels.
-- **Apply to charts**: leave the rows the filter does not pass out of this tab's charts, autoscale, stats and value tiles. The left-out stretches show hatched along the bottom of the charts, and the chart panes show a chip, "Filtered · N rows hidden", with a button to show them again. Untick it to bring them back. Gaps follow the **Gaps in lines** setting.
+- **Apply to charts**: leave the rows the filter does not pass out of this tab's charts, autoscale, stats and value tiles. The left-out stretches show hatched along the bottom of the charts, and the chart panes show a chip, "Filtered · N rows hidden", with a button to show them again. Untick it to bring them back. Gaps follow the **Gaps in lines** setting. Each tab keeps its own: another tab on the same file, or in another window, shows every row unless its own table applies a filter, and a tab keeps its filter while it is behind another. The filter and the tick are saved with the tab's layout. Derived channels, rules, checks and data exports always read every row; an image export shows the charts as they are, and an HTML export opens with the same filter applied.
 
 **Clear sort and filters** removes them all. Sorting and filtering a large file shows progress.
 
