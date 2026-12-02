@@ -1,4 +1,4 @@
-// Starter charts, when chosen, stay light (design: the primary file; owner, Dec 2: starter charts of many channels seemed
+// Starter charts, the default for a file opened for the first time (owner, Dec 2), stay light (design: the primary file; owner, Dec 2: starter charts of many channels seemed
 // to cause a major delay). A grouped file: a pane for each of the first three groups, up to two channels of one unit each,
 // never hundreds of channels in a pane (the wide file of t_wide). A file whose channels share no prefix: a pane for each of
 // its first three channels, so a file of two channels shows both. Never more than six channels charted.
@@ -34,4 +34,4 @@ run('widestarter', async ({ p, check, until }) => {
   check('channels that share no prefix: a pane for each of the first three, one channel each', JSON.stringify(flatPanes) === JSON.stringify([[0], [1], [2]]), flatPanes);
   const twoPanes = await openTab('/data/two.csv');
   check('a file of two channels shows both, a pane each', JSON.stringify(twoPanes) === JSON.stringify([[0], [1]]), twoPanes);
-}, { files, launch: '/data/wide.bin', settings: { fileOpenNew: 'starter' }, wait: 1500 });
+}, { files, launch: '/data/wide.bin', appDefaults: true, wait: 1500 });

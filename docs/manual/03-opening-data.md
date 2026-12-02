@@ -39,7 +39,7 @@ When you open a CSV whose header has no saved settings, the import dialog (title
 - **Add to the current tab**
 - **No tabs: just add them to Explorer**
 
-**Opens as** sets the starting panes: starter charts (a chart for each of the first three groups of channels, up to two channels of one unit each; channels with no shared prefix get a chart each for the first three), starter charts with tables, one table of every channel (twice the usual height), one values pane, or nothing plotted. The default comes from Settings (**Files opened for the first time**): one table.
+**Opens as** sets the starting panes: starter charts (a chart for each of the first three groups of channels, up to two channels of one unit each; channels with no shared prefix get a chart each for the first three), starter charts with tables, one table of every channel (twice the usual height), one values pane, or nothing plotted. The default comes from Settings (**Files opened for the first time**): starter charts.
 
 Click **Open** (or **Add to Explorer**). The choices are saved against the header, so any later file with the same columns opens without the dialog. If the header is close to one you have set up, the dialog offers **Apply** for a similar file's settings. When several files with the same header open together, one dialog covers all of them ("Applies to N files with this header").
 

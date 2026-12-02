@@ -75,8 +75,8 @@ try {
   await until(a, () => !!document.getElementById('impGo'));
   await a.click('#impGo');
   check('Open… asks for a path and opens the recording', await until(a, () => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'bench run.csv'));
-  // a file opened for the first time is one table of every channel (owner, Dec 1)
-  check('its channels are shown, in one table with its rows read', await until(a, () => document.querySelectorAll('#stack section.pane.tablemode').length === 1 && document.querySelectorAll('#stack [data-table] .trw[data-t]').length > 3));
+  // a file opened for the first time opens with starter charts (owner, Dec 2)
+  check('its channels are drawn', await until(a, () => window.__tlmApp.drawn().length > 0 && window.__tlmApp.drawn().every((d) => d && d.length)));
   check('with no script error', errs.length === 0, errs);
 
   // a shared setting: the core keeps it, and another tab shows it at once
