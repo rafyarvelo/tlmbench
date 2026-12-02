@@ -288,3 +288,14 @@ deleted at the release tag (R8).
   cache root and every `Store` reads it when it opens the root, so the CLI and Python trim by the same rules without new
   flags (a missing or bad file means the defaults). Motivated by a 2.5 GB compressed plugin file that decodes to about
   27 GB and was decoded again after each close. For the design's Storage section (it says 20 GB, fixed).
+- **Dec 1, a wide table scrolls without blocking (owner, rc.4 on Windows: 773 channels, ~9,400 rows; S4.2-17).** Every
+  scroll step moved the charts' band of the rows on screen, and each move redrew the charts and the overview; with the
+  overview drawing all 773 channels (fixed the same day: it draws a pane's first 8) one scroll step took ~12 s in
+  Chromium (WebView2's engine), and with 940,000 rows ~220 ms a frame. Now the band follows once scrolling pauses
+  (120 ms), and rows are read in blocks of 64 into a cache: the table draws only what is read, a row not read yet is blank
+  at its height (the scrollbar keeps its length), one read runs at a time for where the table is when it starts (visible
+  rows first, then 100 either side; a fast scroll skips the rows it passed), a reply for a view that has since changed is
+  drawn only until the new view's own reply, and only the drawn columns are read. A read over half a second says
+  "Reading the table…" under the top bar. Headless Chromium, 773 channels × 940,000 rows: 10, 60 and 400 rows a frame
+  hold 60 fps with no frame over 22 ms (before: 220-245 ms a frame). For the design's table and Loading sections (rows
+  not read yet are blank; the band follows when scrolling stops).
