@@ -92,6 +92,9 @@ export async function runSelftest(api: GateApi, file: string): Promise<void> {
     const ok = await until(() => api.file && $$('#stack section.pane').length > 0 && $$('#explorer .row.chan').length >= 2);
     return { ok, detail: { panes: $$('#stack section.pane').length, channels: $$('#explorer .row.chan').length } };
   });
+  // the checks below are of charts: a profile whose new files open as one table or values (Settings) still gets them
+  app.setPanes([{ channels: [0, 1] }, { channels: [2] }]);
+  await sleep(300);
   await check('the core sends views and the panes hold traces', async () => {
     const drawn = await until(() => (app.drawn() as (number[] | null)[]).some((l) => l && l.length > 0));
     return { ok: !!drawn, detail: app.drawn() };
