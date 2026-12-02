@@ -12,6 +12,9 @@
 //   views count: they hide no extreme and are labelled) within 1 s of asking to open. Reported: when the exact
 //   view replaced it, and the same sweep as Phase 1 over every channel (the 20-trace target).
 // - first: nothing is cached. Reported: when axes and build progress showed, and how long the build took.
+// A mode may name the layout a new file opens with, `reopen:table` or `first:starter` (Settings' choice is put back
+// after), and both report how long closing a pane takes in the owner's rc.4 layout of a wide file (four tables of a
+// quarter of the channels each, and a chart).
 //
 // Phase 3, "4M samples/s with no drops", the app's half (`just gate3 app`): a live tab follows a TCP source
 // (`tlmbench-gen --send`) with a 10 s window until the stream ends. Gated here, as the Roadmap's decision words it:
@@ -200,7 +203,41 @@ export async function runGate(api: GateApi): Promise<void> {
   await invoke('gate_report', { report });
 }
 
-export async function runGate2(api: GateApi, path: string, mode: 'reopen' | 'first'): Promise<void> {
+/** Closes pane `i` as its button does, and the time (ms) until the stack has drawn without it. */
+async function closePaneMs(i: number): Promise<number | null> {
+  const count = () => document.querySelectorAll('#stack section.pane').length;
+  const was = count();
+  const btn = document.querySelector<HTMLElement>(`#stack [data-pane="${i}"] [data-pclose]`);
+  if (!btn) return null;
+  const t = performance.now();
+  btn.click();
+  while (count() >= was && performance.now() - t < 20_000) await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return Math.round(performance.now() - t);
+}
+
+/** The owner's rc.4 layout of a wide file (four tables of a quarter of the channels, and a chart), then the time to
+ *  close one of its tables. */
+async function paneCloseMs(api: GateApi): Promise<number | null> {
+  const app = (window as unknown as { __tlmApp: { setPanes(p: unknown): void } }).__tlmApp;
+  const n = api.file?.info.channels.length ?? 0;
+  const per = Math.ceil(n / 4);
+  const tables = Array.from({ length: 4 }, (_, i) => ({ channels: Array.from({ length: Math.max(0, Math.min(per, n - i * per)) }, (_, k) => i * per + k), mode: 'table' }));
+  app.setPanes([...tables.filter((p) => p.channels.length), { channels: [0, Math.min(8, n - 1)] }]);
+  await new Promise((r) => setTimeout(r, 3000));
+  return closePaneMs(1);
+}
+
+export async function runGate2(api: GateApi, path: string, modeArg: string): Promise<void> {
+  const [modeName, layout] = modeArg.split(':');
+  const mode: 'reopen' | 'first' = modeName === 'first' ? 'first' : 'reopen';
+  // the layout a new file opens with, for this run only
+  const sets = (window as unknown as { __tlmSettings: { get(k: string): unknown; set(k: string, v: unknown): void } }).__tlmSettings;
+  const was = layout ? { fileOpen: sets.get('fileOpen'), layouts: sets.get('layouts') } : null;
+  if (layout) sets.set('fileOpen', layout);
+  const restore = () => {
+    if (was) for (const [k, v] of Object.entries(was)) sets.set(k, v);
+  };
   const marks: { axes?: number; firstPaint?: number; firstPaintCoarse?: boolean; exact?: number } = {};
   let started = performance.now();
   api.onPaint = (p) => {
@@ -222,6 +259,7 @@ export async function runGate2(api: GateApi, path: string, mode: 'reopen' | 'fir
   const base = {
     gate: 'Phase 2: 10 GB first paint under 1 s',
     mode,
+    layout: layout ?? 'as in Settings',
     recording: f.info.path,
     channels: f.info.channels.length,
     samples_per_channel: f.info.samples,
@@ -234,10 +272,15 @@ export async function runGate2(api: GateApi, path: string, mode: 'reopen' | 'fir
     const buildS = (performance.now() - started) / 1000;
     const bytes = f.info.samples * f.info.channels.length * 4;
     api.onPaint = null;
+    const close = await paneCloseMs(api);
+    restore();
     const report = {
       ...base,
       axes_and_progress_ms: marks.axes,
       axes_and_progress_lt_1s: marks.axes != null && marks.axes < 1000,
+      first_paint_ms: marks.firstPaint != null ? Math.round(marks.firstPaint) : null,
+      exact_ms: marks.exact != null ? Math.round(marks.exact) : null,
+      pane_close_ms: close,
       build_s: Math.round(buildS * 100) / 100,
       build_mb_per_s: Math.round(bytes / buildS / 1e6),
       pass: true, // reported, not gated
@@ -250,6 +293,8 @@ export async function runGate2(api: GateApi, path: string, mode: 'reopen' | 'fir
   while (marks.exact == null && performance.now() < deadline) await new Promise((r) => setTimeout(r, 20));
   api.onPaint = null;
   const s = await sweep(api);
+  const close = await paneCloseMs(api);
+  restore();
   const checks = { first_paint_lt_1s: marks.firstPaint != null && marks.firstPaint < 1000 };
   const report = {
     ...base,
@@ -258,6 +303,7 @@ export async function runGate2(api: GateApi, path: string, mode: 'reopen' | 'fir
     first_paint_ms: marks.firstPaint != null ? Math.round(marks.firstPaint) : null,
     first_paint_coarse: marks.firstPaintCoarse,
     exact_ms: marks.exact != null ? Math.round(marks.exact) : null,
+    pane_close_ms: close,
     sweep_20_traces: s.report,
     checks,
     pass: s.valid && Object.values(checks).every(Boolean),

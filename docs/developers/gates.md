@@ -36,6 +36,12 @@ Pass: the reopen's first paint of the whole view (all 20 channels, coarse counts
 Reported: when the exact view replaced it, the 30 s sweep of Phase 1 over all 20 channels, and for the first-ever open,
 when axes and progress showed and how long the build took.
 
+`TLMBENCH_GATE2_MODE` may name the layout a new file opens with, `reopen:table` or `first:starter` (the run sets
+Settings › Files opened for the first time and puts it back after). Both modes also report `pane_close_ms`: the owner's
+rc.4 layout of a wide file (four tables of a quarter of the channels each, and a chart), then the time from closing one
+of its tables to the stack drawn without it. The wide-file runs (a descriptor file of 773 f64 channels at 58 MB, 580 MB
+and 10 GB) use these with `tlmbench cache build` and `ci/evict.py` as `just gate2` does.
+
 Last run (MacBook Air M1, 8 GB, 59 Hz, 1736 px, 30 GB free): pass. First paint 70 ms (coarse), exact 1.3 s; the
 20-channel sweep missed 1 of 1,800 frames, longest interval 40 ms, zoomed 20-trace replies p95 4.4 ms in the core (15.7 ms
 before the chunk cache and view batches). First-ever open: axes and progress in 62 ms, build 9.9 s (1,014 MB/s; the disk

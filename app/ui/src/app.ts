@@ -6745,7 +6745,7 @@ if (launch.gate === 'perf' && launch.file) await runGatePerf(gateApi, launch.fil
 else if (launch.gate === 'self' && launch.file) await (await import('./selftest')).runSelftest(gateApi, launch.file);
 else if (launch.gate === '4' && launch.file) await runGate4(gateApi, launch.file);
 else if (launch.gate === '3' && launch.file) await runGate3(gateApi, launch.file, launch.gateMode ?? '', launch.gateSeconds ?? 60, launch.gateStamp);
-else if (launch.gate === '2' && launch.file) await runGate2(gateApi, launch.file, launch.gateMode === 'first' ? 'first' : 'reopen');
+else if (launch.gate === '2' && launch.file) await runGate2(gateApi, launch.file, launch.gateMode ?? 'reopen');
 else if (launch.gate === '1' && launch.file) {
   await openPath(launch.file);
   await runGate(gateApi);
