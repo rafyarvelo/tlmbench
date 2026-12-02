@@ -84,7 +84,7 @@ run('shell', async ({ p, check, text, visible, fake, plotAt, settingsLS, until, 
   await p.click('#cacheOpen');
   check('Open folder asks the core to reveal the cache', await until(() => window.__tlmFake?.revealed === 1), null);
   await p.click('#cacheClear');
-  check('Clear cache removes what is not in use', await until(() => document.getElementById('cacheSize')?.textContent === '64 MB of 20.0 GB') && /Removed 2 cache entries/.test(await text('#cacheNote')), [await text('#cacheSize'), await text('#cacheNote')]);
+  check('Clear cache removes what is not in use', await until(() => document.getElementById('cacheSize')?.textContent === '64 MB of 20.0 GB') && (await text('#cacheNote')) === "Cleared 1.2 GB. Kept 1 open file's cache.", [await text('#cacheSize'), await text('#cacheNote')]);
 
   // Measure: by hand from the rail (a hint without cursors), by itself with both cursors
   await p.click('[data-rail="measure"]');

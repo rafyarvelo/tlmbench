@@ -80,12 +80,22 @@
   const size = (b: number) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : b >= 2 ** 20 ? `${Math.round(b / 2 ** 20)} MB` : `${Math.round(b / 1024)} KB`);
   const readCache = async () => (cache = await invoke<{ path: string; bytes: number; cap: number }>('cache_info').catch(() => null));
   $effect(() => {
+    void ui.cacheTick; // the core trimmed to new limits
     if (!closed) void readCache();
   });
+  /** Clear cache ignores keep-newest: only the open files keep their cache (they are in use). */
   async function clearCache() {
-    const n = await invoke<number>('cache_clear').catch(() => 0);
-    cleared = n ? `Removed ${n} cache ${n === 1 ? 'entry' : 'entries'}. The open files keep theirs.` : 'Nothing to remove: the open files keep theirs.';
+    const r = await invoke<{ entries: number; bytes: number; keptFiles: number }>('cache_clear').catch(() => null);
+    const kept = r?.keptFiles ? ` Kept ${r.keptFiles} open ${r.keptFiles === 1 ? "file's cache" : "files' caches"}.` : '';
+    cleared = r?.entries ? `Cleared ${size(r.bytes)}.${kept}` : `Nothing to clear.${kept}`;
     await readCache();
+  }
+  /** Size limit: whole GB, at least 1; anything else puts the saved value back. */
+  function setCap(input: HTMLInputElement): void {
+    const v = Math.round(Number(input.value));
+    if (!input.value.trim() || !Number.isFinite(v) || v < 1) return void (input.value = String(settings.cacheCapGb));
+    input.value = String(v);
+    if (v !== settings.cacheCapGb) setSetting('cacheCapGb', v);
   }
   /** Browser access: the page's address while it is on. */
   let browserUrl = $state<string | null>(null);
@@ -349,6 +359,10 @@
   <section class="cache"><h3>Cache</h3>
     <p class="cpath" id="cachePath" data-tip={cache?.path}>{cache?.path ?? '…'}</p>
     <div class="urow"><span id="cacheSize" class="num">{cache ? `${size(cache.bytes)} of ${size(cache.cap)}` : ''}</span><span class="uctl">{#if !ui.browserOnly}<button class="tbtn" id="cacheOpen" data-tip="Show the cache folder in the file manager" onclick={() => invoke('cache_reveal').catch(() => {})}>Open folder</button>{/if}<button class="tbtn" id="cacheClear" disabled={!cache?.bytes} data-tip="Remove the summaries of files that aren't open; they are rebuilt when a file opens again. Keeps your settings, import profiles, recipes and sets (Reset app… removes those)" onclick={clearCache}>Clear cache</button></span></div>
+    {#if !ui.browserOnly}
+    <div class="urow"><span>Size limit</span><span class="uctl"><input type="number" class="sel num capin" id="cacheCap" aria-label="Cache size limit in GB" min="1" step="1" value={settings.cacheCapGb} onchange={(e) => setCap(e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /><span class="num">GB</span></span></div>
+    <div class="urow"><span>Keep the newest file's cache over the limit<br /><small class="muted">The file you opened last keeps its cache even when it alone is bigger, so it opens fast next time. Clear cache still removes it.</small></span><label class="catchart"><input type="checkbox" id="cacheKeepNewest" checked={settings.cacheKeepNewest} onchange={(e) => setSetting('cacheKeepNewest', e.currentTarget.checked)} />On</label></div>
+    {/if}
     {#if cleared}<p class="muted" id="cacheNote">{cleared}</p>{/if}
   </section>
   {/if}
@@ -426,6 +440,10 @@
     text-transform: uppercase;
   }
   .row,
+  .capin {
+    width: 64px;
+    text-align: right;
+  }
   .cpath {
     margin: 0;
     overflow: hidden;

@@ -340,7 +340,7 @@ fn eviction_keeps_what_is_in_use() {
     let data = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
     let path = recording(data.path());
-    let mut store = Store::new(Some(cache.path()));
+    let store = Store::new(Some(cache.path()));
     let opened = store.open(&path, None).unwrap();
     opened.build(&mut |_, _| {}).unwrap();
     // a stale entry from an older recording, in an older layout
@@ -348,7 +348,8 @@ fn eviction_keeps_what_is_in_use() {
     fs::create_dir_all(&stale).unwrap();
     fs::write(stale.join("c0.pyr"), vec![0u8; 4096]).unwrap();
 
-    store.limits = Limits { cap: 1, min_free: 0 };
+    // keep-newest off: the stale folder is newer than the pyramid (it has no `opened` marker)
+    store.set_limits(Limits { cap: 1, min_free: 0, keep_newest: false });
     let removed = store.evict().unwrap();
     assert_eq!(removed, vec![stale]);
     assert!(cache.path().join("pyr/v2").join(opened.key()).is_dir(), "in use: kept");
@@ -364,7 +365,7 @@ fn eviction_keeps_a_packet_index_while_its_source_is_open() {
     let data = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
     let path = recording(data.path());
-    let mut store = Store::new(Some(cache.path()));
+    let store = Store::new(Some(cache.path()));
     let opened = store.open(&path, None).unwrap();
     let fp = tlmbench_decode::cache::fingerprint(&path).unwrap();
     let entry = |kind: &str, name: &str, marker: &str| {
@@ -379,7 +380,7 @@ fn eviction_keeps_a_packet_index_while_its_source_is_open() {
     let other = entry("packets", "2123456789abcdef0123456789abcdef", "ffffffffffffffffffffffffffffffff");
     let unnamed = entry("payload", "3123456789abcdef0123456789abcdef", "");
 
-    store.limits = Limits { cap: 0, min_free: u64::MAX };
+    store.set_limits(Limits { cap: 0, min_free: u64::MAX, keep_newest: false });
     let mut removed = store.evict().unwrap();
     removed.sort();
     let mut want = vec![other, unnamed];

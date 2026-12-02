@@ -6487,7 +6487,18 @@ onSetting((key) => {
     renderPanes();
     return;
   }
+/** Hands Settings › Cache's limits to the core, which writes them to the cache's limits.json (the CLI and Python read
+ * it too); `trim` trims the cache to them at once. At launch it only writes them. */
+function cacheLimits(trim: boolean): void {
+  if (ui.browserOnly || ui.viewer) return;
+  void invoke('cache_limits', { capGb: settings.cacheCapGb, keepNewest: settings.cacheKeepNewest, trim })
+    .catch(() => {})
+    .then(() => ui.cacheTick++);
+}
+cacheLimits(false);
+
   if (key === 'limits' || key === 'chdisp' || key === 'valueMaps') {
+  if (key === 'cacheCapGb' || key === 'cacheKeepNewest') return cacheLimits(true);
     if (key !== 'chdisp') void labelsChanged();
     else void adjustChanged();
     updateChips();

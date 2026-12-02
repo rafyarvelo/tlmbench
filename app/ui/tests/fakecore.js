@@ -1470,7 +1470,24 @@
     },
     'plugin:event|unlisten': () => null,
     // the cache: `cache` is its entries (bytes each; open: in use, kept by Clear)
-    cache_info: () => ({ path: '/Users/me/Library/Caches/tlmbench', bytes: fake.cache.reduce((a, e) => a + e.bytes, 0), cap: 20 * 2 ** 30 }),
+    // `cache` is newest first; `cacheCap` the limit cache_limits last set (bytes), `cacheLimits` every call
+    cache_info: () => ({ path: '/Users/me/Library/Caches/tlmbench', bytes: fake.cache.reduce((a, e) => a + e.bytes, 0), cap: fake.cacheCap ?? 20 * 2 ** 30 }),
+    // the core's trim: the oldest closed entries go while over the limit; with keepNewest the newest stays
+    cache_limits({ capGb, keepNewest, trim }) {
+      (fake.cacheLimits ??= []).push({ capGb, keepNewest, trim });
+      fake.cacheCap = Math.max(1, capGb) * 2 ** 30;
+      if (trim) {
+        const newest = keepNewest ? fake.cache[0] : null;
+        let total = fake.cache.reduce((a, e) => a + e.bytes, 0);
+        for (let i = fake.cache.length - 1; i >= 0 && total > fake.cacheCap; i--) {
+          const e = fake.cache[i];
+          if (e.open || e === newest) continue;
+          total -= e.bytes;
+          fake.cache.splice(i, 1);
+        }
+      }
+      return null;
+    },
     open_with_system({ path }) {
       (fake.openedWithSystem ??= []).push(path);
       return null;
@@ -1482,10 +1499,11 @@
     cache_reveal() {
       fake.revealed = (fake.revealed || 0) + 1;
     },
+    // Clear cache ignores keep-newest: only open files keep theirs
     cache_clear() {
       const gone = fake.cache.filter((e) => !e.open);
       fake.cache = fake.cache.filter((e) => e.open);
-      return gone.length;
+      return { entries: gone.length, bytes: gone.reduce((a, e) => a + e.bytes, 0), keptFiles: fake.cache.length };
     },
     // the core's memory and CPU time: the CPU time grows by a quarter second a second (a load of 25%)
     usage() {

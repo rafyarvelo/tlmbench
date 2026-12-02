@@ -205,6 +205,10 @@ export interface Settings {
   envelope: boolean;
   /** Each y axis without a label of its own shows its channels' unit (owner, Dec 1). Off: only labels you set. */
   axisUnits: boolean;
+  /** The cache's size limit, in GB (owner, Dec 1). The core writes it to the cache's limits.json, read by the CLI and Python too. */
+  cacheCapGb: number;
+  /** Trimming keeps the newest file's cache even over the limit (owner, Dec 1). Clear cache still removes it. */
+  cacheKeepNewest: boolean;
   /** The channel the overview is pinned to (null: it follows the selected pane). */
   overviewCh: number | null;
   /** Tooltips (Short retires each after three showings; `tipsSeen` counts them by tip). */
@@ -336,6 +340,8 @@ export const DEFAULTS: Settings = {
   codeWidgets: true,
   envelope: true,
   axisUnits: true,
+  cacheCapGb: 20,
+  cacheKeepNewest: true,
   overviewCh: null,
   tooltips: 'short',
   tipsSeen: {},

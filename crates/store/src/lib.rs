@@ -93,18 +93,61 @@ pub use crate::derived::{Derived, ExprEnv, Foreign, RecEnv};
 use crate::pyr::Loaded;
 pub use crate::recipes::{Library, PREVIEW_SAMPLES, Preview, check, check_cross};
 
-/// The cache's size limits.
+/// The cache's size limits. The app writes them to [`Limits::FILE`] in the cache root (Settings › Cache) and every
+/// store that opens that root reads them, so the CLI and the Python bindings trim the shared cache by the same rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Total size of the cache, in bytes.
     pub cap: u64,
     /// Free space to keep on the cache's disk, in bytes.
     pub min_free: u64,
+    /// Trimming never removes the cache of the file opened last, even when it alone is over the cap (owner, Dec 1: a
+    /// plugin file that decodes to more than the cap was decoded again on every open).
+    pub keep_newest: bool,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { cap: 20 << 30, min_free: 10 << 30 }
+        Self { cap: Self::DEFAULT_GB << 30, min_free: 10 << 30, keep_newest: true }
+    }
+}
+
+/// [`Limits::FILE`] as it is written: the cap in GB (at least [`Limits::MIN_GB`]) and whether to keep the newest.
+#[derive(serde::Deserialize, Serialize)]
+struct LimitsFile {
+    cap_gb: f64,
+    keep_newest: bool,
+}
+
+impl Limits {
+    /// The file in the cache root that holds the limits the person chose.
+    pub const FILE: &'static str = "limits.json";
+    /// The default cap, in GB.
+    pub const DEFAULT_GB: u64 = 20;
+    /// The smallest cap the file can set, in GB.
+    pub const MIN_GB: f64 = 1.0;
+
+    /// The limits in `root`'s [`Limits::FILE`]; the defaults when it is missing or can't be read.
+    pub fn read(root: &Path) -> Self {
+        let read =
+            std::fs::read(root.join(Self::FILE)).ok().and_then(|b| serde_json::from_slice::<LimitsFile>(&b).ok());
+        match read {
+            Some(f) if f.cap_gb.is_finite() => Self {
+                cap: (f.cap_gb.max(Self::MIN_GB) * (1u64 << 30) as f64) as u64,
+                keep_newest: f.keep_newest,
+                ..Self::default()
+            },
+            _ => Self::default(),
+        }
+    }
+
+    /// Writes the cap and keep-newest to `root`'s [`Limits::FILE`] (the free-disk minimum isn't a setting).
+    pub fn write(&self, root: &Path) -> std::io::Result<()> {
+        let f = LimitsFile { cap_gb: self.cap as f64 / (1u64 << 30) as f64, keep_newest: self.keep_newest };
+        std::fs::create_dir_all(root)?;
+        let tmp = root.join(format!("{}.tmp", Self::FILE));
+        std::fs::write(&tmp, serde_json::to_vec_pretty(&f).map_err(std::io::Error::other)?)?;
+        std::fs::rename(&tmp, root.join(Self::FILE))
     }
 }
 
@@ -112,7 +155,8 @@ impl Default for Limits {
 #[derive(Clone, Debug)]
 pub struct Store {
     root: PathBuf,
-    pub limits: Limits,
+    /// Shared by the store's clones (every recording opened through it), so a change applies to the next trim.
+    limits: Arc<RwLock<Limits>>,
     chunks: Arc<ChunkCache>,
     /// Applied to every CSV file this store opens.
     #[cfg(feature = "native")]
@@ -127,9 +171,10 @@ impl Store {
     /// The store at `root`, else `$TLMBENCH_CACHE`, else the OS cache dir's `tlmbench`.
     #[cfg(feature = "native")]
     pub fn new(root: Option<&Path>) -> Self {
+        let root = tlmbench_decode::cache::cache_root(root);
         Self {
-            root: tlmbench_decode::cache::cache_root(root),
-            limits: Limits::default(),
+            limits: Arc::new(RwLock::new(Limits::read(&root))),
+            root,
             chunks: Arc::new(ChunkCache::new(ChunkCache::default_budget())),
             profile: None,
             adjust: Arc::default(),
@@ -142,7 +187,7 @@ impl Store {
     pub fn in_memory(chunk_budget: u64) -> Self {
         Self {
             root: PathBuf::new(),
-            limits: Limits::default(),
+            limits: Arc::default(),
             chunks: Arc::new(ChunkCache::new(chunk_budget)),
             #[cfg(feature = "native")]
             profile: None,
@@ -175,6 +220,24 @@ impl Store {
     pub fn with_chunk_budget(mut self, bytes: u64) -> Self {
         self.chunks = Arc::new(ChunkCache::new(bytes));
         self
+    }
+
+    /// The limits the next trim keeps to.
+    pub fn limits(&self) -> Limits {
+        *self.limits.read().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Sets the limits for this store and its clones (not saved: [`Store::save_limits`] also writes them).
+    pub fn set_limits(&self, limits: Limits) {
+        *self.limits.write().unwrap_or_else(|e| e.into_inner()) = limits;
+    }
+
+    #[cfg(feature = "native")]
+    /// Sets the limits and writes them to the cache root's [`Limits::FILE`], for every process that opens it.
+    pub fn save_limits(&self, limits: Limits) -> Result<()> {
+        limits.write(&self.root).map_err(Error::io(&self.root.join(Limits::FILE)))?;
+        self.set_limits(limits);
+        Ok(())
     }
 
     pub fn root(&self) -> &Path {
@@ -322,16 +385,21 @@ impl Store {
 
     #[cfg(feature = "native")]
     /// Removes the least recently opened entries until the cache is within its limits; entries in use by any
-    /// process stay. Returns what was removed.
+    /// process stay, and with [`Limits::keep_newest`] so does the cache of the file opened last (its every entry: a
+    /// plugin's decode and its pyramid). Returns what was removed.
     pub fn evict(&self) -> Result<Vec<PathBuf>> {
+        let limits = self.limits();
         let mut entries = self.entries()?;
         let mut total: u64 = entries.iter().map(|e| e.bytes).sum();
         let mut removed = Vec::new();
-        let over = |total: u64| {
-            total > self.limits.cap || sys::free_disk(&self.root).is_some_and(|f| f < self.limits.min_free)
+        let over = |total: u64| total > limits.cap || sys::free_disk(&self.root).is_some_and(|f| f < limits.min_free);
+        // entries come newest first
+        let newest = entries.first().filter(|_| limits.keep_newest).map(|e| (e.path.clone(), e.fingerprint.clone()));
+        let kept = |e: &Entry| {
+            newest.as_ref().is_some_and(|(path, fp)| e.path == *path || (fp.is_some() && e.fingerprint == *fp))
         };
         while over(total) {
-            let Some(pos) = entries.iter().rposition(|e| !self.busy(e)) else {
+            let Some(pos) = entries.iter().rposition(|e| !kept(e) && !self.busy(e)) else {
                 break;
             };
             let e = entries.remove(pos);

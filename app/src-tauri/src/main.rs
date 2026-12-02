@@ -3877,13 +3877,54 @@ struct CacheInfo {
 async fn cache_info(files: State<'_, Files>) -> Result<CacheInfo, String> {
     let store = &files.store;
     let bytes = store.entries().map_err(|e| e.to_string())?.iter().map(|e| e.bytes).sum();
-    Ok(CacheInfo { path: store.root().display().to_string(), bytes, cap: store.limits.cap })
+    Ok(CacheInfo { path: store.root().display().to_string(), bytes, cap: store.limits().cap })
 }
 
-/// Settings → Clear cache: removes every entry not in use (the open files keep theirs); returns how many went.
+/// Settings › Cache: the size limit (GB) and whether the newest file's cache stays over it. Written to the cache
+/// root's `limits.json`, which the CLI and Python read too; with `trim`, trims the cache to them at once.
 #[tauri::command]
-async fn cache_clear(files: State<'_, Files>) -> Result<usize, String> {
-    files.store.clear().map(|removed| removed.len()).map_err(|e| e.to_string())
+async fn cache_limits(cap_gb: f64, keep_newest: bool, trim: bool, files: State<'_, Files>) -> Result<(), String> {
+    let store = files.store.clone();
+    spawn_blocking(move || {
+        let cap = (cap_gb.max(tlmbench_store::Limits::MIN_GB) * (1u64 << 30) as f64) as u64;
+        let limits = tlmbench_store::Limits { cap, keep_newest, ..store.limits() };
+        if limits != store.limits() || !store.root().join(tlmbench_store::Limits::FILE).exists() {
+            store.save_limits(limits).map_err(|e| e.to_string())?;
+        }
+        if trim {
+            store.evict().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// What Clear cache removed, and how many open files kept theirs.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Cleared {
+    entries: usize,
+    bytes: u64,
+    kept_files: usize,
+}
+
+/// Settings → Clear cache: removes every entry not in use, whatever keep-newest says (the open files keep theirs:
+/// they are mapped, and Windows can't delete them).
+#[tauri::command]
+async fn cache_clear(files: State<'_, Files>) -> Result<Cleared, String> {
+    let store = files.store.clone();
+    spawn_blocking(move || {
+        let size = |es: &[tlmbench_store::Entry]| es.iter().map(|e| e.bytes).sum::<u64>();
+        let before = size(&store.entries().map_err(|e| e.to_string())?);
+        let entries = store.clear().map_err(|e| e.to_string())?.len();
+        let left = store.entries().map_err(|e| e.to_string())?;
+        let files: std::collections::HashSet<_> =
+            left.iter().map(|e| e.fingerprint.clone().unwrap_or_else(|| e.path.display().to_string())).collect();
+        Ok(Cleared { entries, bytes: before.saturating_sub(size(&left)), kept_files: files.len() })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Settings › Reset app…: removes what you chose from the app cache: import profiles, recipes, check sets (and their
@@ -4151,6 +4192,7 @@ macro_rules! commands {
             shared_renames_apply,
             usage,
             cache_info,
+            cache_limits,
             cache_clear,
             cache_reveal,
             reveal_path,

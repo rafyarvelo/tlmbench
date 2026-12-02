@@ -40,6 +40,7 @@ const LABELS: Record<string, (a: Args) => string> = {
   descriptor_preview: () => 'Reading with the descriptor',
   descriptor_find_frames: () => 'Finding frames',
   cache_clear: () => 'Clearing the cache',
+  cache_limits: () => 'Trimming the cache',
   recordings_list: () => 'Reading the recordings',
   recording_delete: () => 'Deleting the recording',
 };
