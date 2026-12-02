@@ -17,7 +17,7 @@ use {
     tlmbench_core::chunks::CHUNK_SAMPLES,
     tlmbench_core::gaps::Jump,
     tlmbench_core::pyramid::{MIN_LEVEL, coarser, level_lengths, span},
-    tlmbench_core::{Recording, TimeIndex, TimeSource},
+    tlmbench_core::{ChannelInfo, Recording, TimeIndex, TimeSource},
 };
 
 #[cfg(feature = "native")]
@@ -64,10 +64,25 @@ pub(crate) const VERSION: &str = "v3";
 /// The pyramid file of a recording's cache entry: channel `c`'s levels at `c × total × 88` bytes, level 4 first.
 pub(crate) const LEVELS: &str = "levels.pyr";
 #[cfg(feature = "native")]
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 #[cfg(feature = "native")]
-/// A build works in blocks of 4^10 samples: levels 4 to 10 of a block are written as soon as it is read.
+/// A build works in blocks of 4^k samples, levels 4 to k of a block written as soon as it is read: k is 10 (a million
+/// samples) unless a block's records would pass [`BLOCK_BYTES`].
 const BLOCK_LEVEL: u32 = 10;
+#[cfg(feature = "native")]
+/// The most bytes a build's block reads at once. A block of a million samples of a wide file was most of it (6.5 GB of
+/// a 10 GB file of 773 f64 channels): on an 8 GB Mac the first block took minutes, nothing was drawn meanwhile, and the
+/// views waited behind it (Dec 2).
+const BLOCK_BYTES: usize = 256 << 20;
+
+#[cfg(feature = "native")]
+/// The level of a build's blocks for `rec`: the coarsest up to [`BLOCK_LEVEL`] whose block of every channel's samples
+/// fits [`BLOCK_BYTES`] (level 5 at the finest).
+pub(crate) fn block_level(channels: &[ChannelInfo]) -> u32 {
+    let width: usize =
+        channels.iter().map(|c| c.dtype[1..].parse::<usize>().map_or(8, |b| (b / 8).max(1))).sum::<usize>();
+    (MIN_LEVEL + 1..=BLOCK_LEVEL).rev().find(|&k| span(k) * width.max(1) <= BLOCK_BYTES).unwrap_or(MIN_LEVEL + 1)
+}
 #[cfg(feature = "native")]
 const SUMMARY: usize = size_of::<Summary>();
 
@@ -362,8 +377,9 @@ impl Loaded {
         let lens = level_lengths(rec.info().samples);
         let offsets = offsets(&lens);
         let maps = Self::map(dir, p.channels, offsets[lens.len()])?;
-        let usable = lens.len().min((BLOCK_LEVEL - MIN_LEVEL) as usize + 1);
-        let done = (p.blocks_done * span(BLOCK_LEVEL)).min(p.samples);
+        let k = block_level(&rec.info().channels);
+        let usable = lens.len().min((k - MIN_LEVEL) as usize + 1);
+        let done = (p.blocks_done * span(k)).min(p.samples);
         let paths = Self::paths(dir, p.channels, offsets[lens.len()]);
         Ok(Loaded {
             maps,
@@ -490,8 +506,9 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
 
     let lens = level_lengths(n);
     let offs = offsets(&lens);
-    let block = span(BLOCK_LEVEL);
-    let per_block = lens.len().min((BLOCK_LEVEL - MIN_LEVEL) as usize + 1);
+    let k = block_level(&rec.info().channels);
+    let block = span(k);
+    let per_block = lens.len().min((k - MIN_LEVEL) as usize + 1);
     let progress_path = building.join("progress.json");
     let resumable = read_json::<Progress>(&progress_path)
         .filter(|p| p.format == FORMAT && p.fingerprint == op.fingerprint && p.samples == n && p.channels == channels);
@@ -619,6 +636,28 @@ mod tests {
 
     use super::*;
     use crate::Store;
+
+    /// A build's block stays within its byte budget however wide the file (Dec 2: a block of a million samples of a
+    /// 10 GB file of 773 f64 channels was 6.5 GB; on an 8 GB Mac the first block took minutes and the window showed
+    /// "Drawing" all the while). A narrow file keeps blocks of a million samples.
+    #[test]
+    fn a_wide_files_build_blocks_stay_within_their_budget() {
+        let ch = |dtype: &'static str| ChannelInfo {
+            name: String::new(),
+            unit: None,
+            dtype,
+            category: None,
+            labels: Vec::new(),
+        };
+        let wide = vec![ch("f64"); 773];
+        let k = block_level(&wide);
+        assert!(span(k) * 773 * 8 <= BLOCK_BYTES, "a block of {} samples is {} bytes", span(k), span(k) * 773 * 8);
+        assert!(span(k) >= 4096, "blocks of {} samples are too small to pay", span(k));
+        assert_eq!(block_level(&vec![ch("f64"); 3]), BLOCK_LEVEL);
+        assert_eq!(block_level(&vec![ch("f32"); 20]), BLOCK_LEVEL);
+        // the widest still has blocks above the finest stored level
+        assert_eq!(block_level(&vec![ch("f64"); 1_000_000]), MIN_LEVEL + 1);
+    }
 
     fn built(dir: &Path, name: &str, rows: usize) -> crate::Opened {
         let mut t = String::from("t,a,b\n");
