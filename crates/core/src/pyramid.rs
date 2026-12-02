@@ -420,6 +420,60 @@ pub fn m4_coarse<T: Times + ?Sized, S: Samples + ?Sized>(
     to_trace(times, values, kind, &break_lines(emits, breaks, times), vp)
 }
 
+/// A first view from the stored summaries alone, for views [`m4_coarse`] would answer from raw samples (pixels of
+/// fewer than [`MIN_BUCKET_SAMPLES`]): reading them touches every record of an interleaved file, the whole of a wide
+/// one for a full view (21 s for 580 MB on a slow USB disk). The level is the coarsest with summaries no wider than a
+/// pixel's samples, level 4 at the finest, so a summary can span several pixels. Each summary gives its first, min,
+/// max and last at their true times: no extreme is hidden, only the shape between them. Reads no sample value, and the
+/// times of four samples per summary. Summaries past `pyr.len` (not built yet) are left out.
+/// Shown labelled "coarse" until [`m4`] answers.
+pub fn m4_summaries<T: Times + ?Sized>(times: &T, pyr: &Pyramid, vp: Viewport, breaks: &[usize]) -> Trace {
+    let n = times.len();
+    let (lo, hi) = (times.lower_bound(vp.t0), times.lower_bound(vp.t1));
+    let per_px = (hi.saturating_sub(lo) / vp.width_px.max(1) as usize).max(1);
+    let k = (MIN_LEVEL..=pyr.top()).rev().find(|&k| span(k) <= per_px).unwrap_or(MIN_LEVEL);
+    let (w, level) = (span(k), pyr.levels[(k - MIN_LEVEL) as usize]);
+    // the summaries holding the samples in view and the one either side, built through
+    let (first, last) = (lo.saturating_sub(1) / w, hi.min(n.saturating_sub(1)) / w);
+    let mut emits = Vec::new();
+    for s in first..=last.min(level.len().saturating_sub(1)) {
+        let (a, b) = (s * w, ((s + 1) * w).min(n));
+        if a >= b || b > pyr.len {
+            break;
+        }
+        let m = &level[s];
+        if m.count == 0 {
+            if !matches!(emits.last(), Some(Emit::Gap(_))) {
+                emits.push(Emit::Gap(m.t_first));
+            }
+            continue;
+        }
+        let mut pts = [
+            (!m.first.is_nan()).then_some((a, m.first)),
+            Some((m.min_idx as usize, m.min)),
+            Some((m.max_idx as usize, m.max)),
+            (!m.last.is_nan()).then_some((b - 1, m.last)),
+        ];
+        pts.sort_by_key(|p| p.map(|(i, _)| i));
+        let mut prev = usize::MAX;
+        for (i, v) in pts.into_iter().flatten() {
+            if i != prev {
+                emits.push(Emit::Known(i, v as f32));
+                prev = i;
+            }
+        }
+    }
+    let (mut t, mut y) = (Vec::with_capacity(emits.len()), Vec::with_capacity(emits.len()));
+    for e in break_lines(emits, breaks, times) {
+        match e {
+            Emit::Known(i, v) => (t.push(times.at(i)), y.push(v)),
+            Emit::Sample(_) => unreachable!("only summaries' points"),
+            Emit::Gap(at) => (t.push(at), y.push(f32::NAN)),
+        };
+    }
+    Trace { kind: TraceKind::M4, bucket_ns: vp.bucket_ns(), t, y }
+}
+
 /// The next multiple of 256 after `i`.
 fn next_boundary(i: usize) -> usize {
     (i / span(MIN_LEVEL) + 1) * span(MIN_LEVEL)

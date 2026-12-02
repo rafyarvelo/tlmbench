@@ -160,6 +160,24 @@ pub trait Recording: Send + Sync + Debug {
     /// [`Recording::view`].
     fn view_coarse(&self, channel: usize, vp: Viewport, pyr: &Pyramid, breaks: &[usize], held: &Held) -> Trace;
 
+    /// A first view from the summaries alone, reading no sample (see [`pyramid::m4_summaries`]): for views whose
+    /// pixels are too narrow for [`Recording::view_coarse`], drawn first, then replaced by [`Recording::view`].
+    fn view_summaries(&self, channel: usize, vp: Viewport, pyr: &Pyramid, breaks: &[usize]) -> Trace {
+        struct Of<'a, R: ?Sized>(&'a R);
+        impl<R: Recording + ?Sized> Times for Of<'_, R> {
+            fn len(&self) -> usize {
+                self.0.info().samples
+            }
+            fn at(&self, i: usize) -> Timestamp {
+                self.0.time_at(i)
+            }
+            fn lower_bound(&self, t: Timestamp) -> usize {
+                self.0.lower_bound(t)
+            }
+        }
+        transformed(pyramid::m4_summaries(&Of(self), pyr, vp, breaks), self.scale_offset(channel))
+    }
+
     /// Level-4 summaries of the stored values of samples `start..end` (see [`pyramid::summarize`]).
     fn summarize(&self, channel: usize, start: usize, end: usize) -> Vec<Summary>;
 

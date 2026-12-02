@@ -551,6 +551,9 @@ struct Plan {
     hi: usize,
     /// Pixels of at least [`MIN_BUCKET_SAMPLES`]: summaries answer them (else they are reduced raw).
     coarse_pays: bool,
+    /// A coarse view whose pixels are too narrow for summaries to pay, over enough samples that reading them raw
+    /// would be slow (every record of an interleaved file): drawn from the summaries alone, reading no sample.
+    summaries: bool,
     /// Read level 4 through before an exact view of a cold file.
     warm: bool,
 }
@@ -733,7 +736,7 @@ impl Opened {
         // raw reductions read every sample in view: their chunks are decoded for all their channels at once
         let mut chans: Vec<usize> = Vec::new();
         let mut ks: Vec<usize> = Vec::new();
-        for (r, p) in requests.iter().zip(&plans).filter(|(_, p)| !p.coarse_pays) {
+        for (r, p) in requests.iter().zip(&plans).filter(|(_, p)| !p.coarse_pays && !p.summaries) {
             chans.extend(&r.channels);
             ks.extend(p.chunks(n));
         }
@@ -748,7 +751,9 @@ impl Opened {
             .iter()
             .zip(&plans)
             .map(|(r, p)| {
-                let held: Vec<Held> = if !p.coarse_pays {
+                let held: Vec<Held> = if p.summaries {
+                    r.channels.iter().map(|_| Held::default()).collect()
+                } else if !p.coarse_pays {
                     r.channels.iter().map(|c| decoded[chans.binary_search(c).expect("listed")].clone()).collect()
                 } else {
                     let ks = p.chunks(n);
@@ -769,8 +774,14 @@ impl Opened {
         let (lo, hi) = (self.rec.lower_bound(vp.t0), self.rec.lower_bound(vp.t1));
         let in_view = hi.saturating_sub(lo);
         // a mask can't be answered from summaries: every sample in view is read
-        let coarse_pays =
-            self.mask.read().unwrap().is_empty() && in_view / vp.width_px.max(1) as usize >= MIN_BUCKET_SAMPLES;
+        let unmasked = self.mask.read().unwrap().is_empty();
+        let coarse_pays = unmasked && in_view / vp.width_px.max(1) as usize >= MIN_BUCKET_SAMPLES;
+        // a first view of many narrow pixels: the summaries alone, where they are built through the view
+        let summaries = precision == Precision::Coarse
+            && unmasked
+            && !coarse_pays
+            && in_view >= SUMMARIES_FROM
+            && l.is_some_and(|l| l.complete || hi < l.done);
         // An exact view reads level 4 at every pixel edge. A cold page fault costs about as much as reading 128 KB
         // in sequence, so when edges are closer than about 1024 summaries (88 KB) the range is read through first.
         // Only when cold: from memory, reading through costs more than it saves.
@@ -778,7 +789,7 @@ impl Opened {
             && coarse_pays
             && in_view / vp.width_px.max(1) as usize <= 1024 * 256
             && l.zip(r.channels.first()).and_then(|(l, &c)| l.cold(c, lo, hi.min(l.done))) == Some(true);
-        Plan { lo, hi, coarse_pays, warm }
+        Plan { lo, hi, coarse_pays, summaries, warm }
     }
 
     fn views_planned(
@@ -833,9 +844,10 @@ impl Opened {
                 if !masked.is_empty() {
                     pyr = None;
                 }
-                let coarse = precision == Precision::Coarse && p.coarse_pays && pyr.is_some();
+                let coarse = precision == Precision::Coarse && (p.coarse_pays || p.summaries) && pyr.is_some();
                 let breaks = breaks_of(i);
                 let trace = match &pyr {
+                    Some(py) if coarse && p.summaries => self.rec.view_summaries(channel, vp, py, breaks),
                     Some(py) if coarse => self.rec.view_coarse(channel, vp, py, breaks, held),
                     None if skip_unread => {
                         Trace { kind: TraceKind::Raw, bucket_ns: vp.bucket_ns(), t: vec![], y: vec![] }
@@ -1145,6 +1157,11 @@ fn dir_size(dir: &Path) -> u64 {
 /// A view from the pyramid looks for decoded chunks only when it spans at most this many (beyond, few of its edge
 /// samples would be in them).
 const LOOKUP_CHUNKS_MAX: usize = 256;
+
+/// A coarse view of at least this many samples, too few a pixel for [`m4_coarse`](tlmbench_core::pyramid::m4_coarse) to
+/// pay, comes from the summaries alone ([`Opened::view_batch`]): 16 level-4 summaries. Its raw samples are 25 MB of a
+/// file of 773 f64 channels, a second from a slow USB disk.
+const SUMMARIES_FROM: usize = 4096;
 
 /// The most unread samples a view of a file being built reads raw: past this the unread part stays empty.
 const UNREAD_RAW_MAX: usize = 1 << 22;
