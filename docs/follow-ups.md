@@ -288,6 +288,22 @@ deleted at the release tag (R8).
   cache root and every `Store` reads it when it opens the root, so the CLI and Python trim by the same rules without new
   flags (a missing or bad file means the defaults). Motivated by a 2.5 GB compressed plugin file that decodes to about
   27 GB and was decoded again after each close. For the design's Storage section (it says 20 GB, fixed).
+- **Dec 1, wide files open fast (owner, rc.4 on Windows: a 773-channel descriptor file took about 10 s to show a pane,
+  and closing a pane froze the window for about 5 s).** The pyramid cache is `pyr/v3/<key>/levels.pyr`: every channel's
+  levels in one file, created, flushed and mapped once (v2 had a file per channel, each flushed at the end of a build:
+  a 58 MB file of 773 channels took 3.2 s to build where the summaries took 0.3 s, 10 s with the cache on a USB disk).
+  The build still reads the records once for every channel. In the UI, a pane header draws at most 48 chips (the rest
+  are in "+N") and folds them with a few layouts instead of one per chip; Explorer works out which panes hold each
+  channel once per change, not per row, and draws a row's action buttons only on the selected row; the overview draws
+  the selected pane's first 8 channels ("Overview of Pane 1 · first 8 of 773 channels"). For the design's Overview strip
+  line, which says one channel (the app draws the pane's channels, now up to 8), and the Storage section's layout.
+- **Dec 1, a new file opens as one table (owner).** Settings › Files opened for the first time defaults to One table,
+  every channel, as the design's primary-file section says (it had drifted to starter charts). That table opens at twice
+  a table pane's height (492 px), resizable by its grip and remembered like other heights. Starter charts follow the
+  design: a pane for each of the first three groups (Explorer's categories, in the file's order by each group's first
+  channel), up to two channels of the unit of the group's first channel. Open together's spread and a live tab's panes
+  keep a pane per channel up to four, but take at most eight channels (two to a pane), and a live tab gets those charts
+  when the setting is One table (a stream that follows now reads as charts). The design could say so.
 - **Dec 1, a wide table scrolls without blocking (owner, rc.4 on Windows: 773 channels, ~9,400 rows; S4.2-17).** Every
   scroll step moved the charts' band of the rows on screen, and each move redrew the charts and the overview; with the
   overview drawing all 773 channels (fixed the same day: it draws a pane's first 8) one scroll step took ~12 s in
