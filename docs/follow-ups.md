@@ -315,3 +315,16 @@ deleted at the release tag (R8).
   "Reading the table…" under the top bar. Headless Chromium, 773 channels × 940,000 rows: 10, 60 and 400 rows a frame
   hold 60 fps with no frame over 22 ms (before: 220-245 ms a frame). For the design's table and Loading sections (rows
   not read yet are blank; the band follows when scrolling stops).
+- **Dec 2, wide files: first view, build, pane close and the opening layout (owner).** The design's default for files
+  opened for the first time changes to light starter charts (owner, Dec 2; it had been set to one table on Dec 1): a pane
+  for each of the first three groups, up to two channels of one unit each; channels that share no prefix get a pane each
+  for the first three; never more than six channels charted. One table, every channel stays a choice in Settings and
+  opens at twice a table's height. The overview draws one channel, as the design says (the pinned one, else the selected
+  pane's first). A coarse first view whose pixels are too narrow for summaries to pay comes from the summaries alone,
+  never the raw file (a full view of 580 MB of 773 f64 channels read all of it). A build's blocks stay under 256 MB of
+  records, and while a file builds a view reads at most 32 MB of its unread part raw: a 10 GB file of 773 channels sat on
+  "Drawing" for over six minutes on an 8 GB Mac (the rc.4 code too). Closing a pane no longer re-renders the panes after
+  it (they are keyed by themselves), and Explorer draws in full only the channel rows near its view: in the release
+  window, closing a table of 193 channels in four such tables went from 2.9 s to 0.16 s. Measured in the release window
+  (MacBook Air M1, internal disk): 58 MB, 580 MB and 10 GB first pane 0.2-0.7 s; 10 GB build 15 s (one table) to 38 s
+  (starter charts). For the design's primary-file, Overview strip, Loading and Storage sections.
