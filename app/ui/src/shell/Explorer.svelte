@@ -289,6 +289,32 @@
     e.dataTransfer?.setData('application/x-tlm-channels', JSON.stringify(chs));
     e.dataTransfer?.setData('text/plain', chs.map((c) => ui.channels[c]?.name).join(', '));
   }
+  /** Channel rows near Explorer's view (600 px either side); past 150 channels the rest are drawn as empty rows of the same
+   *  height (the first 60 are drawn until the observer says which are near). Every
+   *  row drawn in full made each change of the panes update hundreds of rows for a file of 773 channels ("pane 3" became
+   *  "pane 2" on each): closing a pane took 0.8 s in the real window, 0.16 s with this (owner, Dec 2). */
+  let near = $state(new Set<number>(Array.from({ length: 60 }, (_, k) => k)));
+  let io: IntersectionObserver | null = null;
+  function watchRow(node: HTMLElement) {
+    if (typeof IntersectionObserver === 'undefined' || ui.channels.length <= 150) return;
+    io ??= new IntersectionObserver(
+      (es) => {
+        const next = new Set(near);
+        for (const e of es) {
+          const ch = Number((e.target as HTMLElement).dataset.ch);
+          if (e.isIntersecting) next.add(ch);
+          else next.delete(ch);
+        }
+        if (next.size !== near.size || [...next].some((c) => !near.has(c))) near = next;
+      },
+      { root: node.closest('.tree'), rootMargin: '600px 0px' },
+    );
+    io.observe(node);
+    return { destroy: () => io?.unobserve(node) };
+  }
+  /** Rows are drawn in full for a short list, or where no observer can say (a page without one). */
+  const drawn = (ch: number) => ui.channels.length <= 150 || typeof IntersectionObserver === 'undefined' || near.has(ch);
+
   /** Each plotted channel's panes (numbered from 1), worked out once per change of the panes: a row asking the panes
    *  for itself made a file of 773 channels in a table of all of them read 773 × 773 channels a render (owner, Dec 1). */
   const paneMap = $derived.by(() => {
@@ -681,6 +707,10 @@
 {/snippet}
 
 {#snippet chanRow(ch: number, depth: number)}
+  {#if drawn(ch)}{@render chanRowFull(ch, depth)}{:else}<div class="row chan far" role="treeitem" aria-selected="false" data-ch={ch} use:watchRow></div>{/if}
+{/snippet}
+
+{#snippet chanRowFull(ch: number, depth: number)}
   {@const c = ui.channels[ch]}
   {@const where = elsewhere(ch)}
   <div
@@ -694,6 +724,7 @@
     draggable={viewLocked() ? undefined : 'true'}
     style="--d: {depth}; --c: {chCss(ch)}"
     data-ch={ch}
+    use:watchRow
     data-derived={c.derived ? '' : undefined}
     onclick={(e) => clickChan(e, ch)}
     ondblclick={() => toggleChannel(ch)}
@@ -939,6 +970,9 @@
     flex: 1;
     overflow: auto;
     padding: 0 6px 12px;
+  }
+  .row.far {
+    height: 30px;
   }
   .row {
     display: flex;

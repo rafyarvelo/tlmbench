@@ -506,14 +506,16 @@
 <svelte:window onpointerup={() => (headGrab = null)} onkeydowncapture={key} ondropcapture={() => setTimeout(dragOver)} onpointermove={(e) => e.buttons === 0 && (carrying || dragging != null) && dragOver()} />
 
 <div id="stack" class="stack" class:nopanes={!stack.panes.length} class:chanover={chanOver === -1} ondragover={(e) => overChans(e, -1)} ondragleave={() => (chanOver = chanSide = null)} ondrop={(e) => dropChans(e, -1)} role="presentation" style="--ph: {rows().length <= 3 ? 150 : rows().length <= 5 ? 125 : 105}px">
-  {#each rows() as row, r (r)}
+  <!-- rows, columns and panes are keyed by the pane itself: keyed by index, closing a pane re-rendered every pane after it
+       with the next one's channels (four tables of 193 channels: 2.9 s in the real window, 0.8 s keyed; owner, Dec 2) -->
+  {#each rows() as row, r (stack.panes[row[0]])}
     {#if carrying || dragging != null}
       <div class="dropgap" class:over={gapOver === r} data-dropgap={r} role="presentation" ondragover={(e) => overGap(e, r)} ondragleave={() => (gapOver = null)} ondrop={(e) => dropGap(e, r)}>{gapText()}</div>
     {/if}
     <div class="prow">
-      {#each columns(row) as col, c (c)}
+      {#each columns(row) as col (stack.panes[col[0]])}
         <div class="pcol">
-          {#each col as i (i)}
+          {#each col as i (stack.panes[i])}
             {@const p = stack.panes[i]}
             <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
               <div

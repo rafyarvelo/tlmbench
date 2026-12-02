@@ -26,7 +26,7 @@ const LONG_MS = 1500;
 const ACTION_MS = 3000;
 
 run('wide', async ({ p, check, until, wait }) => {
-  check('a file opened for the first time is one table of every channel', await until(() => { const s = document.querySelectorAll('#stack section.pane'); return s.length === 1 && s[0].classList.contains('tablemode'); }, null, 15000));
+  check('with One table chosen, a file opened for the first time is one table of every channel', await until(() => { const s = document.querySelectorAll('#stack section.pane'); return s.length === 1 && s[0].classList.contains('tablemode'); }, null, 15000));
   const table = await p.evaluate(() => {
     const t = document.querySelector('#stack [data-table]');
     return { h: Math.round(t.getBoundingClientRect().height), style: t.getAttribute('style') ?? '' };
@@ -37,6 +37,11 @@ run('wide', async ({ p, check, until, wait }) => {
   check('its header draws a few dozen chips at most, the rest folded into +N', head.chips > 0 && head.chips <= 48 && folded >= N - 48, head);
   const visibleChips = await p.evaluate(() => [...document.querySelectorAll('#stack section.pane .chip')].filter((c) => !c.hidden).length);
   check('...and +N counts every channel not shown', visibleChips + folded === N, { visibleChips, folded });
+  const full = await p.evaluate(() => document.querySelectorAll('#explorer .row.chan:not(.far)').length);
+  check('...drawing in full only the rows near its view (the rest are empty rows of the same height)', full > 0 && full < 120, full);
+  await p.evaluate(() => { const t = document.querySelector('#explorer .tree'); t.scrollTop = t.scrollHeight; });
+  check('...and the rows scrolled to are drawn', await until(() => { const r = [...document.querySelectorAll('#explorer .row.chan')]; return !r[r.length - 1].classList.contains('far') && !!r[r.length - 1].querySelector('.nm'); }, null, 3000));
+  await p.evaluate(() => (document.querySelector('#explorer .tree').scrollTop = 0));
   check('Explorer lists every channel, with the row actions only on the selected row', (await p.evaluate(() => document.querySelectorAll('#explorer .row.chan').length)) === N && (await p.evaluate(() => document.querySelectorAll('#explorer .row.chan [data-hov]').length)) <= 1);
   const ov = await p.evaluate(() => document.querySelector('[data-ovch] option')?.textContent ?? '');
   check('the overview draws one channel, the pane\'s first, and says which', ov.includes('motor.ch000'), ov);
@@ -62,7 +67,11 @@ run('wide', async ({ p, check, until, wait }) => {
     check(`${label}: done in ${ms} ms, no task over ${LONG_MS} ms`, !!ok && ms < ACTION_MS && long.every((d) => d < LONG_MS), { ms, long });
   };
   const count = () => p.evaluate(() => document.querySelectorAll('#stack section.pane').length);
+  // the pane after the one closed keeps its element (panes are keyed by themselves): keyed by index, every later pane was
+  // re-rendered with the next one's 193 channels, 2.9 s in the real window (owner, Dec 2)
+  await p.evaluate(() => document.querySelector('#stack section.pane[data-pane="2"]').setAttribute('data-probe', 'kept'));
   await act('closing a pane of 193 channels', () => p.evaluate(() => document.querySelectorAll('#stack section.pane')[1].querySelector('[data-pclose]').click()), () => document.querySelectorAll('#stack section.pane').length === 4);
+  check('...and the panes after it keep their elements, not re-rendered with the next pane\'s channels', await p.evaluate(() => document.querySelector('#stack section.pane[data-pane="1"]')?.getAttribute('data-probe') === 'kept'));
   await act('undo brings it back', () => p.keyboard.press('ControlOrMeta+z'), () => document.querySelectorAll('#stack section.pane').length === 5);
   await act('a channel taken out of a pane', () => p.evaluate(() => document.querySelector('#stack [data-pane="0"] [data-chip-x="1"]').click()), () => !document.querySelector('#stack [data-pane="0"] .chip[data-ch="1"]'));
   const view = async (i, mode) => {
@@ -80,5 +89,5 @@ run('wide', async ({ p, check, until, wait }) => {
     await p.click('#stack [data-pane="0"] [aria-label="More for pane 1"]');
     await p.getByRole('menuitem', { name: 'Duplicate', exact: true }).click();
   }, () => document.querySelectorAll('#stack section.pane').length === 7);
-}, { files, appDefaults: true, setup: watch, wait: 1500 });
+}, { files, settings: { fileOpenNew: 'table' }, setup: watch, wait: 1500 });
 
