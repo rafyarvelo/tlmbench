@@ -231,6 +231,13 @@ pub fn verify(path: &Path, seed: u64, rate: u64, expect: Option<u64>) -> io::Res
     } else {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
         let toml = path.with_file_name(".tlmbench").join("decoders").join(format!("{stem}.toml"));
+        // neither a reference file nor a raw recording with its descriptor copy: say what it isn't (CI, Dec 1)
+        if !toml.is_file() {
+            return Err(io::Error::other(format!(
+                "not a tlmbench reference file, and no descriptor copy at {}",
+                toml.display()
+            )));
+        }
         let text = std::fs::read_to_string(&toml).map_err(|e| io::Error::other(format!("{}: {e}", toml.display())))?;
         (0, Descriptor::parse(&text).map_err(|e| io::Error::other(e.to_string()))?)
     };
