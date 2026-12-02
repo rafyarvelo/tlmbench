@@ -101,9 +101,18 @@ pub fn assets_from(dir: PathBuf) -> Assets {
     })
 }
 
-/// The connected clients' sockets, by window name.
+/// How many events a client may have waiting; past it, its events are dropped (D-arch-08).
+const EVENT_QUEUE: usize = 64;
+
+/// One connected client: its socket, and the queue its events wait in for a thread of its own to write them.
+struct Client {
+    socket: Socket,
+    events: std::sync::mpsc::SyncSender<Vec<u8>>,
+}
+
+/// The connected clients, by window name.
 #[derive(Default)]
-pub struct Clients(Mutex<HashMap<String, Socket>>);
+pub struct Clients(Mutex<HashMap<String, Client>>);
 
 fn frame(kind: u8, id: u32, payload: &[u8]) -> Vec<u8> {
     let mut f = Vec::with_capacity(5 + payload.len());
@@ -118,10 +127,25 @@ fn send(socket: &Socket, frame: Vec<u8>) {
 }
 
 impl Clients {
+    /// An event to every client, each separately: it goes into the client's queue, and a client that has stopped
+    /// reading (a full queue) misses it, instead of holding up the sender and the clients that do read.
     fn broadcast(&self, frame: &[u8]) {
-        for s in self.0.lock().unwrap().values() {
-            send(s, frame.to_vec());
+        let queues: Vec<_> = self.0.lock().unwrap().values().map(|c| c.events.clone()).collect();
+        for q in queues {
+            let _ = q.try_send(frame.to_vec());
         }
+    }
+
+    /// Adds a client; its events are written by a thread that ends with it.
+    fn add(&self, label: &str, socket: Socket) {
+        let (events, queue) = std::sync::mpsc::sync_channel::<Vec<u8>>(EVENT_QUEUE);
+        let out = socket.clone();
+        std::thread::spawn(move || {
+            for frame in queue {
+                send(&out, frame);
+            }
+        });
+        self.0.lock().unwrap().insert(label.to_string(), Client { socket, events });
     }
 
     pub fn count(&self) -> usize {
@@ -134,7 +158,8 @@ pub fn interceptor<R: Runtime>(
     clients: Arc<Clients>,
 ) -> impl Fn(&tauri::Webview<R>, CallbackFn, usize, &InvokeResponseBody) -> bool {
     move |webview, callback, index, body| {
-        let Some(socket) = clients.0.lock().unwrap().get(webview.label()).cloned() else { return false };
+        let socket = clients.0.lock().unwrap().get(webview.label()).map(|c| c.socket.clone());
+        let Some(socket) = socket else { return false };
         let (kind, bytes) = match body {
             InvokeResponseBody::Json(s) => (3, s.as_bytes().to_vec()),
             InvokeResponseBody::Raw(b) => (4, b.clone()),
@@ -163,8 +188,8 @@ impl Server {
     /// Turns the clients away and closes the ones connected.
     pub fn stop(&self, clients: &Clients) {
         self.active.store(false, Ordering::Release);
-        for s in clients.0.lock().unwrap().values() {
-            let _ = s.lock().unwrap().close(None);
+        for c in clients.0.lock().unwrap().values() {
+            let _ = c.socket.lock().unwrap().close(None);
         }
         // the listener ends at its next connection: make one
         let _ = TcpStream::connect(self.addr);
@@ -324,7 +349,7 @@ fn connection<R: Runtime>(
             .visible(false)
             .build()?,
     };
-    clients.0.lock().unwrap().insert(label.clone(), writer.clone());
+    clients.add(&label, writer.clone());
     writer.lock().unwrap().send(Message::text(format!("{{\"hello\":{{\"label\":\"{label}\"}}}}")))?;
 
     loop {
@@ -491,6 +516,58 @@ mod tests {
         assert_eq!((kind, String::from_utf8(body).unwrap()), (0, "[]".to_string()));
         let (kind, _) = ask(&mut c, 3, "no_such_command", serde_json::json!({}));
         assert_eq!(kind, 2);
+    }
+
+    /// D-arch-08: events go to each client separately. A client that never reads makes its own queue overflow (it drops
+    /// events); the sender isn't held up by it and the client that reads gets every event, in order, at the rate sent.
+    #[test]
+    fn a_slow_client_drops_events_and_the_others_keep_receiving() {
+        use tauri::Emitter;
+        const EVENTS: usize = 200;
+        let (server, app, clients) = start(None);
+        let mut slow = connect(&server, "token=tok").unwrap();
+        slow.read().unwrap(); // its hello; nothing after it is read until the others are done
+        let mut fast = connect(&server, "token=tok").unwrap();
+        fast.read().unwrap();
+        assert_eq!(clients.count(), 2);
+        let reader = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            while seen.len() < EVENTS {
+                if let Message::Binary(b) = fast.read().unwrap()
+                    && b[0] == 5
+                {
+                    let v: serde_json::Value = serde_json::from_slice(&b[5..]).unwrap();
+                    seen.push(v["payload"]["n"].as_u64().unwrap());
+                }
+            }
+            seen
+        });
+        // 128 KB events, 2 ms apart: far more than the slow client's socket and queue can hold
+        let (done, sent) = std::sync::mpsc::channel();
+        let handle = app.handle().clone();
+        let started = std::time::Instant::now();
+        std::thread::spawn(move || {
+            let pad = "x".repeat(128 * 1024);
+            for n in 0..EVENTS {
+                handle.emit("folder-changed", serde_json::json!({ "n": n, "pad": pad })).unwrap();
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let _ = done.send(());
+        });
+        assert!(sent.recv_timeout(Duration::from_secs(20)).is_ok(), "the sender is held up by the client that doesn't read");
+        let took = started.elapsed();
+        let seen = reader.join().unwrap();
+        assert_eq!(seen, (0..EVENTS as u64).collect::<Vec<_>>(), "the reading client got every event, in order");
+        assert!(took < Duration::from_secs(10), "at the rate sent: {took:?}");
+        // the slow client, reading at last, finds that it missed some
+        slow.get_ref().set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+        let mut got = 0;
+        while let Ok(m) = slow.read() {
+            if matches!(&m, Message::Binary(b) if b[0] == 5) {
+                got += 1;
+            }
+        }
+        assert!(got > 0 && got < EVENTS, "it got {got} of {EVENTS}: some were dropped");
     }
 
     #[test]
