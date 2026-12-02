@@ -110,9 +110,13 @@ The import settings kept for each CSV header, listed by their columns. The trash
 
 The cache is where the app keeps what it learns about files: the pyramids, gap indexes and results. It lives outside your data, so a read-only folder works.
 
-- The path is shown at the top, and the size as *used of the cap*, for example `2.4 GB of 20.0 GB`. The cap is 20 GB; the least recently opened entries go first when it is exceeded, or when the disk has less than 10 GB free. Entries in use by a file you have open stay.
+- The path is shown at the top, and the size as *used of the limit*, for example `2.4 GB of 20.0 GB`.
+- **Size limit** is how big the cache may grow, in whole GB (at least 1, 20 by default). When the cache is over it, or the disk has less than 10 GB free, the least recently opened entries go first. Entries of a file you have open always stay. Changing the limit trims the cache at once.
+- **Keep the newest file's cache over the limit** (on by default): the file you opened last keeps its cache even when it alone is bigger than the limit, so it opens fast next time; everything older goes first. This is for a file that decodes to more than the limit (a compressed file read by a plugin, for example). Off, the cache stays truly under the limit, and a closed file's cache that is bigger than the limit goes on the next trim.
 - **Open folder** shows the cache folder in the file manager.
-- **Clear cache** removes the summaries of files that aren't open. They are rebuilt when a file opens again. It keeps your settings, import profiles, recipes and sets.
+- **Clear cache** removes the summaries of every file that isn't open, the newest one too. They are rebuilt when a file opens again. The note after it says how much it cleared and how many open files kept theirs. It keeps your settings, import profiles, recipes and sets.
+
+The command line and the Python bindings share the cache, and trim it by the same limit and the same keep-newest choice: the app writes them to `limits.json` in the cache folder.
 
 The default location is the system's cache folder, in a `tlmbench` folder (for example `~/Library/Caches/tlmbench` on a Mac). Setting `TLMBENCH_CACHE` or passing `--cache` to the command line changes it there.
 

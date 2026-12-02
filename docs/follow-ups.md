@@ -278,3 +278,13 @@ deleted at the release tag (R8).
   patterns), and plugin problems raise `tlmbench.PluginError`. The CLI and Python share
   `tlmbench_plugin::install_for_tools`. The wheel now carries wasmtime. For the design's Python bindings and plugins
   sections.
+- **Dec 1, cache limits as settings (owner, rc.5).** Settings › Cache gets **Size limit** (whole GB, at least 1, 20 by
+  default; a change trims at once) and **Keep the newest file's cache over the limit** (on by default): a trim never
+  removes the entries of the source opened last (all of them: a plugin's decode and its pyramid), even when they alone
+  are over the limit, and removes everything older first. Off, a closed entry bigger than the limit goes on the next
+  trim, as before. Entries in use are never removed; the 10 GB free-disk minimum stays and isn't a setting. **Clear
+  cache** ignores keep-newest: it removes every entry not in use, and its note says how much it cleared and how many open
+  files kept theirs ("Cleared 3.2 GB. Kept 1 open file's cache."). The app writes the limits to `limits.json` in the
+  cache root and every `Store` reads it when it opens the root, so the CLI and Python trim by the same rules without new
+  flags (a missing or bad file means the defaults). Motivated by a 2.5 GB compressed plugin file that decodes to about
+  27 GB and was decoded again after each close. For the design's Storage section (it says 20 GB, fixed).

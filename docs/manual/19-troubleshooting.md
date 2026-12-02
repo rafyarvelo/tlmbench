@@ -6,6 +6,8 @@ Short answers to the questions that come up most, then the words this manual use
 
 The cache holds what the app learns about each file (summaries, gap indexes, check results), outside your data folder, so a read-only folder works. **Settings › Cache** shows its path and size, **Open folder** shows it in the file manager, and **Clear cache** removes the summaries of files that aren't open. They are rebuilt when a file opens again. By default it is in the system's cache folder under `tlmbench`: `~/Library/Caches/tlmbench` on a Mac. The command line shares it; `--cache` or `TLMBENCH_CACHE` points it elsewhere. **Reset app…** removes more (profiles, recipes, sets); see [Settings](14-settings.md).
 
+A big file that opens slowly every time may be losing its cache when it closes: its cache alone is over the size limit. Raise **Size limit** in Settings › Cache, or keep **Keep the newest file's cache over the limit** on (the default).
+
 ## A view says "coarse"
 
 The first time a file opens, the app draws from the whole summaries alone, so you see the picture straight away. It still shows every extreme. A moment later the exact view replaces it and the label goes. If it stays, the file is still being summarised. In an HTML export, a *coarse* chart means the export holds only summaries there: that is a Light export. See [Exporting](12-exporting.md).

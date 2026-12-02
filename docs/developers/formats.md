@@ -73,9 +73,17 @@ Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), nev
   little-endian summaries: first and last times, min and max with their sample indexes, first and last values, sum, sum of
   squares, count), `gaps.bin` and `times.bin`. The key hashes the source's fingerprint with how it is decoded (descriptor,
   scale and offset, profile), so a changed file never reads stale summaries. A build resumes after an interruption
-  (`progress.json`), and `manifest.json` is written last. The cache is capped at 20 GB or 10 GB of free disk: the least
-  recently opened entries go first, and entries in use are kept.
+  (`progress.json`), and `manifest.json` is written last. The cache is held to its limits (`limits.json`, below): the
+  least recently opened entries go first, and entries in use are kept.
 - `derived/<key>/`, `events/<fingerprint>.json`: derived channels and the events you added.
+- `limits.json`: the cache's size limit, written by the app from Settings › Cache, for example
+  `{ "cap_gb": 20.0, "keep_newest": true }`. Every `Store` that opens the cache root reads it (the app, the CLI, the
+  Python bindings), so they all trim by the same rules; a missing or unreadable file means the defaults (20 GB, keep
+  newest on), and a cap under 1 GB reads as 1 GB. A trim (after a pyramid build, or when the limit changes) removes the
+  least recently opened entries while the cache is over `cap_gb` or the disk has under 10 GB free (not a setting). With
+  `keep_newest`, it never removes the entries of the source opened last (every entry with its fingerprint, so a plugin's
+  decode and its pyramid stay together), even when they alone are over the cap. Entries in use are never removed. Clear
+  cache ignores `keep_newest`: it removes every entry not in use.
 
 ## `.tlmbench/`: shared configuration
 

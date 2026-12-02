@@ -35,6 +35,8 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `codeWidgets` | `boolean` | `true` | Code widgets run (in a sandboxed frame). Off: they stay value cards and never ask (D-gauge-03). |
 | `envelope` | `boolean` | `true` | A reduced trace (min and max per pixel column) gets a faint fill between its extremes. |
 | `axisUnits` | `boolean` | `true` | Each y axis without a label of its own shows its channels' unit (owner, Dec 1). Off: only labels you set. |
+| `cacheCapGb` | `number` | `20` | The cache's size limit, in GB (owner, Dec 1). The core writes it to the cache's limits.json, read by the CLI and Python too. |
+| `cacheKeepNewest` | `boolean` | `true` | Trimming keeps the newest file's cache even over the limit (owner, Dec 1). Clear cache still removes it. |
 | `overviewCh` | `number \| null` | `null` | The channel the overview is pinned to (null: it follows the selected pane). |
 | `tooltips` | `Tooltips` | `'short'` | Tooltips (Short retires each after three showings; `tipsSeen` counts them by tip). |
 | `tipsSeen` | `Record<string, number>` | `{}` |  |
