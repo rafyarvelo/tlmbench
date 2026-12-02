@@ -11,7 +11,7 @@
   import { chBase, chCss, chName, chUnit } from '../display.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
-  import { addChannels, newPaneBelowSelected, newPaneEach, note, panesOf, removeChannels, removeChannelsFrom, stack, toggleChannel, undoable } from '../stack.svelte';
+  import { addChannels, newPaneBelowSelected, newPaneEach, note, removeChannels, removeChannelsFrom, stack, toggleChannel, undoable } from '../stack.svelte';
   import { tabs } from '../tabs.svelte';
   import { actions, type FolderEntry, ui, viewLocked } from '../ui.svelte';
   import Alignment from './Alignment.svelte';
@@ -289,7 +289,22 @@
     e.dataTransfer?.setData('application/x-tlm-channels', JSON.stringify(chs));
     e.dataTransfer?.setData('text/plain', chs.map((c) => ui.channels[c]?.name).join(', '));
   }
-  const plottedAnywhere = (ch: number) => stack.panes.some((p) => p.channels.includes(ch));
+  /** Each plotted channel's panes (numbered from 1), worked out once per change of the panes: a row asking the panes
+   *  for itself made a file of 773 channels in a table of all of them read 773 × 773 channels a render (owner, Dec 1). */
+  const paneMap = $derived.by(() => {
+    const m = new Map<number, number[]>();
+    stack.panes.forEach((p, i) => {
+      for (const ch of p.channels) {
+        const l = m.get(ch);
+        if (!l) m.set(ch, [i + 1]);
+        else if (l[l.length - 1] !== i + 1) l.push(i + 1);
+      }
+    });
+    return m;
+  });
+  const selSet = $derived(new Set(stack.panes[stack.sel]?.channels ?? []));
+  const pickedSet = $derived(new Set(picked));
+  const plottedAnywhere = (ch: number) => paneMap.has(ch);
   /** Channels in the order Explorer lists them (what "One pane each" keeps). */
   const inOrder = (chs: number[]) => {
     const at = (ch: number) => (shownChans.includes(ch) ? shownChans.indexOf(ch) : shownChans.length + ch);
@@ -320,7 +335,7 @@
     e.stopPropagation();
     smenu = { at: { x: e.clientX, y: e.clientY }, chs: picked };
   }
-  const elsewhere = (ch: number) => (inSel(ch) ? [] : panesOf(ch));
+  const elsewhere = (ch: number) => (inSel(ch) ? [] : (paneMap.get(ch) ?? []));
   const listedPath = (path: string) => !unopenable.has(path);
   /** The folder's CSV, TSV and TXT files (what Import all sets up). */
   const csvFiles = $derived.by(() => {
@@ -387,7 +402,7 @@
   /** A browser tab has one file per tab: no layouts, Compare, Add to tab, primary or alignment there (they come after v1). */
   const AFTER_V1 = ['withlayout', 'compare', 'add', 'primary', 'align'];
   const fileItems = (path: string): MenuItem[] => fileItemsAll(path).filter((it) => !(ui.browserOnly && 'data' in it && [...AFTER_V1, 'system'].includes(it.data?.fm ?? '')));
-  const inSel = (ch: number) => stack.panes[stack.sel]?.channels.includes(ch) ?? false;
+  const inSel = (ch: number) => selSet.has(ch);
   const addShownTip = $derived(shownChans.length ? `Add ${q.trim() ? `the ${shownChans.length} matching` : `all ${shownChans.length}`} channels to pane ${stack.sel + 1}` : 'No channels shown');
 
   function key(e: KeyboardEvent, row: { kind: 'file'; path: string } | { kind: 'chan'; ch: number }) {
@@ -672,9 +687,9 @@
     class="row chan"
     class:on={inSel(ch)}
     class:any={plottedAnywhere(ch)}
-    class:sel={sel === `ch:${ch}` || (!pickedCats.length && picked.includes(ch))}
+    class:sel={sel === `ch:${ch}` || (!pickedCats.length && pickedSet.has(ch))}
     role="treeitem"
-    aria-selected={sel === `ch:${ch}` || (!pickedCats.length && picked.includes(ch))}
+    aria-selected={sel === `ch:${ch}` || (!pickedCats.length && pickedSet.has(ch))}
     tabindex="0"
     draggable={viewLocked() ? undefined : 'true'}
     style="--d: {depth}; --c: {chCss(ch)}"
@@ -688,7 +703,9 @@
   >
     <button class="box" role="checkbox" aria-checked={inSel(ch)} disabled={viewLocked()} data-tip={viewLocked() ? 'Unlock to change panes' : undefined} aria-label="Plot {c.name} in pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), toggleChannel(ch))}>{#if inSel(ch)}{@html ICON.check}{/if}</button>
     {#if c.derived}<span class="dglyph" data-tip="Derived: {c.derived.expr}" aria-label="Derived channel">ƒ</span>{/if}<span class="nm">{ui.slots.length > 1 ? chBase(ch) : chName(ch)}</span>{#if failing.has(c.name)}<span class="chkdot" class:warn={failing.get(c.name) === 'warn'} data-chkdot data-tip="Used by a failing check" aria-label="used by a failing check"></span>{/if}{#if where.length}<span class="where" data-where>pane {where.join(', ')}</span>{/if}{#if c.missing && !settings.quietUI}<span class="miss" data-miss={c.missing} data-tip="{c.missing.toLocaleString()} samples are missing in this file" aria-label="{c.missing} missing">⌀ {c.missing.toLocaleString()}</span>{/if}{#if chUnit(ch)}<span class="unit">{chUnit(ch)}</span>{/if}
-    {@render rowActs([ch], c.name, plottedAnywhere(ch))}
+    <!-- only the selected row shows its actions (see .hov): a row of every channel drawing four icon buttons it never shows
+         was most of Explorer's page for a file of 773 channels (owner, Dec 1) -->
+    {#if sel === `ch:${ch}` || (!pickedCats.length && pickedSet.has(ch))}{@render rowActs([ch], c.name, plottedAnywhere(ch))}{/if}
   </div>
 {/snippet}
 

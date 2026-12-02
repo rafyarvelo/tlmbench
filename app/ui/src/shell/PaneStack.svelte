@@ -257,6 +257,8 @@
       newPaneWith([c.ch], mode, isCopy(e) ? undefined : c);
     } else moveChannel(c.ch, c.from, to, before, isCopy(e));
   }
+  /** A header draws at most this many chips (more never fit a header's width); the rest are in its "+N" list. */
+  const CHIPS_DRAWN = 48;
   /** Panes whose header can't show every chip: how many are folded into "+N", and the open list. */
   let folded = $state<Record<number, number>>({});
   let chanList = $state<null | { i: number; anchor: HTMLElement }>(null);
@@ -269,7 +271,9 @@
   /** A channel dragged out of the +N list: the list fades and lets the drag through to the panes under it. */
   let listDrag = $state(false);
   /** Hides the chips that don't fit the header, from the last, and counts them. */
-  function fitChips(node: HTMLElement, i: number) {
+  function fitChips(node: HTMLElement, arg: [number, number]) {
+    // the pane, and its channel count (a change past the chips drawn changes no chip, but changes "+N")
+    let i = arg[0];
     // not while a chip is pressed or dragged: the fit un-hides and re-hides every chip, and a layout that changes under the
     // press makes Safari drop the drag it was about to start (owner, Nov 16: chips didn't drag in Safari, Explorer rows did)
     let pressing = false;
@@ -293,8 +297,19 @@
       acts.forEach((a) => (a.hidden = false));
       const over = () => node.scrollWidth > node.clientWidth + 1;
       for (let k = 0; over() && k < acts.length; k++) acts[k].hidden = true;
+      // chips fold from the last: their widths are read once and as many as cover the overflow fold together, then one at a
+      // time if that wasn't enough (a layout per chip folded made a pane of 773 channels take seconds; owner, Dec 1)
       let n = 0;
+      if (over() && chips.length > 1) {
+        const need = node.scrollWidth - node.clientWidth;
+        const widths = chips.map((c) => c.getBoundingClientRect().width + 4);
+        let got = 0;
+        while (got < need && n < chips.length - 1) got += widths[chips.length - 1 - n++];
+        for (let k = 0; k < n; k++) chips[chips.length - 1 - k].hidden = true;
+      }
       while (over() && n < chips.length - 1) chips[chips.length - 1 - n++].hidden = true;
+      // and the channels past the chips drawn
+      n += (stack.panes[i]?.channels.length ?? 0) - chips.length;
       if ((folded[i] ?? 0) !== n) folded[i] = n;
     };
     const ro = new ResizeObserver(fit);
@@ -303,8 +318,8 @@
     mo.observe(node, { childList: true });
     fit();
     return {
-      update(k: number) {
-        i = k;
+      update(a: [number, number]) {
+        i = a[0];
         fit();
       },
       destroy() {
@@ -503,7 +518,7 @@
             <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
               <div
                 class="phead"
-                use:fitChips={i}
+                use:fitChips={[i, p.channels.length]}
                 role="group"
                 aria-label="Pane {i + 1}"
                 draggable={headGrab === i ? 'true' : undefined}
@@ -548,7 +563,7 @@
                 {:else if p.name}
                   <span class="pname" role="button" tabindex="-1" data-pname data-tip={lk ? p.name : 'Double-click to rename'} ondblclick={() => startRename(i)}>{p.name}</span>
                 {/if}
-                {#each p.channels as ch (ch)}
+                {#each p.channels.slice(0, CHIPS_DRAWN) as ch (ch)}
                   {@const info = ui.channels[ch]}
                   <span
                     class="chip"

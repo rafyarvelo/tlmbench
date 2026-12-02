@@ -18,7 +18,9 @@ export function groupChannels(path: string, channels: { name: string; category?:
   const by = new Map<string, number[]>();
   channels.forEach((c, ch) => {
     const g = settings.catOverride[overrideKey(path, c.name)] ?? c.category ?? ((count.get(prefix(c.name)) ?? 0) > 1 ? prefix(c.name) : 'other');
-    by.set(g, [...(by.get(g) ?? []), ch]);
+    const list = by.get(g);
+    if (list) list.push(ch);
+    else by.set(g, [ch]);
   });
   return [...by].map(([name, chs]) => ({ name, chs })).sort((a, b) => (a.name === 'other' ? 1 : b.name === 'other' ? -1 : 0));
 }

@@ -1453,11 +1453,14 @@ function drawOverviewBands(ctx: CanvasRenderingContext2D, r: Rect, ov: Layer, t0
   ctx.lineWidth = 1;
 }
 
-/** The channels the overview draws: the one it is pinned to, else the selected pane's. */
+/** The most channels the overview draws for a pane: more bands than this read as one smear, and a pane of 773 channels
+ *  made each overview a read and a draw of every channel of the file (owner, Dec 1). */
+const OV_MAX = 8;
+/** The channels the overview draws: the one it is pinned to, else the selected pane's first few. */
 function ovChans(): number[] {
   const n = state.file?.info.channels.length ?? 0;
   const pin = settings.overviewCh;
-  return pin != null && pin < n ? [pin] : (panes()[stack.sel] ?? []);
+  return pin != null && pin < n ? [pin] : (panes()[stack.sel] ?? []).slice(0, OV_MAX);
 }
 
 function drawOverview(ctx: CanvasRenderingContext2D, tk: Record<string, string>): void {
@@ -1541,10 +1544,11 @@ function renderOverviewHead(): void {
   const f = state.file;
   const chs = f.info.channels;
   const pin = settings.overviewCh != null && settings.overviewCh < chs.length ? settings.overviewCh : null;
-  const n = panes()[stack.sel]?.length ?? 0;
+  const all = panes()[stack.sel]?.length ?? 0;
+  const n = Math.min(all, OV_MAX);
   const rangeTxt = `${timeLabel(f.first, Number(f.last - f.first) / 4)} – ${timeLabel(f.last, Number(f.last - f.first) / 4)}`;
   wrap.innerHTML =
-    `<div class="ovhead"><span>Overview of</span><select class="sel ovsel" data-ovch aria-label="What the overview shows"><option value=""${pin == null ? ' selected' : ''}>${esc(paneTitle(stack.sel))} · ${n} ${n === 1 ? 'channel' : 'channels'}</option>` +
+    `<div class="ovhead"><span>Overview of</span><select class="sel ovsel" data-ovch aria-label="What the overview shows"><option value=""${pin == null ? ' selected' : ''}>${esc(paneTitle(stack.sel))} · ${all > n ? `first ${n} of ${all}` : n} ${all === 1 ? 'channel' : 'channels'}</option>` +
     chs.map((c, k) => `<option value="${k}"${pin === k ? ' selected' : ''}>${esc(c.name)}</option>`).join('') +
     `</select><span class="spacer"></span><span class="num ovrange" data-ovrange>${esc(rangeTxt)}</span><button class="ovsw" role="switch" aria-checked="${settings.overviewTop}" data-ovtop><span class="knob"></span>Show on top</button></div><div class="ovplot"></div>`;
   slot.append(wrap);
