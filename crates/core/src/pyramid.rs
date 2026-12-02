@@ -436,12 +436,11 @@ pub fn m4_summaries<T: Times + ?Sized>(times: &T, pyr: &Pyramid, vp: Viewport, b
     // the summaries holding the samples in view and the one either side, built through
     let (first, last) = (lo.saturating_sub(1) / w, hi.min(n.saturating_sub(1)) / w);
     let mut emits = Vec::new();
-    for s in first..=last.min(level.len().saturating_sub(1)) {
+    for (s, m) in level.iter().enumerate().take(last + 1).skip(first) {
         let (a, b) = (s * w, ((s + 1) * w).min(n));
         if a >= b || b > pyr.len {
             break;
         }
-        let m = &level[s];
         if m.count == 0 {
             if !matches!(emits.last(), Some(Emit::Gap(_))) {
                 emits.push(Emit::Gap(m.t_first));
