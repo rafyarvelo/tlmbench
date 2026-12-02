@@ -78,7 +78,7 @@ use tlmbench_core::gaps::{DEFAULT_FACTOR, MIN_FACTOR};
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Pyramid, Stats};
 use tlmbench_core::table::{self, Col, Filter, Query, Rows, SortKey};
-use tlmbench_core::{Recording, Timestamp, Trace, TraceKind, Viewport};
+use tlmbench_core::{ChannelInfo, Recording, Timestamp, Trace, TraceKind, Viewport};
 #[cfg(feature = "native")]
 use tlmbench_decode::OpenOptions;
 #[cfg(feature = "native")]
@@ -836,7 +836,15 @@ impl Opened {
                 // while building, a large unread part of the view stays empty (hatched) rather than read raw
                 // alongside the build; a view zoomed into it is read raw
                 let unread = l.filter(|l| !l.complete).map_or(0, |l| hi.saturating_sub(lo.max(l.done)));
-                let skip_unread = unread > UNREAD_RAW_MAX;
+                // in bytes read: an interleaved channel's samples bring their whole records with them
+                let width = |c: &ChannelInfo| c.dtype[1..].parse::<usize>().map_or(8, |b| (b / 8).max(1));
+                let info = self.rec.info();
+                let per_sample = if self.rec.chunked(channel) {
+                    info.channels.iter().map(width).sum::<usize>()
+                } else {
+                    width(&info.channels[channel])
+                };
+                let skip_unread = unread.saturating_mul(per_sample) > UNREAD_RAW_MAX_BYTES;
                 if let Some(p) = &mut pyr {
                     p.raw_past = !skip_unread;
                 }
@@ -1163,8 +1171,10 @@ const LOOKUP_CHUNKS_MAX: usize = 256;
 /// file of 773 f64 channels, a second from a slow USB disk.
 const SUMMARIES_FROM: usize = 4096;
 
-/// The most unread samples a view of a file being built reads raw: past this the unread part stays empty.
-const UNREAD_RAW_MAX: usize = 1 << 22;
+/// The most bytes a view of a file being built reads raw from its unread part (4M f64 samples of one channel): past this
+/// the unread part stays empty. Counted in samples, a 10 GB file of 773 f64 channels (1.6M samples) read its whole
+/// unread part again for every view while it built, and swapped (Dec 2).
+const UNREAD_RAW_MAX_BYTES: usize = 32 << 20;
 
 /// How long a process waits between looks at another process's build.
 const FOLLOW_EVERY: Duration = Duration::from_millis(200);
@@ -1208,5 +1218,66 @@ mod tests {
             assert_eq!((&a.trace.t, &a.trace.y), (&b.trace.t, &b.trace.y));
         }
         assert!(cold[0].from_pyramid && !cold[0].trace.y.is_empty());
+    }
+
+    /// While a wide interleaved file builds, a view leaves its unread part empty once reading it raw would read too
+    /// many bytes: each sample of a channel brings its whole record. Counted in samples (4M), a 10 GB file of 773 f64
+    /// channels (1.6M samples) read its unread part raw for every view while it built, swapping an 8 GB Mac (Dec 2).
+    #[test]
+    fn a_view_of_a_wide_file_being_built_leaves_a_large_unread_part_empty() {
+        use tlmbench_decode::descriptor::{DType, Descriptor, Endian, Field, SCHEMA, TimeSpec};
+        let (channels, n) = (1600usize, 4096usize);
+        let field = |c: usize| Field {
+            name: format!("c{c}"),
+            dtype: DType::F64,
+            offset: c as u64 * 8,
+            unit: None,
+            scale: 1.0,
+            value_offset: 0.0,
+            category: None,
+            bits: None,
+            plugin: None,
+            size: 0,
+            params: None,
+        };
+        let d = Descriptor {
+            sequence: None,
+            files: Vec::new(),
+            packet_types: Vec::new(),
+            events: Vec::new(),
+            packets: None,
+            schema: SCHEMA,
+            name: None,
+            endian: Endian::Little,
+            header_size: 0,
+            record_size: channels as u64 * 8,
+            time: TimeSpec::Rate { rate_hz: 1000.0, t0_ns: 0 },
+            fields: (0..channels).map(field).collect(),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (path, desc) = (dir.path().join("wide.bin"), dir.path().join("wide.bin.toml"));
+        fs::write(&desc, d.to_toml()).unwrap();
+        let mut bytes = Vec::with_capacity(n * channels * 8);
+        for i in 0..n {
+            for c in 0..channels {
+                bytes.extend((((i + c) % 50) as f64).to_le_bytes());
+            }
+        }
+        fs::write(&path, bytes).unwrap();
+        let o = Store::new(Some(&dir.path().join("cache"))).open(&path, Some(&desc)).unwrap();
+        assert!(o.rec.chunked(0), "fixed-width records are interleaved");
+        o.build(&mut |_, _| {}).unwrap();
+        // as if the build had read only its first 1,280 samples: 2,816 unread samples are 36 MB of records
+        let done = 1280;
+        {
+            let mut g = o.loaded.write().unwrap();
+            let l = g.as_mut().unwrap();
+            (l.complete, l.done) = (false, done);
+        }
+        let vp = Viewport { t0: 0, t1: n as i64 * 1_000_000, width_px: 2, raw_max: 0 };
+        let v = o.view(0, vp, 3.0, Precision::Exact);
+        let edge = o.rec.time_at(done);
+        assert!(v.from_pyramid);
+        assert!(v.trace.t.iter().zip(&v.trace.y).all(|(&t, y)| t < edge || y.is_nan()), "the unread part was read raw");
     }
 }
