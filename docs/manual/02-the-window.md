@@ -103,7 +103,7 @@ For charts: **Event markers in this pane** and **Axis and scale…**. Then **Ren
 
 Under the panes (or above them) is the overview: the whole recording as a min/max band, with the part in view marked. A live tab has no overview; its strip has a scrubber instead.
 
-- The drop-down **Overview of** picks what it draws: the selected pane's channels, or one channel. The recording's time range is at the right.
+- The drop-down **Overview of** picks its one channel: the selected pane's first (it follows the selection), or a channel you pin. The recording's time range is at the right.
 - **Show on top** moves it above the panes. The same switch is **Overview above the panes** in the View menu.
 - What a drag does follows the mouse mode. In **Box zoom**, drag out a new view; a click centres the view there. In **Pan**, drag the window, or click to move it there. In **Cursors**, click to place A and B. The wheel zooms.
 

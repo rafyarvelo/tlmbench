@@ -31,7 +31,7 @@ The switch **Show this page at launch** at the bottom turns the page off at star
 1. Press ⌘O / Ctrl+O, or click **Open recording…** on the start page.
 2. Choose a CSV, TSV, Parquet or `.tlm` file.
 3. For a CSV with a header the app has not seen before, the import dialog opens first. Check the time column and the channel names, then click **Open**. [Opening data](03-opening-data.md) explains each option. Later files with the same header open straight away with the same settings.
-4. The file opens in a new tab as one table of every channel, twice the usual height (drag its bottom edge to resize it). From then on it opens with the panes you left it with. To start new files with charts instead, choose **Starter charts** in Settings › **Files opened for the first time**: a chart for each of the first three groups of channels, up to two channels of one unit each.
+4. The file opens in a new tab as one table of every channel, twice the usual height (drag its bottom edge to resize it). From then on it opens with the panes you left it with. To start new files with charts instead, choose **Starter charts** in Settings › **Files opened for the first time**: a chart for each of the first three groups of channels, up to two channels of one unit each (channels with no shared prefix: a chart each for the first three). Starter charts never draw more than six channels, so a wide file opens as fast as its table.
 
 To work on a whole folder instead, click **Open folder…** (⇧⌘O / Ctrl+Shift+O). Explorer lists the folder's files, and a double-click opens one.
 

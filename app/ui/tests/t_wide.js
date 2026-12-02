@@ -1,7 +1,7 @@
 // A wide file (owner, Dec 1: rc.4 on Windows, a descriptor file of 773 f64 channels took about 10 s to show its first pane,
 // the window nearly froze, and closing a pane froze it for about 5 s). A new file opens as one table of every channel at
-// twice a table's height (design: the primary file; owner, Dec 1), its overview draws a few of the pane's channels, not
-// all 773, and a pane header draws a few dozen chips with the rest in "+N". Starter charts, when chosen, follow the
+// twice a table's height (design: the primary file; owner, Dec 1), its overview draws one channel (the design; owner,
+// Dec 2), not all 773, and a pane header draws a few dozen chips with the rest in "+N". Starter charts, when chosen, follow the
 // design: a pane for each of the first three groups, up to two channels of one unit each. The common pane actions on this
 // file (add, move, close, switch view, take a channel out, undo) each finish well inside a generous bound, and none
 // holds the page in one long task: before the fix, a header fitted its chips with a layout per chip and Explorer asked
@@ -39,7 +39,8 @@ run('wide', async ({ p, check, until, wait }) => {
   check('...and +N counts every channel not shown', visibleChips + folded === N, { visibleChips, folded });
   check('Explorer lists every channel, with the row actions only on the selected row', (await p.evaluate(() => document.querySelectorAll('#explorer .row.chan').length)) === N && (await p.evaluate(() => document.querySelectorAll('#explorer .row.chan [data-hov]').length)) <= 1);
   const ov = await p.evaluate(() => document.querySelector('[data-ovch] option')?.textContent ?? '');
-  check('the overview draws the pane\'s first 8 channels, and says so', ov.includes('first 8 of 773'), ov);
+  check('the overview draws one channel, the pane\'s first, and says which', ov.includes('motor.ch000'), ov);
+  check('...and asks the core for that one channel', await until(() => window.__tlmFake.views.some((v) => v.id === 0xffffffff) && window.__tlmFake.views.filter((v) => v.id === 0xffffffff).every((v) => v.channels === 1), null, 5000));
   await wait(1000);
   const atOpen = await p.evaluate(() => window.__long ?? []);
   check(`opening it holds the page in no task over ${LONG_MS} ms`, atOpen.every((d) => d < LONG_MS), atOpen);

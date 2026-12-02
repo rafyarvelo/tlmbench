@@ -1453,14 +1453,12 @@ function drawOverviewBands(ctx: CanvasRenderingContext2D, r: Rect, ov: Layer, t0
   ctx.lineWidth = 1;
 }
 
-/** The most channels the overview draws for a pane: more bands than this read as one smear, and a pane of 773 channels
- *  made each overview a read and a draw of every channel of the file (owner, Dec 1). */
-const OV_MAX = 8;
-/** The channels the overview draws: the one it is pinned to, else the selected pane's first few. */
+/** The one channel the overview draws (design: the full timeline for one channel, following the selected pane or
+ *  pinned; owner, Dec 2): the one it is pinned to, else the selected pane's first. */
 function ovChans(): number[] {
   const n = state.file?.info.channels.length ?? 0;
   const pin = settings.overviewCh;
-  return pin != null && pin < n ? [pin] : (panes()[stack.sel] ?? []).slice(0, OV_MAX);
+  return pin != null && pin < n ? [pin] : (panes()[stack.sel] ?? []).slice(0, 1);
 }
 
 function drawOverview(ctx: CanvasRenderingContext2D, tk: Record<string, string>): void {
@@ -1544,11 +1542,11 @@ function renderOverviewHead(): void {
   const f = state.file;
   const chs = f.info.channels;
   const pin = settings.overviewCh != null && settings.overviewCh < chs.length ? settings.overviewCh : null;
-  const all = panes()[stack.sel]?.length ?? 0;
-  const n = Math.min(all, OV_MAX);
+  const first = panes()[stack.sel]?.[0];
+  const follows = first != null && first < chs.length ? ` · ${esc(chs[first].name)}` : '';
   const rangeTxt = `${timeLabel(f.first, Number(f.last - f.first) / 4)} – ${timeLabel(f.last, Number(f.last - f.first) / 4)}`;
   wrap.innerHTML =
-    `<div class="ovhead"><span>Overview of</span><select class="sel ovsel" data-ovch aria-label="What the overview shows"><option value=""${pin == null ? ' selected' : ''}>${esc(paneTitle(stack.sel))} · ${all > n ? `first ${n} of ${all}` : n} ${all === 1 ? 'channel' : 'channels'}</option>` +
+    `<div class="ovhead"><span>Overview of</span><select class="sel ovsel" data-ovch aria-label="What the overview shows"><option value=""${pin == null ? ' selected' : ''}>${esc(paneTitle(stack.sel))}${follows}</option>` +
     chs.map((c, k) => `<option value="${k}"${pin === k ? ' selected' : ''}>${esc(c.name)}</option>`).join('') +
     `</select><span class="spacer"></span><span class="num ovrange" data-ovrange>${esc(rangeTxt)}</span><button class="ovsw" role="switch" aria-checked="${settings.overviewTop}" data-ovtop><span class="knob"></span>Show on top</button></div><div class="ovplot"></div>`;
   slot.append(wrap);
@@ -1637,11 +1635,14 @@ function startPanes(chans: { name: string; unit?: string | null; category?: stri
   return kind === 'starterboth' ? ps.map((p) => ({ ...p, mode: 'both' as const })) : ps;
 }
 
-/** Starter charts (design, the primary file): one pane per group for its first three groups (Explorer's categories, in the
- *  file's order by each group's first channel), up to two channels of one unit each (the unit of the group's first
- *  channel), so a file of hundreds of channels never draws hundreds in a pane. */
+/** Starter charts stay light (design, the primary file; owner, Dec 2): one pane per group for its first three groups
+ *  (Explorer's categories, in the file's order by each group's first channel), up to two channels of one unit each (the
+ *  unit of the group's first channel); a file whose channels share no prefix gets a pane for each of its first three
+ *  channels. At most six channels are charted, so a file of hundreds of channels opens as fast as its table. */
 function starterCharts(chans: { name: string; unit?: string | null; category?: string | null }[], path: string): Pane[] {
-  return groupChannels(path, chans)
+  const groups = groupChannels(path, chans);
+  if (groups.length === 1 && groups[0].name === 'other') return groups[0].chs.slice(0, 3).map((ch) => ({ channels: [ch] }));
+  return groups
     .sort((a, b) => a.chs[0] - b.chs[0])
     .slice(0, 3)
     .map((g) => {

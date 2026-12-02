@@ -985,7 +985,7 @@
         const traces = e.channels
           .filter((ch) => ch < r.chans.length)
           .map((ch) => ({ channel: ch, coarse, fromPyramid: true, reduceUs: 5, ...tail(e, gaps(r, e, reduce(r, ch, e, r.done || 0))) }));
-        fake.views.push({ id: e.id, since: e.since ?? null, t0: e.t0, t1: e.t1, widthPx: e.widthPx, points: traces.reduce((a, t) => a + t.t.length, 0) });
+        fake.views.push({ id: e.id, channels: e.channels.length, since: e.since ?? null, t0: e.t0, t1: e.t1, widthPx: e.widthPx, points: traces.reduce((a, t) => a + t.t.length, 0) });
         if (fake.views.length > 400) fake.views.shift();
         return [e.id, encode(generation, e, builtUntil, traces)];
       });
