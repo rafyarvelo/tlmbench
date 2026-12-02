@@ -6,6 +6,7 @@
 
 use serde::Serialize;
 use tlmbench_core::Timestamp;
+use tlmbench_core::mask::Mask;
 
 use crate::{HeldCols, Opened};
 
@@ -54,6 +55,12 @@ impl Opened {
     /// [`Opened::xy_points`] with channels past the file's own read by `held` at this file's sample times (another
     /// file's, held between its samples): the pairs follow this file's samples.
     pub fn xy_points_with(&self, q: &XyReq, held: Option<HeldCols>) -> Xy {
+        self.xy_points_masked(q, held, &Mask::default())
+    }
+
+    /// [`Opened::xy_points_with`] with `mask`'s samples missing (a tab's Apply to charts): a pair with one breaks the
+    /// line.
+    pub fn xy_points_masked(&self, q: &XyReq, held: Option<HeldCols>, mask: &Mask) -> Xy {
         let (lo, hi) = (self.rec.lower_bound(q.t0), self.rec.lower_bound(q.t1));
         let mut out = Xy {
             series: q.ys.iter().map(|&c| XySeries { channel: c, ..Default::default() }).collect(),
@@ -62,7 +69,6 @@ impl Opened {
         if hi <= lo {
             return out;
         }
-        let mask = self.mask.read().unwrap().clone();
         let own = self.rec.info().channels.len();
         let read = |c: usize, a: usize, b: usize| {
             let mut v = if c >= own {

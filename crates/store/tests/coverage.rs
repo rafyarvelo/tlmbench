@@ -224,9 +224,12 @@ fn xy_over_nothing_missing_channels_masks_and_no_pairs() {
     let r = o.xy_points_with(&xy(0, &[7], 0, 1_000_000_000), Some(&held));
     assert_eq!(r.range, Some([0.0, 99.0, 7.0, 106.0]));
     // masked samples are gaps in the line, and out of the range
-    o.set_mask(1, Some(Mask::from_runs(vec![0..10, 90..100])));
-    let r = o.xy_points(&xy(0, &[1], 0, 1_000_000_000));
+    o.set_mask("tab", 1, Some(Mask::from_runs(vec![0..10, 90..100])));
+    let r = o.xy_points_masked(&xy(0, &[1], 0, 1_000_000_000), None, &o.mask("tab"));
     assert_eq!(r.range, Some([10.0, 89.0, 20.0, 178.0]));
+    // another tab's (no mask) pairs every sample
+    let r = o.xy_points(&xy(0, &[1], 0, 1_000_000_000));
+    assert_eq!(r.range, Some([0.0, 99.0, 0.0, 198.0]));
 }
 
 // ---- widgets -------------------------------------------------------------------------------------------------

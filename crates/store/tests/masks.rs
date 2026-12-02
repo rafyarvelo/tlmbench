@@ -73,10 +73,10 @@ fn t(i: usize) -> Timestamp {
 }
 
 /// The one view of channel 0 over samples `from..to`, asking the way the app does (`connect` is the gaps setting).
-fn view(o: &Opened, from: usize, to: usize, connect: bool) -> tlmbench_store::View {
+fn view(o: &Opened, from: usize, to: usize, connect: bool, mask: &Mask) -> tlmbench_store::View {
     let vp = Viewport { t0: t(from), t1: t(to), width_px: 400, raw_max: 0 };
     let r = Request { channels: vec![0], gap_factors: vec![], vp, connect_gaps: connect };
-    o.view_batch(&[r], Precision::Exact).pop().unwrap().pop().unwrap()
+    o.view_batch_masked(&[r], Precision::Exact, mask).pop().unwrap().pop().unwrap()
 }
 
 /// With Break a missing value or a masked row leaves a gap (NaN) in the line; with Connect the gap is dropped and the
@@ -86,11 +86,11 @@ fn the_gaps_setting_applies_to_missing_values_and_masked_rows() {
     let (data, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let o = open(data.path(), cache.path());
 
-    let check = |from: usize, to: usize, hole: std::ops::Range<usize>, what: &str| {
-        let broken = view(&o, from, to, false);
+    let check = |from: usize, to: usize, hole: std::ops::Range<usize>, what: &str, mask: &Mask| {
+        let broken = view(&o, from, to, false, mask);
         assert!(broken.trace.y.iter().any(|y| y.is_nan()), "{what}: Break leaves a gap");
         assert!(broken.dashed.is_empty(), "{what}: and draws nothing dashed");
-        let joined = view(&o, from, to, true);
+        let joined = view(&o, from, to, true, mask);
         assert!(joined.trace.y.iter().all(|y| !y.is_nan()), "{what}: Connect drops the gap");
         assert_eq!(joined.dashed.len(), 1, "{what}: one join");
         let j = joined.dashed[0] as usize;
@@ -102,10 +102,10 @@ fn the_gaps_setting_applies_to_missing_values_and_masked_rows() {
     };
 
     // a missing value in the data
-    check(90_000, 110_000, HOLE, "missing values");
+    check(90_000, 110_000, HOLE, "missing values", &Mask::default());
     // rows Apply to charts leaves out
-    o.set_mask(1, Some(Mask::from_runs(vec![MASKED])));
-    check(140_000, 170_000, MASKED, "masked rows");
+    o.set_mask("w#1", 1, Some(Mask::from_runs(vec![MASKED])));
+    check(140_000, 170_000, MASKED, "masked rows", &o.mask("w#1"));
 }
 
 fn recipe(name: &str, expr: &str) -> Recipe {
@@ -148,14 +148,18 @@ fn masked_samples_are_still_there_for_derived_channels_checks_and_exports() {
     let before = checks(&o);
     assert_eq!(before.outcomes[0].verdict, Verdict::Fail);
 
-    o.set_mask(7, Some(Mask::from_runs(vec![MASKED])));
+    o.set_mask("w#2", 7, Some(Mask::from_runs(vec![MASKED])));
+    let mask = o.mask("w#2");
 
     // the mask is a view: values and statistics at the masked rows are missing
-    let (_, _, v) = o.values_at(&[1], t(155_000)).unwrap();
+    let (_, _, v) = o.values_at_masked(&[1], t(155_000), &mask).unwrap();
     assert!(v[0].is_nan(), "the cursor sees a missing value");
-    let s = o.stats(&[1], t(MASKED.start), t(MASKED.end)).unwrap().pop().unwrap();
+    let s = o.stats_masked(&[1], t(MASKED.start), t(MASKED.end), &mask).unwrap().pop().unwrap();
     assert_eq!(s.count, 0, "statistics skip the masked rows");
-    let v = view(&o, 140_000, 170_000, false);
+    let v = view(&o, 140_000, 170_000, false, &mask);
+    // another tab's views of the same file show every sample
+    let other = view(&o, 140_000, 170_000, false, &o.mask("w#3"));
+    assert!(other.trace.y.iter().all(|y| y.is_finite()), "an unmasked tab keeps the line");
     let inside = |t0: i64| t0 > t(MASKED.start + 100) && t0 < t(MASKED.end - 100);
     assert!(!v.trace.t.iter().zip(&v.trace.y).any(|(&t, y)| inside(t) && y.is_finite()), "the line is gone");
 

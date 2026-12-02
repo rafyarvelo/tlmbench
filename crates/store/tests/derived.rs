@@ -458,3 +458,51 @@ fn events_are_kept_per_recording_in_the_cache_in_start_order() {
     assert!(events::save(tmp.path(), "abc", ev("c", "1", "-5")).is_err());
     assert_eq!(events::delete(tmp.path(), "abc", "b").unwrap().len(), 1);
 }
+
+/// Masked samples are a view (design: Filters): a tab's mask leaves samples out of that tab's views, statistics and
+/// values only. Derived channels, rules and checks (they read the recording through [`RecEnv`]) and exports (they read
+/// `recording()`) see every sample.
+#[test]
+fn a_tabs_mask_leaves_derived_channels_rules_and_the_recording_whole() {
+    use tlmbench_core::mask::Mask;
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path().join("data");
+    fs::create_dir(&data).unwrap();
+    let src = recording(&data);
+    let store = Store::new(Some(&tmp.path().join("cache")));
+    let base = store.open(&src, None).unwrap();
+    base.build(&mut |_, _| {}).unwrap();
+    let before = column(&base, 0);
+    // a tab leaves out the first half
+    let half = 0..N / 2;
+    base.set_mask("main#1", 0, Some(Mask::from_runs(vec![half])));
+    let t = base.recording().time_at(1000);
+    let (_, _, v) = base.values_at_masked(&[0], t, &base.mask("main#1")).unwrap();
+    assert!(v[0].is_nan(), "the tab's value at a masked sample is missing");
+
+    // what an export reads: every sample, as before
+    let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&column(&base, 0)), bits(&before));
+    // a derived channel made while the mask is on reads every sample too
+    let recipes = [recipe("Sum", "a + b", Some("V")), recipe("Smooth", "sma(a, 50)", None)];
+    let d = store.open_derived(&base, &recipes).unwrap();
+    let o = d.opened.as_ref().unwrap();
+    let env = RecEnv::new(base.recording());
+    for (k, r) in recipes.iter().enumerate() {
+        let whole = match eval_chunked(&parse(&r.expr).unwrap(), &env, usize::MAX).unwrap() {
+            tlmbench_expr::Val::Ser(s) => s.v,
+            v => panic!("{v:?}"),
+        };
+        let got = column(o, k);
+        for i in [100, 1000, N / 2 - 1, N / 2 + 10] {
+            assert!(
+                got[i].is_finite() && (got[i] - whole[i]).abs() <= 1e-9 * whole[i].abs().max(1.0),
+                "{} at {i}",
+                r.name
+            );
+        }
+    }
+    // and a rule's expression counts the masked samples
+    let n = eval_chunked(&parse("count(a)").unwrap(), &env, usize::MAX).unwrap().number().unwrap();
+    assert_eq!(n as usize, N - 50, "every sample but the file's own gap");
+}

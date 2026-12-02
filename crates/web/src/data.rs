@@ -144,10 +144,10 @@ pub struct Ds {
     pub gaps: GapIndex,
     /// Samples the file has (times may still be arriving).
     pub len: usize,
-    /// What each table's Apply to charts leaves out, by the table (its owner); see [`Ds::set_mask`].
-    pub masks: std::collections::HashMap<u32, Mask>,
-    /// Everything the owners leave out together: missing in every view, statistic and value of the file.
-    pub mask: Mask,
+    /// What each table's Apply to charts leaves out, by its tab and the table (its owner); see [`Ds::set_mask`].
+    pub masks: std::collections::HashMap<(u32, u32), Mask>,
+    /// What each tab's tables leave out together: missing in that tab's views, statistics and values of the file.
+    pub tab_masks: std::collections::HashMap<u32, Mask>,
 }
 
 impl std::fmt::Debug for Tm {
@@ -221,7 +221,7 @@ impl Ds {
             gaps: GapIndex::default(),
             len,
             masks: Default::default(),
-            mask: Mask::default(),
+            tab_masks: Default::default(),
         };
         ds.refresh();
         ds
@@ -259,13 +259,30 @@ impl Ds {
         Some(Pyramid::new(self.len, col.levels.iter().map(|l| l.as_slice()).collect()))
     }
 
-    /// Sets what `owner` (a table with Apply to charts) leaves out; `None` takes it back.
-    pub fn set_mask(&mut self, owner: u32, mask: Option<Mask>) {
+    /// Sets what table `owner` of tab `tab` leaves out (Apply to charts); `None` takes it back. Only that tab's
+    /// requests leave it out (see [`Ds::mask`]).
+    pub fn set_mask(&mut self, tab: u32, owner: u32, mask: Option<Mask>) {
         match mask {
-            Some(m) if !m.is_empty() => self.masks.insert(owner, m),
-            _ => self.masks.remove(&owner),
+            Some(m) if !m.is_empty() => self.masks.insert((tab, owner), m),
+            _ => self.masks.remove(&(tab, owner)),
         };
-        self.mask = self.masks.values().fold(Mask::default(), |acc, m| acc.union(m));
+        let all = self.masks.iter().filter(|((t, _), _)| *t == tab).fold(Mask::default(), |acc, (_, m)| acc.union(m));
+        if all.is_empty() {
+            self.tab_masks.remove(&tab);
+        } else {
+            self.tab_masks.insert(tab, all);
+        }
+    }
+
+    /// Drops every mask of tab `tab` (the tab closed).
+    pub fn drop_masks(&mut self, tab: u32) {
+        self.masks.retain(|(t, _), _| *t != tab);
+        self.tab_masks.remove(&tab);
+    }
+
+    /// What tab `tab`'s tables leave out together, if anything.
+    pub fn mask(&self, tab: Option<u32>) -> Option<&Mask> {
+        tab.and_then(|t| self.tab_masks.get(&t))
     }
 
     /// Builds the pyramid of a channel that has raw samples and none yet.

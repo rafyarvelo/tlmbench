@@ -4,6 +4,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tlmbench_core::chunks::Held;
 use tlmbench_core::gaps::{DEFAULT_FACTOR, MIN_FACTOR};
+use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Stats, Summary, span};
 use tlmbench_core::recording::{ChannelInfo, ChannelOp, Channels, TimeSource};
 use tlmbench_core::wire;
@@ -11,7 +12,7 @@ use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport};
 
 use crate::Reply;
 use crate::data::{Ds, State, Tm, dtype};
-use crate::group::{route, slots};
+use crate::group::{Slot, route, slots};
 
 const RAW_MAX: u32 = 10_000_000;
 pub(crate) const MAX_ROWS: usize = 10_000;
@@ -276,7 +277,14 @@ struct ViewEntry {
 
 /// One channel's trace over `vp` (its file's own clock): the exact view where the raw samples are held, else the
 /// summaries, labelled coarse. Returns the trace, whether it is coarse, and whether a pyramid answered.
-pub(crate) fn channel_trace(d: &Ds, c: usize, vp: Viewport, factor: f64, coarse_first: bool) -> (Trace, bool, bool) {
+pub(crate) fn channel_trace(
+    d: &Ds,
+    c: usize,
+    vp: Viewport,
+    factor: f64,
+    coarse_first: bool,
+    mask: Option<&Mask>,
+) -> (Trace, bool, bool) {
     let (lo, hi) = (d.lower_bound(vp.t0), d.lower_bound(vp.t1));
     let coarse_pays = hi.saturating_sub(lo) / vp.width_px.max(1) as usize >= MIN_BUCKET_SAMPLES;
     let breaks = d.gaps.breaks(factor);
@@ -291,7 +299,11 @@ pub(crate) fn channel_trace(d: &Ds, c: usize, vp: Viewport, factor: f64, coarse_
     let exact_ok = covered && (pyr.is_some() || hi.saturating_sub(lo) <= EXACT_RAW_MAX);
     let (trace, coarse) = match &pyr {
         // a table's Apply to charts: the samples it leaves out are missing (every sample in view is read, as in the app)
-        _ if !d.mask.is_empty() && covered => (d.view_masked(c, vp, &d.mask, &breaks, &held), false),
+        _ if let Some(m) = mask.filter(|m| !m.is_empty())
+            && covered =>
+        {
+            (d.view_masked(c, vp, m, &breaks, &held), false)
+        }
         // raw samples missing for the view: the pyramid answers, labelled coarse
         Some(_) if !exact_ok && !coarse_pays => (summary_trace(d, c, vp), true),
         Some(p) if !exact_ok => (d.view_coarse(c, vp, p, &breaks, &held), true),
@@ -304,8 +316,19 @@ pub(crate) fn channel_trace(d: &Ds, c: usize, vp: Viewport, factor: f64, coarse_
     (trace, coarse, pyr.is_some())
 }
 
+/// The tab a request is for (`tab`): its tables' Apply to charts leaves samples out of what it is answered.
+fn tab_of(a: &Value) -> Option<u32> {
+    a.get("tab").and_then(Value::as_u64).map(|t| t as u32)
+}
+
+/// What tab `tab` leaves out of slot `si`'s samples: a mask is of the primary's rows (slot 0) only.
+fn slot_mask<'a>(sl: &[Slot<'a>], si: usize, tab: Option<u32>) -> Option<&'a Mask> {
+    if si == 0 { sl[0].ds.mask(tab) } else { None }
+}
+
 fn view(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
+    let tab = tab_of(a);
     let generation: u32 = arg(a, "generation")?;
     let coarse_first = a.get("precision").and_then(Value::as_str) == Some("coarse");
     let entries: Vec<ViewEntry> = arg(a, "entries")?;
@@ -324,7 +347,8 @@ fn view(st: &State, a: &Value) -> Result<Reply, String> {
             // the shared span goes through the inverse of the file's map; the times that come back go through the map
             let own = Viewport { t0: s.map.inverse(vp.t0), t1: s.map.inverse(vp.t1), ..vp };
             let factor = e.gap_factors.get(i).copied().unwrap_or(DEFAULT_FACTOR).max(MIN_FACTOR);
-            let (mut trace, coarse, from_pyramid) = channel_trace(s.ds, local, own, factor, coarse_first);
+            let mask = slot_mask(&sl, si, tab);
+            let (mut trace, coarse, from_pyramid) = channel_trace(s.ds, local, own, factor, coarse_first, mask);
             if !s.map.knots.is_empty() {
                 trace.t.iter_mut().for_each(|t| *t = s.map.apply(*t));
                 trace.bucket_ns = (s.map.apply(trace.bucket_ns) - s.map.apply(0)).max(1);
@@ -457,6 +481,7 @@ fn nearest(d: &Ds, t: i64) -> Option<usize> {
 
 fn values_at(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
+    let tab = tab_of(a);
     let channels: Vec<u32> = arg(a, "channels")?;
     let t = time(&arg::<String>(a, "t")?)?;
     // each channel's sample nearest the shared time, in its own file (files at other rates each give a real sample);
@@ -469,7 +494,7 @@ fn values_at(st: &State, a: &Value) -> Result<Reply, String> {
             let i = nearest(s.ds, s.map.inverse(t))?;
             let v = s.ds.cols[local].raw.get(i)?;
             // a sample Apply to charts leaves out has no value
-            let v = if s.ds.mask.hides(i) { f64::NAN } else { v };
+            let v = if slot_mask(&sl, si, tab).is_some_and(|m| m.hides(i)) { f64::NAN } else { v };
             let ts = s.map.apply(s.ds.time_at(i)).to_string();
             Some(json!({ "channel": c, "index": i, "t": ts, "value": (!v.is_nan()).then_some(v) }))
         })
@@ -478,11 +503,11 @@ fn values_at(st: &State, a: &Value) -> Result<Reply, String> {
 }
 
 /// The exact statistics of samples `lo..hi`, when the channel has what they need (see [`exact_summary`]).
-fn stats_of(d: &Ds, c: usize, lo: usize, hi: usize) -> Option<Stats> {
-    if !d.mask.is_empty() {
+fn stats_of(d: &Ds, c: usize, lo: usize, hi: usize, mask: Option<&Mask>) -> Option<Stats> {
+    if let Some(mask) = mask.filter(|m| !m.is_empty()) {
         // without what Apply to charts leaves out: each kept stretch from the pyramid and the raw samples
         let py = d.pyramid(c).filter(|_| d.cols[c].raw.slice(d.len).is_some())?;
-        return Some(d.stats_masked(c, &py, lo, hi, &d.mask, &Held::default()));
+        return Some(d.stats_masked(c, &py, lo, hi, mask, &Held::default()));
     }
     match d.pyramid(c) {
         Some(py) if d.cols[c].raw.slice(d.len).is_some() => Some(d.stats(c, &py, lo, hi, &Held::default())),
@@ -492,6 +517,7 @@ fn stats_of(d: &Ds, c: usize, lo: usize, hi: usize) -> Option<Stats> {
 
 fn stats(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
+    let tab = tab_of(a);
     let channels: Vec<u32> = arg(a, "channels")?;
     let span: Value = arg(a, "span")?;
     let (t0, t1) = (time(span["t0"].as_str().unwrap_or(""))?, time(span["t1"].as_str().unwrap_or(""))?);
@@ -509,7 +535,7 @@ fn stats(st: &State, a: &Value) -> Result<Reply, String> {
             continue;
         }
         // exact stats need raw samples at the span's ragged edges: a channel without them is left out
-        let Some(s) = stats_of(d, local, lo, hi) else { continue };
+        let Some(s) = stats_of(d, local, lo, hi, slot_mask(&sl, si, tab)) else { continue };
         let at = |mm: Option<(f64, usize)>| mm.map(|(_, i)| m.apply(d.time_at(i)).to_string());
         out.push(json!({ "channel": c, "count": s.count, "min": s.min.map(|m| m.0), "minT": at(s.min), "max": s.max.map(|m| m.0), "maxT": at(s.max), "mean": num(s.mean), "std": num(s.std) }));
     }
@@ -537,7 +563,13 @@ fn run_start(d: &Ds, c: usize, i: usize) -> Option<i64> {
 
 /// One file's answer to a Gauges frame: the nearest sample's index and time, and each widget's answer (`asks` name the
 /// file's own channels, `view` is in the file's own clock).
-fn widgets_one(d: &Ds, t: i64, view: (i64, i64), asks: &[Value]) -> Option<(usize, i64, Vec<Value>)> {
+fn widgets_one(
+    d: &Ds,
+    t: i64,
+    view: (i64, i64),
+    asks: &[Value],
+    mask: Option<&Mask>,
+) -> Option<(usize, i64, Vec<Value>)> {
     let i = nearest(d, t)?;
     let ts = d.time_at(i);
     let n = d.info.channels.len();
@@ -548,13 +580,13 @@ fn widgets_one(d: &Ds, t: i64, view: (i64, i64), asks: &[Value]) -> Option<(usiz
         .map(|w| {
             let c = (w["channel"].as_u64().unwrap_or(0) as usize).min(n.saturating_sub(1));
             let flag = |k: &str| w[k].as_bool().unwrap_or(false);
-            let value = d.cols[c].raw.get(i).filter(|_| !d.mask.hides(i)).and_then(num);
+            let value = d.cols[c].raw.get(i).filter(|_| !mask.is_some_and(|m| m.hides(i))).and_then(num);
             let (mut min, mut max) = (None, None);
             if flag("minmax") {
                 let end = ts.min(v1.saturating_sub(1)).saturating_add(1);
                 let start = v0.min(ts);
                 let (lo, hi) = (d.lower_bound(start), d.lower_bound(end.max(start + 1)));
-                if let Some(s) = stats_of(d, c, lo, hi).filter(|_| lo < hi) {
+                if let Some(s) = stats_of(d, c, lo, hi, mask).filter(|_| lo < hi) {
                     (min, max) = (s.min.map(|m| m.0), s.max.map(|m| m.0));
                 }
             }
@@ -582,6 +614,7 @@ fn widgets_one(d: &Ds, t: i64, view: (i64, i64), asks: &[Value]) -> Option<(usiz
 /// sample is the first answering file's.
 fn widgets_frame(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
+    let tab = tab_of(a);
     let t = time(&arg::<String>(a, "t")?)?;
     let view: Value = arg(a, "view")?;
     let (v0, v1) = (time(view["t0"].as_str().unwrap_or(""))?, time(view["t1"].as_str().unwrap_or(""))?);
@@ -604,7 +637,8 @@ fn widgets_frame(st: &State, a: &Value) -> Result<Reply, String> {
             continue;
         }
         let m = &s.map;
-        let Some((i, ts, got)) = widgets_one(s.ds, m.inverse(t), (m.inverse(v0), m.inverse(v1)), &sub) else {
+        let mask = slot_mask(&sl, si, tab);
+        let Some((i, ts, got)) = widgets_one(s.ds, m.inverse(t), (m.inverse(v0), m.inverse(v1)), &sub, mask) else {
             return Ok(Reply::Json(Value::Null));
         };
         head.get_or_insert((i, m.apply(ts)));
@@ -626,10 +660,10 @@ const XY_SLICE: usize = 1 << 18;
 
 /// Channel `c`'s held samples `a..b`: an absent sample reads as missing, so a pair with one breaks the line (never a
 /// point from a sample the export doesn't hold).
-fn held(d: &Ds, c: usize, a: usize, b: usize) -> Vec<f64> {
+fn held(d: &Ds, c: usize, a: usize, b: usize, mask: Option<&Mask>) -> Vec<f64> {
     let raw = &d.cols[c].raw;
     // a sample Apply to charts leaves out is missing too
-    (a..b).map(|i| raw.get(i).filter(|_| !d.mask.hides(i)).unwrap_or(f64::NAN)).collect()
+    (a..b).map(|i| raw.get(i).filter(|_| !mask.is_some_and(|m| m.hides(i))).unwrap_or(f64::NAN)).collect()
 }
 
 /// An XY plot (see the app's `xy_points`): Y channels against an X channel over a span, the pairs reduced to a grid
@@ -653,9 +687,10 @@ fn xy_points(st: &State, a: &Value) -> Result<Reply, String> {
         ys.push((y, s, l));
     }
     let (d, m) = (sl[sx].ds, &sl[sx].map);
+    let mask = slot_mask(&sl, sx, tab_of(a));
     let ycol = |s: usize, l: usize, a: usize, b: usize| -> Vec<f64> {
         if s == sx {
-            return held(d, l, a, b);
+            return held(d, l, a, b, mask);
         }
         let o = &sl[s];
         let at = |t: i64| o.ds.lower_bound(o.map.inverse(m.apply(t)).saturating_add(1)).checked_sub(1);
@@ -679,7 +714,7 @@ fn xy_points(st: &State, a: &Value) -> Result<Reply, String> {
         let mut s0 = lo;
         while s0 < hi {
             let b = (s0 + XY_SLICE).min(hi);
-            let xs = held(d, lx, s0, b);
+            let xs = held(d, lx, s0, b, mask);
             for &(_, ysl, yl) in &ys {
                 for (&xv, &yv) in xs.iter().zip(&ycol(ysl, yl, s0, b)) {
                     if xv.is_finite() && yv.is_finite() {
@@ -707,7 +742,7 @@ fn xy_points(st: &State, a: &Value) -> Result<Reply, String> {
                 let mut s0 = lo;
                 while s0 < hi {
                     let b = (s0 + XY_SLICE).min(hi);
-                    let (xs, yv, ts) = (held(d, lx, s0, b), ycol(ysl, yl, s0, b), d.read_times(s0, b));
+                    let (xs, yv, ts) = (held(d, lx, s0, b, mask), ycol(ysl, yl, s0, b), d.read_times(s0, b));
                     for k in 0..xs.len() {
                         let (xk, yk) = (xs[k], yv[k]);
                         let t = m.apply(ts[k]);
@@ -883,7 +918,6 @@ fn rows(st: &State, a: &Value) -> Result<Reply, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::Raw;
     use tlmbench_core::pyramid::{build_levels, summarize};
 
     const N: usize = 100_000;

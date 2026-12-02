@@ -7,7 +7,8 @@ use serde::Serialize;
 use tlmbench_core::gaps::DEFAULT_FACTOR;
 use tlmbench_core::{Timestamp, Viewport};
 
-use crate::{Opened, Precision};
+use crate::{Opened, Precision, Request};
+use tlmbench_core::mask::Mask;
 
 /// Samples read at a time while a channel's state runs are indexed.
 const SLICE: usize = 1 << 20;
@@ -52,8 +53,19 @@ impl Opened {
     /// Every widget's answer at `t` with the view `[view.0, view.1)`. Min and max come from the exact statistics, so
     /// they wait for the pyramid (None until it is built); values and run starts don't.
     pub fn widgets_frame(&self, t: Timestamp, view: (Timestamp, Timestamp), reqs: &[WidgetReq]) -> Option<Frame> {
+        self.widgets_frame_masked(t, view, reqs, &Mask::default())
+    }
+
+    /// [`Opened::widgets_frame`] without `mask`'s samples (a tab's Apply to charts) in values, min and max.
+    pub fn widgets_frame_masked(
+        &self,
+        t: Timestamp,
+        view: (Timestamp, Timestamp),
+        reqs: &[WidgetReq],
+        mask: &Mask,
+    ) -> Option<Frame> {
         let chans: Vec<usize> = reqs.iter().map(|r| r.channel).collect();
-        let (index, ts, values) = self.values_at(&chans, t)?;
+        let (index, ts, values) = self.values_at_masked(&chans, t, mask)?;
         let mut out: Vec<WidgetOut> =
             values.iter().map(|&v| WidgetOut { value: (!v.is_nan()).then_some(v), ..Default::default() }).collect();
         // min and max, from the start of the view up to and including the sample read
@@ -62,7 +74,7 @@ impl Opened {
             let end = ts.min(view.1.saturating_sub(1)).saturating_add(1);
             let start = view.0.min(ts);
             let ch: Vec<usize> = mm.iter().map(|&i| reqs[i].channel).collect();
-            if let Some(stats) = self.stats(&ch, start, end.max(start + 1)) {
+            if let Some(stats) = self.stats_masked(&ch, start, end.max(start + 1), mask) {
                 for (&i, s) in mm.iter().zip(stats) {
                     out[i].min = s.min.map(|m| m.0);
                     out[i].max = s.max.map(|m| m.0);
@@ -75,7 +87,9 @@ impl Opened {
         for (i, r) in reqs.iter().enumerate().filter(|(_, r)| r.trace > 0) {
             let span = (view.1 - view.0).max(1) as f64;
             let vp = Viewport { t0: view.0, t1: view.1, width_px: r.trace, raw_max: 0 };
-            let v = self.view(r.channel, vp, DEFAULT_FACTOR, Precision::Coarse);
+            let req = Request { channels: vec![r.channel], gap_factors: vec![DEFAULT_FACTOR], vp, connect_gaps: false };
+            let v =
+                self.view_batch_masked(&[req], Precision::Coarse, mask).pop().and_then(|mut v| v.pop()).expect("one");
             out[i].trace =
                 v.trace.t.iter().zip(&v.trace.y).map(|(&t, &y)| (((t - view.0) as f64 / span) as f32, y)).collect();
         }

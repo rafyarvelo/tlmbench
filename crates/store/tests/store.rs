@@ -394,7 +394,7 @@ fn eviction_keeps_a_packet_index_while_its_source_is_open() {
 
 #[test]
 #[allow(clippy::single_range_in_vec_init)]
-fn a_mask_makes_samples_missing_in_views_stats_and_values() {
+fn a_tabs_mask_makes_samples_missing_in_its_views_stats_and_values_only() {
     use tlmbench_core::mask::Mask;
     let data = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();
@@ -408,25 +408,40 @@ fn a_mask_makes_samples_missing_in_views_stats_and_values() {
     let unmasked = opened.view(0, vp, 4.0, Precision::Exact);
     let stats_all = opened.stats(&[0], first, last + 1).unwrap().pop().unwrap();
 
-    // two owners: the first 1M samples, and 100k samples in the middle (which the first doesn't touch)
-    opened.set_mask(1, Some(Mask::from_runs(vec![0..1_000_000])));
-    opened.set_mask(2, Some(Mask::from_runs(vec![2_500_000..2_600_000])));
-    assert_eq!(opened.mask().runs().to_vec(), vec![0..1_000_000, 2_500_000..2_600_000]);
+    // two tables of tab "a": the first 1M samples, and 100k samples in the middle (which the first doesn't touch);
+    // tab "b"'s table (the same number) leaves out the last million, at the same time
+    opened.set_mask("a", 1, Some(Mask::from_runs(vec![0..1_000_000])));
+    opened.set_mask("a", 2, Some(Mask::from_runs(vec![2_500_000..2_600_000])));
+    opened.set_mask("b", 1, Some(Mask::from_runs(vec![N - 1_000_000..N])));
+    let mask = opened.mask("a");
+    assert_eq!(mask.runs().to_vec(), vec![0..1_000_000, 2_500_000..2_600_000]);
+    assert_eq!(opened.mask("b").runs().to_vec(), vec![N - 1_000_000..N]);
+    assert!(opened.mask("c").is_empty(), "a tab with no table masking has no mask");
 
     let kept = |i: usize| i >= 1_000_000 && !(2_500_000..2_600_000).contains(&i);
     let want: Vec<f64> = (0..N).filter(|&i| kept(i)).map(|i| value(0, i) as f64).filter(|v| !v.is_nan()).collect();
-    let s = opened.stats(&[0], first, last + 1).unwrap().pop().unwrap();
+    let s = opened.stats_masked(&[0], first, last + 1, &mask).unwrap().pop().unwrap();
     assert_eq!(s.count, want.len() as u64);
     assert_eq!(s.max.unwrap().0, want.iter().cloned().fold(f64::MIN, f64::max));
     assert_eq!(s.min.unwrap().0, want.iter().cloned().fold(f64::MAX, f64::min));
     let mean = want.iter().sum::<f64>() / want.len() as f64;
     assert!((s.mean - mean).abs() < 1e-6, "{} vs {mean}", s.mean);
     // a span entirely excluded has no samples
-    let none = opened.stats(&[0], first, first + 1_000_000).unwrap().pop().unwrap();
+    let none = opened.stats_masked(&[0], first, first + 1_000_000, &mask).unwrap().pop().unwrap();
     assert_eq!((none.count, none.min), (0, None));
+    // tab "b" sees its own: every sample but its last million, the first million included
+    let b = opened.stats_masked(&[0], first, last + 1, &opened.mask("b")).unwrap().pop().unwrap();
+    let want_b = (0..N - 1_000_000).filter(|&i| !(value(0, i) as f64).is_nan()).count();
+    assert_eq!(b.count, want_b as u64);
+    let b_first = opened.stats_masked(&[0], first, first + 1_000_000, &opened.mask("b")).unwrap().pop().unwrap();
+    assert!(b_first.count > 0, "tab b's view of tab a's masked span is whole");
+    // and a request with no mask (another tab, the CLI, an export) every sample
+    assert_eq!(opened.stats(&[0], first, last + 1).unwrap().pop().unwrap().count, stats_all.count);
 
     let t_of = |i: usize| opened.recording().time_at(i);
-    let masked = opened.view(0, vp, 4.0, Precision::Exact);
+    let req = || tlmbench_store::Request { channels: vec![0], gap_factors: vec![4.0], vp, connect_gaps: false };
+    let view_in = |m: &Mask, p: Precision| opened.view_batch_masked(&[req()], p, m).pop().unwrap().pop().unwrap();
+    let masked = view_in(&mask, Precision::Exact);
     assert!(!masked.from_pyramid);
     let finite = |t: &tlmbench_core::Trace, from: i64, to: i64| {
         t.t.iter().zip(&t.y).any(|(&t, y)| t >= from && t < to && y.is_finite())
@@ -435,19 +450,33 @@ fn a_mask_makes_samples_missing_in_views_stats_and_values() {
     assert!(!finite(&masked.trace, t_of(2_500_000) + 2_000_000, t_of(2_600_000) - 2_000_000), "or the second run");
     assert!(finite(&masked.trace, t_of(1_100_000), t_of(2_400_000)), "the rest is drawn");
     // a coarse request is answered the same way: summaries can't tell which samples are left
-    assert!(!opened.views(&[0], vp, &[4.0], Precision::Coarse)[0].from_pyramid);
+    assert!(!view_in(&mask, Precision::Coarse).from_pyramid);
+    // the same view for tab "b" at the same time: its first million drawn, its last not
+    let in_b = view_in(&opened.mask("b"), Precision::Exact);
+    assert!(finite(&in_b.trace, first, t_of(1_000_000) - 2_000_000), "tab b draws what tab a leaves out");
+    assert!(!finite(&in_b.trace, t_of(N - 1_000_000) + 2_000_000, last), "and leaves out its own");
+    // the unmasked view still comes from the pyramid, the same as before any mask
+    let plain = opened.view(0, vp, 4.0, Precision::Exact);
+    assert!(plain.from_pyramid && same(&plain.trace, &unmasked.trace));
 
-    // values at a cursor inside a mask are missing
-    let (_, _, v) = opened.values_at(&[0, 1], t_of(500_000)).unwrap();
+    // values at a cursor inside a mask are missing, for that tab only
+    let (_, _, v) = opened.values_at_masked(&[0, 1], t_of(500_000), &mask).unwrap();
     assert!(v.iter().all(|x| x.is_nan()));
-    let (_, _, v) = opened.values_at(&[0], t_of(1_500_000)).unwrap();
+    let (_, _, v) = opened.values_at_masked(&[0], t_of(500_000), &opened.mask("b")).unwrap();
+    assert_eq!(v[0], value(0, 500_000) as f64);
+    let (_, _, v) = opened.values_at_masked(&[0], t_of(1_500_000), &mask).unwrap();
     assert_eq!(v[0], value(0, 1_500_000) as f64);
 
-    // taking a mask back restores everything
-    opened.set_mask(1, None);
-    opened.set_mask(2, None);
-    assert!(opened.mask().is_empty());
-    assert!(same(&opened.view(0, vp, 4.0, Precision::Exact).trace, &unmasked.trace));
+    // taking a table's mask back leaves the tab's other table's, and the other tab's
+    opened.set_mask("a", 1, None);
+    assert_eq!(opened.mask("a").runs().to_vec(), vec![2_500_000..2_600_000]);
+    opened.set_mask("a", 2, None);
+    assert!(opened.mask("a").is_empty());
+    assert!(!opened.mask("b").is_empty());
+    // a closed tab's masks go with it
+    opened.drop_masks(|s| s == "b");
+    assert!(opened.mask("b").is_empty());
+    assert!(same(&view_in(&opened.mask("a"), Precision::Exact).trace, &unmasked.trace));
     let again = opened.stats(&[0], first, last + 1).unwrap().pop().unwrap();
     assert_eq!((again.count, again.max), (stats_all.count, stats_all.max));
 }

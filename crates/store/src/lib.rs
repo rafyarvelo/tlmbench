@@ -513,9 +513,10 @@ pub struct Opened {
     cancel: AtomicBool,
     _in_use: Option<std::fs::File>,
     building: Mutex<()>,
-    /// What each owner (a table with Apply to charts) leaves out, and everything they leave out together.
-    masks: Mutex<std::collections::HashMap<u32, Mask>>,
-    mask: RwLock<Arc<Mask>>,
+    /// What each table with Apply to charts leaves out, by its tab's scope and the table (see [`Opened::set_mask`]), and
+    /// what each scope's tables leave out together.
+    masks: Mutex<std::collections::HashMap<(String, u32), Mask>>,
+    mask: RwLock<std::collections::HashMap<String, Arc<Mask>>>,
     /// Where each state channel's runs of equal values begin (see [`widgets`]).
     runs: Mutex<std::collections::HashMap<usize, Option<Arc<Vec<usize>>>>>,
 }
@@ -729,10 +730,15 @@ impl Opened {
     /// Every request of a batch (the panes of a tab and the overview, each with its own viewport and width), with
     /// the chunks that raw reductions read decoded once for all of them.
     pub fn view_batch(&self, requests: &[Request], precision: Precision) -> Vec<Vec<View>> {
+        self.view_batch_masked(requests, precision, &Mask::default())
+    }
+
+    /// [`Opened::view_batch`] with `mask`'s samples missing (a tab's Apply to charts; see [`Opened::mask`]).
+    pub fn view_batch_masked(&self, requests: &[Request], precision: Precision, mask: &Mask) -> Vec<Vec<View>> {
         let g = self.loaded.read().unwrap();
         let l = g.as_ref();
         let n = self.rec.info().samples;
-        let plans: Vec<Plan> = requests.iter().map(|r| self.plan(r, l, precision)).collect();
+        let plans: Vec<Plan> = requests.iter().map(|r| self.plan(r, l, precision, mask)).collect();
         // raw reductions read every sample in view: their chunks are decoded for all their channels at once
         let mut chans: Vec<usize> = Vec::new();
         let mut ks: Vec<usize> = Vec::new();
@@ -763,18 +769,18 @@ impl Opened {
                         r.channels.iter().map(|_| Held::default()).collect()
                     }
                 };
-                self.views_planned(r, p, l, precision, &held)
+                self.views_planned(r, p, l, precision, &held, mask)
             })
             .collect()
     }
 
     /// How a request is answered: its samples, whether summaries pay, whether to read level 4 through first.
-    fn plan(&self, r: &Request, l: Option<&Loaded>, precision: Precision) -> Plan {
+    fn plan(&self, r: &Request, l: Option<&Loaded>, precision: Precision, mask: &Mask) -> Plan {
         let vp = r.vp;
         let (lo, hi) = (self.rec.lower_bound(vp.t0), self.rec.lower_bound(vp.t1));
         let in_view = hi.saturating_sub(lo);
         // a mask can't be answered from summaries: every sample in view is read
-        let unmasked = self.mask.read().unwrap().is_empty();
+        let unmasked = mask.is_empty();
         let coarse_pays = unmasked && in_view / vp.width_px.max(1) as usize >= MIN_BUCKET_SAMPLES;
         // a first view of many narrow pixels: the summaries alone, where they are built through the view
         let summaries = precision == Precision::Coarse
@@ -799,6 +805,7 @@ impl Opened {
         l: Option<&Loaded>,
         precision: Precision,
         held: &[Held],
+        masked: &Mask,
     ) -> Vec<View> {
         let (vp, lo, hi) = (r.vp, p.lo, p.hi);
         let built_until =
@@ -848,7 +855,6 @@ impl Opened {
                 if let Some(p) = &mut pyr {
                     p.raw_past = !skip_unread;
                 }
-                let masked = self.mask.read().unwrap().clone();
                 if !masked.is_empty() {
                     pyr = None;
                 }
@@ -860,7 +866,7 @@ impl Opened {
                     None if skip_unread => {
                         Trace { kind: TraceKind::Raw, bucket_ns: vp.bucket_ns(), t: vec![], y: vec![] }
                     }
-                    _ if !masked.is_empty() => self.rec.view_masked(channel, vp, &masked, breaks, held),
+                    _ if !masked.is_empty() => self.rec.view_masked(channel, vp, masked, breaks, held),
                     _ => self.rec.view(channel, vp, pyr.as_ref(), breaks, held),
                 };
                 let (trace, dashed) =
@@ -873,6 +879,11 @@ impl Opened {
     /// Exact statistics of each channel's samples in `[t0, t1)`; None until the pyramid is built (exact answers wait
     /// for it).
     pub fn stats(&self, channels: &[usize], t0: Timestamp, t1: Timestamp) -> Option<Vec<Stats>> {
+        self.stats_masked(channels, t0, t1, &Mask::default())
+    }
+
+    /// [`Opened::stats`] without `mask`'s samples.
+    pub fn stats_masked(&self, channels: &[usize], t0: Timestamp, t1: Timestamp, mask: &Mask) -> Option<Vec<Stats>> {
         let g = self.loaded.read().unwrap();
         let l = g.as_ref().filter(|l| l.complete)?;
         let (a, b) = (self.rec.lower_bound(t0), self.rec.lower_bound(t1));
@@ -888,12 +899,11 @@ impl Opened {
         let mut ks = vec![chunk_of(a), chunk_of(b - 1)];
         ks.dedup();
         let held = self.hold(channels, &ks, true);
-        let mask = self.mask.read().unwrap().clone();
         let stats = |c: usize, py: &Pyramid, held: &Held| {
             if mask.is_empty() {
                 self.rec.stats(c, py, a, b, held)
             } else {
-                self.rec.stats_masked(c, py, a, b, &mask, held)
+                self.rec.stats_masked(c, py, a, b, mask, held)
             }
         };
         channels.iter().zip(&held).map(|(&c, held)| Some(stats(c, &l.pyramid(c)?, held))).collect()
@@ -902,6 +912,16 @@ impl Opened {
     /// Each channel's sample nearest `t` (the earlier one on ties), as (index, time, shown value). Channels share
     /// their times, so it is the same sample for all of them.
     pub fn values_at(&self, channels: &[usize], t: Timestamp) -> Option<(usize, Timestamp, Vec<f64>)> {
+        self.values_at_masked(channels, t, &Mask::default())
+    }
+
+    /// [`Opened::values_at`] with `mask`'s samples missing (NaN).
+    pub fn values_at_masked(
+        &self,
+        channels: &[usize],
+        t: Timestamp,
+        mask: &Mask,
+    ) -> Option<(usize, Timestamp, Vec<f64>)> {
         let n = self.rec.info().samples;
         if n == 0 {
             return None;
@@ -920,7 +940,7 @@ impl Opened {
             (None, None) => return None,
         };
         let held = self.hold(channels, &[chunk_of(pick)], true);
-        let hidden = self.mask.read().unwrap().hides(pick);
+        let hidden = mask.hides(pick);
         let values = channels
             .iter()
             .zip(&held)
@@ -974,21 +994,33 @@ impl Opened {
         table::select(&q, &read, progress).map(|rows| (first, rows))
     }
 
-    /// Sets what `owner` (a table with Apply to charts) leaves out of every view, statistic and value; `None` takes
-    /// it back. Samples any owner leaves out are missing.
-    pub fn set_mask(&self, owner: u32, mask: Option<Mask>) {
+    /// Sets what table `owner` of the tab `scope` leaves out (Apply to charts); `None` takes it back. A tab's views,
+    /// statistics and values pass [`Opened::mask`] of its scope, so two tabs on the file mask it each their own way.
+    pub fn set_mask(&self, scope: &str, owner: u32, mask: Option<Mask>) {
         let mut masks = self.masks.lock().unwrap();
+        let key = (scope.to_owned(), owner);
         match mask {
-            Some(m) if !m.is_empty() => masks.insert(owner, m),
-            _ => masks.remove(&owner),
+            Some(m) if !m.is_empty() => masks.insert(key, m),
+            _ => masks.remove(&key),
         };
-        let all = masks.values().fold(Mask::default(), |acc, m| acc.union(m));
-        *self.mask.write().unwrap() = Arc::new(all);
+        let all = masks.iter().filter(|((s, _), _)| s == scope).fold(Mask::default(), |acc, (_, m)| acc.union(m));
+        let mut by = self.mask.write().unwrap();
+        if all.is_empty() {
+            by.remove(scope);
+        } else {
+            by.insert(scope.to_owned(), Arc::new(all));
+        }
     }
 
-    /// Everything the owners leave out together.
-    pub fn mask(&self) -> Arc<Mask> {
-        self.mask.read().unwrap().clone()
+    /// Drops the masks of every scope `drop` names (a closed tab's, or every tab's of a closed window).
+    pub fn drop_masks(&self, drop: impl Fn(&str) -> bool) {
+        self.masks.lock().unwrap().retain(|(s, _), _| !drop(s));
+        self.mask.write().unwrap().retain(|s, _| !drop(s));
+    }
+
+    /// What the tables of tab `scope` leave out together (empty for a tab with none).
+    pub fn mask(&self, scope: &str) -> Arc<Mask> {
+        self.mask.read().unwrap().get(scope).cloned().unwrap_or_default()
     }
 
     /// The rows with times in `[t0, t1)` that pass `filters`, as a mask of the others in the file (for Apply to
@@ -1204,14 +1236,14 @@ mod tests {
         let g = o.loaded.read().unwrap();
         let l = g.as_ref();
         let plan = |warm: bool| {
-            let mut p = o.plan(&req, l, Precision::Exact);
+            let mut p = o.plan(&req, l, Precision::Exact, &Mask::default());
             p.warm = warm;
             p
         };
         assert!(plan(false).coarse_pays);
         let held: Vec<Held> = req.channels.iter().map(|_| Held::default()).collect();
-        let cold = o.views_planned(&req, &plan(true), l, Precision::Exact, &held);
-        let warm = o.views_planned(&req, &plan(false), l, Precision::Exact, &held);
+        let cold = o.views_planned(&req, &plan(true), l, Precision::Exact, &held, &Mask::default());
+        let warm = o.views_planned(&req, &plan(false), l, Precision::Exact, &held, &Mask::default());
         assert_eq!(cold.len(), 2);
         for (a, b) in cold.iter().zip(&warm) {
             assert_eq!((a.channel, a.from_pyramid), (b.channel, b.from_pyramid));

@@ -204,8 +204,10 @@ pub fn marks(st: &State, a: &Value) -> Result<Reply, String> {
         .map(|q| runs_in(&q.hits, t0, t1, px, MARKS_MAX))
         .unwrap_or_default();
     let (d, pm) = (sl[0].ds, &sl[0].map);
+    let none = Mask::default();
+    let mask = d.mask(a.get("tab").and_then(Value::as_u64).map(|t| t as u32)).unwrap_or(&none);
     let timed: Vec<(i64, i64)> =
-        d.mask.runs().iter().map(|r| (pm.apply(d.time_at(r.start)), pm.apply(d.time_at(r.end - 1)))).collect();
+        mask.runs().iter().map(|r| (pm.apply(d.time_at(r.start)), pm.apply(d.time_at(r.end - 1)))).collect();
     Ok(Reply::Json(json!({ "hits": text(hits), "excluded": text(runs_in(&timed, t0, t1, px, MARKS_MAX)) })))
 }
 
@@ -215,9 +217,11 @@ fn primary(st: &State, id: u32) -> u32 {
 }
 
 /// `table_mask` (Apply to charts): leaves the rows the filters don't pass out of every chart, statistic and value of
-/// the file (`owner` names the table; a new call replaces its last), over the whole file. `table_unmask` takes it back.
+/// the file that tab `tab` asks for (`owner` names the table; a new call replaces its last), over the whole file.
+/// `table_unmask` takes it back.
 pub fn mask(st: &mut State, a: &Value) -> Result<Reply, String> {
     let id: u32 = arg(a, "file")?;
+    let tab: u32 = arg(a, "tab")?;
     let owner: u32 = arg(a, "owner")?;
     let sl = slots(st, id)?;
     let filters = filters_of(&sl, a)?;
@@ -225,7 +229,7 @@ pub fn mask(st: &mut State, a: &Value) -> Result<Reply, String> {
     if filters.is_empty() {
         drop(sl);
         if let Some(Some(d)) = st.files.get_mut(file) {
-            d.set_mask(owner, None);
+            d.set_mask(tab, owner, None);
         }
         return Ok(Reply::Json(json!({ "matched": 0, "total": 0, "done": true, "hits": 0 })));
     }
@@ -235,17 +239,22 @@ pub fn mask(st: &mut State, a: &Value) -> Result<Reply, String> {
     let excluded = m.excluded() as u64;
     drop(sl);
     let d = st.files.get_mut(file).and_then(|f| f.as_mut()).ok_or("that file is not open")?;
-    d.set_mask(owner, Some(m));
+    d.set_mask(tab, owner, Some(m));
     Ok(done(n as u64 - excluded, n as u64, 0))
 }
 
-/// `table_unmask`: takes back what `table_mask` left out for `owner`.
+/// `table_unmask`: takes back what `table_mask` left out for table `owner` of tab `tab`, or for every table of the tab
+/// without an owner (the tab closed).
 pub fn unmask(st: &mut State, a: &Value) -> Result<Reply, String> {
     let id: u32 = arg(a, "file")?;
-    let owner: u32 = arg(a, "owner")?;
+    let tab: u32 = arg(a, "tab")?;
+    let owner = a.get("owner").and_then(Value::as_u64).map(|o| o as u32);
     let file = primary(st, id) as usize;
     if let Some(Some(d)) = st.files.get_mut(file) {
-        d.set_mask(owner, None);
+        match owner {
+            Some(o) => d.set_mask(tab, o, None),
+            None => d.drop_masks(tab),
+        }
     }
     Ok(Reply::Json(Value::Null))
 }
@@ -512,8 +521,11 @@ mod tests {
         let r = q(&mut st, samples("< 1500"), json!([]), 3, None);
         assert_eq!(r["matched"], 1500, "{r}");
         // and Apply to charts reads it the same way
-        let m =
-            json(&mut st, "table_mask", json!({ "file": 0, "owner": 5, "filters": samples(">= 2000"), "token": 4 }));
+        let m = json(
+            &mut st,
+            "table_mask",
+            json!({ "file": 0, "tab": 1, "owner": 5, "filters": samples(">= 2000"), "token": 4 }),
+        );
         assert_eq!(m["matched"], 1000, "{m}");
     }
 
@@ -532,21 +544,24 @@ mod tests {
         let m = json(
             &mut st,
             "table_mask",
-            json!({ "file": 0, "owner": 5, "filters": [{ "col": "c1", "expr": "1" }], "token": 9 }),
+            json!({ "file": 0, "tab": 1, "owner": 5, "filters": [{ "col": "c1", "expr": "1" }], "token": 9 }),
         );
         assert_eq!(m, json!({ "matched": 1500, "total": 3000, "done": true, "hits": 0 }));
         // a value at a sample left out has none; one kept keeps its value
-        let v = json(&mut st, "values_at", json!({ "file": 0, "channels": [0], "t": "700000000" }));
+        let v = json(&mut st, "values_at", json!({ "file": 0, "tab": 1, "channels": [0], "t": "700000000" }));
         assert_eq!(v[0]["value"], Value::Null);
-        let v = json(&mut st, "values_at", json!({ "file": 0, "channels": [0], "t": "200000000" }));
+        let v = json(&mut st, "values_at", json!({ "file": 0, "tab": 1, "channels": [0], "t": "200000000" }));
         assert_eq!(v[0]["value"], x(200));
-        let s =
-            json(&mut st, "stats", json!({ "file": 0, "channels": [1], "span": { "t0": "0", "t1": "3000000000" } }));
+        let s = json(
+            &mut st,
+            "stats",
+            json!({ "file": 0, "tab": 1, "channels": [1], "span": { "t0": "0", "t1": "3000000000" } }),
+        );
         assert_eq!((s[0]["count"].as_u64(), s[0]["min"].as_f64()), (Some(1500), Some(1.0)), "{s}");
         let mk = json(
             &mut st,
             "table_marks",
-            json!({ "file": 0, "token": null, "t0": "0", "t1": "3000000000", "widthPx": 3000 }),
+            json!({ "file": 0, "tab": 1, "token": null, "t0": "0", "t1": "3000000000", "widthPx": 3000 }),
         );
         assert_eq!(
             mk["excluded"],
@@ -555,22 +570,68 @@ mod tests {
         // the view breaks where the rows are left out: no point of the second half second
         let d = st.files[0].as_ref().unwrap();
         let vp = tlmbench_core::Viewport { t0: 0, t1: 3_000_000_000, width_px: 100, raw_max: 0 };
-        let (tr, _, _) = crate::ops::channel_trace(d, 1, vp, 4.0, false);
+        let (tr, _, _) = crate::ops::channel_trace(d, 1, vp, 4.0, false, d.mask(Some(1)));
         assert!(tr.t.iter().zip(&tr.y).all(|(&t, &y)| y.is_nan() || (t / 500_000_000) % 2 == 0), "{:?}", tr.y);
         // the table's rows still show every sample
         q(&mut st, json!([]), json!([{ "col": "c0" }]), 1, None);
         assert_eq!(page(&mut st, 1, 0, 1).0, 3000);
         // an empty filter takes it back, as Unmask does
-        json(&mut st, "table_unmask", json!({ "file": 0, "owner": 5 }));
-        let v = json(&mut st, "values_at", json!({ "file": 0, "channels": [0], "t": "700000000" }));
+        json(&mut st, "table_unmask", json!({ "file": 0, "tab": 1, "owner": 5 }));
+        let v = json(&mut st, "values_at", json!({ "file": 0, "tab": 1, "channels": [0], "t": "700000000" }));
         assert_eq!(v[0]["value"], x(700));
         json(
             &mut st,
             "table_mask",
-            json!({ "file": 0, "owner": 5, "filters": [{ "col": "c1", "expr": "1" }], "token": 9 }),
+            json!({ "file": 0, "tab": 1, "owner": 5, "filters": [{ "col": "c1", "expr": "1" }], "token": 9 }),
         );
-        json(&mut st, "table_mask", json!({ "file": 0, "owner": 5, "filters": [], "token": 10 }));
-        assert!(st.files[0].as_ref().unwrap().mask.is_empty());
+        json(&mut st, "table_mask", json!({ "file": 0, "tab": 1, "owner": 5, "filters": [], "token": 10 }));
+        assert!(st.files[0].as_ref().unwrap().mask(Some(1)).is_none());
+    }
+
+    #[test]
+    fn each_tab_leaves_out_only_what_its_own_tables_filter() {
+        let mut st = state(3000);
+        let mask = |st: &mut State, tab: u32, owner: u32, expr: &str| {
+            json(
+                st,
+                "table_mask",
+                json!({ "file": 0, "tab": tab, "owner": owner, "filters": [{ "col": "c1", "expr": expr }], "token": 1 }),
+            )
+        };
+        // tab 1 keeps the rows where c1 is 1, tab 2 those where it is 0 (the same table number in each)
+        mask(&mut st, 1, 5, "1");
+        mask(&mut st, 2, 5, "0");
+        let count = |st: &mut State, tab: Option<u32>| {
+            let mut a = json!({ "file": 0, "channels": [1], "span": { "t0": "0", "t1": "3000000000" } });
+            if let Some(t) = tab {
+                a["tab"] = json!(t);
+            }
+            let s = json(st, "stats", a);
+            (s[0]["count"].as_u64(), s[0]["min"].as_f64(), s[0]["max"].as_f64())
+        };
+        assert_eq!(count(&mut st, Some(1)), (Some(1500), Some(1.0), Some(1.0)));
+        assert_eq!(count(&mut st, Some(2)), (Some(1500), Some(0.0), Some(0.0)));
+        // a tab without a mask, or a request naming none, reads every sample
+        assert_eq!(count(&mut st, Some(3)).0, Some(3000));
+        assert_eq!(count(&mut st, None).0, Some(3000));
+        let at = |st: &mut State, tab: u32, t: &str| {
+            json(st, "values_at", json!({ "file": 0, "tab": tab, "channels": [0], "t": t }))[0]["value"].clone()
+        };
+        assert_eq!((at(&mut st, 1, "700000000"), at(&mut st, 2, "700000000")), (Value::Null, json!(x(700))));
+        assert_eq!((at(&mut st, 1, "200000000"), at(&mut st, 2, "200000000")), (json!(x(200)), Value::Null));
+        let d = st.files[0].as_ref().unwrap();
+        let vp = tlmbench_core::Viewport { t0: 0, t1: 3_000_000_000, width_px: 100, raw_max: 0 };
+        let (a, _, _) = crate::ops::channel_trace(d, 1, vp, 4.0, false, d.mask(Some(1)));
+        let (b, _, _) = crate::ops::channel_trace(d, 1, vp, 4.0, false, d.mask(Some(2)));
+        assert!(a.y.iter().all(|y| y.is_nan() || *y == 1.0) && b.y.iter().all(|y| y.is_nan() || *y == 0.0));
+        // taking back tab 1's leaves tab 2's; closing tab 2 drops all of its tables'
+        json(&mut st, "table_unmask", json!({ "file": 0, "tab": 1, "owner": 5 }));
+        assert_eq!(count(&mut st, Some(1)).0, Some(3000));
+        assert_eq!(count(&mut st, Some(2)).0, Some(1500));
+        mask(&mut st, 2, 6, "1");
+        assert_eq!(count(&mut st, Some(2)).0, Some(0), "two tables of a tab leave out what either does");
+        json(&mut st, "table_unmask", json!({ "file": 0, "tab": 2 }));
+        assert_eq!(count(&mut st, Some(2)).0, Some(3000));
     }
 
     #[test]
