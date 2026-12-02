@@ -45,9 +45,9 @@ export async function open(opts = {}) {
   if (opts.setup) await p.addInitScript(([src, arg]) => (0, eval)(`(${src})`)(window.__tlmFake, arg), [opts.setup.toString(), opts.setupArg ?? null]);
   // first-launch settings, once per test: a reload finds what the page saved
   // (frames of the page, such as a sandboxed code widget, have no storage: nothing to seed there)
-  // files opened for the first time open as light starter charts, the app's own default (owner, Dec 2); `appDefaults: true`
-  // says a test relies on that default and seeds nothing else
-  const seed = opts.settings;
+  // files opened for the first time open as light starter charts, the app's own default (owner, Dec 2). A test's page has
+  // saved settings (its own, or none set: not a first launch); `appDefaults: true` seeds only what the test sets
+  const seed = opts.appDefaults ? opts.settings : { ...(opts.settings ?? {}) };
   if (seed) await p.addInitScript((s) => { try { if (!sessionStorage.getItem('tlm.seeded')) { sessionStorage.setItem('tlm.seeded', '1'); localStorage.setItem('tlmbench.settings', s); } } catch { /* no storage here */ } }, JSON.stringify(seed));
   // the page code widgets run in: the app serves it from its own scheme; here the Windows form of its address answers
   await p.addInitScript(() => (window.__tlmWidgetHost = 'http://tlmwidget.localhost/host.html'));
