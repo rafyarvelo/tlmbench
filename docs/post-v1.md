@@ -77,3 +77,11 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   files in it and win over yours, as its other shared kinds do (read-only folders, Share writing only what changed). Per
   import profile and per file were weighed: a profile doesn't tell identical loggers apart, and per file shares nothing.
   Today: set them for the files in front, or derive a renamed copy of the channel for a second set.
+
+- **Whole-column stats and checks from a table (owner, Dec 3).** Today a summary check (`max(x) < 80`, `pct(cond) >= 95`)
+  covers a whole channel, and the Stats panel gives one channel's exact stats at a time. Wanted:
+  - a **summary row** under a table, off until turned on in the table's menu and kept per table. Min, max, mean and std
+    for the whole file or the visible range come at once from the pyramid; over the rows a filter keeps they come on
+    demand (a full read), with blanks and a progress line until each is ready;
+  - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
+  - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
