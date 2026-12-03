@@ -243,8 +243,9 @@ try {
       });
     }, key);
   const snap = () => p.evaluate(() => document.body.innerHTML.replace(/svelte-\w+/g, '').replace(/\s+/g, ' ') + '|' + JSON.stringify(window.__tlmApp.panes()) + '|' + document.documentElement.className + '|' + document.title);
-  // a control that can leave the page as it is, because it is already there (Fit on a fitted view) or only moves a scroll
-  const IDEMPOTENT = /^(b-fit|b-back|m-pan|m-box|treeExpand|treeCollapse|tabsLeft|tabsRight|wstab|pnum|ofnm|evExpand|evCollapse|evGroup|sel[^:]*)::/; // already there (the tab in front, the file already open, nothing to expand), or a native dropdown
+  // a control that can leave the page as it is, because it is already there (Fit on a fitted view) or only moves a scroll;
+  // a pane number and the pane grip only drag (a click leaves the panes as they are; the drags are checked above)
+  const IDEMPOTENT = /^(b-fit|b-back|m-pan|m-box|treeExpand|treeCollapse|tabsLeft|tabsRight|wstab|pnum|pgrip|ofnm|evExpand|evCollapse|evGroup|sel[^:]*)::/; // already there (the tab in front, the file already open, nothing to expand), or a native dropdown
   const BASIC = /^::(Basic|All)$/;
   const disabledWithReason = (h) => h.evaluate((e) => (e.disabled || e.getAttribute('aria-disabled') === 'true') && (e.getAttribute('data-tip') || e.getAttribute('title') || '').length > 3 || (e.disabled && /^(Back|Clear cursors|Go to [AB]|Scroll tabs (left|right))$/.test(e.getAttribute('aria-label') ?? '')));
   const bad_ = [];
