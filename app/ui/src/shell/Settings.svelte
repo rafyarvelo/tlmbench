@@ -439,7 +439,6 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
-  .row,
   .capin {
     width: 64px;
     text-align: right;

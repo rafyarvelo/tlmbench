@@ -28,6 +28,9 @@ run(
     check("Settings' text is all on the type scale", s.length === 0, s);
     const row = await p.$eval('#pluginsRescan', (b) => { const r = b.closest('.urow'); const t = r.querySelector(':scope > span:first-child'); return { text: t.getBoundingClientRect().width, under: b.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 1 }; });
     check("Plugins' sentence keeps its width; the buttons go under it", row.text >= 200 && row.under, row);
+    // a choice's row spans the sidebar, its label on one line (a stray `.row` once shared the cache field's 64 px width)
+    const mode = await p.$eval('[data-set="mode"]', (sel) => { const r = sel.closest('.row'), l = r.querySelector(':scope > span:first-child'); return { row: r.getBoundingClientRect().width, side: r.closest('section').getBoundingClientRect().width, lines: l.getBoundingClientRect().height / parseFloat(getComputedStyle(l).lineHeight) }; });
+    check("Mouse mode's row spans the sidebar, its label on one line", mode.row >= mode.side - 2 && mode.lines < 1.5, mode);
     const cache = await p.$eval('#cacheClear', (b) => b.getBoundingClientRect().top === document.getElementById('cacheOpen').getBoundingClientRect().top);
     check("the cache's two buttons stay side by side", cache);
 
