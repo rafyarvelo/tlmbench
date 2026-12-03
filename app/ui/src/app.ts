@@ -42,6 +42,7 @@ import {
   duplicate,
   fmtCh,
   fmtMeasure,
+  removeChannelsFrom,
   learnDecimals,
   type AxisKey,
   axisKey,
@@ -6021,6 +6022,8 @@ function channelMenu(ch: number, x: number, y: number, pane: number | null = nul
   const name = f.info.channels[ch].name;
   const items: MenuItem[] = [
     { heading: name },
+    // from a chip: take it out of that pane, one click however long the name (owner, Dec 3)
+    ...(pane != null ? [{ label: `Remove from pane ${pane + 1}`, data: { cm: 'rm-pane' }, disabled: viewLocked(), tip: viewLocked() ? 'Unlock to change panes' : undefined, run: () => removeChannelsFrom(pane, [ch]) } as MenuItem, { sep: true } as const] : []),
     ...filesItems(ch, pane),
     { label: 'Move to a category…', meta: groupChannels(f.info.path, f.info.channels).find((g) => g.chs.includes(ch))?.name ?? '', data: { cat: '' }, run: () => categoryDialog([ch], x, y) },
     { label: 'Display…', data: { cm: 'display' }, run: () => openChannelEditor(ch) },
