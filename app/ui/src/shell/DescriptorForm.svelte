@@ -63,12 +63,16 @@
     if (v === 'none') delete p.length;
     else p.length = { offset: p.length?.offset ?? syncLen, type: p.length?.type ?? 'u16', counts: v as 'payload' | 'packet', ...(p.length?.adjust ? { adjust: p.length.adjust } : {}) };
   }
-  const guessTime = () => d.fields.find((f) => /time|^t$|_us$|_ms$|_ns$/i.test(f.name) && !f.type.startsWith('f'))?.name ?? '';
+  // a field named like a time: an integer first; a float (seconds as f64) too, except for a counter, which counts ticks
+  const guessTime = (float = true) => {
+    const named = d.fields.filter((f) => /time|^t$|_us$|_ms$|_ns$|_s$/i.test(f.name));
+    return (named.find((f) => !f.type.startsWith('f')) ?? (float ? named[0] : undefined))?.name ?? '';
+  };
   function setSource(v: string) {
     const keep = timeField ?? guessTime();
     if (v === 'rate') d.time = { source: 'rate', rate_hz: d.time.source === 'rate' ? d.time.rate_hz : 100 };
-    else if (v === 'field') d.time = { source: 'field', field: keep, unit: 'us' };
-    else if (v === 'counter') d.time = { source: 'counter', field: keep, clock_hz: 1e6 };
+    else if (v === 'field') d.time = { source: 'field', field: keep, unit: d.fields.find((f) => f.name === keep)?.type.startsWith('f') ? 's' : 'us' };
+    else if (v === 'counter') d.time = { source: 'counter', field: timeField ?? guessTime(false), clock_hz: 1e6 };
     else d.time = { source: 'index' };
   }
   function rename(f: DField, to: string) {

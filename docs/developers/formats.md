@@ -37,7 +37,7 @@ record_size = 12
 
 [time]
 source = "field"        # rate | field | counter | index
-field = "t"             # an integer field, not a channel
+field = "t"             # a field, not a channel: an integer, or f32/f64 rounded to the nanosecond
 unit = "us"             # ns | us | ms | s
 # source = "rate": rate_hz = 1000.0, t0_ns = ...
 # source = "counter": field = "ticks", clock_hz = 1000000.0, wraps_at = 65536

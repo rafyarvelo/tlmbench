@@ -677,6 +677,39 @@ mod tests {
         assert!((tr.y[3] - 4.0).abs() < 1e-6); // 3000 * 0.001 + 1
     }
 
+    /// A common layout: time as f64 seconds (and f32 in ms), rounded to the nanosecond; a fraction finer than the
+    /// unit keeps it, and time going backwards holds as for an integer field (owner, Dec 3).
+    #[test]
+    fn a_float_time_field_reads_to_the_nanosecond() {
+        let desc = Descriptor::parse(
+            "schema = 1\nrecord_size = 16\n[time]\nsource = \"field\"\nfield = \"t\"\nunit = \"s\"\n\
+             [[fields]]\nname = \"t\"\ntype = \"f64\"\noffset = 0\n[[fields]]\nname = \"v\"\ntype = \"f64\"\noffset = 8\n",
+        )
+        .unwrap();
+        let ts: [f64; 6] = [0.0, 0.001, 0.0015, 2.5e-9, 1.25, 1.000_000_001];
+        let f = file(&desc, ts.iter().enumerate().map(|(i, t)| [t.to_le_bytes(), (i as f64).to_le_bytes()].concat()));
+        assert_eq!(f.info().time, TimeSource::Column { name: "t".into() });
+        let times = f.with_times(|t| (0..t.len()).map(|i| t.at(i)).collect::<Vec<_>>());
+        // 2.5e-9 s went back after 1.5 ms: held there; 1.000000001 s after 1.25 s too
+        assert_eq!(times, [0, 1_000_000, 1_500_000, 1_500_000, 1_250_000_000, 1_250_000_000]);
+        assert!(f.info().notes.iter().any(|n| n.contains("back")), "{:?}", f.info().notes);
+
+        let ms = Descriptor::parse(
+            "schema = 1\nendian = \"big\"\nrecord_size = 8\n[time]\nsource = \"field\"\nfield = \"t\"\nunit = \"ms\"\n\
+             [[fields]]\nname = \"t\"\ntype = \"f32\"\noffset = 0\n[[fields]]\nname = \"v\"\ntype = \"f32\"\noffset = 4\n",
+        )
+        .unwrap();
+        let f = file(&ms, (0..4).map(|i| [(i as f32 * 0.25).to_be_bytes(), 1f32.to_be_bytes()].concat()));
+        assert_eq!(f.with_times(|t| (0..t.len()).map(|i| t.at(i)).collect::<Vec<_>>()), [0, 250_000, 500_000, 750_000]);
+        assert_eq!(f.info().t_last, Some(750_000));
+
+        // a counter counts ticks: a float one is refused
+        let counter = "schema = 1\nrecord_size = 16\n[time]\nsource = \"counter\"\nfield = \"t\"\nclock_hz = 1000.0\n\
+                       [[fields]]\nname = \"t\"\ntype = \"f64\"\noffset = 0\n[[fields]]\nname = \"v\"\ntype = \"f64\"\noffset = 8\n";
+        let e = Descriptor::parse(counter).unwrap_err().to_string();
+        assert!(e.contains("counter must be an integer"), "{e}");
+    }
+
     #[test]
     fn pyramid_views_and_stats_of_a_strided_scaled_field() {
         let mut v = field("v", DType::I16, 2);

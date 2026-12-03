@@ -18,6 +18,17 @@ pub(crate) fn packets_of(desc: &Descriptor) -> &Packets {
     desc.packets.as_ref().expect("a packet file's descriptor has [packets]")
 }
 
+/// A time field at the start of `b` in nanoseconds, `scale_ns` to a unit: an integer scaled, or a float rounded to the
+/// nanosecond (out of range saturates, NaN reads as 0).
+#[allow(dead_code)] // the browser build (crates/web) includes this file but reads packet times its own way
+pub(crate) fn read_time_ns(b: &[u8], dtype: DType, bits: Option<Bits>, big: bool, scale_ns: i64) -> i64 {
+    match dtype {
+        DType::F32 => (decode::<f32>(big, None, b) as f64 * scale_ns as f64).round() as i64,
+        DType::F64 => (decode::<f64>(big, None, b) * scale_ns as f64).round() as i64,
+        _ => read_bits(b, dtype, bits, big).saturating_mul(scale_ns),
+    }
+}
+
 /// An integer field of `dtype` at the start of `b`, as i64.
 pub(crate) fn read_int(b: &[u8], dtype: DType, big: bool) -> i64 {
     read_bits(b, dtype, None, big)

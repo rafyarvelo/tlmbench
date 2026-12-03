@@ -105,7 +105,8 @@ impl<V: Pod> Samples for Strided<'_, V> {
     }
 }
 
-/// Sample times from an integer field of every record, scaled to nanoseconds.
+/// Sample times from a field of every record, scaled to nanoseconds: an integer, or a float rounded to the nanosecond
+/// (NaN reads as 0, so it holds at the time before it, as time going backwards does).
 #[derive(Debug)]
 pub(crate) struct FieldTimes<'a> {
     pub records: &'a [u8],
@@ -138,7 +139,9 @@ impl FieldTimes<'_> {
             DType::U16 => read!(u16),
             DType::U32 => read!(u32),
             DType::U64 => read!(u64),
-            DType::F32 | DType::F64 => unreachable!("validated: time fields are integers"),
+            DType::F32 | DType::F64 => {
+                unreachable!("validated: a counter is an integer; a float time field reads in `at`")
+            }
         }
     }
 }
@@ -150,7 +153,20 @@ impl Times for FieldTimes<'_> {
 
     #[inline]
     fn at(&self, i: usize) -> Timestamp {
-        clamp(self.plateaus, i, self.t0_ns.saturating_add(self.raw(i).saturating_mul(self.scale_ns)))
+        let ns = match self.dtype {
+            DType::F32 | DType::F64 => {
+                let b = &self.records[i * self.stride + self.offset..];
+                let v = if self.dtype == DType::F32 {
+                    decode::<f32>(self.big_endian, None, b) as f64
+                } else {
+                    decode::<f64>(self.big_endian, None, b)
+                };
+                // `as` saturates out-of-range values and reads NaN as 0
+                (v * self.scale_ns as f64).round() as i64
+            }
+            _ => self.raw(i).saturating_mul(self.scale_ns),
+        };
+        clamp(self.plateaus, i, self.t0_ns.saturating_add(ns))
     }
 
     fn lower_bound(&self, t: Timestamp) -> usize {

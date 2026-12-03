@@ -99,8 +99,10 @@ fn times(d: &Descriptor, recs: &[&[u8]]) -> Vec<Option<f64>> {
             let f = field(name);
             recs.iter()
                 .map(|r| {
-                    let raw = raw_time(r, f?, big)?;
-                    Some((*t0_ns as f64 + raw as f64 * unit.ns() as f64) / 1e9)
+                    // a float time field keeps its fraction (seconds as f64)
+                    let raw = value(r, &Field { scale: 1.0, value_offset: 0.0, ..f?.clone() }, big)?;
+                    let raw = if f?.dtype.is_float() { raw } else { raw.trunc() };
+                    Some((*t0_ns as f64 + raw * unit.ns() as f64) / 1e9)
                 })
                 .collect()
         }
@@ -295,6 +297,19 @@ checksum = "crc16-ccitt"
         let mut d = Descriptor::parse(ESC).unwrap();
         d.packets.as_mut().unwrap().sync = Some("XYZ".into());
         assert!(preview(&[], &d).problem.unwrap().contains("hex"));
+    }
+
+    #[test]
+    fn a_float_time_field_shows_its_fraction() {
+        let d = Descriptor::parse(
+            "schema = 1\nrecord_size = 16\n[time]\nsource = \"field\"\nfield = \"t\"\nunit = \"s\"\n\
+             [[fields]]\nname = \"t\"\ntype = \"f64\"\noffset = 0\n[[fields]]\nname = \"v\"\ntype = \"f64\"\noffset = 8\n",
+        )
+        .unwrap();
+        let data: Vec<u8> =
+            [0.0f64, 0.25, 1.5].iter().flat_map(|t| [t.to_le_bytes(), 7f64.to_le_bytes()].concat()).collect();
+        let times: Vec<_> = preview(&data, &d).rows.iter().map(|r| r.time).collect();
+        assert_eq!(times, [Some(0.0), Some(0.25), Some(1.5)]);
     }
 
     #[test]

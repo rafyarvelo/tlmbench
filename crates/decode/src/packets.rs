@@ -34,7 +34,9 @@ use crate::strided::{Ordering, Pod, clamp, decode, wrapped};
 
 // framing, checksums and decompression are in `packets_core.rs` (the browser-only page includes it as source)
 pub use crate::packets_core::{StreamFraming, StreamPacket, checksum, decompress, frame_stream, packet_records_of};
-pub(crate) use crate::packets_core::{frame, frame_packet, head_packets, packet_records, packets_of, read_bits};
+pub(crate) use crate::packets_core::{
+    frame, frame_packet, head_packets, packet_records, packets_of, read_bits, read_time_ns,
+};
 
 const INDEX_VERSION: u32 = 2;
 /// Decoded packets kept for reads outside decoded chunks.
@@ -258,11 +260,23 @@ impl PacketFile {
     /// The time of each record in `recs` (records as read, the first being record `first` of the file), when time
     /// is a field or a counter.
     fn times_of(&self, recs: &[u8], first: usize) -> Vec<Timestamp> {
+        if let TimeSpec::Field { field, unit, t0_ns } = &self.desc.time {
+            // an integer or a float (seconds as f64), to the nanosecond
+            let f = self.desc.fields.iter().find(|f| &f.name == field).expect("validated");
+            let (off, big, scale) = (f.offset as usize, self.big(), unit.ns());
+            return recs
+                .chunks_exact(self.stride())
+                .enumerate()
+                .map(|(j, r)| {
+                    clamp(
+                        &self.plateaus,
+                        first + j,
+                        t0_ns.saturating_add(read_time_ns(&r[off..], f.dtype, f.bits, big, scale)),
+                    )
+                })
+                .collect();
+        }
         let (field, convert): (&String, ToTime) = match &self.desc.time {
-            TimeSpec::Field { field, unit, t0_ns } => {
-                let (scale, t0) = (unit.ns(), *t0_ns);
-                (field, Box::new(move |raw, i| clamp(&self.plateaus, i, t0.saturating_add(raw.saturating_mul(scale)))))
-            }
             TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns } => {
                 let f = self.desc.fields.iter().find(|f| &f.name == field).expect("validated");
                 let range = counter_range(f, *wraps_at).expect("validated");

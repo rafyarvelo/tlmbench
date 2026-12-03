@@ -17,7 +17,7 @@
 //!
 //! [time]
 //! source = "field"       # rate | field | counter | index
-//! field = "t"            # an integer field, not a channel
+//! field = "t"            # a field, not a channel: an integer, or f32/f64 (rounded to the nanosecond)
 //! unit = "us"            # ns | us | ms | s
 //! # source = "rate": rate_hz = 1000.0, t0_ns = 1793491200000000000
 //! # source = "counter": field = "ticks", clock_hz = 1000000.0, wraps_at = 65536 (default: 2^bits of the field)
@@ -688,7 +688,10 @@ fn validate_layout(
         TimeSpec::Field { field, .. } | TimeSpec::Counter { field, .. } => {
             match fields.iter().find(|f| &f.name == field) {
                 None => bad(format!("time.field {field:?} is not one of the fields")),
-                Some(f) if f.dtype.is_float() => bad(format!("time.field {field:?} must be an integer type")),
+                // a time field may be a float (seconds as f64 is common); a counter wraps, so it counts in integers
+                Some(f) if f.dtype.is_float() && matches!(time, TimeSpec::Counter { .. }) => {
+                    bad(format!("time.field {field:?} counts ticks: a counter must be an integer type"))
+                }
                 Some(_) if fields.len() == 1 => bad("the only field is the time field: no channels".into()),
                 Some(f) => match time {
                     TimeSpec::Counter { clock_hz, .. } if !(clock_hz.is_finite() && *clock_hz > 0.0) => {
@@ -1033,7 +1036,6 @@ mod tests {
         let cases = [
             ("offset = 8", "offset = 15", "runs past"),
             ("record_size = 16", "record_size = 0", "record_size"),
-            ("type = \"u64\"", "type = \"f64\"", "integer"),
             ("field = \"t\"", "field = \"nope\"", "not one of the fields"),
             ("schema = 1", "schema = 2", "schema 2"),
             ("scale = 0.001", "scale = 0.0", "scale"),

@@ -335,3 +335,9 @@ deleted at the release tag (R8).
   and leaves out the primary's samples only. The filter and Apply are saved with the tab's layout, as before. The design's
   Filters table already says "This tab's view"; its Tabs line ("Each keeps its own panes, sort and filters") could add
   "and what Apply to charts leaves out".
+
+- **Dec 3: a descriptor's time field may be a float** (owner: f64 seconds is a common format). `source = "field"` now
+  takes f32 or f64 as well as an integer, read in its `unit` and rounded to the nanosecond (NaN reads as 0 and holds, like
+  time going backwards); a counter stays an integer. The form offers a float field named like a time and picks seconds
+  for it. Design line 132 ("time from a rate, an integer field (ns, µs, ms or s)") should read "a field (an integer, or
+  f32/f64 rounded to the nanosecond)".
