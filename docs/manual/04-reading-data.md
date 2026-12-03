@@ -61,7 +61,7 @@ Or, in any mode, point at a plot and press A or B. Over a table row, A and B pla
 
 Open **Measure** from the rail (⌥⌘B / Ctrl+Alt+B). It has two panels, which you can collapse or move to the other side.
 
-**Cursors panel.** Tiles for **A**, **B**, **Δt** and **1 / Δt** (the frequency of that interval), then a table with each plotted channel's value at A, at B, and the difference **Δ**. With no cursors it says how to place them.
+**Cursors panel.** Tiles for **A**, **B**, **Δt** and **1 / Δt** (the frequency of that interval), then a table with each plotted channel's value at A, at B, and the difference **Δ**. With no cursors it says how to place them. A name cut short shows in full when you point at it. Drag a column's right edge to set its width, or the line under the table to set how tall it is. Its rows scroll under the header, so the Stats panel stays in view with many channels. Both are kept; double-click either edge to put it back.
 
 **Stats panel.** The title says what it covers: **Stats · between cursors** with both cursors, or **Stats · visible range** without. Pick a channel in the drop-down. It shows **Samples**, **Min**, **Max**, **Mean**, **RMS**, **Std dev**, and for a channel with gaps, **Missing** and **Missing for**. The stats are exact over the range, computed in the core; while a file is still being read the panel says so and shows a percentage.
 

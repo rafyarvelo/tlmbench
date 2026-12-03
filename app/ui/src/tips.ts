@@ -30,8 +30,12 @@ function hide(): void {
 function show(target: HTMLElement): void {
   const full = target.dataset.tip ?? '';
   if (!full || settings.tooltips === 'off') return;
+  // a tip that holds content, not a lesson (a name cut short by its column): shown in full, only while the text is cut,
+  // and never retired
+  const keep = target.dataset.tipKeep != null;
+  if (keep && target.scrollWidth <= target.clientWidth) return;
   let text = full;
-  if (settings.tooltips === 'short') {
+  if (settings.tooltips === 'short' && !keep) {
     if ((settings.tipsSeen[full] ?? 0) >= USES) return;
     text = shortTip(full);
     settings.tipsSeen[full] = (settings.tipsSeen[full] ?? 0) + 1;

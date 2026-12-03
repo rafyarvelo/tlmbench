@@ -24,6 +24,8 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `linkCursors` | `boolean` | `false` | And the cursors A and B. |
 | `leftWidth` | `number` | `300` |  |
 | `measureWidth` | `number` | `260` |  |
+| `measureCols` | `number[]` | `[]` |  |
+| `measureRowsH` | `number` | `0` |  |
 | `panelsClosed` | `string[]` | `[]` |  |
 | `timeFormat` | `TimeFormat` | `'auto'` | How times read (axes, readouts, tables, cursors), their decimals ('auto' or 0–6), and which charts label the time axis. |
 | `timeDecimals` | `string` | `'auto'` |  |

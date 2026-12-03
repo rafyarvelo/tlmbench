@@ -1728,7 +1728,9 @@ async function refreshMeasure(): Promise<void> {
     ? chans
         .map((ch) => {
           const [ya, yb] = [val(va, ch), val(vb, ch)];
-          return `<tr data-mrow="${ch}"><td><span class="sw8" style="background:${colorOf(ch)}"></span>${esc(f.info.channels[ch].name)}</td><td>${fv(ch, ya)}</td><td>${fv(ch, yb)}</td><td>${ya != null && yb != null ? fm(ch, yb - ya) : '—'}</td></tr>`;
+          const info = f.info.channels[ch];
+          const full = esc(info.name + (info.unit ? ` (${info.unit})` : ''));
+          return `<tr data-mrow="${ch}"><td data-tip="${full}" data-tip-keep><span class="sw8" style="background:${colorOf(ch)}"></span>${esc(info.name)}</td><td>${fv(ch, ya)}</td><td>${fv(ch, yb)}</td><td>${ya != null && yb != null ? fm(ch, yb - ya) : '—'}</td></tr>`;
         })
         .join('')
     : `<tr><td colspan="4" class="mnote">Plot a channel to read values here.</td></tr>`;
@@ -1757,17 +1759,86 @@ async function refreshMeasure(): Promise<void> {
   fillMeasure(
     (state.A == null && state.B == null ? `<p class="mnote howto">Place cursors A and B: press C, then click a chart twice, or press A and B with the pointer over a chart.</p>` : '') +
       `<div class="mtiles">${tile('A', state.A != null ? readoutTime(state.A, span) : '—')}${tile('B', state.B != null ? readoutTime(state.B, span) : '—')}${tile('Δt', dt != null ? duration(dt) : '—', true)}${tile('1 / Δt', dt ? frequency(1e9 / Math.abs(dt)) : '—')}</div>` +
-      `<table class="mtab"><thead><tr><th>Channel</th><th>A</th><th>B</th><th>Δ</th></tr></thead><tbody>${rowsHtml}</tbody></table>`,
+      measureTable(rowsHtml),
     (chans.length ? `<div class="mpick">${pick}</div>` : '') + statsBody,
   );
 }
 
-/** Measure's panels' bodies, in whichever sidebar they sit (absent while their sidebar is closed). */
+/** Measure's Cursors table: its columns at the widths dragged to (Settings keeps them; none dragged, they fit the panel),
+ * each with a grip on its right edge, and its rows scrolling under a fixed header in a box whose bottom grip sets its
+ * height, so the stats below stay in view with many channels (owner, Dec 3). */
+function measureTable(rows: string): string {
+  const w = settings.measureCols.length === 4 ? settings.measureCols : null;
+  const cols = w ? `<colgroup>${w.map((px) => `<col style="width:${px}px">`).join('')}</colgroup>` : '';
+  const grip = (k: number) => `<span class="mcolgrip" data-mcol="${k}" role="separator" aria-orientation="vertical" aria-label="Column width" data-tip="Drag to set this column's width; double-click to fit the columns again"></span>`;
+  const head = ['Channel', 'A', 'B', 'Δ'].map((h, k) => `<th>${h}${grip(k)}</th>`).join('');
+  const h = settings.measureRowsH ? ` style="max-height:${settings.measureRowsH}px"` : '';
+  return (
+    `<div class="mtwrap" data-mtwrap${h}><table class="mtab${w ? ' fixed' : ''}">${cols}<thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>` +
+    `<div class="mhgrip" data-mhgrip role="separator" aria-orientation="horizontal" aria-label="Height of the channel rows" data-tip="Drag to set how tall the channel rows are; double-click for the default"></div>`
+  );
+}
+
+/** Measure's panels' bodies, in whichever sidebar they sit (absent while their sidebar is closed). The rows keep their
+ * scroll as the cursors move (the body is drawn again each time). */
 function fillMeasure(cur: string, stats: string): void {
   const [c, s] = [document.getElementById('mpCur'), document.getElementById('mpStats')];
-  if (c) c.innerHTML = cur;
+  if (c) {
+    const top = c.querySelector<HTMLElement>('[data-mtwrap]')?.scrollTop ?? 0;
+    c.innerHTML = cur;
+    const wrap = c.querySelector<HTMLElement>('[data-mtwrap]');
+    if (wrap) wrap.scrollTop = top;
+  }
   if (s) s.innerHTML = stats;
 }
+
+// Measure's table: drag a column's right edge to set its width, the bottom grip to set how tall the rows are; a
+// double-click puts either back. Widths and height are settings, so the table comes back as it was.
+document.addEventListener('pointerdown', (e) => {
+  const t = e.target as HTMLElement;
+  const col = t.closest<HTMLElement>('#mpCur [data-mcol]');
+  const hg = t.closest<HTMLElement>('#mpCur [data-mhgrip]');
+  if (!col && !hg) return;
+  e.preventDefault();
+  const x0 = e.clientX, y0 = e.clientY;
+  const table = document.querySelector<HTMLTableElement>('#mpCur .mtab');
+  const wrap = document.querySelector<HTMLElement>('#mpCur [data-mtwrap]');
+  if (!table || !wrap) return;
+  const k = col ? Number(col.dataset.mcol) : -1;
+  const widths = [...table.querySelectorAll('thead th')].map((th) => Math.round(th.getBoundingClientRect().width));
+  const h0 = wrap.getBoundingClientRect().height;
+  // the drag sizes the table on the page; the setting is written once, on release
+  if (col && !table.querySelector('colgroup')) {
+    table.insertAdjacentHTML('afterbegin', `<colgroup>${widths.map((px) => `<col style="width:${px}px">`).join('')}</colgroup>`);
+    table.classList.add('fixed');
+  }
+  const w = [...widths];
+  let h = h0;
+  const move = (ev: PointerEvent) => {
+    if (col) {
+      w[k] = Math.max(32, Math.round(widths[k] + ev.clientX - x0));
+      (table.querySelectorAll<HTMLElement>('col')[k] as HTMLElement).style.width = `${w[k]}px`;
+    } else {
+      h = Math.max(48, Math.round(h0 + ev.clientY - y0));
+      wrap.style.maxHeight = `${h}px`;
+    }
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    if (col) setSetting('measureCols', w);
+    else setSetting('measureRowsH', h);
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+});
+document.addEventListener('dblclick', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest('#mpCur [data-mcol]')) setSetting('measureCols', []);
+  else if (t.closest('#mpCur [data-mhgrip]')) setSetting('measureRowsH', 0);
+  else return;
+  void refreshMeasure();
+});
 /** Measure shows somewhere: one of its panels is open in a sidebar that's shown. */
 const measureOpen = () => [...document.querySelectorAll<HTMLElement>('#mpCur, #mpStats')].some((e) => !e.hidden && !!e.offsetParent);
 

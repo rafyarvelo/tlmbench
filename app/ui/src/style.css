@@ -655,19 +655,57 @@ input.sel {
   font-size: 12px;
 }
 
+/* the Cursors table's rows scroll under a fixed header, about eight rows high unless its bottom grip set a height */
+.mtwrap {
+  max-height: 208px;
+  overflow: auto;
+}
+
 .mtab {
   width: 100%;
-  margin-bottom: 12px;
   border-collapse: collapse;
   font-size: 12px;
 }
 
+/* columns at widths a grip set: each keeps its width, and a name or number that won't fit ends in "…" */
+.mtab.fixed {
+  table-layout: fixed;
+}
+
 .mtab th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   padding: 2px 0 4px;
+  background: var(--surface);
   color: var(--fg-muted);
   font-size: 11px;
   font-weight: 500;
   text-align: right;
+}
+
+/* inside its header cell: the next cell (sticky, painted after it) would cover a grip that stuck out */
+.mcolgrip {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.mtab thead:hover .mcolgrip {
+  border-right: 1px solid var(--border);
+}
+
+.mhgrip {
+  height: 6px;
+  margin-bottom: 8px;
+  cursor: row-resize;
+}
+
+.mhgrip:hover {
+  border-bottom: 2px solid var(--border);
 }
 
 .mtab th:first-child,
@@ -682,8 +720,16 @@ input.sel {
   text-align: right;
 }
 
+.mtab.fixed td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* fitted to the panel: the numbers take what they need, the name the rest (cut with "…") */
 .mtab td:first-child {
-  max-width: 90px;
+  width: 100%;
+  max-width: 0;
   overflow: hidden;
   font: 12px var(--font-ui);
   text-overflow: ellipsis;
@@ -1285,5 +1331,14 @@ body.viewer [data-cattach] {
   color: var(--fg);
   border: 1px solid var(--border);
   font: 12px var(--font-ui);
+  white-space: nowrap;
+}
+
+.mtab.fixed td:first-child {
+  width: auto;
+  max-width: none;
+}
+
+.mtab td:not(:first-child) {
   white-space: nowrap;
 }
