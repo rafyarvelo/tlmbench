@@ -878,7 +878,8 @@ fn known_in_order(dir: &std::path::Path, cache_root: &std::path::Path) -> Vec<Kn
 
 /// The descriptor for a file, found by the `files = [...]` patterns of the descriptors in the folder's
 /// `.tlmbench/decoders/` and then in the app cache's `decoders/` (`cache_root`): the first match in name order,
-/// the folder's before the cache's. A descriptor that doesn't parse is skipped.
+/// the folder's before the cache's, except that your copy of a folder's descriptor (the same id) wins over it. A
+/// descriptor that doesn't parse is skipped.
 pub fn discover(path: &std::path::Path, cache_root: &std::path::Path) -> Option<std::path::PathBuf> {
     let name = path.file_name()?.to_str()?;
     known(path.parent()?, cache_root)
@@ -932,6 +933,27 @@ pub fn save(d: &Descriptor, replace: Option<&str>, cache_root: &std::path::Path)
     Ok(Known { id, path, shared: false, descriptor: d.clone() })
 }
 
+/// Save on a folder's shared descriptor (`over`, its file): writes `d` to the app cache's `decoders/<id>.toml`, the
+/// shared one's id, so it is your copy of it and opens its files from then on ([`known`]); the folder's file is not
+/// touched (nothing is written beside the data but by Share). A `d` the same as the folder's keeps no copy (one there
+/// is removed): the folder's opens the files, and later changes to it are seen.
+pub fn save_as(d: &Descriptor, over: &std::path::Path, cache_root: &std::path::Path) -> Result<Known> {
+    d.validate()?;
+    let id = over.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    if id.is_empty() || id.starts_with('.') || over.extension().is_none_or(|x| x != "toml") {
+        return Err(Error::Descriptor(format!("{} isn't a descriptor file", over.display())));
+    }
+    let dir = cache_root.join("decoders");
+    let path = dir.join(format!("{id}.toml"));
+    if Descriptor::load(over).is_ok_and(|f| &f == d) {
+        let _ = std::fs::remove_file(&path);
+        return Ok(Known { id, path: over.to_owned(), shared: true, descriptor: d.clone() });
+    }
+    std::fs::create_dir_all(&dir).map_err(crate::error::io_err(&dir))?;
+    std::fs::write(&path, d.to_toml()).map_err(crate::error::io_err(&path))?;
+    Ok(Known { id, path, shared: false, descriptor: d.clone() })
+}
+
 /// The slug of the name inside descriptor file `id` in `dir`.
 fn slug_of_file(dir: &std::path::Path, id: &str) -> Option<String> {
     let d = Descriptor::load(&dir.join(format!("{id}.toml"))).ok()?;
@@ -941,11 +963,32 @@ fn slug_of_file(dir: &std::path::Path, id: &str) -> Option<String> {
 /// Share…: writes `d` to `folder/.tlmbench/decoders/<name>.toml` so everyone with the folder decodes its files the
 /// same way. Only ever called for a user's action; returns the file written.
 pub fn share(d: &Descriptor, folder: &std::path::Path) -> Result<std::path::PathBuf> {
+    share_as(d, folder, None, None)
+}
+
+/// Share… of a descriptor the folder has already (`id`, its file's name): writes over the folder's
+/// `.tlmbench/decoders/<id>.toml` rather than beside it, so the edit is what everyone with the folder reads. Your copy
+/// of it in the app cache (`cache_root`), now the same as the folder's, is removed: the folder's opens the files again
+/// (also for a descriptor shared for the first time, under its name).
+pub fn share_as(
+    d: &Descriptor,
+    folder: &std::path::Path,
+    id: Option<&str>,
+    cache_root: Option<&std::path::Path>,
+) -> Result<std::path::PathBuf> {
     d.validate()?;
     let dir = folder.join(".tlmbench").join("decoders");
     std::fs::create_dir_all(&dir).map_err(crate::error::io_err(&dir))?;
-    let path = dir.join(format!("{}.toml", slug(d.name.as_deref().unwrap_or(""))));
+    let bare = id.filter(|i| !i.is_empty() && !i.contains(['/', '\\']) && !i.starts_with('.'));
+    let name = bare.map_or_else(|| slug(d.name.as_deref().unwrap_or("")), str::to_owned);
+    let path = dir.join(format!("{name}.toml"));
     std::fs::write(&path, d.to_toml()).map_err(crate::error::io_err(&path))?;
+    if let Some(root) = cache_root {
+        let own = root.join("decoders").join(format!("{name}.toml"));
+        if Descriptor::load(&own).is_ok_and(|o| &o == d) {
+            let _ = std::fs::remove_file(own);
+        }
+    }
     Ok(path)
 }
 
@@ -1019,6 +1062,44 @@ mod tests {
     }
 
     #[test]
+    fn your_copy_of_a_folders_descriptor_wins_until_you_share_it() {
+        // owner, Dec 3: an edit to a folder's descriptor (the time switched to a fixed rate) didn't stick: Save wrote a
+        // copy under another name to the cache, and the folder's, found first, kept opening the file
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("rec");
+        let (local, cache) = (data.join(".tlmbench/decoders"), tmp.path().join("cache"));
+        std::fs::create_dir_all(&local).unwrap();
+        let folders = EXAMPLE.replacen("endian", "files = [\"*.bin\"]\nendian", 1);
+        std::fs::write(local.join("bench.toml"), &folders).unwrap();
+        let file = data.join("run.bin");
+        assert_eq!(discover(&file, &cache), Some(local.join("bench.toml")));
+        let mut edited = Descriptor::parse(&folders).unwrap();
+        edited.time = TimeSpec::Rate { rate_hz: 50.0, t0_ns: 0 };
+        edited.fields.retain(|f| f.name != "t");
+        let unchanged = Descriptor::parse(&folders).unwrap();
+        let same = save_as(&unchanged, &local.join("bench.toml"), &cache).unwrap();
+        assert!(same.shared && !cache.join("decoders/bench.toml").exists(), "no copy of an unchanged one");
+        let own = save_as(&edited, &local.join("bench.toml"), &cache).unwrap();
+        assert_eq!(own.path, cache.join("decoders/bench.toml"));
+        assert_eq!(std::fs::read_to_string(local.join("bench.toml")).unwrap(), folders, "the folder's is untouched");
+        assert_eq!(discover(&file, &cache), Some(own.path.clone()), "yours opens the file");
+        let k = known(&data, &cache);
+        assert_eq!(
+            k.iter().map(|k| (k.id.as_str(), k.shared)).collect::<Vec<_>>(),
+            [("bench", false), ("bench", true)]
+        );
+        assert!(matches!(k[0].descriptor.time, TimeSpec::Rate { .. }), "reopening the form shows the edit");
+        // Share writes over the folder's file (not beside it) and your copy, now the same, goes
+        let out = share_as(&edited, &data, Some("bench"), Some(&cache)).unwrap();
+        assert_eq!(out, local.join("bench.toml"));
+        assert!(!own.path.exists());
+        assert_eq!(std::fs::read_dir(&local).unwrap().count(), 1);
+        assert_eq!(discover(&file, &cache), Some(local.join("bench.toml")));
+        assert!(matches!(Descriptor::load(&out).unwrap().time, TimeSpec::Rate { .. }));
+        assert!(save_as(&edited, &local.join("bench.txt"), &cache).is_err());
+    }
+
+    #[test]
     fn descriptors_are_saved_to_the_cache_and_shared_to_the_folder() {
         let tmp = tempfile::tempdir().unwrap();
         let (data, cache) = (tmp.path().join("rec"), tmp.path().join("cache"));
@@ -1044,8 +1125,9 @@ mod tests {
         assert!(!cache.join("decoders/bench-logger.toml").exists());
         // only share() writes into the folder, and it's found there before the cache's
         assert!(!data.join(".tlmbench").exists());
-        let shared = share(&edited, &data).unwrap();
+        let shared = share_as(&edited, &data, None, Some(&cache)).unwrap();
         assert_eq!(shared, data.join(".tlmbench/decoders/renamed.toml"));
+        assert!(!cache.join("decoders/renamed.toml").exists(), "your copy, the same, gives way to the folder's");
         let k = known(&data, &cache);
         assert_eq!((k[0].shared, k[0].id.as_str()), (true, "renamed"));
         assert_eq!(discover(&data.join("x.bin"), &cache), Some(shared));

@@ -23,7 +23,11 @@
   const stride = $derived(pv && pv.stride > 0 ? pv.stride : Math.max(1, pd.record_size + (pd.packets?.header_size ?? 0)));
   const hexRowLen = $derived(Math.max(16, Math.min(32, stride)));
   const syncLen = $derived(hexLen(d.packets?.sync));
-  const file = $derived(`.tlmbench/decoders/${(d.name || 'decoder').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'decoder'}.toml`);
+  /** Which version the form shows: your copy of a folder's descriptor (the same id), or the folder's own. */
+  const picked = $derived(dsc.known.find((k) => k.path === dsc.pick));
+  const folders = $derived(picked && dsc.known.find((k) => k.shared && k.id === picked.id));
+  const yours = $derived(folders && dsc.known.find((k) => !k.shared && k.id === folders.id));
+  const file = $derived(folders ? `.tlmbench/decoders/${folders.id}.toml` : `.tlmbench/decoders/${(d.name || 'decoder').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'decoder'}.toml`);
   const folderOk = $derived(!!settings.folder && dsc.path.startsWith(settings.folder));
 
   // the preview follows every edit a moment after the last one
@@ -137,6 +141,9 @@
         <label class="lvf"><span>Name</span><input class="sel" id="dscName" value={d.name} onchange={(e) => (d.name = e.currentTarget.value.trim())} autocomplete="off" spellcheck="false" /></label>
         <label class="lvf"><span>Use for files named</span><input class="sel" id="dscFiles" value={d.files.join(', ')} onchange={(e) => (d.files = e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean))} autocomplete="off" spellcheck="false" /><small>* matches any text; separate patterns with commas</small></label>
       </div>
+      {#if folders && picked && !picked.shared}<p class="lvnote" id="dscWhich" data-which="yours">Your copy: it opens these files. The folder's {folders.id}.toml is unchanged until you Share. <button class="linkbtn" id="dscWhichGo" onclick={() => actions.dscPick(folders.path)}>Show the folder's</button></p>
+      {:else if folders && yours}<p class="lvnote" id="dscWhich" data-which="folder">The folder's version. Your copy opens these files; Save makes this your copy. <button class="linkbtn" id="dscWhichGo" onclick={() => actions.dscPick(yours.path)}>Show yours</button></p>
+      {:else if folders}<p class="lvnote" id="dscWhich" data-which="folder">The folder's descriptor. Save keeps your own copy; the folder's is unchanged until you Share.</p>{/if}
       {#if typed}<p class="lvnote warn" id="dscTyped">This descriptor has packet types: each opens as its own recording. The form leaves them as they are; edit the TOML file to change them.</p>{/if}
 
       <h4>Framing</h4>
@@ -245,7 +252,7 @@
     {#if dsc.error}<p class="lverr" id="dscFail">{dsc.error}</p>{/if}
     {#if dsc.confirmShare}
       <div class="dscshare" id="dscShareAsk">
-        <span>Write <code>{file}</code> next to the data? Everyone with the folder (or its git repository) decodes these files the same way.</span>
+        <span>{folders ? 'Write over' : 'Write'} <code>{file}</code> next to the data? Everyone with the folder (or its git repository) decodes these files the same way.</span>
         <button class="tbtn" id="dscShareGo" onclick={actions.dscShareGo}>Write it</button>
         <button class="tbtn" onclick={() => (dsc.confirmShare = false)}>Cancel</button>
       </div>

@@ -63,11 +63,13 @@ To describe a file:
 4. Under **Time** choose where time comes from: **A fixed sample rate**, **A field (a clock)** with its unit, **A counter that wraps** with its clock rate, or **Nothing: use sample numbers**.
 5. Under **Fields**, add one row per value: **Name**, **Type**, byte **Offset**, **Bits** (a range, like `4-6`, for part of a byte), **Unit**, **Scale**, and a value **Offset**. The value shown is raw × scale + offset. Tick **Events** for one event at each change.
 6. Watch the **Preview**: the first bytes in hex, coloured by field, and the first decoded rows. The form words each problem it finds in plain language, and for packets shows how many checksums are bad. The **TOML** block at the bottom is exactly what will be saved.
-7. Click **Open** to save the descriptor and open the file through it. **Save** keeps it without opening. **Cancel** drops it.
+7. Click **Open** to save the descriptor and open the file through it. **Save** keeps it without opening. **Cancel** drops it, after asking when there are changes not saved.
 
 A descriptor with several packet types opens each type as its own recording. The form shows them but does not edit them; edit the TOML file for that.
 
 **Where descriptors live.** **Save** keeps a descriptor in the app's cache, for this computer. **Share…** writes it to the open folder's `.tlmbench/decoders/` as a `.toml` file, after asking, so everyone who opens the folder (or its git repository) decodes the files the same way. This is one of the few writes next to your data, and it only happens when you click it. Share is available when the file is inside the folder Explorer shows.
+
+**Editing a folder's descriptor.** When the file is read through a descriptor in the folder's `.tlmbench/decoders/`, **Save** keeps your own copy of it, under the same name, and your copy opens the files from then on; the folder's file is unchanged. The form says which version it shows: **Your copy** (with **Show the folder's**) or **The folder's**. **Share…** writes over the folder's file, after asking, and your copy then goes, since it is the same. Closing the form with changes not saved asks before it drops them.
 
 You can also write the TOML by hand. The same descriptor decodes recorded files and the live stream from the same logger. A live stream over UDP is recorded as its datagrams came, back to back, so a sender should put whole records in each datagram (chapter 10).
 

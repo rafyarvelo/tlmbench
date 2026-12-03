@@ -3932,31 +3932,67 @@ async fn descriptor_find_frames(path: String) -> Result<Option<tlmbench_decode::
     .map_err(|e| e.to_string())?
 }
 
-/// Save: writes a descriptor to the app cache's `decoders/` (`replace` is the id of the one being edited).
+/// Save: writes a descriptor to the app cache's `decoders/` (`replace` is the id of the one being edited). `shadow` is
+/// the file of the folder's shared descriptor being edited: the copy is saved under its id, so it is yours and opens the
+/// files from then on, the folder's left as it is until Share (owner, Dec 3: an edit to a folder's descriptor didn't
+/// stick, the folder's kept opening the file and filled the form again).
 #[tauri::command]
 async fn descriptor_save(
     descriptor: serde_json::Value,
     replace: Option<String>,
+    shadow: Option<String>,
     files: State<'_, Files>,
 ) -> Result<tlmbench_decode::descriptor::Known, String> {
     let (root, d) = (files.store.root().to_owned(), parse_descriptor(descriptor)?);
-    spawn_blocking(move || tlmbench_decode::descriptor::save(&d, replace.as_deref(), &root).map_err(|e| e.to_string()))
-        .await
-        .map_err(|e| e.to_string())?
-}
-
-/// Share…: writes a descriptor to `<the file's folder>/.tlmbench/decoders/`, a write beside the data, only when the
-/// person asks.
-#[tauri::command]
-async fn descriptor_share(path: String, descriptor: serde_json::Value) -> Result<String, String> {
-    let d = parse_descriptor(descriptor)?;
     spawn_blocking(move || {
-        let folder = Path::new(&path).parent().ok_or("that file has no folder")?;
-        let out = tlmbench_decode::descriptor::share(&d, folder).map_err(|e| e.to_string())?;
-        Ok(out.display().to_string())
+        match shadow.filter(|s| !s.is_empty()) {
+            Some(over) => tlmbench_decode::descriptor::save_as(&d, Path::new(&over), &root),
+            None => tlmbench_decode::descriptor::save(&d, replace.as_deref(), &root),
+        }
+        .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Share…: writes a descriptor to `<the file's folder>/.tlmbench/decoders/`, a write beside the data, only when the
+/// person asks. `over` is the folder's descriptor file being edited, if any: it is written over (in whichever
+/// `.tlmbench/` it is), and your copy of it, now the same, goes.
+#[tauri::command]
+async fn descriptor_share(
+    path: String,
+    descriptor: serde_json::Value,
+    over: Option<String>,
+    files: State<'_, Files>,
+) -> Result<String, String> {
+    let (root, d) = (files.store.root().to_owned(), parse_descriptor(descriptor)?);
+    spawn_blocking(move || share_descriptor(&path, &d, over.as_deref(), &root)).await.map_err(|e| e.to_string())?
+}
+
+/// `descriptor_share`'s work: `root` is the app cache.
+fn share_descriptor(
+    path: &str,
+    d: &tlmbench_decode::descriptor::Descriptor,
+    over: Option<&str>,
+    root: &Path,
+) -> Result<String, String> {
+    {
+        // only a descriptor file in a `.tlmbench/decoders/` folder is written over
+        let over = over.map(Path::new).filter(|o| {
+            let dirs = o.parent().map(|d| (d.file_name(), d.parent().and_then(|t| t.file_name())));
+            o.extension().is_some_and(|x| x == "toml")
+                && dirs.is_some_and(|(d, t)| d == Some("decoders".as_ref()) && t == Some(".tlmbench".as_ref()))
+        });
+        let (folder, id) = match over {
+            Some(o) => (
+                o.parent().and_then(Path::parent).and_then(Path::parent).ok_or("that descriptor has no folder")?,
+                o.file_stem().and_then(|s| s.to_str()),
+            ),
+            None => (Path::new(path).parent().ok_or("that file has no folder")?, None),
+        };
+        let out = tlmbench_decode::descriptor::share_as(d, folder, id, Some(root)).map_err(|e| e.to_string())?;
+        Ok(out.display().to_string())
+    }
 }
 
 /// What the status bar shows about the core: its memory, the chunk cache's share of it and budget, and the CPU time
@@ -4851,7 +4887,24 @@ mod view_tests {
         assert!(rt(descriptor_preview(p.clone(), junk)).unwrap().problem.is_some());
         // Share… is the one write beside the data
         assert!(!dir.path().join(".tlmbench").exists());
-        let out = rt(descriptor_share(p, d)).unwrap();
+        let cache = dir.path().join("cache");
+        let d = parse_descriptor(d).unwrap();
+        let out = share_descriptor(&p, &d, None, &cache).unwrap();
         assert!(Path::new(&out).ends_with(Path::new(".tlmbench").join("decoders").join("log.toml")), "{out}");
+        // Share of an edit to the folder's descriptor writes over that file, in whichever .tlmbench/ it is
+        let sub = dir.path().join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let inner = sub.join("log2.bin").display().to_string();
+        let mut edited = d.clone();
+        edited.name = Some("Another name".into());
+        assert_eq!(share_descriptor(&inner, &edited, Some(&out), &cache).unwrap(), out);
+        assert!(!sub.join(".tlmbench").exists());
+        assert_eq!(std::fs::read_dir(Path::new(&out).parent().unwrap()).unwrap().count(), 1);
+        // a path that isn't a folder's descriptor file is not written over: the file's own folder gets one
+        let stray = dir.path().join("x.toml").display().to_string();
+        let got = share_descriptor(&inner, &edited, Some(&stray), &cache).unwrap();
+        assert!(
+            Path::new(&got).ends_with(Path::new("sub").join(".tlmbench").join("decoders").join("another-name.toml"))
+        );
     }
 }

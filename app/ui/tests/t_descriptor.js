@@ -1,7 +1,9 @@
 // The descriptor form (ported from the prototype's t_descriptor): a binary file no descriptor claims says so in
 // Explorer and opens the form on its own bytes; Find frames, the core's preview (hex, decoded rows, checksums,
 // problems worded as the decoder words them), the TOML, bitfields and a counter time base in the descriptor the form
-// sends, Save, Share… (asks first) and Open; the descriptor then claims the file, and the file menu edits it.
+// sends, Save, Share… (asks first) and Open; the descriptor then claims the file, and the file menu edits it. The
+// listing opens no file: the binary files in view are looked into afterwards. An edit to the folder's descriptor is
+// saved as your copy, which opens the file and fills the form again; Share writes over the folder's.
 import { run } from './lib.js';
 
 const DIR = '/data/logs';
@@ -175,7 +177,7 @@ run(
     await p.click('#dscOpen');
     check('Open opens the file in its tab', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => /esc_bench_0930\.bin/.test(n.textContent))), await tabs());
     check('the form is gone', !(await visible('#dscDlg')));
-    const saved = await fake(() => window.__tlmFake.decoders['esc-telemetry']);
+    const saved = await fake((d) => window.__tlmFake.decoders['esc-telemetry'] ?? window.__tlmFake.sharedDecoders[d]['esc-telemetry'], DIR);
     check('the descriptor is saved with the files it claims', saved?.files?.includes('esc_bench_*.bin') && saved.fields.length === 9, saved);
     check("its fields are the file's channels", await until(() => /motor_rpm/.test(document.querySelector('#explorer')?.innerText ?? '')));
 
@@ -191,10 +193,60 @@ run(
     check('the file menu offers Format descriptor…', !(await p.isDisabled('.filemenu [data-fm="descriptor"]')));
     await p.click('.filemenu [data-fm="descriptor"]');
     check('editing opens the form with its descriptor', await until(() => /esc-telemetry\.toml$/.test(document.querySelector('#dscPick')?.value ?? '')), await p.inputValue('#dscPick'));
-    check('the folder\'s shared copy is the one that names the file', /\.tlmbench\/decoders\//.test(await p.inputValue('#dscPick')), await p.inputValue('#dscPick'));
+    check('the folder\'s shared copy is the one that names the file (yours, the same, was not kept)', /\.tlmbench\/decoders\//.test(await p.inputValue('#dscPick')), await p.inputValue('#dscPick'));
     check('and its fields', (await p.$$('#dscDlg [data-fi]')).length === 9);
     await p.keyboard.press('Escape');
     check('Escape closes it', !(await visible('#dscDlg')));
+
+    // owner, Dec 3: an edit to the folder's descriptor (the time switched to a fixed rate) didn't stick, and reopening
+    // the form showed the folder's again. Save keeps your own copy, which opens the file from then on; the form says
+    // which version it shows; Share writes over the folder's; closing with unsaved edits asks first
+    const which = () => p.evaluate(() => document.querySelector('#dscWhich')?.dataset.which ?? '');
+    await p.click(row, { button: 'right' });
+    await p.click('.filemenu [data-fm="descriptor"]');
+    await until(() => document.querySelectorAll('#dscDlg [data-fi]').length === 9);
+    check("the form says it shows the folder's", (await which()) === 'folder' && /unchanged until you Share/.test(await text('#dscWhich')), await text('#dscWhich').catch(() => ''));
+    await p.selectOption('#dscTime', 'rate');
+    await p.fill('#dscRate', '50');
+    await p.press('#dscRate', 'Tab');
+    await fake(() => Object.assign(window.__tlmFake, { asked: null, answer: false }));
+    await p.click('#dscDlg .dclose');
+    check('closing with unsaved edits asks first', await until(() => /not saved/.test(window.__tlmFake.asked ?? '')), await fake(() => window.__tlmFake.asked));
+    await wait(200);
+    check('...and Keep editing keeps them', !!(await p.$('#dscDlg')) && (await p.inputValue('#dscTime')) === 'rate', await p.inputValue('#dscTime').catch(() => 'gone'));
+    await p.click('#dscSave');
+    check('Save keeps your own copy under the folder\'s name', await until(() => window.__tlmFake.decoders['esc-telemetry']?.time?.source === 'rate'), await fake(() => window.__tlmFake.decoders['esc-telemetry']));
+    check("the folder's is unchanged", (await fake((d) => window.__tlmFake.sharedDecoders[d]['esc-telemetry'].time.source, DIR)) === 'field');
+    check('the form now says it shows your copy', await until(() => document.querySelector('#dscWhich')?.dataset.which === 'yours') && /Your copy/.test(await text('#dscWhich')), await text('#dscWhich').catch(() => ''));
+    await fake(() => Object.assign(window.__tlmFake, { asked: null }));
+    await p.click('#dscDlg .dclose');
+    check('nothing to ask once saved', await until(() => !document.querySelector('#dscDlg')) && !(await fake(() => window.__tlmFake.asked)));
+    await p.click(row, { button: 'right' });
+    await p.click('.filemenu [data-fm="descriptor"]');
+    check('reopening shows your edit', await until(() => document.querySelector('#dscTime')?.value === 'rate') && (await which()) === 'yours', [await p.inputValue('#dscTime').catch(() => ''), await which()]);
+    await p.click('#dscWhichGo');
+    check("Show the folder's shows it, and says yours still opens the files", await until(() => document.querySelector('#dscTime')?.value === 'field') && (await which()) === 'folder' && /Your copy opens/.test(await text('#dscWhich')));
+    await p.click('#dscWhichGo');
+    check('Show yours goes back', await until(() => document.querySelector('#dscTime')?.value === 'rate'));
+    await p.click('#dscDlg .dclose').catch(() => {});
+    await until(() => !document.querySelector('#dscDlg'));
+    await p.dblclick(row);
+    check('the file opens through your copy', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => /esc_bench_0930/.test(n.textContent))));
+    await p.click(row, { button: 'right' });
+    await p.click('.filemenu [data-fm="descriptor"]');
+    await until(() => document.querySelector('#dscTime')?.value === 'rate');
+    await p.click('#dscShare');
+    check('Share… says it writes over the folder\'s', /Write over .*esc-telemetry\.toml/.test(await text('#dscShareAsk')), await text('#dscShareAsk'));
+    await p.click('#dscShareGo');
+    check("Share writes over the folder's file", await until((d) => window.__tlmFake.sharedDecoders[d]['esc-telemetry'].time.source === 'rate', DIR));
+    check('...beside nothing new', (await fake((d) => Object.keys(window.__tlmFake.sharedDecoders[d]).join(), DIR)) === 'esc-telemetry');
+    check('...and your copy, the same now, goes', !(await fake(() => window.__tlmFake.decoders['esc-telemetry'])));
+    check("the form shows the folder's again", await until(() => document.querySelector('#dscWhich')?.dataset.which === 'folder'));
+    await p.fill('#dscRate', '25');
+    await p.press('#dscRate', 'Tab');
+    await fake(() => Object.assign(window.__tlmFake, { asked: null, answer: true }));
+    await p.click('#dscDlg .dclose');
+    check('Discard closes without saving', await until(() => !document.querySelector('#dscDlg')) && !(await fake(() => window.__tlmFake.decoders['esc-telemetry'])));
   },
   { files: { '/data/logs/other.csv': { channels: ['a', 'b'] } }, launch: null },
 );

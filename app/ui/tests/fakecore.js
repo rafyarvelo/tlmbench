@@ -530,10 +530,17 @@
   const slug = (n) => (String(n || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-') || 'decoder');
   const dirOf = (p) => p.replace(/\/[^/]*$/, '');
   const nameOf = (p) => p.split('/').pop();
-  const known = (path) => [
-    ...Object.entries(fake.sharedDecoders[dirOf(path)] ?? {}).map(([id, descriptor]) => ({ id, path: `${dirOf(path)}/.tlmbench/decoders/${id}.toml`, shared: true, descriptor })),
-    ...Object.entries(fake.decoders).map(([id, descriptor]) => ({ id, path: `/cache/decoders/${id}.toml`, shared: false, descriptor })),
-  ].map((k) => ({ ...k, claims: (k.descriptor.files ?? []).some((g) => globOk(g, nameOf(path))) }));
+  // the folder's, then the cache's; yours win a name: your copy of a folder's descriptor (the same id) comes before it
+  const known = (path) => {
+    const own = Object.entries(fake.decoders).map(([id, descriptor]) => ({ id, path: `/cache/decoders/${id}.toml`, shared: false, descriptor }));
+    const out = [];
+    for (const [id, descriptor] of Object.entries(fake.sharedDecoders[dirOf(path)] ?? {})) {
+      const i = own.findIndex((o) => o.id === id);
+      if (i >= 0) out.push(...own.splice(i, 1));
+      out.push({ id, path: `${dirOf(path)}/.tlmbench/decoders/${id}.toml`, shared: true, descriptor });
+    }
+    return [...out, ...own].map((k) => ({ ...k, claims: (k.descriptor.files ?? []).some((g) => globOk(g, nameOf(path))) }));
+  };
   const claimed = (path) => known(path).some((k) => k.claims);
   const problemOf = (d) => {
     const hs = d.packets?.header_size ?? 0;
@@ -629,22 +636,32 @@
       }
       return null;
     },
-    descriptor_save({ descriptor, replace }) {
+    descriptor_save({ descriptor, replace, shadow }) {
       const problem = problemOf(descriptor);
       if (problem) throw problem;
-      fake.savedDescriptors.push({ descriptor, replace });
+      fake.savedDescriptors.push({ descriptor, replace, shadow });
       let id = slug(descriptor.name);
-      if (replace && fake.decoders[replace]) {
+      // your copy of a folder's descriptor keeps its id; one the same as the folder's keeps no copy
+      if (shadow) {
+        id = nameOf(shadow).replace(/\.toml$/, '');
+        const theirs = fake.sharedDecoders[dirOf(dirOf(dirOf(shadow)))]?.[id];
+        if (JSON.stringify(theirs) === JSON.stringify(descriptor)) {
+          delete fake.decoders[id];
+          return { id, path: shadow, shared: true, descriptor, claims: false };
+        }
+      } else if (replace && fake.decoders[replace]) {
         if (slug(fake.decoders[replace].name) === id) id = replace;
         else delete fake.decoders[replace];
       } else for (let n = 2; fake.decoders[id]; n++) id = `${slug(descriptor.name)}-${n}`;
       fake.decoders[id] = descriptor;
       return { id, path: `/cache/decoders/${id}.toml`, shared: false, descriptor, claims: false };
     },
-    descriptor_share({ path, descriptor }) {
+    descriptor_share({ path, descriptor, over }) {
       if (fake.readOnly.includes(dirOf(path))) throw `can't write to ${dirOf(path)}/.tlmbench/decoders: Read-only file system (os error 30)`;
-      const id = slug(descriptor.name);
+      // an edit to the folder's descriptor writes over it, and your copy of it (now the same) goes
+      const id = over ? nameOf(over).replace(/\.toml$/, '') : slug(descriptor.name);
       (fake.sharedDecoders[dirOf(path)] ??= {})[id] = descriptor;
+      if (JSON.stringify(fake.decoders[id]) === JSON.stringify(descriptor)) delete fake.decoders[id];
       return `${dirOf(path)}/.tlmbench/decoders/${id}.toml`;
     },
     import_inspect({ paths }) {
@@ -1333,7 +1350,7 @@
     },
     'plugin:dialog|open': ({ options }) => ((fake.dialogOpts = options), options?.directory ? fake.pickFolder : fake.pick),
     // ask() is a confirm message: it answers with the label of the button pressed
-    'plugin:dialog|message': ({ message, buttons }) => ((fake.asked = message), (fake.answer ?? true) ? (buttons?.OkCancelCustom?.[0] ?? 'Yes') : (buttons?.OkCancelCustom?.[1] ?? 'No')),
+    'plugin:dialog|message': ({ message, buttons }) => ((fake.asked = message), (fake.answer ?? true) ? (buttons?.ok ?? buttons?.OkCancelCustom?.[0] ?? 'Yes') : (buttons?.cancel ?? buttons?.OkCancelCustom?.[1] ?? 'No')),
     'plugin:dialog|save': () => fake.savePick,
     config_use({ folder }) {
       fake.cfgCalls.push({ cmd: 'use', folder });

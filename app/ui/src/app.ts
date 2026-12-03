@@ -3500,7 +3500,13 @@ let dscSeq = 0;
 function dscLoad(k: Known): void {
   dsc.d = normalizeDescriptor(k.descriptor);
   if (!dsc.d.files.length) dsc.d.files = [namePattern(nameOf(dsc.path))];
-  Object.assign(dsc, { pick: k.path, pickShared: k.shared, autoSize: false, found: null });
+  Object.assign(dsc, { pick: k.path, pickShared: k.shared, autoSize: false, found: null, base: JSON.stringify(editing()) });
+}
+
+/** The folder's shared descriptor the form's one stands for: the one picked, or the one your copy (same id) is of. */
+function dscFolders(): Known | undefined {
+  const picked = dsc.known.find((x) => x.path === dsc.pick);
+  return picked && dsc.known.find((x) => x.shared && x.id === picked.id);
 }
 
 /** The form for a file: the descriptor that names it (or `base`), else a new one made for it. */
@@ -3515,6 +3521,16 @@ async function dscOpenForm(path: string, base?: string): Promise<void> {
   const k = known.find((x) => (base ? x.path === base : x.claims));
   if (k) dscLoad(k);
   else Object.assign(dsc, { d: blankFor(path), pick: '', pickShared: false, autoSize: true, sizeFloor: 1 });
+  if (!k) dsc.base = JSON.stringify(editing());
+}
+
+/** Closes the form; edits not saved are thrown away only when the person says so. */
+async function dscClose(): Promise<void> {
+  if (dsc.open && dsc.base && JSON.stringify(editing()) !== dsc.base) {
+    const go = await ask('Your changes to this descriptor are not saved.', { title: 'Discard the changes?', okLabel: 'Discard', cancelLabel: 'Keep editing', kind: 'warning' }).catch(() => true);
+    if (!go) return;
+  }
+  dsc.open = false;
 }
 
 function dscPick(path: string): void {
@@ -3560,19 +3576,21 @@ async function dscSave(): Promise<Known | null> {
   dsc.error = '';
   try {
     const descriptor = editing();
-    // a shared descriptor is copied to the cache over the cache's own copy of it, if there is one
+    // an edit to a folder's descriptor is saved as your copy of it, under its id: yours opens the files from then on,
+    // and the folder's file is left as it is until Share (owner, Dec 3: the edit didn't stick, the folder's won)
     const picked = dsc.known.find((x) => x.path === dsc.pick);
+    const folders = dscFolders();
     const was = picked ? (dsc.known.find((x) => !x.shared && x.id === picked.id)?.id ?? null) : null;
-    let k = await invoke<Known>('descriptor_save', { descriptor, replace: was });
+    let k = await invoke<Known>('descriptor_save', { descriptor, replace: was, shadow: folders?.path ?? null });
     // Open needs the file's name among the names it claims
     const listed = await invoke<Known[]>('descriptor_list', { path: dsc.path });
-    if (!listed.find((x) => x.id === k.id && !x.shared)?.claims) {
+    if (!listed.find((x) => x.path === k.path)?.claims) {
       descriptor.files = [...descriptor.files, nameOf(dsc.path)];
       dsc.d.files = descriptor.files;
-      k = await invoke<Known>('descriptor_save', { descriptor, replace: k.id });
+      k = await invoke<Known>('descriptor_save', { descriptor, replace: k.id, shadow: folders?.path ?? null });
     }
     dsc.known = await invoke<Known[]>('descriptor_list', { path: dsc.path });
-    Object.assign(dsc, { pick: k.path, pickShared: false });
+    Object.assign(dsc, { pick: k.path, pickShared: k.shared, base: JSON.stringify(editing()) });
     // the folder's files that this descriptor now names stop asking for one
     if (settings.folder && dsc.path.startsWith(settings.folder)) await listFolder(settings.folder);
     return k;
@@ -3597,7 +3615,12 @@ async function dscOpen(): Promise<void> {
 async function dscShareGo(): Promise<void> {
   dsc.confirmShare = false;
   try {
-    const out = await invoke<string>('descriptor_share', { path: dsc.path, descriptor: editing() });
+    // an edit to the folder's descriptor writes over its file, and your copy of it goes
+    const out = await invoke<string>('descriptor_share', { path: dsc.path, descriptor: editing(), over: dscFolders()?.path ?? null });
+    dsc.known = await invoke<Known[]>('descriptor_list', { path: dsc.path }).catch(() => dsc.known);
+    const now = dsc.known.find((x) => x.path === out);
+    if (now) Object.assign(dsc, { pick: now.path, pickShared: true });
+    dsc.base = JSON.stringify(editing());
     note(`Shared as ${out.split(/[\\/]/).slice(-3).join('/')}. Anyone who opens this folder decodes these files the same way.`);
   } catch (e) {
     dsc.error = `Couldn't share the descriptor: ${e}`;
@@ -6457,9 +6480,7 @@ Object.assign(actions, {
   dscSave: () => void dscSave(),
   dscOpen: () => void dscOpen(),
   dscShareGo: () => void dscShareGo(),
-  dscClose: () => {
-    dsc.open = false;
-  },
+  dscClose: () => void dscClose(),
   closePaths: (paths: string[]) =>
     void (async () => {
       const gone = paths.filter((p) => tabs.list.some((t) => t.path === p));

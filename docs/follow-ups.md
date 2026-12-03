@@ -352,3 +352,11 @@ deleted at the release tag (R8).
   descriptor"; text: hidden as before). 11,476 files in 343 folders on the Mac: `list_tree` 392 → 189 ms cold, 84 → 50 ms
   warm; file opens during a listing go from about 12,300 to none. Explorer also says how many files the filter, or
   "only open files", hides. For the design's Explorer section.
+- **Dec 3, editing a folder's descriptor (owner: an edit "didn't stick").** Save on a descriptor from the folder's
+  `.tlmbench/decoders/` wrote a copy to the app cache under its own name, and the folder's, found first, kept opening the
+  file and filling the form. Now Save keeps your copy under the folder's file name, and yours wins that name (as the
+  design says for shared objects: "yours win a name"); a copy the same as the folder's is not kept. The form says which
+  version it shows ("Your copy: it opens these files. The folder's … is unchanged until you Share", with Show the
+  folder's / Show yours). Share… writes over the folder's file (in whichever `.tlmbench/` holds it) instead of adding one
+  beside it, and your copy, now the same, goes. Closing the form with unsaved edits asks first. The design's
+  descriptor-form text could add the precedence and the Share-over rule.

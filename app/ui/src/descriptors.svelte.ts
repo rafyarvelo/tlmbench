@@ -98,6 +98,8 @@ export const dsc = $state({
   pick: '',
   /** Whether it is saved in the app cache (a shared one is copied there when saved). */
   pickShared: false,
+  /** The descriptor as loaded or last saved (JSON): closing with edits since asks first. */
+  base: '',
   /** The record size follows the fields until a size is typed. */
   autoSize: true,
   /** While it follows the fields, it never goes under this: the size it had when a field first grew it (a record's
