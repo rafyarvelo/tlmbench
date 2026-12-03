@@ -58,16 +58,22 @@ Dec 2: agents in parallel ran out the usage limit).
    a new pair opened from that folder uses at once, shown in its Alignment section as "From the folder's rule" (a pair's
    own timemap, yours or shared, still wins). Set from the Alignment section ("Use for new files in this folder", then
    Share). Store test (a new pair aligns by the rule), UI test, the manual's chapter 6 and 11.
-6. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+6. **For rc.6 (owner, Dec 3): the charts' blue band of a table's visible rows.** (a) One band, from one table: the
+   selected table pane, else the last one scrolled (two tables drew two unlabelled bands). (b) A small tag at its top
+   edge ("Pane 3 · rows"); hovering the band outlines its table pane, a click on the tag selects and scrolls to it.
+   (c) **Bug:** the owner saw a band with no table open (when is unknown): the band must go with its table (closed,
+   scrolled out of the stack's view, tab switched, view changed to chart). Find the stale path (`Table.svelte`'s band
+   after `f4e2c23`'s pause-then-follow, the stack's band state), test each way a table can go.
+7. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-7. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+8. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-8. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+9. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
    crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then rc.6 for
-   the owner (planned: it carries items 3–5 and the fixes above), and v1.0.0 from it if nothing critical.
-9. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+   the owner (planned: it carries items 3–6 and the fixes above), and v1.0.0 from it if nothing critical.
+10. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
