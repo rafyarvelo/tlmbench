@@ -38,16 +38,26 @@ Dec 2: agents in parallel ran out the usage limit).
    = 24 panes; cap the whole layout instead). (a)'s cause: `openTogether` calls `openPath`/`addToTab` directly, not
    `openWithImport`, which is what asks for a CSV whose header has no profile: route new headers through it first.
    Reproduce with make.py's flights/*.csv; tests that fail without the fixes.
-3. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+3. **For rc.6 (owner, Dec 3; a scope addition the owner made): channel look and limits shared through the folder.**
+   One file, `.tlmbench/channels.toml`, an entry per channel name: unit, decimals, value labels, warn/alarm limits,
+   colour, line style. Share writes it like the other kinds (one small file is fine; it works from a read-only folder).
+   Precedence: for limits, value labels, units and decimals the **folder wins** (they describe the data; two rigs with the
+   same names get their own folders); for colour and style **yours win** (a preference; the folder's is the default).
+   The channel editor says where each value comes from ("From the folder" with "Use mine instead" where yours can win;
+   "Shared in this folder" otherwise). Covers `post-v1.md`'s "Limits in a shared folder" (move it here). Check the
+   design doc's shared-object rules and note the precedence in `follow-ups.md`. Tests: store (read, Share, precedence),
+   UI (editor shows the source, Share writes it), and a read-only folder. The CLI's `check` and Python read the folder's
+   limits too (checks that use limits).
+4. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-4. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+5. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-5. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
-   crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then a new build
-   for the owner (rc.6 only if a fix needs one; else v1.0.0 from rc.5's code plus fixes, the owner's call).
-6. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+6. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+   crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then rc.6 for
+   the owner (planned: it carries item 3 and the fixes above), and v1.0.0 from it if nothing critical.
+7. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
