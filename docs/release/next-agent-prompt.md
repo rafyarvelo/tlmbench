@@ -33,8 +33,11 @@ Dec 2: agents in parallel ran out the usage limit).
 2. **Owner Fs (Dec 3), Open together with 5 files:** (a) no import dialog for CSVs whose header had no profile (each
    new header should get the dialog, one at a time, before the tab opens, or the files open with detected settings and
    a note offering Import settings…: check the design, ask if unclear); (b) it opened 58 channels in 24 panes,
-   bypassing the starter limit (Open together takes at most 8 channels, `d87c865`/`31ff26b`; likely each file's own
-   starter layout added up). Reproduce with make.py's flights/*.csv; tests that fail without the fixes.
+   bypassing the starter limit (Open together takes at most 8 channels, `d87c865`/`31ff26b`; causes found: `togetherLayout` (app.ts) caps the shared channels at 8
+   (`defaultPanes`) but then adds `defaultPanes` for each file's own channels, up to 4 panes each: 5 files gave 4 + 5×4
+   = 24 panes; cap the whole layout instead). (a)'s cause: `openTogether` calls `openPath`/`addToTab` directly, not
+   `openWithImport`, which is what asks for a CSV whose header has no profile: route new headers through it first.
+   Reproduce with make.py's flights/*.csv; tests that fail without the fixes.
 3. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
