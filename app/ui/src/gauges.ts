@@ -116,7 +116,9 @@ export function layoutOf(chans: GChan[], widgets: Record<string, WidgetCfg> = {}
     used.add(c);
     out.set(c.ch, { type: ex && !MULTI[ex] ? ex : autoWidget(c) });
   }
-  return out;
+  // pairs are claimed in the order above (a partner last), but the widgets show in the pane's order: a partner split
+  // off its pair (Lat, Lon, Alt with the XY dot undone) stays where it is in the header, not at the end (owner, Dec 3)
+  return new Map(chans.filter((c) => out.has(c.ch)).map((c) => [c.ch, out.get(c.ch)!]));
 }
 
 /** Short names for a pair: what differs (motor_rpm + motor_rpm_target → actual, target; accel_x + accel_y → x, y). */
