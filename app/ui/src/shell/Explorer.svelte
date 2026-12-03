@@ -431,7 +431,26 @@
       ...(mine.length || theirs.length ? [] : [{ label: 'No layouts yet', disabled: true, run: () => {} } as MenuItem]),
     ];
   };
+  /** The channels of a file in the tab in front: its own in a tab of several files, else every channel; none if not there. */
+  const chansOf = (path: string): number[] => {
+    const s = ui.slots.length > 1 ? slotOf(path) : undefined;
+    if (s) return Array.from({ length: s.count }, (_, k) => s.first + k);
+    return path === ui.path ? ui.channels.map((_, k) => k) : [];
+  };
+  /** An open file's channels, as the ⋯ menu offers them for the list (owner, Dec 3: they belong on the file too). */
+  const chanItems = (path: string): MenuItem[] => {
+    const chs = chansOf(path);
+    if (!chs.length) return [];
+    const n = chs.length;
+    return [
+      { label: `Add all ${n} channel${n === 1 ? '' : 's'} to pane ${stack.sel + 1}`, data: { fm: 'addall' }, disabled: !stack.panes.length, run: () => addChannels(chs) },
+      { label: 'Open them in a new chart', data: { fm: 'newchart' }, run: () => newPaneBelowSelected(chs) },
+      { label: 'Open them in a new table', data: { fm: 'newtable' }, run: () => newPaneBelowSelected(chs, 'table') },
+      { sep: true },
+    ];
+  };
   const fileItemsAll = (path: string): MenuItem[] => [
+    ...chanItems(path),
     { label: 'Open', data: { fm: 'open' }, disabled: isOpen(path), run: () => actions.openPath(path) },
     { label: 'Open with layout ▸', data: { fm: 'withlayout' }, disabled: !listedPath(path) || !(settings.workspaces.length || ui.shared.some((v) => v.ws)), keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) },
     { label: 'Open only this', data: { fm: 'only' }, disabled: !listedPath(path), run: () => actions.openOnly(path) },

@@ -79,6 +79,16 @@ run('exmenus', async ({ p, check, text, visible, fake, paneCount, until, setting
   await p.click('.filemenu [data-fm="system"]');
   check('Open with its default app asks the OS to open the file', await until(() => window.__tlmFake.openedWithSystem?.length === 1 && window.__tlmFake.openedWithSystem[0].endsWith('flight.tlm')), await fake(() => window.__tlmFake.openedWithSystem));
 
+  // an open file's right-click has the ⋯ menu's channel actions, for its own channels; a file not open has none
+  await p.click('#explorer .row.file[data-path$="flight.tlm"]', { button: 'right' });
+  check("an open file's menu adds all its channels", /Add all 6 channels to pane/.test(await text('.filemenu [data-fm="addall"]')), await text('.filemenu'));
+  const before = await paneCount();
+  await p.click('.filemenu [data-fm="newtable"]');
+  check('and opens them in a new table', await until((n) => document.querySelectorAll('#stack section.pane').length === n + 1, before) && (await p.evaluate(() => window.__tlmApp.panes()[window.__tlmApp.sel()].length)) === 6 && (await p.evaluate(() => window.__tlmApp.modes()[window.__tlmApp.sel()])) === 'table', await p.evaluate(() => window.__tlmApp.panes()));
+  await p.click('#explorer .row.file[data-path$="hover.csv"]', { button: 'right' });
+  check('a file not open offers none', !(await p.$('.filemenu [data-fm="addall"]')) && !(await p.$('.filemenu [data-fm="newchart"]')));
+  await p.keyboard.press('Escape');
+
   // Open only this
   await p.dblclick('#explorer .row.file[data-path$="hover.csv"]');
   await until(() => document.querySelectorAll('#wsTabs .wstab').length === 2);
