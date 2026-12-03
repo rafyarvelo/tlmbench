@@ -35,7 +35,10 @@ Dec 2: agents in parallel ran out the usage limit).
    recipes until the layout was pinned to the top bar, and opening the file alone didn't apply them either: so the
    "this file" key itself may be wrong for a file first opened in a group (check what `fileRecipes` holds after deriving
    in a group, and what the panel's Add to this file needs: a front tab of one file?). Test each: derive in a group,
-   reopen alone, reopen together, Add to this file from the panel. Recipes are never lost; a tab that can't restore says which file is missing, by
+   reopen alone, reopen together, Add to this file from the panel. And (owner): **Share** of a layout from a tab of
+   several files with derived channels loses the recipes: a shared layout must carry (or Share must also write, to
+   `recipes/`) every recipe its panes use, so the folder's copy opens with them; check `channels by name` in the
+   layout against `name·2` member channels and derived names. Recipes are never lost; a tab that can't restore says which file is missing, by
    name, and offers to open the rest. Tests in t_slots / t_sessions (restore a group with derived channels).
 1. **Approved, not built (owner, Dec 3), do first:** a CSV's time column also stays a channel, **on by default**: an
    import setting ("Also keep it as a channel" under Time column in the import dialog, saved with the profile; same
