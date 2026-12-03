@@ -6338,12 +6338,17 @@ window.addEventListener('keydown', (e) => {
     if (k === 't') return toggleTheme();
     if (k === 'l') return setLocked(!isLocked());
   }
-  if ((e.altKey && e.key === 'ArrowLeft') || (e.key === 'Backspace' && !(e.target as HTMLElement).closest('input, textarea, select'))) return back();
-  if (e.altKey && e.key === 'ArrowRight') return forward();
+  // ⌥← ⌥→ in a field move by a word there, not the view back or forward (owner, Dec 3)
+  const inField = !!(e.target as HTMLElement).closest('input, select, textarea, [contenteditable]');
+  if (!inField && ((e.altKey && e.key === 'ArrowLeft') || e.key === 'Backspace')) return back();
+  if (!inField && e.altKey && e.key === 'ArrowRight') return forward();
   if (e.key === 'Escape') return clearCursors();
   if (!state.file) return;
   // End: back to the live edge of a live tab (the prototype's key; the strip's Jump to live)
   if (e.key === 'End' && live.on && !live.following && !(e.target as HTMLElement).closest('input, select, textarea, [role="grid"], .tscroll')) return liveActions.jump();
+  // the letter keys below are for the charts: typing in a field (a layout's name) keeps them (owner, Dec 3: an "a" in
+  // a name placed cursor A)
+  if (inField) return;
   // A and B over a table row place the cursors at that row's time
   const row = (k === 'a' || k === 'b') && state.file ? document.querySelector<HTMLElement>('[data-row][data-t]:hover') : null;
   if (row) return placeCursor(k === 'a' ? 'A' : 'B', BigInt(row.dataset.t!));
