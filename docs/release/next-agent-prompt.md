@@ -23,6 +23,14 @@ Dec 2: agents in parallel ran out the usage limit).
 
 ## This run
 
+0. **Owner F (Dec 3), data loss, do first of all:** a tab of 2 files together, with derived channels, exported to HTML;
+   the window closed; on reopening the app said something like "layout needs a file" though both files were there, and
+   the derived channels were gone. Reproduce: Open together 2 flights, derive a channel in each (this file, and "files
+   with this import profile"), export, close the window, reopen. Find (a) why the session's group tab didn't restore
+   (the message's path: which file it looked for, a path or member key that changed?), (b) where the recipes went: they
+   must live in settings (`fileRecipes` etc.) whatever the tab does, so check whether a group member's recipe is keyed
+   to the group and dropped with it. Recipes are never lost; a tab that can't restore says which file is missing, by
+   name, and offers to open the rest. Tests in t_slots / t_sessions (restore a group with derived channels).
 1. **Approved, not built (owner, Dec 3), do first:** a CSV's time column also stays a channel, **on by default**: an
    import setting ("Also keep it as a channel" under Time column in the import dialog, saved with the profile; same
    option for a descriptor's time field). Why: a GPS time column used as the timeline couldn't be picked for Time channel
