@@ -272,6 +272,57 @@ tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: N
 **13.2** Turn on your desktop's setting to reduce animation (GNOME: Settings › Accessibility › Reduce
 Animation): zooms and menus don't animate. Result:
 
+## 14. New in rc.5: do these first
+
+rc.5 is the v1.0.0 candidate: if nothing here or in the sections above fails badly, its build becomes v1.0.0. A pass
+that stopped partway (Windows stopped at 6.3) goes on from there after this section. Items 14.1–14.4 are the rc.4
+show-stoppers. They use `wide/wide-58M.bin`: 773 f64 channels behind a 51,803-byte header, read through
+`wide/.tlmbench/decoders/wide.toml`. `make.py` writes it; `make.py wide10g` also writes `wide/wide-10G.bin` (needs
+11 GB free).
+
+**14.1** Settings › Files opened for the first time: set it to **Starter charts** (rc.5's default; a profile from rc.4
+may still say One table). Close the app, open it, then Open folder › `wide/` and open `wide-58M.bin`: a few charts
+(at most three panes) draw in under about a second, with "Opening…" on its tab until then. The window never stops
+responding. Result:
+
+**14.2** Settings › Files opened for the first time › **One table**, then Reset to its first layout (or open the file
+in a new tab): one table of every channel, twice a pane's usual height, in about a second. Result:
+
+**14.3** In that table, scroll fast down and across with the wheel and by dragging the scroll bar: the window never
+freezes. Rows not read yet are blank for a moment, then fill; a slow read says "Reading the table…" in the status
+line. Result:
+
+**14.4** With four or five panes open on the wide file, close a pane (its ⋯ › Close, or ✕): it goes at once, not after
+seconds. Ctrl+Z / Ctrl+Z brings it back at once. Result:
+
+**14.5** *(optional, with `make.py wide10g`)* Open `wide/wide-10G.bin`: the first pane draws within a few seconds, a
+progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at once. Result:
+
+**14.6** Masks per tab: open `flight-1.csv` in two tabs. In tab 1's table, filter battery_v `> 15` and tick **Apply to
+charts**; tab 2's charts stay whole. Filter tab 2 differently: each tab keeps its own. Close and reopen the app: each
+tab's filter is still there. Result:
+
+**14.7** Explorer: pick three channels (⌘/Ctrl-click), right-click › Move to a category…, name one: all three move,
+not only the first. Ctrl+Z / Ctrl+Z puts them back. Result:
+
+**14.8** Measure: a channel with small values (derive `battery_v / 1000000`, unit V) and two cursors: Δ, Min, Max,
+Mean show numbers (in e-notation if tiny), not 0. Result:
+
+**14.9** Hover a pane's header: a grip appears at its left; drag it to move the pane (hold ⌥/Ctrl to copy). Right-click
+a layout tab › Pin; its button appears in the top bar. Each chart's y axis shows the unit (Settings › Show units on
+axes turns it off). Result:
+
+**14.10** Settings › Cache: set the size limit to 1 GB; the cache trims to it, keeping the newest file's cache (the
+setting under it). Clear cache empties it. Result:
+
+**14.11** Live, recorded raw: run `make.py send`, Connect › TCP `127.0.0.1:5555` with the `bench.toml` descriptor, then
+Disconnect after a few seconds. In the recordings folder the session holds `source-1.bin` (the bytes as sent) and
+`.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result:
+
+**14.12** Retest the earlier failures: **3.5** (the Time column's filter), **5.3** (a derived channel on the same pane
+as its source fits the axis), **5.4** (the folder's events show), **10.4** (Save image), and **4.5** (layout undo):
+write the result on each item there. Result:
+
 ---
 
 **Signed off:** ______ (all items P or –, or the F items accepted for after v1)
