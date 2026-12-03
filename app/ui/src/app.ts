@@ -4979,7 +4979,7 @@ function alignRequest(f: OpenFile, m: Member, method: AlignMethod, arg: AlignArg
     case 'xcorr':
       return { method, channel: arg.channel ?? null, windows: null };
     case 'timesrc':
-      return { method: 'timesource', channel: arg.channel ?? null };
+      return { method: 'timesource', channel: arg.channel ?? m.align.channel ?? null, in_target: (arg.inTarget ?? m.align.inTarget) || null };
     case 'events':
       return { method, name: arg.channel ?? null };
     case 'plugin':
@@ -4993,7 +4993,7 @@ function alignRequest(f: OpenFile, m: Member, method: AlignMethod, arg: AlignArg
 const FITS: AlignMethod[] = ['sync', 'events', 'xcorr', 'timesrc', 'plugin'];
 
 /** What a method may be given besides its name. */
-type AlignArg = { seconds?: number; channel?: string; plugin?: string; params?: string };
+type AlignArg = { seconds?: number; channel?: string; inTarget?: string; plugin?: string; params?: string };
 
 /** Lines file `slot` up with the primary by `method`; the result is applied, with a preview to keep or undo for methods that fit. */
 async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): Promise<void> {
@@ -5004,7 +5004,7 @@ async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): 
   try {
     const a = await invoke<AlignOut>('align_estimate', { group: f.id, slot: slot - 1, method: alignRequest(f, m, method, arg) });
     const res: [number, number][] = a.residuals.map(([t, r]) => [Number(BigInt(t) - f.first) / 1e9, r / 1e6]);
-    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) ? { knots: before } : null };
+    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) ? { knots: before } : null };
     await setMap(f, slot, a.knots);
   } catch (e) {
     m.align = { ...m.align, method, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: String(e).replace(/^Error:\s*/, ''), quality: undefined, residuals: [], preview: null };

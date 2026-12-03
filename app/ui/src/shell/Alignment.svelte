@@ -32,6 +32,9 @@
     const mine = new Set(ui.channels.slice(slot.first, slot.first + slot.count).map((c) => c.name.replace(new RegExp(`·${slot.slot}$`), '')));
     return ui.channels.slice(prim.first, prim.first + prim.count).map((c) => c.name).filter((n) => mine.has(n));
   });
+  /** Every channel of file 1, and of this file (its own names, without the ·N the tab gives them). */
+  const primNames = $derived(ui.channels.slice(ui.slots[0].first, ui.slots[0].first + ui.slots[0].count).map((c) => c.name));
+  const ownNames = $derived(ui.channels.slice(slot.first, slot.first + slot.count).map((c) => c.name.replace(new RegExp(`·${slot.slot}$`), '')));
   const signed = (s: number) => `${s < 0 ? '−' : '+'}${duration(Math.abs(s) * 1e9)}`;
   const pct = (q: number) => `${Math.round(q * 100)}%`;
   const clean = (n: string) => n;
@@ -75,7 +78,25 @@
     </label>
   {/if}
 
-  {#if m === 'xcorr' || m === 'timesrc' || m === 'events'}
+  {#if m === 'timesrc'}
+    <!-- each file's own time channel: often named otherwise in each (gps_time, GPS_TOW; owner, Dec 3) -->
+    <label class="arow">
+      <span>In file 1</span>
+      <select class="sel" data-fchan={slot.slot} disabled={a.locked} value={a.channel ?? ''} aria-label="Time channel in file 1"
+        onchange={(e) => actions.alignSet(slot.slot, m, { channel: e.currentTarget.value || undefined, inTarget: a.inTarget })}>
+        <option value="">Automatic</option>
+        {#each primNames as n (n)}<option value={n}>{n}</option>{/each}
+      </select>
+    </label>
+    <label class="arow">
+      <span>In this file</span>
+      <select class="sel" data-ftarget={slot.slot} disabled={a.locked || !a.channel} value={a.inTarget ?? ''} aria-label="Time channel in this file"
+        onchange={(e) => actions.alignSet(slot.slot, m, { channel: a.channel, inTarget: e.currentTarget.value || undefined })}>
+        <option value="">Same name</option>
+        {#each ownNames as n (n)}<option value={n}>{n}</option>{/each}
+      </select>
+    </label>
+  {:else if m === 'xcorr' || m === 'events'}
     <label class="arow">
       <span>{m === 'events' ? 'Event name' : 'Channel'}</span>
       <select class="sel" data-fchan={slot.slot} disabled={a.locked} value={a.channel ?? ''} aria-label="Channel to match on"

@@ -35,8 +35,13 @@ pub enum Method {
         #[serde(default)]
         windows: Option<usize>,
     },
-    /// A time channel (a GPS time of week, in seconds) both files record.
-    TimeSource { channel: Option<String> },
+    /// A time channel (a GPS time of week, in seconds) both files record: `channel` in the reference, and in the target
+    /// `in_target` when it is named otherwise there (owner, Dec 3), else the same name.
+    TimeSource {
+        channel: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        in_target: Option<String>,
+    },
     /// An estimator plugin (see [`EstimatorPlugin`]) with its parameters, a JSON text the plugin understands.
     Plugin {
         name: String,
@@ -143,7 +148,9 @@ pub fn estimate(root: &Path, reference: &Opened, rmap: &TimeMap, target: &Opened
         }
         Method::Events { name } => by_events(root, reference, rmap, target, name.as_deref()),
         Method::Xcorr { channel, windows } => by_correlation(reference, rmap, target, channel.as_deref(), *windows),
-        Method::TimeSource { channel } => by_time_channel(reference, rmap, target, channel.as_deref()),
+        Method::TimeSource { channel, in_target } => {
+            by_time_channel(reference, rmap, target, channel.as_deref(), in_target.as_deref())
+        }
         Method::Plugin { name, params } => by_plugin(reference, rmap, target, name, params),
     }
 }
@@ -372,8 +379,28 @@ fn fmt_dur(s: f64) -> String {
 
 /// Both files record a time channel (seconds, say a GPS time of week): the moment the target's sample says is the
 /// moment the reference's channel reaches the same value.
-fn by_time_channel(reference: &Opened, rmap: &TimeMap, target: &Opened, channel: Option<&str>) -> Result<Aligned> {
-    let (name, rc, tc) = shared_channel(reference, target, channel)?;
+fn by_time_channel(
+    reference: &Opened,
+    rmap: &TimeMap,
+    target: &Opened,
+    channel: Option<&str>,
+    in_target: Option<&str>,
+) -> Result<Aligned> {
+    let (name, rc, tc, label) = match (channel, in_target) {
+        // each file names its time channel itself
+        (Some(r), Some(t)) if r != t => {
+            let find = |o: &Opened, n: &str| o.recording().info().channels.iter().position(|c| c.name == n);
+            match (find(reference, r), find(target, t)) {
+                (Some(a), Some(b)) => (r.to_string(), a, b, format!("{r} and {t}")),
+                (None, _) => return Err(bad(format!("File 1 has no channel named {r}"))),
+                (_, None) => return Err(bad(format!("This file has no channel named {t}"))),
+            }
+        }
+        _ => {
+            let (n, a, b) = shared_channel(reference, target, channel)?;
+            (n.clone(), a, b, n)
+        }
+    };
     let (rr, tr) = (reference.recording(), target.recording());
     let (rt, rv) = thin(rr, rc, 4000);
     let (tt, tv) = thin(tr, tc, 4000);
@@ -396,11 +423,11 @@ fn by_time_channel(reference: &Opened, rmap: &TimeMap, target: &Opened, channel:
         }
     }
     if pairs.len() < 2 {
-        return Err(bad(format!("The files' {name} values don't overlap")));
+        return Err(bad(format!("The files' {label} values don't overlap")));
     }
     let e = timemap::from_pairs(&pairs, false).map_err(|e| bad(e.to_string()))?;
     let off = e.map.apply(pairs[0].0) - pairs[0].0;
-    let note = format!("{name}: {}", signed(off));
+    let note = format!("{label}: {}", signed(off));
     Ok(done(e, Some(note), Some(name)))
 }
 

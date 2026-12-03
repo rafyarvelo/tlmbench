@@ -366,7 +366,13 @@ fn each_alignment_method_finds_a_known_shift() {
     write_values(&pd, "gps", 100.0, &gps(2.0));
     let (c, d) = (store.open(&pc, None).unwrap(), store.open(&pd, None).unwrap());
     let ts = |ch: Option<&str>| {
-        estimate(dir.path(), &c, &TimeMap::identity(), &d, &Method::TimeSource { channel: ch.map(Into::into) })
+        estimate(
+            dir.path(),
+            &c,
+            &TimeMap::identity(),
+            &d,
+            &Method::TimeSource { channel: ch.map(Into::into), in_target: None },
+        )
     };
     let got = ts(Some("gps")).unwrap();
     assert_eq!(got.channel.as_deref(), Some("gps"));
@@ -376,6 +382,25 @@ fn each_alignment_method_finds_a_known_shift() {
         assert!(off.abs() < 1_000_000, "{own}: off by {} ms", off as f64 / 1e6);
     }
     assert!(ts(Some("nope")).unwrap_err().to_string().contains("Both files need a channel named nope"));
+
+    // each file names its time channel itself (owner, Dec 3): c's gps against e's GPS_TOW, the same 2 s apart
+    let pe = dir.path().join("e.tlm");
+    write_values(&pe, "GPS_TOW", 100.0, &gps(2.0));
+    let e = store.open(&pe, None).unwrap();
+    let two = |r: &str, t: &str| {
+        estimate(
+            dir.path(),
+            &c,
+            &TimeMap::identity(),
+            &e,
+            &Method::TimeSource { channel: Some(r.into()), in_target: Some(t.into()) },
+        )
+    };
+    let got = two("gps", "GPS_TOW").unwrap();
+    let off = got.map.apply(s(5.0)) - s(7.0);
+    assert!(off.abs() < 1_000_000, "off by {} ms", off as f64 / 1e6);
+    assert!(two("gps", "nope").unwrap_err().to_string().contains("This file has no channel named nope"));
+    assert!(two("nope", "GPS_TOW").unwrap_err().to_string().contains("File 1 has no channel named nope"));
 }
 
 /// Two files in one tab: exact statistics over a shared span (each file's own samples through its map), widget values

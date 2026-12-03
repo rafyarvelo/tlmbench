@@ -81,6 +81,13 @@ run(
     check('the map it returns is in force', await until(() => /−00:03:20/.test(document.querySelector('[data-offset]')?.textContent ?? '')), await offset());
     await p.click('[data-keep]');
     check('Keep applies it', !(await visible('[data-preview]')));
+    // each file's own time channel, named otherwise in each (owner, Dec 3): file 1's picked, then this file's
+    check('"In this file" opens once file 1\'s channel is known (Automatic found gps_tow)', !(await p.$eval('[data-ftarget="2"]', (s) => s.disabled)));
+    const own = await p.$eval('[data-fchan="2"]', (s) => s.options[1].value);
+    await p.selectOption('[data-fchan="2"]', own);
+    check('file 1\'s channel goes to the core', await until((n) => window.__tlmFake.aligns.at(-1)?.method.channel === n && window.__tlmFake.aligns.at(-1)?.method.in_target == null, own), await last());
+    await p.selectOption('[data-ftarget="2"]', 'lat');
+    check('...and this file\'s, named otherwise, with file 1\'s', await until(() => !!window.__tlmFake.aligns.at(-1)?.method.channel && window.__tlmFake.aligns.at(-1)?.method.in_target === 'lat'), await last());
   },
   { files, launch: null },
 );

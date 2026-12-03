@@ -40,7 +40,7 @@ Choose a method in **Alignment**:
 | **Sync points** | You say which moment in file 1 matches which in this file. Two points give an offset and clock drift; more follow the points piece by piece. | Any pair where you can see the same event in both. |
 | **Event matching** | Pairs events with the same name in both files, in order, and fits the shift to them. **Event name** picks which; **Automatic** looks for one both have. | An armed flag or a step that both files recorded as an event. |
 | **Cross-correlation** | Matches a channel both files have, in windows, to find the offset and track drift. **Channel** picks it, or **Automatic**. | Two loggers that saw the same signal. |
-| **Time channel** | Reads a time channel both files record (such as a GPS time of week, in seconds) as the map. **Channel** picks it. | Files that record absolute time as data. |
+| **Time channel** | Reads a time channel both files record (such as a GPS time of week, in seconds) as the map. **In file 1** picks it there, **In this file** when this file names it otherwise (Same name by default). | Files that record absolute time as data. |
 | *plugin name* **(plugin)** | An alignment plugin you installed. **Parameters** takes the JSON text the plugin expects. | Anything custom. **Settings › Plugins** lists what is installed. |
 
 When a method can't work it says why under the box, for example "Both files need a channel named …", "No clear match on … (r = 0.31)" or "The files don't overlap on that channel".

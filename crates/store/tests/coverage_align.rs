@@ -79,7 +79,7 @@ fn a_file_with_no_samples_cannot_be_aligned() {
         Method::Clock,
         Method::Manual { seconds: 1.0 },
         Method::Xcorr { channel: None, windows: None },
-        Method::TimeSource { channel: None },
+        Method::TimeSource { channel: None, in_target: None },
     ] {
         assert!(err(&p, m).contains("no samples"), "a file with nothing in it");
     }
@@ -90,7 +90,7 @@ fn matching_refuses_files_that_share_no_channel_or_no_event_name() {
     let p = pair("a", &ramp(2000), "b", &ramp(2000), 1000.0);
     let none = "No channel with the same name in both files";
     assert!(err(&p, Method::Xcorr { channel: None, windows: None }).contains(none));
-    assert!(err(&p, Method::TimeSource { channel: None }).contains(none));
+    assert!(err(&p, Method::TimeSource { channel: None, in_target: None }).contains(none));
     assert!(
         err(&p, Method::Xcorr { channel: Some("a".into()), windows: None })
             .contains("Both files need a channel named a")
@@ -119,7 +119,10 @@ fn a_time_channel_that_never_overlaps_is_refused() {
     // a reads 0..2000, b reads 5000..7000: nothing of b's values is in a's range
     let b: Vec<f32> = (0..2000).map(|i| 5000.0 + i as f32).collect();
     let p = pair("t", &ramp(2000), "t", &b, 1000.0);
-    assert!(err(&p, Method::TimeSource { channel: Some("t".into()) }).contains("The files' t values don't overlap"));
+    assert!(
+        err(&p, Method::TimeSource { channel: Some("t".into()), in_target: None })
+            .contains("The files' t values don't overlap")
+    );
 }
 
 /// The note says how far the file moved, in the unit that reads best; a file that moved back says so with a minus.
@@ -131,7 +134,7 @@ fn an_offset_is_worded_in_milliseconds_seconds_minutes_or_hours() {
         let a: Vec<f32> = (0..rn).map(|i| i as f32).collect();
         let b: Vec<f32> = (0..n).map(|i| shift + i as f32).collect();
         let p = pair("t", &a, "t", &b, hz);
-        estimate(p.dir.path(), &p.a, &TimeMap::identity(), &p.b, &Method::TimeSource { channel: None })
+        estimate(p.dir.path(), &p.a, &TimeMap::identity(), &p.b, &Method::TimeSource { channel: None, in_target: None })
             .unwrap()
             .note
             .unwrap()

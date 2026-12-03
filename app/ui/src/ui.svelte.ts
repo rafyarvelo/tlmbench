@@ -31,6 +31,8 @@ export interface AlignView {
   seconds: number;
   /** The channel matched on (cross-correlation, time channel). */
   channel?: string;
+  /** Time channel: this file's own when it is named otherwise than file 1's `channel` (owner, Dec 3). */
+  inTarget?: string;
   /** The estimator plugin and its parameters (JSON text), for the plugin method. */
   plugin?: string;
   params?: string;
@@ -184,7 +186,7 @@ export const actions = {
   closeSlot: (_slot: number) => {},
   makePrimary: (_slot: number) => {},
   /** A file's alignment: choose a method (with its parameters), nudge it, lock it, add a sync point from cursors A and B. */
-  alignSet: (_slot: number, _method: AlignMethod, _arg?: { seconds?: number; channel?: string; plugin?: string; params?: string }) => {},
+  alignSet: (_slot: number, _method: AlignMethod, _arg?: { seconds?: number; channel?: string; inTarget?: string; plugin?: string; params?: string }) => {},
   alignApply: (_slot: number) => {},
   alignDiscard: (_slot: number) => {},
   alignNudge: (_slot: number, _seconds: number) => {},
