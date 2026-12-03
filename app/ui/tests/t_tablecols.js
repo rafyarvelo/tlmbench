@@ -95,4 +95,14 @@ run('tablecols', async ({ p, check, text, until, settingsLS }) => {
   check('Shift-click selects a range', (await text(`${T} [data-selbar]`)).includes('2 selected'), await text(`${T} [data-selbar]`));
   await p.click(`${T} [data-sc="clear"]`);
   check('× clears the selection', !(await p.$(`${T} [data-selbar]`)));
+
+  // One each: a chart pane for each selected column, in column order (as Explorer's One pane each)
+  await p.click(`${T} [data-col="c0"] .thtop`);
+  check('One each waits for two or more columns', !(await p.$(`${T} [data-sc="each"]`)));
+  await p.click(`${T} [data-col="c1"] .thtop`, { modifiers: ['Shift'] });
+  const before = await p.evaluate(() => window.__tlmApp.panes().length);
+  await p.click(`${T} [data-sc="each"]`);
+  const after = await p.evaluate(() => window.__tlmApp.panes());
+  check('One each makes a chart for each selected column, in column order', after.length === before + 2 && JSON.stringify(after.slice(1, 3)) === '[[0],[1]]', after);
+  check('and the selection is done', !(await p.$(`${T} [data-selbar]`)));
 });

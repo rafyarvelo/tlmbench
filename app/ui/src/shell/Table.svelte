@@ -21,7 +21,7 @@
   import { ICON } from '../icons';
   import { chCss, chName, chUnit } from '../display.svelte';
   import { catColor, catName, events, marked, type TlmEvent } from '../events.svelte';
-  import { fmtCh, learnDecimals, moveChannel, newPaneBelowSelected, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
+  import { fmtCh, learnDecimals, moveChannel, newPaneBelowSelected, newPaneEach, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeRows, type Rows } from '../wire';
@@ -751,6 +751,8 @@
   let picked = $state<number[]>([]);
   const chosen = $derived(picked.filter((c) => channels.includes(c)));
   const toggle = (ch: number) => (picked = picked.includes(ch) ? picked.filter((c) => c !== ch) : [...picked, ch]);
+  /** A chart pane for each picked column, in the table's column order (as Explorer's One pane each). */
+  const eachPane = () => (newPaneEach(channels.filter((c) => chosen.includes(c))), (picked = []));
 
   /** The last column picked, where a Shift-click range starts. */
   let anchor = $state<number | null>(null);
@@ -801,6 +803,7 @@
       const ch = col.ch;
       out.push({ label: 'Select this column', run: () => !picked.includes(ch) && toggle(ch), data: { hm: 'select' } });
       out.push({ label: 'Hide this column', run: () => hide([ch]), data: { hm: 'hide' } });
+      if (chosen.length > 1 && chosen.includes(ch)) out.push({ label: `One pane each (${chosen.length})`, note: 'a chart for each selected column', run: eachPane, data: { hm: 'each' } });
     }
     return out;
   };
@@ -856,6 +859,7 @@
         <b>{chosen.length} selected</b>
         <button class="tbtn" data-sc="chart" data-tip="Plot the selected columns in a new chart pane below this one" onclick={() => (newPaneBelowSelected(chosen), (picked = []))}>{@html ICON.vchart}Chart</button>
         <button class="tbtn" data-sc="table" data-tip="Open just the selected columns in a new table pane" onclick={() => (newPaneBelowSelected(chosen, 'table'), (picked = []))}>{@html ICON.vtable}Table</button>
+        {#if chosen.length > 1}<button class="tbtn" data-sc="each" data-tip="A chart pane for each selected column, in column order" onclick={eachPane}>{@html ICON.vchart}One each</button>{/if}
         <button class="tbtn" data-sc="hide" data-tip="Hide the selected columns from this table (bring them back from Columns)" onclick={() => (hide(chosen), (picked = []))}>Hide</button>
         <button class="tbtn" data-sc="clear" aria-label="Clear the selection" data-tip="Clear the selection" onclick={() => (picked = [])}>{@html ICON.close}</button>
       </span>

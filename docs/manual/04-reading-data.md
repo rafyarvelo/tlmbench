@@ -71,7 +71,7 @@ Switch a pane to **Table** (or **Chart and table**) from its view button, or use
 
 ![A table with a filter row, the match stepper and Apply to charts ticked.](../images/manual/table-pane.png)
 
-**Select and sort.** By default a click on a column header selects the column (Shift-click for a range, Ctrl/⌘-click to add), and sorting is in the header's ▾ menu: **Sort ascending**, **Sort descending**, **Clear sort**. Turn on **Click a column header to sort** in Settings to sort with a click instead (click again to reverse, once more to clear, Shift-click to add a column). With columns selected, a bar offers **Chart**, **Table** (new panes with just those columns) and **Hide**. **Columns** lists every column to show or hide, and **Autofit** sizes them.
+**Select and sort.** By default a click on a column header selects the column (Shift-click for a range, Ctrl/⌘-click to add), and sorting is in the header's ▾ menu: **Sort ascending**, **Sort descending**, **Clear sort**. Turn on **Click a column header to sort** in Settings to sort with a click instead (click again to reverse, once more to clear, Shift-click to add a column). With columns selected, a bar offers **Chart**, **Table** (new panes with just those columns), **One each** (with two or more: a chart for each, in column order; also in the header's right-click menu) and **Hide**. **Columns** lists every column to show or hide, and **Autofit** sizes them.
 
 **Filter.** Under each header is a filter box. Type a condition such as `> 1.5`, a range such as `1..2`, `blank`, and join conditions with `and` / `or`. A bad condition is explained in the box's tooltip. The row beneath the table's bar then offers:
 
