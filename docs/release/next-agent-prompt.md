@@ -30,16 +30,21 @@ Dec 2: agents in parallel ran out the usage limit).
    channels (an ISO column needs epoch seconds as its values). Default on changes every CSV's channels: update the Rust
    tests, the CLI and Python golden outputs and the reference pages; caches rebuild. Tests in csv.rs, the import dialog
    (UI), and the browser build (it includes csv.rs).
-2. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+2. **Owner Fs (Dec 3), Open together with 5 files:** (a) no import dialog for CSVs whose header had no profile (each
+   new header should get the dialog, one at a time, before the tab opens, or the files open with detected settings and
+   a note offering Import settings…: check the design, ask if unclear); (b) it opened 58 channels in 24 panes,
+   bypassing the starter limit (Open together takes at most 8 channels, `d87c865`/`31ff26b`; likely each file's own
+   starter layout added up). Reproduce with make.py's flights/*.csv; tests that fail without the fixes.
+3. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-3. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+4. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-4. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+5. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
    crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then a new build
    for the owner (rc.6 only if a fix needs one; else v1.0.0 from rc.5's code plus fixes, the owner's call).
-5. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+6. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
