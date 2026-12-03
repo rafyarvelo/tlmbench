@@ -93,7 +93,9 @@ Dec 2: agents in parallel ran out the usage limit).
    drop boxes render in the wrong place, so the drop position is computed from them wrongly. Compare the drop zones'
    boxes with the panes' in the viewer vs. the app (the export's page scale, scroll offset or a zoom/devicePixelRatio
    difference; earlier fixes: rc.3's 11.3 drop gaps after a table header's drag, rc.4's Chromium drag picture).
-   Test in t_viewerctl (Chromium) with a screenshot.
+   **Only when the panes are tall enough for the stack's scroll bar** (owner): so likely the stack's scroll offset (or
+   the scroll bar's width, rc.4's always-shown scroll bar 4.9) left out of the drop zones' or the drop's coordinates.
+   Test in t_viewerctl (Chromium) with the stack scrolled, and a screenshot.
 8. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
