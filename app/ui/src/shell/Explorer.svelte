@@ -247,7 +247,9 @@
     walk(ui.folder, []);
     return [...new Set(out)];
   }
-  const collapseAll = () => (setSetting('exExpanded', openWays()), setSetting('exFilesShut', openFiles.map((f) => f.path)));
+  /** A file's own row in a tab of several files folds on its own (owner, Dec 3); its key in `exFilesShut`. */
+  const slotKey = (sl: { slot: number; path: string }) => `slot:${sl.slot}:${sl.path}`;
+  const collapseAll = () => (setSetting('exExpanded', openWays()), setSetting('exFilesShut', [...openFiles.map((f) => f.path), ...ui.slots.map(slotKey)]));
   /** A file's channels are folded away (a filter shows them anyway). */
   const fileShut = (path: string) => !q.trim() && settings.exFilesShut.includes(path);
   function toggleFile(path: string) {
@@ -723,9 +725,11 @@
         {#each ui.slots as sl (sl.slot)}
           {@render slotHead(sl, depth + 1)}
           {#if alignOpen === sl.slot && sl.slot > 1}<Alignment slot={sl} />{/if}
-          {#each ui.channels.slice(sl.first, sl.first + sl.count) as c, k (sl.first + k)}
-            {#if chanMatch(c) || matcher.test(name)}{@render chanRow(sl.first + k, depth + 2)}{/if}
-          {/each}
+          {#if !fileShut(slotKey(sl))}
+            {#each ui.channels.slice(sl.first, sl.first + sl.count) as c, k (sl.first + k)}
+              {#if chanMatch(c) || matcher.test(name)}{@render chanRow(sl.first + k, depth + 2)}{/if}
+            {/each}
+          {/if}
         {/each}
       {:else if categorised}
         {#each groups as g (g.name)}
@@ -764,7 +768,7 @@
     onclick={() => sl.slot > 1 && (alignOpen = alignOpen === sl.slot ? null : sl.slot)}
     oncontextmenu={(e) => fileMenu(e, sl.path)}
     onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), sl.slot > 1 && (alignOpen = alignOpen === sl.slot ? null : sl.slot))}>
-    <b class="slotn">{sl.slot}</b><span class="nm">{sl.name}</span>{#if stateById(sl.file)}{@const ss = stateById(sl.file)!}<span class="meta lvst" data-state={ss} data-lvstate>{WORD[ss]}</span>{/if}
+    <button class="chev fchev" class:on={!fileShut(slotKey(sl))} data-slot-chev={sl.slot} aria-label={fileShut(slotKey(sl)) ? 'Show its channels' : 'Hide its channels'} onclick={(e) => (e.stopPropagation(), toggleFile(slotKey(sl)))}>{@html ICON.chev}</button><b class="slotn">{sl.slot}</b><span class="nm">{sl.name}</span>{#if stateById(sl.file)}{@const ss = stateById(sl.file)!}<span class="meta lvst" data-state={ss} data-lvstate>{WORD[ss]}</span>{/if}
     {#if sl.slot === 1}<span class="meta" data-primary>primary</span>{:else}<span class="meta" data-asum>{sl.align.locked ? 'locked · ' : ''}{alignWord(sl)}</span>{/if}
     <span class="slotact">
       {#if sl.slot > 1}<button class="linkbtn" data-makeprimary data-tip="Make this file the primary: file 1 keeps plain channel names and defines time zero" onclick={(e) => (e.stopPropagation(), actions.makePrimary(sl.slot))}>Make primary</button>{/if}

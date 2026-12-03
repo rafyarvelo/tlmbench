@@ -41,6 +41,16 @@ run(
     check('slot 2 channel reads `gps · lat`', await p.evaluate(() => document.body.innerText.includes('gps · lat')));
     check('and is drawn', await until(() => window.__tlmApp.drawn().some((d) => d && d.includes(6))));
 
+    // each file under the tab's row folds on its own; Collapse all and Expand all reach them (owner, Dec 3)
+    const ch6 = () => p.$('#explorer .row.chan[data-ch="6"]');
+    await p.click('#explorer [data-slot-chev="2"]');
+    check("file 2's arrow folds its channels", !(await ch6()) && !!(await p.$('#explorer .row.chan[data-ch="0"]')));
+    await p.click('#treeExpand');
+    check('Expand all opens it again', !!(await until(() => !!document.querySelector('#explorer .row.chan[data-ch="6"]'))));
+    await p.click('#explorer [data-slot-chev="2"]');
+    await p.click('#explorer [data-slot-chev="2"]');
+    check('...and its arrow opens it too', !!(await ch6()));
+
     // a file's row under the tab's row has the file's right-click menu, as its own row does (Windows test plan 6.1)
     await p.click('#explorer .row.slot[data-slot="2"]', { button: 'right' });
     const slotMenu = await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent)).catch(() => []);
