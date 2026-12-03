@@ -2758,12 +2758,22 @@ async function atTab(key: number, f: () => void | Promise<void>): Promise<void> 
   if (key === tabs.active) await f();
 }
 
+/** A Save as… onto a name that's taken: the first Save says so, the same name saved again replaces it (owner, Dec 3). */
+let replacing = '';
 /** Save as…: a layout of tab `key`'s panes, which the tab then shows. */
 function saveAs(key: number, raw: string): string | null {
   const name = raw.trim();
   const t = tabs.list.find((x) => x.key === key);
-  const err = t ? nameError(name, t.shared ? undefined : t.ws) : 'That tab is closed.';
-  if (err || !t) return err;
+  if (!t) return 'That tab is closed.';
+  const own = t.shared ? undefined : t.ws;
+  const mine = !!findWs(name);
+  const theirs = ui.shared.some((v) => v.ws?.name === name);
+  if (name && name !== own && (mine || theirs) && replacing !== name) {
+    replacing = name;
+    return mine ? `There is already a layout called "${name}". Save again to replace it.` : `This folder shares a layout called "${name}". Save again to keep yours under that name: it opens instead of the folder's.`;
+  }
+  replacing = '';
+  if (!name) return 'Give the layout a name.';
   void atTab(key, () => {
     storeWs(wsOfTab(name));
     Object.assign(t, { ws: name, name, dirty: false, shared: undefined });

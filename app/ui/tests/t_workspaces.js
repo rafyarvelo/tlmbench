@@ -114,6 +114,14 @@ run(
     check('Delete layout in the tab menu deletes it and closes its tab', await until(() => ![...document.querySelectorAll('#wsTabs .nm')].some((n) => n.textContent === 'Blank')) && !(await saved()).some((w) => w.name === 'Blank'), [await names(), (await saved()).map((w) => w.name)]);
     await p.locator('button', { hasText: 'Undo' }).click();
     check('...and Undo brings it back', (await saved()).map((w) => w.name).join() === 'Review,Blank', (await saved()).map((w) => w.name));
+    // Save as… onto a name that's taken asks first; saving again replaces it (owner, Dec 3)
+    await tabMenu();
+    await p.click('.tabmenu [data-ws="saveas"]');
+    await p.fill('#wsName', 'Review');
+    await p.press('#wsName', 'Enter');
+    check('Save as an existing name says so, and how to replace it', /already a layout called "Review"\. Save again to replace it/.test(await p.$eval('.tabmenu .wserr', (e) => e.textContent)), await p.$eval('.tabmenu .wserr', (e) => e.textContent));
+    await p.press('#wsName', 'Enter');
+    check('...saved again, it replaces it: one Review, with the panes in front', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Review') && (await settingsLS()).workspaces.filter((w) => w.name === 'Review').length === 1 && (await settingsLS()).workspaces.find((w) => w.name === 'Review').panes.length === (await app('panes')).length, (await settingsLS()).workspaces);
   },
   { files, launch: null },
 );
