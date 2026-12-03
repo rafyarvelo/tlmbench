@@ -48,16 +48,26 @@ Dec 2: agents in parallel ran out the usage limit).
    design doc's shared-object rules and note the precedence in `follow-ups.md`. Tests: store (read, Share, precedence),
    UI (editor shows the source, Share writes it), and a read-only folder. The CLI's `check` and Python read the folder's
    limits too (checks that use limits).
-4. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+4. **For rc.6 (owner, Dec 3): categories inside each file of a tab of several files.** Each file's row (which now folds
+   on its own, `95796fa`) groups its channels by category as a one-file tab does, following Show categories; each
+   category folds on its own, kept per file; Collapse all and Expand all, the filter and the category actions (One pane
+   each, etc.) reach them. UI test in `t_slots`.
+5. **For rc.6 (owner, Dec 3): a shared alignment rule.** Today `timemaps/` shares the alignment of a pair of files only;
+   a new pair starts at the default. Add a folder default: `.tlmbench/alignment.toml` naming a method and its channels
+   (e.g. Time channel, `gps_time` in the primary and `GPS_TOW` in the others; `6685edf` added per-file channel names) that
+   a new pair opened from that folder uses at once, shown in its Alignment section as "From the folder's rule" (a pair's
+   own timemap, yours or shared, still wins). Set from the Alignment section ("Use for new files in this folder", then
+   Share). Store test (a new pair aligns by the rule), UI test, the manual's chapter 6 and 11.
+6. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-5. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+7. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-6. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+8. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
    crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then rc.6 for
-   the owner (planned: it carries item 3 and the fixes above), and v1.0.0 from it if nothing critical.
-7. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+   the owner (planned: it carries items 3–5 and the fixes above), and v1.0.0 from it if nothing critical.
+9. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
