@@ -65,16 +65,22 @@ Dec 2: agents in parallel ran out the usage limit).
    (c) **Bug:** the owner saw a band with no table open (when is unknown): the band must go with its table (closed,
    scrolled out of the stack's view, tab switched, view changed to chart). Find the stale path (`Table.svelte`'s band
    after `f4e2c23`'s pause-then-follow, the stack's band state), test each way a table can go.
-7. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+7. **Owner Fs (Dec 3), HTML export, one file (full), of a tab of several files:** (a) the viewer lets you close the tab
+   (its file), leaving nothing but Undo: an export's viewer should offer no Close (as it offers no Open; `ui.viewer`
+   hides what does nothing there). (b) Undo then brings the panes back with the first pane stuck at "Reading 9%" (a stale
+   progress, as rc.4's 6.2: the reopened file's build progress or `group_set` reply dropped in the viewer's core,
+   `crates/web`). (c) **Include all channels** doesn't include them for an export of several files together (check the
+   export's channel list per member; a one-file export wasn't tested). Tests in t_viewer / t_export / t_exportreal.
+8. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-8. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+9. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-9. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+10. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
    crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then rc.6 for
    the owner (planned: it carries items 3–6 and the fixes above), and v1.0.0 from it if nothing critical.
-10. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+11. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
