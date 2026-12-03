@@ -59,8 +59,9 @@ Dec 2: agents in parallel ran out the usage limit).
    own timemap, yours or shared, still wins). Set from the Alignment section ("Use for new files in this folder", then
    Share). Store test (a new pair aligns by the rule), UI test, the manual's chapter 6 and 11.
 6. **For rc.6 (owner, Dec 3): the charts' blue band of a table's visible rows.** (a) One band, from one table: the
-   selected table pane, else the last one scrolled (two tables drew two unlabelled bands). (b) A small tag at its top
-   edge ("Pane 3 · rows"); hovering the band outlines its table pane, a click on the tag selects and scrolls to it.
+   selected table pane, else the last one scrolled (two tables drew two unlabelled bands). (b) A small tag ("Pane 3 ·
+   rows") shown only while the pointer is over the band (owner: an always-on label may annoy; no setting needed);
+   hovering the band outlines its table pane, a click on the tag selects and scrolls to it.
    (c) **Bug:** the owner saw a band with no table open (when is unknown): the band must go with its table (closed,
    scrolled out of the stack's view, tab switched, view changed to chart). Find the stale path (`Table.svelte`'s band
    after `f4e2c23`'s pause-then-follow, the stack's band state), test each way a table can go.
