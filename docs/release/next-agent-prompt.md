@@ -69,8 +69,9 @@ Dec 2: agents in parallel ran out the usage limit).
    (its file), leaving nothing but Undo: an export's viewer should offer no Close (as it offers no Open; `ui.viewer`
    hides what does nothing there). (b) Undo then brings the panes back with the first pane stuck at "Reading 9%" (a stale
    progress, as rc.4's 6.2: the reopened file's build progress or `group_set` reply dropped in the viewer's core,
-   `crates/web`). (c) **Include all channels** doesn't include them for an export of several files together (check the
-   export's channel list per member; a one-file export wasn't tested). Tests in t_viewer / t_export / t_exportreal.
+   `crates/web`). (c) ~~Include all channels missing for several files~~: the owner retested, it worked after closing and
+   reopening the page; the browser showed the old page saved over (no fix; at most, check nothing in the export is
+   cached under a fixed name). Tests in t_viewer / t_export / t_exportreal.
 8. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
