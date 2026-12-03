@@ -4,6 +4,7 @@ files every time, so a result on one machine means the same on another.
 
     python3 make.py [folder]          write everything (default: tlmbench-testdata in your home folder)
     python3 make.py big [folder]      also write big/big-100M.tlm, 100M samples (about 400 MB, a minute or two)
+    python3 make.py wide10g [folder]  also write wide/wide-10G.bin, the wide file at 10 GB (needs 11 GB free)
     python3 make.py grow FILE         append a row a second to FILE (a growing CSV, for Live)
     python3 make.py send [PORT]       stream bench records over TCP on PORT (default 5555) at 1 kHz, for Live;
                                       Ctrl+C stops it, and running it again starts its clock at 0 again
@@ -20,6 +21,9 @@ Writes (nothing next to your own data):
                             (also the descriptor for `send`)
     other/modes.csv         a text column (mode: IDLE, TAXI, CLIMB, CRUISE, LAND) beside a number, as a labelled channel
     big/big-100M.tlm        (with `big`) one channel, 100M samples at 1 MHz: the slow build, hatching and coarse views
+    wide/wide-58M.bin       773 f64 channels in 6,184-byte records behind a 51,803-byte header, about 58 MB, read
+                            through wide/.tlmbench/decoders/wide.toml (the shape that opened slowly in rc.4)
+    wide/wide-10G.bin       (with `wide10g`) the same at 10 GB
     grow.py                 python3 grow.py live.csv  appends a row per second, for the Live tests
 """
 import math
@@ -157,6 +161,29 @@ def write_big(path, samples=100_000_000, hz=1_000_000):
             f.write(block)
 
 
+WIDE_GROUPS = ["imu", "gps", "motor", "batt", "temp", "press", "flow", "valve"]
+WIDE_N, WIDE_HEADER, WIDE_HZ = 773, 51_803, 1000
+
+
+def wide_decoder():
+    """773 f64 channels in groups (imu_000, gps_001, ...), at a fixed rate behind a header (rc.4's slow file's shape)."""
+    lines = ['schema = 1\nname = "Wide records"\nfiles = ["wide-*.bin"]\n',
+             f'header_size = {WIDE_HEADER}\nrecord_size = {WIDE_N * 8}\n[time]\nsource = "rate"\nrate_hz = {WIDE_HZ}\n']
+    for i in range(WIDE_N):
+        g = WIDE_GROUPS[i * len(WIDE_GROUPS) // WIDE_N]
+        lines.append(f'[[fields]]\nname = "{g}_{i:03d}"\ntype = "f64"\noffset = {i * 8}\n')
+    return "".join(lines)
+
+
+def write_wide(path, size=58_000_000):
+    """The header, then records of 773 f64s (each channel its own sine), a block of 1,000 written again and again."""
+    block = b"".join(struct.pack(f"<{WIDE_N}d", *(math.sin(r / 50.0 + c) * (1 + c % 7) for c in range(WIDE_N))) for r in range(1000))
+    with open(path, "wb") as f:
+        f.write(b"\0" * WIDE_HEADER)
+        for _ in range(max(1, (size - WIDE_HEADER) // len(block))):
+            f.write(block)
+
+
 def send(port=5555, hz=1000):
     """A TCP server: whoever connects gets bench records at `hz`, time from 0 (a device that just started)."""
     import socket
@@ -245,6 +272,10 @@ def make(root):
     (cfg / "widgets" / "dial" / "widget.svg").write_bytes((DIAL_SVG).encode("utf-8"))
     (cfg / "widgets" / "bar-code" / "widget.toml").write_bytes(('schema = 1\nname = "Value (code)"\nkind = "code"\nentry = "widget.js"\nby = "you"\n').encode("utf-8"))
     (cfg / "widgets" / "bar-code" / "widget.js").write_bytes((BAR_JS).encode("utf-8"))
+    wide = root / "wide"
+    (wide / ".tlmbench" / "decoders").mkdir(parents=True, exist_ok=True)
+    (wide / ".tlmbench" / "decoders" / "wide.toml").write_bytes(wide_decoder().encode("utf-8"))
+    write_wide(wide / "wide-58M.bin")
     grow = root / "grow.py"
     grow.write_bytes((GROW).encode("utf-8"))
     grow.chmod(0o755)
@@ -278,17 +309,21 @@ def main():
     if a[:1] == ["send"]:
         return send(int(a[1]) if len(a) > 1 else 5555)
     do_big = a[:1] == ["big"]
-    rest = a[1:] if do_big else a
+    do_wide = a[:1] == ["wide10g"]
+    rest = a[1:] if do_big or do_wide else a
     root = Path(rest[0]).expanduser() if rest else Path.home() / "tlmbench-testdata"
     if root.exists() and any(root.iterdir()) and not (root / "flights").exists():
         sys.exit(f"{root} exists and isn't a test data folder: pick another")
-    for d in ("flights", "other"):
+    for d in ("flights", "other", "wide"):
         if (root / d).exists():
             shutil.rmtree(root / d)
     root.mkdir(parents=True, exist_ok=True)
     make(root)
     if do_big:
         big(root)
+    if do_wide:
+        print("writing wide/wide-10G.bin (10 GB)...")
+        write_wide(root / "wide" / "wide-10G.bin", 10_000_000_000)
     print(f"Wrote {root}\n")
     print(__doc__.split("Writes", 1)[1])
 
