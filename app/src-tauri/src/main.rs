@@ -3608,9 +3608,10 @@ struct FolderEntry {
     bytes: u64,
     /// Files: whether the app can open it (a recording format); the others are listed so Explorer can offer to show them.
     openable: bool,
-    /// A binary file no descriptor claims: opening it asks for a descriptor (the form).
+    /// A likely binary file no descriptor names, not opened by the listing: `folder_sniff` says later whether it is
+    /// binary (it needs a descriptor) or text (the app can't open it).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    needs_descriptor: bool,
+    sniff: bool,
     /// Folders: what they hold, recordings and the folders that lead to some.
     children: Vec<FolderEntry>,
 }
@@ -3706,10 +3707,12 @@ fn recordings_root(dir: Option<String>) -> std::path::PathBuf {
 }
 
 /// The files under `path`, in their folders, sorted by name (recordings are `openable`: CSV, TSV, TXT, .tlm and
-/// Parquet, and files a descriptor's `files` patterns name; a binary file nothing claims is `needs_descriptor`);
+/// Parquet, and files a descriptor's `files` patterns name; a likely binary file nothing claims is `sniff`, and Explorer
+/// marks it `needsDescriptor` once `folder_sniff` has looked);
 /// folders without any file, and hidden ones, are left out. Only reads the folder (Explorer's Open folder).
 /// A folder's descriptors are read once for all its files (they were read again for each one: a folder of many
 /// files listed slowly, Windows test plan 2.1), and `folder-listing` says how many files it has found while it works.
+/// No file is opened (see `list_tree`).
 #[tauri::command]
 async fn list_folder<R: tauri::Runtime>(
     app: AppHandle<R>,
@@ -3734,55 +3737,81 @@ async fn list_folder<R: tauri::Runtime>(
 }
 
 /// `list_folder`'s walk: `progress` hears the count of files found so far, after each file.
+///
+/// It reads directory listings and nothing else: each file's size comes with its directory entry (on Windows from the
+/// listing itself, as File Explorer shows it; `std::fs::metadata` opened every file, and each open is slow there:
+/// Defender looks at it, Windows test plan 2.1 and the owner's Dec 3 report). No file is opened: a binary file no
+/// descriptor names is listed as `sniff`, and the UI asks `folder_sniff` about the ones in view, in the background.
+/// The descriptors' `files` patterns are read once per `decoders/` folder.
 fn list_tree(top: &Path, root: &Path, progress: &mut dyn FnMut(u64)) -> Option<FolderEntry> {
-    use tlmbench_decode::descriptor::{Known, known, name_matches};
+    use std::path::PathBuf;
+    use std::rc::Rc;
+    use tlmbench_decode::descriptor::{file_patterns, name_matches, shared_dirs};
     struct Walk<'a> {
-        root: &'a Path,
-        known: HashMap<std::path::PathBuf, Vec<Known>>,
+        /// The patterns of each `decoders/` folder read so far (the app cache's among them).
+        patterns: HashMap<PathBuf, Rc<Vec<String>>>,
+        cache: PathBuf,
         files: u64,
         progress: &'a mut dyn FnMut(u64),
     }
-    fn walk(w: &mut Walk, p: &Path, depth: u32) -> Option<FolderEntry> {
-        let name = p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned());
-        let meta = std::fs::metadata(p).ok()?;
-        if !meta.is_dir() {
-            w.files += 1;
-            (w.progress)(w.files);
-            let ext = p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-            let mut openable = matches!(ext.as_deref(), Some("csv" | "tsv" | "txt" | "tlm" | "parquet"));
-            let mut needs_descriptor = false;
-            if !openable {
-                if let Some(dir) = p.parent() {
-                    let root = w.root;
-                    let claimed = w.known.entry(dir.to_owned()).or_insert_with(|| known(dir, root));
-                    openable = claimed.iter().any(|k| k.descriptor.files.iter().any(|g| name_matches(g, &name)));
+    impl Walk<'_> {
+        fn patterns(&mut self, dirs: &[PathBuf]) -> Vec<Rc<Vec<String>>> {
+            dirs.iter()
+                .chain(std::iter::once(&self.cache))
+                .map(|d| self.patterns.entry(d.clone()).or_insert_with(|| Rc::new(file_patterns(d))).clone())
+                .collect()
+        }
+    }
+    fn file(w: &mut Walk, p: &Path, name: String, bytes: u64, claims: &[Rc<Vec<String>>]) -> FolderEntry {
+        w.files += 1;
+        (w.progress)(w.files);
+        let ext = p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
+        let own = matches!(ext.as_deref(), Some("csv" | "tsv" | "txt" | "tlm" | "parquet"));
+        let claimed = !own && claims.iter().any(|ps| ps.iter().any(|g| name_matches(g, &name)));
+        // a likely binary file nothing names: what it holds is read later (the descriptor form, or a text file hidden)
+        let sniff = !own && !claimed && binary_ext(ext.as_deref());
+        FolderEntry {
+            path: p.display().to_string(),
+            name,
+            dir: false,
+            bytes,
+            openable: own || claimed || sniff,
+            sniff,
+            children: Vec::new(),
+        }
+    }
+    /// A folder's entry; `shared` is the decoders folders its files are looked up in (its own `.tlmbench/` replaces
+    /// what it inherits).
+    fn dir(w: &mut Walk, p: &Path, name: String, depth: u32, shared: &[PathBuf]) -> Option<FolderEntry> {
+        let mut children = Vec::new();
+        if depth < 8 {
+            let entries: Vec<std::fs::DirEntry> = std::fs::read_dir(p).ok()?.flatten().collect();
+            let own = entries.iter().any(|e| e.file_name() == ".tlmbench" && e.file_type().is_ok_and(|t| t.is_dir()));
+            let shared = if own { shared_dirs(p) } else { shared.to_vec() };
+            let mut claims: Option<Vec<Rc<Vec<String>>>> = None;
+            for e in entries {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') {
+                    continue;
                 }
-                if !openable && binary_ext(ext.as_deref()) {
-                    let head = tlmbench_decode::read_head(p, 512).unwrap_or_default();
-                    needs_descriptor = !head.is_empty() && tlmbench_decode::preview::looks_binary(&head);
-                    openable = needs_descriptor;
+                let path = e.path();
+                // the entry's type and size come with the listing; a link is followed (one stat, for links only)
+                let Ok(mut kind) = e.file_type() else { continue };
+                let mut bytes = None;
+                if kind.is_symlink() {
+                    let Ok(m) = std::fs::metadata(&path) else { continue };
+                    kind = m.file_type();
+                    bytes = Some(m.len());
+                }
+                if kind.is_dir() {
+                    children.extend(dir(w, &path, name, depth + 1, &shared));
+                } else {
+                    let bytes = bytes.or_else(|| e.metadata().ok().map(|m| m.len())).unwrap_or(0);
+                    let claims = claims.get_or_insert_with(|| w.patterns(&shared));
+                    children.push(file(w, &path, name, bytes, claims));
                 }
             }
-            return Some(FolderEntry {
-                path: p.display().to_string(),
-                name,
-                dir: false,
-                bytes: meta.len(),
-                openable,
-                needs_descriptor,
-                children: Vec::new(),
-            });
         }
-        let mut children: Vec<FolderEntry> = if depth < 8 {
-            std::fs::read_dir(p)
-                .ok()?
-                .flatten()
-                .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
-                .filter_map(|e| walk(w, &e.path(), depth + 1))
-                .collect()
-        } else {
-            Vec::new()
-        };
         children.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));
         (depth == 0 || !children.is_empty()).then(|| FolderEntry {
             path: p.display().to_string(),
@@ -3790,11 +3819,37 @@ fn list_tree(top: &Path, root: &Path, progress: &mut dyn FnMut(u64)) -> Option<F
             dir: true,
             bytes: 0,
             openable: false,
-            needs_descriptor: false,
+            sniff: false,
             children,
         })
     }
-    walk(&mut Walk { root, known: HashMap::new(), files: 0, progress }, top, 0)
+    let name = top.file_name().map_or_else(|| top.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let mut w = Walk { patterns: HashMap::new(), cache: root.join("decoders"), files: 0, progress };
+    let meta = std::fs::metadata(top).ok()?;
+    if !meta.is_dir() {
+        let claims = w.patterns(&shared_dirs(top.parent().unwrap_or(top)));
+        return Some(file(&mut w, top, name, meta.len(), &claims));
+    }
+    dir(&mut w, top, name, 0, &shared_dirs(top))
+}
+
+/// What the first bytes of each file say, for Explorer's files listed as `sniff` (a binary file no descriptor names,
+/// or a text one): `true` binary (the descriptor form opens for it), `false` text (hidden like other files the app
+/// can't open), `None` unreadable. Explorer asks for the ones in its open folders, a few dozen at a time, after the
+/// list shows; nothing else in a listing opens a file.
+#[tauri::command]
+async fn folder_sniff(paths: Vec<String>) -> Result<Vec<Option<bool>>, String> {
+    spawn_blocking(move || {
+        paths
+            .iter()
+            .map(|p| {
+                let head = tlmbench_decode::read_head(Path::new(p), 512).ok()?;
+                Some(!head.is_empty() && tlmbench_decode::preview::looks_binary(&head))
+            })
+            .collect()
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 // ---------- format descriptors: the form on a binary file nothing claims ----------
@@ -4287,6 +4342,7 @@ macro_rules! commands {
             table_unmask,
             filter_check,
             list_folder,
+            folder_sniff,
             recordings_list,
             recording_delete,
             paths_are_folders,
@@ -4451,11 +4507,95 @@ mod tests {
         let top = list_tree(&data, &cache, &mut |n| heard.push(n)).unwrap();
         let runs: Vec<_> = top.children.iter().filter(|c| c.name.starts_with("run_")).collect();
         assert_eq!(runs.len(), 300);
-        assert!(runs.iter().all(|c| c.openable && !c.needs_descriptor), "the descriptor claims every run");
+        assert!(runs.iter().all(|c| c.openable && !c.sniff), "the descriptor claims every run");
         assert!(!top.children.iter().any(|c| c.name == "notes.json" && c.openable));
         assert_eq!(top.children[0].name, "sub", "folders first");
         assert!(top.children[0].children[0].openable);
         assert_eq!(heard, (1..=302).collect::<Vec<u64>>(), "every file counted, once");
+    }
+
+    #[test]
+    fn a_listing_reads_names_and_sizes_and_opens_no_file() {
+        // Windows, owner Dec 3: a big folder listed far slower than File Explorer. The listing takes each file's size
+        // from its directory entry and opens none; what a file holds is asked later (folder_sniff). The files here
+        // can't be read (on Unix, unless the tests run as root): they list all the same, and the listing says it
+        // hasn't looked inside the binary ones nothing names.
+        let dir = tempfile::tempdir().unwrap();
+        let (data, cache) = (dir.path().join("rec"), dir.path().join("cache"));
+        let deep = data.join("a/b/c/d/e");
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::create_dir_all(data.join("a/.tlmbench/decoders")).unwrap();
+        std::fs::write(data.join("a/.tlmbench/decoders/esc.toml"), "schema = 1\nfiles = [\"esc_*.bin\"]\n").unwrap();
+        let mut files = Vec::new();
+        for k in 0..40 {
+            for (name, bytes) in
+                [(format!("f{k:02}.csv"), 10), (format!("esc_{k:02}.bin"), 24), (format!("raw{k:02}.dat"), 7)]
+            {
+                let p = deep.join(name);
+                std::fs::write(&p, vec![0u8; bytes]).unwrap();
+                files.push(p);
+            }
+        }
+        std::fs::write(data.join("notes.json"), "{}").unwrap();
+        #[cfg(unix)]
+        for p in &files {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o000)).unwrap();
+        }
+        let top = list_tree(&data, &cache, &mut |_| ()).unwrap();
+        let mut at = &top;
+        for name in ["a", "b", "c", "d", "e"] {
+            at = at.children.iter().find(|c| c.dir && c.name == name).expect("the deep folder is listed");
+        }
+        assert_eq!(at.children.len(), 120, "every file, from the listing alone");
+        let of = |n: &str| at.children.iter().find(|c| c.name == n).unwrap();
+        assert!(of("f07.csv").openable && of("f07.csv").bytes == 10 && !of("f07.csv").sniff);
+        // the nearest .tlmbench above the files (a/) names esc_*.bin, even though it says nothing else
+        assert!(of("esc_07.bin").openable && of("esc_07.bin").bytes == 24 && !of("esc_07.bin").sniff);
+        assert!(of("raw07.dat").openable && of("raw07.dat").sniff, "not looked into: asked later");
+        assert!(!top.children.iter().any(|c| c.name == "notes.json" && c.openable));
+        #[cfg(unix)]
+        for p in &files {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        // what folder_sniff reads: binary, text, or unreadable
+        let txt = deep.join("notes.log");
+        std::fs::write(&txt, "a log line\n").unwrap();
+        let paths = [deep.join("raw07.dat"), txt, deep.join("gone.bin")].map(|p| p.display().to_string());
+        let got = tauri::async_runtime::block_on(folder_sniff(paths.to_vec())).unwrap();
+        assert_eq!(got, [Some(true), Some(false), None]);
+    }
+
+    #[test]
+    fn a_listing_reads_only_the_names_a_descriptor_gives() {
+        // the listing reads each descriptor's `files` patterns and nothing else: a file a descriptor names is listed
+        // whatever else the descriptor says (opening it says what is wrong), and a likely binary file nothing names is
+        // listed, its bytes looked at later.
+        let dir = tempfile::tempdir().unwrap();
+        let (data, cache) = (dir.path().join("rec"), dir.path().join("cache"));
+        std::fs::create_dir_all(data.join(".tlmbench/decoders")).unwrap();
+        std::fs::create_dir_all(cache.join("decoders")).unwrap();
+        std::fs::write(data.join("run.tlog"), "t=1 v=2\n").unwrap();
+        std::fs::write(data.join("bench.bin"), "a text header first\n").unwrap();
+        let listed = |name: &str| {
+            let top = list_tree(&data, &cache, &mut |_| ()).unwrap();
+            top.children.iter().find(|c| c.name == name).map(|c| (c.openable, c.sniff))
+        };
+        // a descriptor that names the file but can't read anything (record_size 0): the file stays openable
+        std::fs::write(
+            data.join(".tlmbench/decoders/log.toml"),
+            "schema = 1\nname = \"Log\"\nfiles = [\"*.tlog\", \"bench.bin\"]\nrecord_size = 0\n",
+        )
+        .unwrap();
+        assert!(tlmbench_decode::descriptor::known(&data, &cache).is_empty(), "the descriptor doesn't parse");
+        assert_eq!(listed("run.tlog"), Some((true, false)));
+        assert_eq!(listed("bench.bin"), Some((true, false)));
+        // saved to the app cache with other names: bench.bin is a .bin nothing names, listed and looked into later
+        std::fs::remove_file(data.join(".tlmbench/decoders/log.toml")).unwrap();
+        std::fs::write(cache.join("decoders/log.toml"), "schema = 1\nfiles = [\"*.tlog\"]\n").unwrap();
+        assert_eq!(listed("run.tlog"), Some((true, false)));
+        assert_eq!(listed("bench.bin"), Some((true, true)));
     }
 
     #[test]

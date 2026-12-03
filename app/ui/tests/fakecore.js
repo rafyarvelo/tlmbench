@@ -430,6 +430,9 @@
     /** Every open: its path and packet type. */
     opened: [],
     savedDescriptors: [],
+    /** Every folder_sniff the page sent (its paths): the listing opens no file, Explorer asks about the binary files
+     *  nothing names once their folder shows. */
+    sniffs: [],
     bin(path, o = {}) {
       const n = o.frames ?? 64;
       const out = new Uint8Array(n * 24);
@@ -606,6 +609,10 @@
   const commands = {
     launch: () => ({ file: fake.launch, gate: null, gateMode: null }),
     needs_descriptor: ({ path }) => !!fake.bins[path] && !claimed(path),
+    folder_sniff({ paths }) {
+      fake.sniffs.push(paths);
+      return paths.map((p) => (fake.bins[p] ? true : null));
+    },
     descriptor_list: ({ path }) => known(path),
     descriptor_preview({ path, descriptor }) {
       fake.previewed.push(descriptor);
@@ -1478,7 +1485,7 @@
           const p = node.path + '/' + part;
           let child = node.children.find((c) => c.path === p);
           if (!child) {
-            child = { path: p, name: part, dir: k < parts.length - 1, bytes: k < parts.length - 1 ? 0 : 1234567, openable: !(fake.unopenable ?? []).includes(p), ...(fake.bins[p] && k === parts.length - 1 && !claimed(p) ? { needsDescriptor: true } : {}), children: [] };
+            child = { path: p, name: part, dir: k < parts.length - 1, bytes: k < parts.length - 1 ? 0 : 1234567, openable: !(fake.unopenable ?? []).includes(p), ...(fake.bins[p] && k === parts.length - 1 && !claimed(p) ? { sniff: true } : {}), children: [] };
             node.children.push(child);
           }
           node = child;

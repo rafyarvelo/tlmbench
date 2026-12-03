@@ -16,6 +16,10 @@ export interface FolderEntry {
   openable?: boolean;
   /** A binary file no descriptor names: Explorer says so, and opening it asks for one. */
   needsDescriptor?: boolean;
+  /** A likely binary file no descriptor names, not yet looked into: the listing opens no file (Windows, Dec 3), and
+   *  Explorer asks `folder_sniff` about the ones in its open folders afterwards (binary: `needsDescriptor`; text: not
+   *  `openable`). */
+  sniff?: boolean;
   children: FolderEntry[];
 }
 
@@ -276,6 +280,7 @@ export const actions = {
   imageClose: () => {},
   /** The descriptor form for a file: the descriptor that names it, else a new one. */
   descriptorForm: (_path: string) => {},
+  sniffFiles: (_paths: string[]) => {},
   dscPick: (_id: string) => {},
   dscPreview: () => {},
   dscFind: () => {},

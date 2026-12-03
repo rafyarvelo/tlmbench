@@ -168,6 +168,20 @@
     walk(ui.folder);
     return n;
   });
+  /** Files the filter or "only the open files" leaves out of the list, each counted (Explorer says so under the tree:
+   *  a file hidden by a forgotten filter looked removed, owner Dec 3). */
+  const leftOut = $derived.by(() => {
+    const n = { filter: 0, open: 0 };
+    const walk = (d: FolderEntry | null) =>
+      d?.children.forEach((c) => {
+        if (c.dir) return walk(c);
+        if (!listed(c) || fileShown(c)) return;
+        if (settings.exOnlyOpen && !inTab(c.path)) n.open++;
+        else n.filter++;
+      });
+    walk(ui.folder);
+    return n;
+  });
   const dirShown = (d: FolderEntry): boolean => d.children.some((c) => (c.dir ? dirShown(c) : fileShown(c)));
   const expanded = (path: string) => !!q.trim() || settings.exExpanded.includes(path);
   function toggle(path: string) {
@@ -377,6 +391,14 @@
     walk(ui.folder);
     return out;
   });
+  // the listing opens no file: the binary files nothing names are looked into once their folder is open here, in the
+  // background (Windows, Dec 3: a big folder listed far slower than the system's file manager)
+  $effect(() => {
+    const out: string[] = [];
+    const walk = (d: FolderEntry) => d.children.forEach((c) => (c.dir ? expanded(c.path) && walk(c) : c.sniff && out.push(c.path)));
+    if (ui.folder) walk(ui.folder);
+    if (out.length) untrack(() => actions.sniffFiles(out));
+  });
   const unopenable = $derived.by(() => {
     const out = new Set<string>();
     const walk = (d: FolderEntry | null) => d?.children.forEach((c) => (c.dir ? walk(c) : c.openable === false && out.add(c.path)));
@@ -532,6 +554,11 @@
       {@render dir(ui.folder, 0)}
       {#if settings.exOnlyOpen && !openFiles.length}
         <p class="exnone" id="exOnlyNote">Showing only open files, and none is open. <button class="linkbtn" id="exShowAll" onclick={() => setSetting('exOnlyOpen', false)}>Show all</button></p>
+      {:else if settings.exOnlyOpen && leftOut.open}
+        <p class="exnone" id="exOnlyNote">Showing only open files: {leftOut.open} other{leftOut.open === 1 ? '' : 's'} hidden. <button class="linkbtn" id="exShowAll" onclick={() => setSetting('exOnlyOpen', false)}>Show all</button></p>
+      {/if}
+      {#if q.trim() && leftOut.filter}
+        <p class="exnone" id="exFilterNote">{leftOut.filter} file{leftOut.filter === 1 ? '' : 's'} hidden by the filter. <button class="linkbtn" id="exFilterClear" onclick={() => (q = '')}>Clear filter</button></p>
       {/if}
     {:else if ui.file}
       {@render file(ui.path, ui.file, 0)}

@@ -341,3 +341,14 @@ deleted at the release tag (R8).
   time going backwards); a counter stays an integer. The form offers a float field named like a time and picks seconds
   for it. Design line 132 ("time from a rate, an integer field (ns, µs, ms or s)") should read "a field (an integer, or
   f32/f64 rounded to the nanosecond)".
+
+- **Dec 3, Explorer lists a folder from its directory listing alone (owner, Windows: "crazy long to read large folders").**
+  `list_folder` took each file's size with `std::fs::metadata`, which on Windows opens the file (Defender looks at every
+  open), and read the first 512 bytes of every binary file no descriptor names. It now takes names, kinds and sizes from
+  the directory entries (on Windows they come with the listing, as File Explorer's do) and opens no file; descriptors'
+  `files` patterns are read once per `decoders/` folder, without validating the rest (a descriptor that doesn't parse
+  still names its files, and opening one says what is wrong). A binary file nothing names is listed as `sniff`, and
+  Explorer asks `folder_sniff` about the ones in its open folders, 48 a request, in the background (binary: "no
+  descriptor"; text: hidden as before). 11,476 files in 343 folders on the Mac: `list_tree` 392 → 189 ms cold, 84 → 50 ms
+  warm; file opens during a listing go from about 12,300 to none. Explorer also says how many files the filter, or
+  "only open files", hides. For the design's Explorer section.

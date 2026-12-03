@@ -29,6 +29,7 @@ run(
     await fake(([bin, esc]) => {
       const f = window.__tlmFake;
       f.bin(bin);
+      f.bin('/data/logs/old/2025/esc_bench_0101.bin');
       f.decoders['esc-telemetry'] = esc;
     }, [BIN, ESC]);
 
@@ -36,6 +37,20 @@ run(
     await p.click('#exFolder');
     const row = '#explorer .row.file[data-path$="esc_bench_0930.bin"]';
     check('a binary file without a descriptor says so in Explorer', await until(() => /no descriptor/.test(document.querySelector('#explorer .row.file')?.textContent ?? '')), await text('#explorer .row.file'));
+    // the listing opens no file (Windows, Dec 3: a big folder listed far slower than File Explorer): Explorer asks what
+    // the binary files nothing names hold afterwards, only for the folders it shows open
+    const sniffed = () => fake(() => window.__tlmFake.sniffs.flat());
+    check('the files in view are looked into after the list shows', (await sniffed()).includes(BIN), await sniffed());
+    const deep = '/data/logs/old/2025/esc_bench_0101.bin';
+    check('...not the ones in a closed folder', !(await sniffed()).includes(deep), await sniffed());
+    await p.click('#explorer .row.dir[data-path="/data/logs/old/2025"]');
+    check('...until it opens', await until((d) => window.__tlmFake.sniffs.flat().includes(d), deep), await sniffed());
+    check('...and it says so too', await until(() => /no descriptor/.test(document.querySelector('#explorer .row.file[data-path$="esc_bench_0101.bin"]')?.textContent ?? '')));
+    const asked = (await sniffed()).length;
+    await fake((d) => window.__tlmFake.folderChanged(d), DIR);
+    await wait(400);
+    check('a refresh asks again about nothing', (await sniffed()).length === asked && /no descriptor/.test(await text(row)), [await sniffed(), await text(row)]);
+    await p.click('#explorer .row.dir[data-path="/data/logs/old"]');
     await p.dblclick(row);
     check('opening it opens the form on the file', await until(() => /Describe esc_bench_0930\.bin/.test(document.querySelector('#dscDlg header')?.textContent ?? '')), await text(`${dlg} header`));
     check('no tab opened', !(await tabs()).length);

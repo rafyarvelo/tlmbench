@@ -811,9 +811,52 @@ fn shared_decoder_dirs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     abs.ancestors().map(|d| d.join(".tlmbench")).find(|d| d.is_dir()).map(|d| d.join("decoders")).into_iter().collect()
 }
 
+/// The `decoders/` folders a file in `dir` is looked up in before the app cache's (the `--config` ones, or the nearest
+/// `.tlmbench/` at or above `dir`): Explorer's listing asks once for the folder it lists and again only where a folder
+/// has a `.tlmbench/` of its own.
+pub fn shared_dirs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    shared_decoder_dirs(dir)
+}
+
+/// The `files` patterns of the descriptors in a `decoders/` folder, read without checking the rest of each file: a
+/// descriptor that doesn't parse still names its files, so Explorer keeps listing them and opening one says what is
+/// wrong with it (a file never leaves Explorer because its descriptor was edited; owner, Dec 3).
+pub fn file_patterns(folder: &std::path::Path) -> Vec<String> {
+    #[derive(Deserialize)]
+    struct Names {
+        #[serde(default)]
+        files: Vec<String>,
+    }
+    let Ok(rd) = std::fs::read_dir(folder) else { return Vec::new() };
+    rd.flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .filter_map(|text| toml::from_str::<Names>(&text).ok())
+        .flat_map(|n| n.files)
+        .collect()
+}
+
 /// The descriptors in the shared `.tlmbench/decoders/` for files in `dir` (the nearest one above, or `--config`) and
 /// then in the app cache's `decoders/` (`cache_root`), each in name order. A file that doesn't parse is skipped.
+/// Yours win a name, as with the other shared objects (design, "yours win a name"): a descriptor in the cache with the
+/// id of a shared one (your edited copy of it, see [`save_as`]) comes just before it, so it is the one that opens the
+/// files; the folder's stays listed after it, unchanged until you Share.
 pub fn known(dir: &std::path::Path, cache_root: &std::path::Path) -> Vec<Known> {
+    let all = known_in_order(dir, cache_root);
+    let (shared, mut own): (Vec<Known>, Vec<Known>) = all.into_iter().partition(|k| k.shared);
+    let mut out = Vec::with_capacity(shared.len() + own.len());
+    for k in shared {
+        if let Some(i) = own.iter().position(|o| o.id == k.id) {
+            out.push(own.remove(i));
+        }
+        out.push(k);
+    }
+    out.extend(own);
+    out
+}
+
+fn known_in_order(dir: &std::path::Path, cache_root: &std::path::Path) -> Vec<Known> {
     let mut out = Vec::new();
     let mut folders: Vec<(std::path::PathBuf, bool)> =
         shared_decoder_dirs(dir).into_iter().map(|d| (d, true)).collect();

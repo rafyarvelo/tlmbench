@@ -28,6 +28,11 @@ run('explorer', async ({ p, check, text, visible, fake, paneCount, until, settin
   await p.click('#explorer .row.file.sel .act');
   check('Open opens it', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'hover.csv'));
   check('its channels under it', (await p.$$eval('#explorer .row.chan .nm', (r) => r.map((x) => x.textContent))).join() === 'volts,amps');
+  // owner, Dec 3: a file hidden from the list looked removed: "only the open files" says how many others it hides
+  await p.click('#onlyOpen');
+  check('"Only the open files" says how many others it hides', await until(() => /Showing only open files: 2 others hidden/.test(document.querySelector('#exOnlyNote')?.textContent ?? '')), await text('#exOnlyNote').catch(() => ''));
+  await p.click('#exShowAll');
+  check('...and Show all lists them', await until(() => document.querySelectorAll('#explorer .row.file').length === 3 && !document.querySelector('#exOnlyNote')));
   await p.dblclick('#explorer .row.file[data-path$="esc_bench.csv"]');
   check('double-click opens another', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'esc_bench.csv'));
   await p.focus('#explorer .row.file[data-path$="flight.tlm"]');
@@ -45,6 +50,10 @@ run('explorer', async ({ p, check, text, visible, fake, paneCount, until, settin
   // filter: names, channels, regex
   await p.fill('#explorer input[type=search]', 'esc');
   check('filter by file name', (await rows()).join() === 'bench,esc_bench.csv', await rows());
+  // owner, Dec 3: a file hidden by a forgotten filter looked removed: Explorer says how many the filter hides
+  check('it says how many files the filter hides', /^2 files hidden by the filter\./.test(await text('#exFilterNote')), await text('#exFilterNote').catch(() => ''));
+  await p.click('#exFilterClear');
+  check('Clear filter lists them again', (await p.$$('#explorer .row.file')).length === 3 && (await p.inputValue('#explorer input[type=search]')) === '' && !(await p.$('#exFilterNote')), await rows());
   await p.fill('#explorer input[type=search]', 'motor');
   check('filter by a channel of the open file', (await rows()).join() === '2026-10-12,flight.tlm,motor,motor_rpm,motor_rpm_target', await rows());
   await p.click('#explorer .rx');

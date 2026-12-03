@@ -3272,12 +3272,58 @@ void listen<{ path: string; files?: number; done?: boolean }>('folder-listing', 
   if (ui.listing?.path === found.path) ui.listing.files = found.files;
 });
 
+const forFiles = (d: FolderEntry | null, f: (e: FolderEntry) => void): void => d?.children.forEach((c) => (c.dir ? forFiles(c, f) : f(c)));
+
+/** What `folder_sniff` said of a file's first bytes (binary, text, or null: unreadable), with the size it had then. */
+const sniffed = new Map<string, { bytes: number; binary: boolean | null }>();
+/** Files waiting to be looked into, and whether a batch is out. */
+const sniffWait = new Set<string>();
+let sniffing = false;
+
+function sniffApply(e: FolderEntry, binary: boolean | null): void {
+  e.sniff = false;
+  // binary: the descriptor form opens for it; text: hidden like other files the app can't open; unreadable: listed,
+  // and opening it says why
+  if (binary) e.needsDescriptor = true;
+  else if (binary === false) e.openable = false;
+}
+
+/** Looks into the listed files Explorer shows that nothing names yet (a listing opens no file, so a big folder lists as
+ *  fast as the system's file manager; Windows, Dec 3): in the background, 48 files a request, one request at a time. */
+async function sniffFiles(paths: string[]): Promise<void> {
+  for (const p of paths) if (!sniffed.has(p)) sniffWait.add(p);
+  if (sniffing) return;
+  sniffing = true;
+  try {
+    while (sniffWait.size) {
+      const batch = [...sniffWait].slice(0, 48);
+      batch.forEach((p) => sniffWait.delete(p));
+      const got = await invoke<(boolean | null)[]>('folder_sniff', { paths: batch }).catch(() => batch.map(() => null));
+      const at = new Map<string, FolderEntry>();
+      forFiles(ui.folder, (e) => e.sniff && at.set(e.path, e));
+      batch.forEach((p, k) => {
+        const e = at.get(p);
+        if (!e) return;
+        sniffed.set(p, { bytes: e.bytes, binary: got[k] ?? null });
+        sniffApply(e, got[k] ?? null);
+      });
+    }
+  } finally {
+    sniffing = false;
+  }
+}
+
 async function listFolder(path: string): Promise<void> {
   // only a listing that takes a moment shows (a quick one, or a refresh, would flash)
   Object.assign(found, { path, files: 0 });
   const said = setTimeout(() => (ui.listing = { path, name: baseName(path), files: found.files }), 250);
   try {
     ui.folder = await invoke<FolderEntry>('list_folder', { path });
+    // what was learnt of a file's bytes holds while its size does (a refresh doesn't look again)
+    forFiles(ui.folder, (e) => {
+      const known = e.sniff ? sniffed.get(e.path) : undefined;
+      if (known && known.bytes === e.bytes) sniffApply(e, known.binary);
+    });
     if (settings.folder !== path) {
       setSetting('folder', path);
       setSetting('exExpanded', ui.folder.children.filter((c) => c.dir).map((c) => c.path));
@@ -4088,7 +4134,7 @@ async function checkFolderRun(sets: string[]): Promise<void> {
   const root = ui.folder;
   if (!root || folderRun.busy || !sets.length) return;
   // every recording under the folder, sub-folders included, in the tree's order
-  const walk = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? walk(c.children ?? []) : c.openable !== false && !c.needsDescriptor ? [c.path] : []));
+  const walk = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? walk(c.children ?? []) : c.openable !== false && !c.needsDescriptor && !c.sniff ? [c.path] : []));
   const paths = walk(root.children);
   Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files: paths, busy: true, done: 0, rows: {}, at: 0 });
   let next = 0;
@@ -6404,6 +6450,7 @@ Object.assign(actions, {
     img.open = false;
   },
   descriptorForm: (p: string) => void dscOpenForm(p),
+  sniffFiles: (paths: string[]) => void sniffFiles(paths),
   dscPick,
   dscPreview: () => void dscPreview(),
   dscFind: () => void dscFind(),
