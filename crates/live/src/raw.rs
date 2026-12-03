@@ -969,11 +969,12 @@ fields = [
             self.grows
         }
         fn open(&self, path: &Path) -> Result<Box<dyn DecoderSession>, String> {
-            self.opens.fetch_add(1, Ordering::Relaxed);
             let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
             if len < 12 {
+                // refused while the start isn't there (the stream comes 7 bytes at a time): not counted as an open (CI, Dec 2)
                 return Err("not a whole record yet".into());
             }
+            self.opens.fetch_add(1, Ordering::Relaxed);
             let schema = PluginSchema {
                 channels: vec![PluginChannel { name: "v".into(), unit: Some("m".into()), dtype: DType::F32 }],
                 timed: true,
