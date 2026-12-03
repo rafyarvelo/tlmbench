@@ -132,7 +132,14 @@ jobs:
           key: ${{ matrix.os }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}
           restore-keys: ${{ matrix.os }}-
       # macOS runners have about 14 GB free and the test binaries link the whole stack: a `target` restored from an
-      # older run (with its stale artifacts) filled the disk (ld: errno=28), so macOS builds from clean.
+      # older run (with its stale artifacts) filled the disk (ld: errno=28), so macOS builds from clean. Since the Python
+      # extension carries the plugin runtime (rc.5) even a clean build ran out at maturin, so the SDKs we never use go.
+      - name: Free disk (macOS)
+        if: startsWith(matrix.os, 'macos')
+        run: |
+          df -h /
+          sudo rm -rf "${ANDROID_HOME:-/nonexistent}" ~/Library/Android /usr/local/share/dotnet ~/.dotnet /Users/runner/hostedtoolcache/CodeQL || true
+          df -h /
       - uses: actions/cache@v6
         if: matrix.os == 'windows-2025'
         with:

@@ -71,6 +71,9 @@ jobs:
       - name: Install it into a clean environment and run the package's tests
         shell: bash
         run: |
+          # the plugin tests build the plugin templates for wasm32-wasip2: rust-toolchain.toml names the target, but a
+          # toolchain the maturin step already installed doesn't get it on macOS and Windows (rc.5 CI)
+          rustup target add wasm32-wasip2
           python -m venv "$RUNNER_TEMP/clean"
           if [ -x "$RUNNER_TEMP/clean/Scripts/python.exe" ]; then PY="$RUNNER_TEMP/clean/Scripts/python.exe"; else PY="$RUNNER_TEMP/clean/bin/python"; fi
           "$PY" -m pip install --quiet pytest numpy pyarrow
