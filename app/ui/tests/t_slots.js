@@ -50,6 +50,14 @@ run(
     check('its Alignment item opens the section', await visible('.align[data-align="2"]'));
     await p.click('#explorer .row.slot[data-slot="2"]');
     check('a click on the row folds it again', !(await p.$('.align[data-align="2"]')));
+    // from file 2's own row in the folder, with the tab's list folded (owner, Dec 3): it unfolds, shows and takes focus
+    await p.click(`#explorer .row.file[data-path="${A}"] [data-file-chev]`);
+    check('the tab\'s list folded', !(await p.$('#explorer .row.slot[data-slot="2"]')));
+    await p.click(`#explorer .row.file[data-path="${B}"]`, { button: 'right' });
+    await p.click('.filemenu [data-fm="align"]');
+    check('Alignment from file 2\'s own row unfolds the tab\'s list and opens the section', await until(() => !!document.querySelector('.align[data-align="2"]')) && (await visible('.align[data-align="2"]')));
+    check('...in view, with focus in it', await p.evaluate(() => { const b = document.querySelector('.align[data-align="2"]'); const r = b.getBoundingClientRect(); const ex = document.getElementById('explorer').getBoundingClientRect(); return b.contains(document.activeElement) && r.top < ex.bottom && r.bottom > ex.top; }));
+    await p.click('#explorer .row.slot[data-slot="2"]');
 
     // Alignment: Offset, nudge, a method that fits with a preview
     await p.click('#explorer .row.slot[data-slot="2"]');

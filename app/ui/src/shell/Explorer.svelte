@@ -5,7 +5,7 @@
      them. The folder is only read. -->
 <script lang="ts">
   import { live, stateOf } from '../live.svelte';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { type Group, groupChannels, overrideKey } from '../groups';
   import { ICON } from '../icons';
   import { chBase, chCss, chName, chUnit } from '../display.svelte';
@@ -143,6 +143,16 @@
     ({ starts: 'starts aligned', clock: 'same clock', timesrc: 'time channel', xcorr: 'correlated', events: 'events', sync: 'sync points', manual: 'offset', plugin: sl.align.plugin ?? 'plugin' })[sl.align.method];
   /** The file whose Alignment is showing (its slot number). */
   let alignOpen = $state<number | null>(null);
+  /** Opens file `slot`'s Alignment under the tab's row, unfolding that row's list if it was folded, and brings it into
+   * view with focus on its first control (owner, Dec 3: from file 2's own row it opened out of sight, or not at all). */
+  async function showAlign(slot: number) {
+    if (fileShut(ui.path)) toggleFile(ui.path);
+    alignOpen = slot;
+    await tick();
+    const box = document.querySelector<HTMLElement>(`#explorer [data-align="${slot}"]`);
+    box?.scrollIntoView({ block: 'nearest' });
+    box?.querySelector<HTMLElement>('select, input, button')?.focus({ preventScroll: true });
+  }
   /** The open files, each with the tab a click brings forward (its file tab, else a layout shown on it). */
   const openFiles = $derived.by(() => {
     const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -470,7 +480,7 @@
     { label: ui.file && ui.path !== path ? `Compare with ${ui.file}` : 'Compare runs', data: { fm: 'compare' }, disabled: !ui.file || ui.path === path || !listedPath(path) || ui.slots.length > 1, run: () => actions.compare(ui.path, path) },
     { label: 'Add to this tab', data: { fm: 'add' }, disabled: !ui.file || inTab(path) || !listedPath(path), run: () => actions.addToTab(path) },
     { label: 'Make primary', data: { fm: 'primary' }, disabled: !slotOf(path) || slotOf(path)!.slot === 1, run: () => actions.makePrimary(slotOf(path)!.slot) },
-    { label: 'Alignment and channel prefix…', data: { fm: 'align' }, disabled: !slotOf(path) || slotOf(path)!.slot === 1, run: () => (alignOpen = slotOf(path)!.slot) },
+    { label: 'Alignment and channel prefix…', data: { fm: 'align' }, disabled: !slotOf(path) || slotOf(path)!.slot === 1, run: () => void showAlign(slotOf(path)!.slot) },
     // the OS opens the file with its default app (to look at the raw data; owner, v1): the app asks, it runs nothing itself
     { label: 'Open with its default app', data: { fm: 'system' }, run: () => actions.openWithSystem(path) },
     ...(canReveal ? [{ label: SHOW_FOLDER, data: { fm: 'reveal' }, run: () => actions.revealPath(path) }] : []),
