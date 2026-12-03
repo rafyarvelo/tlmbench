@@ -183,8 +183,19 @@
     return n;
   });
   const dirShown = (d: FolderEntry): boolean => d.children.some((c) => (c.dir ? dirShown(c) : fileShown(c)));
-  const expanded = (path: string) => !!q.trim() || settings.exExpanded.includes(path);
+  // a filter opens every folder with a match, and a click still folds one: the folds made while filtering last until the
+  // filter changes, and leave the saved ones alone (owner, Dec 3: a folder wouldn't collapse with a filter on)
+  let filterShut = $state<string[]>([]);
+  let shutFor = '';
+  $effect(() => {
+    if (q.trim() !== shutFor) ((shutFor = q.trim()), (filterShut = []));
+  });
+  const expanded = (path: string) => (q.trim() ? !filterShut.includes(path) : settings.exExpanded.includes(path));
   function toggle(path: string) {
+    if (q.trim()) {
+      filterShut = filterShut.includes(path) ? filterShut.filter((x) => x !== path) : [...filterShut, path];
+      return;
+    }
     const set = new Set(settings.exExpanded);
     if (set.has(path)) set.delete(path);
     else set.add(path);

@@ -69,6 +69,16 @@ run('exmenus', async ({ p, check, text, visible, fake, paneCount, until, setting
   check('and categories', (await p.$$('#explorer .row.chan')).length === 2, await rows());
   await p.fill('#explorer .exfilter input', '');
 
+  // a folder folds with a filter on (owner, Dec 3): the filter opens folders with a match, a click still closes one
+  await p.fill('#explorer .exfilter input', 'hover');
+  const hoverRow = () => p.$('#explorer .row.file[data-path$="hover.csv"]');
+  check('the filter opens the folder with the match', await until(() => !!document.querySelector('#explorer .row.file[data-path$="hover.csv"]')));
+  await p.click(`#explorer .row.dir[data-path="${DIR}/a"]`);
+  check('a click folds it while filtering', await until(() => !document.querySelector('#explorer .row.file[data-path$="hover.csv"]')), !!(await hoverRow()));
+  await p.click(`#explorer .row.dir[data-path="${DIR}/a"]`);
+  check('...and opens it again', await until(() => !!document.querySelector('#explorer .row.file[data-path$="hover.csv"]')));
+  await p.fill('#explorer .exfilter input', '');
+
   // ⋯ says how many channels it acts on, as the prototype's
   await p.click('#exMore');
   check('⋯ heads its items with the channels shown', /^6 channels/i.test(await text('.exmenu')), await text('.exmenu'));
