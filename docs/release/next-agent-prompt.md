@@ -31,7 +31,11 @@ Dec 2: agents in parallel ran out the usage limit).
    file with these channels" they'd have come back). So find (a) why the session's group tab didn't restore (the
    message's path: which file it looked for, a path or member key that changed?), (b) why a member's own-file recipes
    aren't applied when the group reopens (the key a "this file" recipe is kept under vs. the member's key in a group;
-   restore and Open together alike). Recipes are never lost; a tab that can't restore says which file is missing, by
+   restore and Open together alike). Also (owner): in Recipes and profiles, **Add to this file** did nothing for those
+   recipes until the layout was pinned to the top bar, and opening the file alone didn't apply them either: so the
+   "this file" key itself may be wrong for a file first opened in a group (check what `fileRecipes` holds after deriving
+   in a group, and what the panel's Add to this file needs: a front tab of one file?). Test each: derive in a group,
+   reopen alone, reopen together, Add to this file from the panel. Recipes are never lost; a tab that can't restore says which file is missing, by
    name, and offers to open the rest. Tests in t_slots / t_sessions (restore a group with derived channels).
 1. **Approved, not built (owner, Dec 3), do first:** a CSV's time column also stays a channel, **on by default**: an
    import setting ("Also keep it as a channel" under Time column in the import dialog, saved with the profile; same
