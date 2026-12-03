@@ -2,6 +2,31 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.0.0-rc.5
+
+The fifth release candidate and the v1.0.0 candidate: wide files open fast, live data is recorded raw, decoder plugins
+work on live streams and in Python, and fixes from testing rc.4 on Windows. A pre-release; the Python package is not
+published to PyPI. Windows builds are not publisher-signed ([how to check a download](docs/code-signing-policy.md)).
+
+- Wide files: a file of 773 channels shows its first pane in under a second, at 58 MB and at 10 GB; closing a pane
+  takes about 0.2 s, where rc.4 froze the window for seconds. The cache keeps a file's summaries in one file, a first
+  view comes from them alone, and a 10 GB file no longer stalls while it is read.
+- A new file opens with a few starter charts (at most three panes); Settings › Files can open it as one table instead,
+  at twice a table's height.
+- Tables: scrolling never waits; rows not read yet are blank, and a slow read says "Reading the table…".
+- Masks belong to a tab: two tabs on one file can leave out different samples at once.
+- Live: every recording is raw, the bytes as received, with a copy of its descriptor. Serial, UDP and TCP streams can
+  be decoded by a decoder plugin, and plugins can follow a file still being written. `tlmbench record --plugin`.
+- Python: `tlmbench.open()` takes `plugins=` and `native_plugins=`, and reads the same plugins folder as the CLI.
+- Cache: a size limit and "Keep the newest file's cache over the limit" in Settings, shared with the CLI and Python.
+- Explorer: Move to a category… for several channels moves them all; Show in Finder on files and folders; a click on
+  a category selects its channels; One pane each for several channels.
+- Panes: a grip to drag a pane; Clear all channels in the pane menu. Layout tabs: Pin to the top bar.
+- Charts: each y axis shows its channels' unit (Settings › Show units on axes). Measure shows small numbers.
+- Fixes from the Windows test plan: the table's Time filter, folder events, the descriptor form's record size, the
+  checks pane, a menu over a chart scrolling instead of zooming, and feedback for any command over half a second.
+- The manual opens with [How it fits together](docs/manual/00-how-it-fits-together.md), with diagrams.
+
 ## 1.0.0-rc.4
 
 The fourth release candidate: fixes from testing rc.3 on macOS, the owner's decisions of Nov 28 and 29, and the last
