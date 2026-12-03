@@ -7,7 +7,7 @@ row holds rc.5's story); what is done is `docs/release/ledger.md`.** If this pro
 fix this prompt.
 
 Written Dec 3 after the Opus run that tagged and published `v1.0.0-rc.5` (on `9dc0bc2`) and fixed the owner's first rc.5
-notes on `main`. **Recommended model: Opus**, with **Sonnet subagents** for routine work, run **one at a time** (owner,
+notes on `main`. **Don't push until the owner OKs it (Dec 3)**: the local commits ahead of `origin/main` wait for that. **Recommended model: Opus**, with **Sonnet subagents** for routine work, run **one at a time** (owner,
 Dec 2: agents in parallel ran out the usage limit).
 
 ## Where things stand
@@ -23,16 +23,23 @@ Dec 2: agents in parallel ran out the usage limit).
 
 ## This run
 
-1. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+1. **Approved, not built (owner, Dec 3), do first:** a CSV's time column also stays a channel, **on by default**: an
+   import setting ("Also keep it as a channel" under Time column in the import dialog, saved with the profile; same
+   option for a descriptor's time field). Why: a GPS time column used as the timeline couldn't be picked for Time channel
+   alignment, a check or an expression. Today `crates/decode/src/csv.rs` marks it `Kind::Time` and leaves it out of the
+   channels (an ISO column needs epoch seconds as its values). Default on changes every CSV's channels: update the Rust
+   tests, the CLI and Python golden outputs and the reference pages; caches rebuild. Tests in csv.rs, the import dialog
+   (UI), and the browser build (it includes csv.rs).
+2. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-2. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+3. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-3. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+4. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
    crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then a new build
    for the owner (rc.6 only if a fix needs one; else v1.0.0 from rc.5's code plus fixes, the owner's call).
-4. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+5. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
