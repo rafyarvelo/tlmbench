@@ -171,9 +171,16 @@ export function rangeOf(data: [number, number] | null, lim: Limits, cfg: WidgetC
   return [lo === 0 ? 0 : Math.floor(lo / step) * step, Math.ceil(hi / step) * step];
 }
 
-/** A value for a widget: a few digits, thousands grouped from 10,000, a dash for none. */
-export const gNum = (v: number | null | undefined, dec?: number): string =>
-  v == null || !Number.isFinite(v) ? '—' : Math.abs(v) >= 10000 ? Math.round(v).toLocaleString() : v.toFixed(Math.min(dec ?? 2, 3));
+/** A value for a widget: `dec` decimals (2 by default), more when a small value needs them to keep three significant
+ * digits (0.0004 read 0.000; owner, Dec 3), exponent form below 1e-9, thousands grouped from 10,000, a dash for none. */
+export const gNum = (v: number | null | undefined, dec?: number): string => {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const a = Math.abs(v);
+  if (a >= 10000) return Math.round(v).toLocaleString();
+  const need = a === 0 ? 0 : 2 - Math.floor(Math.log10(a));
+  if (need > 9) return v.toExponential(2);
+  return v.toFixed(Math.min(9, Math.max(dec ?? 2, need)));
+};
 
 export const polar = (cx: number, cy: number, r: number, deg: number): [number, number] => {
   const a = ((deg - 90) * Math.PI) / 180;

@@ -7,6 +7,7 @@
 // On a cold file the first reply is coarse (from whole summaries, labelled), and the exact one follows. While the
 // pyramid is built, panes fill in left to right and the part not read yet is hatched.
 
+import { gNum } from './gauges';
 import { Channel } from '@tauri-apps/api/core';
 import { invoke } from './busy.svelte';
 import { listen } from '@tauri-apps/api/event';
@@ -612,7 +613,7 @@ async function requestResting(): Promise<void> {
   const t = state.A ?? (state.t1 > f.last ? f.last : state.t1);
   const got = await invoke<Nearest[]>('values_at', { file: f.id, tab: tabs.active, channels: chans, t: t.toString() });
   if (mine !== restingWanted) return;
-  stack.resting = Object.fromEntries(got.map((n) => [n.channel, fmtCh(f.id, n.channel, n.value)]));
+  stack.resting = Object.fromEntries(got.map((n) => [n.channel, fmtMeasure(f.id, n.channel, n.value)]));
   stack.restingLevels = Object.fromEntries(got.map((n) => [n.channel, chLevel(n.channel, n.value)]));
 }
 
@@ -1573,7 +1574,8 @@ function updateChips(): void {
   const values: Record<number, string> = {};
   const levels: Record<number, string> = {};
   state.hover.forEach((s, ch) => {
-    values[ch] = fmtCh(state.file?.id ?? null, ch, s.v);
+    // a readout keeps three significant digits beyond the channel's decimals, as Measure does (owner, Dec 3)
+    values[ch] = fmtMeasure(state.file?.id ?? null, ch, s.v);
     levels[ch] = chLevel(ch, s.v);
   });
   if (JSON.stringify(values) !== JSON.stringify(stack.values)) stack.values = values;
@@ -1720,7 +1722,7 @@ async function refreshMeasure(): Promise<void> {
   const dt = state.A != null && state.B != null ? Number(state.B - state.A) : null;
   const val = (list: Nearest[], ch: number) => list.find((n) => n.channel === ch)?.value ?? null;
   // a labelled channel's value is text from the file: escaped, since these panels are HTML strings (R6)
-  const fv = (ch: number, v: number | null | undefined) => esc(fmtCh(f.id, ch, v));
+  const fv = (ch: number, v: number | null | undefined) => esc(fmtMeasure(f.id, ch, v));
   // Δ and the stats keep three significant digits beyond the channel's decimals (a std dev at the 6th decimal read 0.000)
   const fm = (ch: number, v: number | null | undefined) => esc(fmtMeasure(f.id, ch, v));
   const tile = (k: string, v: string, hi = false) => `<div class="mt${hi ? ' hi' : ''}"><span class="k">${k}</span><span class="v num">${v}</span></div>`;
@@ -6807,6 +6809,7 @@ export const gateApi = {
   /** A channel's decimals learned from a range, and how a measurement of it reads (Stats, cursors). */
   learnDecimals: (file: number, ch: number, lo: number, hi: number) => learnDecimals(file, ch, lo, hi),
   fmtMeasure: (file: number, ch: number, v: number) => fmtMeasure(file, ch, v),
+  gNum: (v: number, dec?: number) => gNum(v, dec),
   /** The SVG sanitiser shared widgets and icons go through, in the app and in exports (R6's security review). */
   sanitizeSvg: (src: string) => sanitizeSvg(src),
   /** What the folder's .tlmbench/ gave: its dir, categories and widgets (tests of shared configuration). */

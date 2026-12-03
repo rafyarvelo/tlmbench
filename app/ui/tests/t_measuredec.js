@@ -15,4 +15,10 @@ run('measuredec', async ({ p, check }) => {
   check('values that differ at the 6th decimal get the decimals to show it', (await m(1, 1.0000051)) === '1.00000510', await m(1, 1.0000051));
   await learn(2, -0.5, 0.5);
   check('an ordinary range keeps its decimals', (await m(2, 0.123456)) === '0.1235', await m(2, 0.123456));
+
+  // widgets (gauges, sparklines) and readouts (Values, tables, cursors) keep small numbers too (owner, Dec 3)
+  const g = (v, d) => p.evaluate(([v, d]) => window.__tlmApp.gNum(v, d ?? undefined), [v, d ?? null]);
+  check('a widget shows 0.0004123 as 0.000412, not 0.000', (await g(0.0004123)) === '0.000412', await g(0.0004123));
+  check("...and keeps a widget's own decimals for ordinary values", (await g(12.3456)) === '12.35' && (await g(12.3456, 3)) === '12.346', [await g(12.3456), await g(12.3456, 3)]);
+  check('...tiny ones in exponent form, big ones grouped', (await g(3e-12)) === '3.00e-12' && (await g(123456)) === (123456).toLocaleString(), [await g(3e-12), await g(123456)]);
 });

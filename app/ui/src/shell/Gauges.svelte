@@ -12,7 +12,7 @@
   import { readoutTime } from '../axes';
   import { settings } from '../settings.svelte';
   import { cfg } from '../share.svelte';
-  import { setWidget, stack, valueMap, type WidgetCfg } from '../stack.svelte';
+  import { fmtMeasure, setWidget, stack, valueMap, type WidgetCfg } from '../stack.svelte';
   import { ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeXy } from '../wire';
@@ -203,7 +203,8 @@
       lvl,
       col: lvl && lvl !== 'ok' ? LVL_COLOR[lvl] : mt.css,
       zones: mt.zones,
-      txt: ok ? (label ?? (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString() : v.toFixed(Math.min(mt.dec ?? 2, 3)))) : '—',
+      // the channel's decimals, with at least three significant digits (0.0004 read 0.000; owner, Dec 3)
+      txt: ok ? (label ?? (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString() : fmtMeasure(file, ch, v))) : '—',
       label,
       dec: mt.dec,
       hold: rd?.min != null && rd.max != null ? [rd.min, rd.max] : null,

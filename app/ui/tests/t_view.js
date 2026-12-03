@@ -110,9 +110,11 @@ run('view', async ({ p, check, text, panes, paneCount, plotAt, settingsLS, until
   await until(() => window.__tlmApp.hoverT() !== null);
   await p.keyboard.press('a');
   check('A places cursor A at the pointer', (await app('cursors')).A === (await app('hoverT')), [await app('cursors'), await app('hoverT')]);
-  check('Measure shows tiles, A and B in the channels\' decimals (Δ may show more) and RMS', await p.evaluate(() => {
+  // A and B in the channels' decimals, but a small value keeps three significant digits instead of reading 0.000 (Dec 3)
+  check('Measure shows tiles, A and B in the channels\' decimals (small values with three digits) and RMS', await p.evaluate(() => {
     const m = document.getElementById('measure');
-    return m.querySelectorAll('.mt').length === 4 && !!m.querySelector('.mt.hi') && /RMS/.test(m.innerText) && [...m.querySelectorAll('tr[data-mrow]')].every((tr) => [...tr.cells].slice(1, 3).every((td) => !/\.\d{5,}/.test(td.textContent)));
+    const ok = (t) => { const v = Math.abs(parseFloat(t)); const d = (t.split('.')[1] ?? '').length; return !Number.isFinite(v) || (v >= 0.01 ? d <= 4 : !/^-?0\.0+$/.test(t.trim()) && d <= 2 - Math.floor(Math.log10(v)) + 1); };
+    return m.querySelectorAll('.mt').length === 4 && !!m.querySelector('.mt.hi') && /RMS/.test(m.innerText) && [...m.querySelectorAll('tr[data-mrow]')].every((tr) => [...tr.cells].slice(1, 3).every((td) => ok(td.textContent)));
   }), await text('#measure'));
   await p.selectOption('#measure [data-mch]', '2');
   check('the channel picker changes the stats', await until(() => document.querySelector('#measure [data-mch]').value === '2' && /Samples/.test(document.getElementById('measure').innerText)));

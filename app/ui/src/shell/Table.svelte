@@ -21,7 +21,7 @@
   import { ICON } from '../icons';
   import { chCss, chName, chUnit } from '../display.svelte';
   import { catColor, catName, events, marked, type TlmEvent } from '../events.svelte';
-  import { fmtCh, learnDecimals, moveChannel, newPaneBelowSelected, newPaneEach, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
+  import { fmtMeasure, learnDecimals, moveChannel, newPaneBelowSelected, newPaneEach, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeRows, type Rows } from '../wire';
@@ -678,7 +678,7 @@
     if (col.id === 't') return (settings.timeFormat + settings.timeDecimals, timeLabel(x.t, step));
     const v = x.v(col.ch);
     // a column not read yet (it just scrolled into view)
-    return v === undefined ? '…' : fmtCh(ui.view.file, col.ch ?? 0, v);
+    return v === undefined ? '…' : fmtMeasure(ui.view.file, col.ch ?? 0, v);
   }
 
   /** Fits column widths to their headers and what the rows read hold. 'view': only the columns in the horizontal view. */
@@ -728,7 +728,7 @@
         const more = col.ch != null ? extra?.get(col.ch) : undefined;
         for (let k = 0; k < held.length; k++) {
           const x = held[k];
-          const text = more ? fmtCh(ui.view.file, col.ch ?? 0, more[k]) : cellText(x, col);
+          const text = more ? fmtMeasure(ui.view.file, col.ch ?? 0, more[k]) : cellText(x, col);
           w = Math.max(w, cx.measureText(text).width + pad + 4);
         }
       }
