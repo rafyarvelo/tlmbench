@@ -102,7 +102,10 @@ Dec 2: agents in parallel ran out the usage limit).
    6 → 3+3, 7 → 4+3), **In a grid** (about √N across, rounded up, at most 4 and at least ~320 px a pane; channel order
    left to right then down; a short last row stretches; 2/3/4 across as an override, remembered). One undo step; over
    16 panes a note asks first (owner, Dec 3: One pane each on `wide-58M.bin`'s 773 channels made 773 panes in ~5 s;
-   also check panes far off screen don't draw until scrolled to, as tables' columns don't). **Widths:** a grip between panes in a row (on hover, like the height grip), widths kept
+   confirmed by the owner: the
+   same 773 channels in one pane draw much faster, even at 10 GB, so the cost is per pane: panes off screen must not
+   draw or ask the core for views until scrolled near (an IntersectionObserver per pane, a placeholder of the pane's
+   height; gate 2's layout of many panes as a test), as tables' columns don't). **Widths:** a grip between panes in a row (on hover, like the height grip), widths kept
    with the layout (and Share), double-click to equalise, ~200 px minimum, proportions kept when a pane joins or
    leaves. Tests: each arrangement's rows, a drag, the reload, undo.
 9. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
