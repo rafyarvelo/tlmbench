@@ -96,16 +96,24 @@ Dec 2: agents in parallel ran out the usage limit).
    **Only when the panes are tall enough for the stack's scroll bar** (owner): so likely the stack's scroll offset (or
    the scroll bar's width, rc.4's always-shown scroll bar 4.9) left out of the drop zones' or the drop's coordinates.
    Test in t_viewerctl (Chromium) with the stack scrolled, and a screenshot.
-8. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+8. **For rc.6 (owner, Dec 3): One pane each ▸ Stacked / In a row / In a grid, and draggable widths in a row.** After the
+   bug fixes; both touch rows (`MAX_PER_ROW = 4`, `.prow`), build together. Where One pane each is (Explorer's selection
+   menu, a table's One each): **Stacked** (today), **In a row** (side by side, at most 4 a row; 5+ wrap evenly: 5 → 3+2,
+   6 → 3+3, 7 → 4+3), **In a grid** (about √N across, rounded up, at most 4 and at least ~320 px a pane; channel order
+   left to right then down; a short last row stretches; 2/3/4 across as an override, remembered). One undo step; over
+   16 panes a note asks first. **Widths:** a grip between panes in a row (on hover, like the height grip), widths kept
+   with the layout (and Share), double-click to equalise, ~200 px minimum, proportions kept when a pane joins or
+   leaves. Tests: each arrangement's rows, a drag, the reload, undo.
+9. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-9. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+10. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-10. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+11. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
    crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then rc.6 for
-   the owner (planned: it carries items 3–6 and the fixes above), and v1.0.0 from it if nothing critical.
-11. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+   the owner (planned: it carries items 3–8 and the fixes above), and v1.0.0 from it if nothing critical.
+12. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
