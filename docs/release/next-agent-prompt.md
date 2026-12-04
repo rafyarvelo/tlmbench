@@ -108,16 +108,20 @@ Dec 2: agents in parallel ran out the usage limit).
    height; gate 2's layout of many panes as a test), as tables' columns don't). **Widths:** a grip between panes in a row (on hover, like the height grip), widths kept
    with the layout (and Share), double-click to equalise, ~200 px minimum, proportions kept when a pane joins or
    leaves. Tests: each arrangement's rows, a drag, the reload, undo.
-9. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
+9. **Owner F (Dec 3), Connect:** a TCP/serial source with nothing answering hangs on the Connect dialog and ends with
+   "connection timed out" instead of opening the tab. With **Reconnect automatically** on, the tab should open at once
+   in RECONNECTING and keep trying (connect first, power the rig second); with it off, fail fast in the dialog with the
+   reason ("Nothing is listening at host:port"). Check the design's live section; tests in t_reconnect and the live crate.
+10. **Approved, not built (owner, Dec 3):** the Format descriptor form warns when the folder's descriptor changed after the
    user saved their own copy of it (theirs wins a name, so a teammate's later change is otherwise invisible): one line,
    e.g. "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**
    (drops your copy). Keep the folder copy's hash or mtime with the user's copy to tell. UI test in `t_descriptor`.
-10. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
+11. **Watch:** Explorer isn't virtualised; one folder of 8,000 files at the top level drew in ~0.7 s on the Mac and may be
    slow in WebView2. Fix only if the owner reports it (it would be an F).
-11. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
+12. The owner's rc.5 results as they come: commit them as theirs; fix Fs with tests that fail without the fix (rank:
    crashes, data wrong or lost, anything written beside the data; then features; then looks and copy). Then rc.6 for
    the owner (planned: it carries items 3–8 and the fixes above), and v1.0.0 from it if nothing critical.
-12. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
+13. The 20 Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 
 ## Rules
