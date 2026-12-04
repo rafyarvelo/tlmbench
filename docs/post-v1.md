@@ -85,3 +85,8 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
     demand (a full read), with blanks and a progress line until each is ready;
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
+
+- **Read MAT v7.3 and HDF5 (owner, Dec 4).** Export writes them; nothing reads them back (v1 reads CSV/TSV, Parquet,
+  `.tlm`, descriptors and plugins). MAT v7.3 is HDF5 underneath, so one reader covers both, with an import step like
+  CSV's: which variable is time (or a rate), which are channels, their units, saved as a profile by the file's layout.
+  Today: round-trip through `.tlm` or Parquet; MATLAB users save CSV or Parquet; or a decoder plugin.
