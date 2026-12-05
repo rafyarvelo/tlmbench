@@ -86,6 +86,13 @@ run(
     const own = await p.$eval('[data-fchan="2"]', (s) => s.options[1].value);
     await p.selectOption('[data-fchan="2"]', own);
     check('file 1\'s channel goes to the core', await until((n) => window.__tlmFake.aligns.at(-1)?.method.channel === n && window.__tlmFake.aligns.at(-1)?.method.in_target == null, own), await last());
+    // the real core fails on the same name when this file names it otherwise: file 1's pick stays, and so does the
+    // second picker (owner, Dec 4)
+    await fake(() => (window.__tlmFake.alignResults.timesource = new Error('Both files need a channel named accel_y')));
+    const other = await p.$eval('[data-fchan="2"]', (s) => s.options[2].value);
+    await p.selectOption('[data-fchan="2"]', other);
+    check('a failed match keeps file 1\'s channel and opens "In this file"', await until((n) => document.querySelector('[data-fchan="2"]').value === n && !document.querySelector('[data-ftarget="2"]').disabled, other), await p.$eval('[data-fchan="2"]', (s) => s.value));
+    await fake(() => (window.__tlmFake.alignResults.timesource = { knots: [['0', '-200000000000']], residuals: [], quality: 1, note: 'accel_y and lat: −3.33 min', channel: 'accel_y' }));
     await p.selectOption('[data-ftarget="2"]', 'lat');
     check('...and this file\'s, named otherwise, with file 1\'s', await until(() => !!window.__tlmFake.aligns.at(-1)?.method.channel && window.__tlmFake.aligns.at(-1)?.method.in_target === 'lat'), await last());
   },

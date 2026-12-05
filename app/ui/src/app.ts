@@ -5018,7 +5018,10 @@ async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): 
     m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) ? { knots: before } : null };
     await setMap(f, slot, a.knots);
   } catch (e) {
-    m.align = { ...m.align, method, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: String(e).replace(/^Error:\s*/, ''), quality: undefined, residuals: [], preview: null };
+    // the channels picked stay picked: a Time channel named otherwise in this file fails on the same name until "In
+    // this file" picks its own (owner, Dec 4: file 1's pick was dropped, so the second picker never opened)
+    const keep = method === 'timesrc' || method === 'xcorr' || method === 'events' ? { channel: 'channel' in arg ? arg.channel : m.align.channel, inTarget: method === 'timesrc' ? ('inTarget' in arg ? arg.inTarget : m.align.inTarget) : m.align.inTarget } : {};
+    m.align = { ...m.align, method, ...keep, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: String(e).replace(/^Error:\s*/, ''), quality: undefined, residuals: [], preview: null };
     publishSlots(f);
   }
 }
