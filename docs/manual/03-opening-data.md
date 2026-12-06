@@ -23,6 +23,8 @@ When you open a CSV whose header has no saved settings, the import dialog (title
 **Time and data rate.**
 - **Time column**: pick the column that holds time, or **None**.
 - **Time unit**: the unit of that column (greyed out when the rate below ignores it).
+- **Also keep it as a channel** (on by default): the time column is a channel too, so a check, an expression or Time
+  channel alignment can use it (a GPS time, say). Its numbers are as written; dates and times read as seconds since 1970.
 - **Data rate**, one of:
   - **As recorded**: use the times in the file.
   - **Resample to** a rate you type: linear between samples.

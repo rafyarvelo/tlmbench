@@ -28,7 +28,7 @@ fn csv_fixtures_as_json() {
     assert_eq!(v[0]["samples"], 521);
     assert_eq!(v[0]["time"]["name"], "Date");
     assert_eq!(v[0]["duration_ns"], 728i64 * 86_400 * 1_000_000_000);
-    assert_eq!(v[1]["channels"][0]["unit"], "m/s");
+    assert_eq!(v[1]["channels"][1]["unit"], "m/s");
     // its text columns open as labelled channels (D-ingest-12)
     assert_eq!(v[1]["skipped"], serde_json::json!([]));
     let mode =

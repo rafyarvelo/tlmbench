@@ -106,7 +106,7 @@ fn events_from_channels_name_labels_and_skip_what_is_missing() {
     // number or is negative is named by its number
     let num = csv(data.path(), "num.csv", "t,m\n0,1\n1,\n2,2.5\n3,-1\n4,-1\n");
     let o = store.open(&num, None).unwrap();
-    let got = events::from_channels(o.recording(), &[0]);
+    let got = events::from_channels(o.recording(), &[1]); // channel 0 is the time column
     let named: Vec<_> = got.iter().filter(|e| e.channels == ["m"]).map(|e| e.name.as_str()).collect();
     assert_eq!(named, ["2.5", "-1"]);
 }
@@ -121,7 +121,7 @@ fn a_column_that_flips_every_sample_makes_a_capped_list() {
     }
     let p = csv(data.path(), "flip.csv", &t);
     let o = Store::new(Some(cache().path())).open(&p, None).unwrap();
-    let got = events::from_channels(o.recording(), &[0]);
+    let got = events::from_channels(o.recording(), &[1]);
     assert_eq!(got.len(), events::MAX_FILE_EVENTS);
     assert_eq!((got[0].name.as_str(), got[1].name.as_str()), ("1", "0"));
 }
@@ -182,7 +182,7 @@ fn a_missing_when_that_is_the_same_everywhere_or_wrong() {
             .with_adjust(vec![("a".into(), Adjust { when: Some(when.into()), ..Default::default() })])
             .open(&p, None)
     };
-    let col = |o: &Opened| o.recording().read(0, 0, 50).to_f64(1.0, 0.0);
+    let col = |o: &Opened| o.recording().read(1, 0, 50).to_f64(1.0, 0.0); // channel 0 is the time column t
     let all = open("1").unwrap();
     assert!(col(&all).iter().all(|v| v.is_nan()), "true everywhere: no sample is left");
     let none = open("0").unwrap();
@@ -199,7 +199,7 @@ fn a_missing_when_that_is_the_same_everywhere_or_wrong() {
         .open_all(&p, None)
         .unwrap();
     assert_eq!(many.len(), 1);
-    assert!(many[0].recording().read(0, 0, 50).to_f64(1.0, 0.0)[49].is_nan());
+    assert!(many[0].recording().read(1, 0, 50).to_f64(1.0, 0.0)[49].is_nan());
 }
 
 // ---- XY ------------------------------------------------------------------------------------------------------
@@ -214,21 +214,22 @@ fn xy_over_nothing_missing_channels_masks_and_no_pairs() {
     let p = ramp_csv(data.path(), 100);
     let o = Store::new(Some(cache().path())).open(&p, None).unwrap();
     // a span that holds no samples
-    let r = o.xy_points(&xy(0, &[1], 500_000_000_000, 600_000_000_000));
+    // (channel 0 is the time column; a is 1 and b is 2)
+    let r = o.xy_points(&xy(1, &[2], 500_000_000_000, 600_000_000_000));
     assert!(r.range.is_none() && r.series.len() == 1 && r.series[0].x.is_empty());
     // a channel past the file's own, with nothing to read it from, is all gaps: no pair, no range
-    let r = o.xy_points(&xy(0, &[7], 0, 1_000_000_000));
+    let r = o.xy_points(&xy(1, &[7], 0, 1_000_000_000));
     assert!(r.range.is_none() && r.series[0].x.is_empty());
     // the same channel read from another file's samples
     let held = |c: usize, ts: &[i64]| ts.iter().map(|t| *t as f64 / 1e6 + c as f64).collect::<Vec<f64>>();
-    let r = o.xy_points_with(&xy(0, &[7], 0, 1_000_000_000), Some(&held));
+    let r = o.xy_points_with(&xy(1, &[7], 0, 1_000_000_000), Some(&held));
     assert_eq!(r.range, Some([0.0, 99.0, 7.0, 106.0]));
     // masked samples are gaps in the line, and out of the range
-    o.set_mask("tab", 1, Some(Mask::from_runs(vec![0..10, 90..100])));
-    let r = o.xy_points_masked(&xy(0, &[1], 0, 1_000_000_000), None, &o.mask("tab"));
+    o.set_mask("tab", 2, Some(Mask::from_runs(vec![0..10, 90..100])));
+    let r = o.xy_points_masked(&xy(1, &[2], 0, 1_000_000_000), None, &o.mask("tab"));
     assert_eq!(r.range, Some([10.0, 89.0, 20.0, 178.0]));
     // another tab's (no mask) pairs every sample
-    let r = o.xy_points(&xy(0, &[1], 0, 1_000_000_000));
+    let r = o.xy_points(&xy(1, &[2], 0, 1_000_000_000));
     assert_eq!(r.range, Some([0.0, 99.0, 0.0, 198.0]));
 }
 
@@ -326,15 +327,15 @@ fn a_joined_recording_reads_each_channel_from_its_part() {
     assert_eq!(joined.status(), tlmbench_store::Status::Built, "building the joined one builds both parts");
 
     let (j, b, d) = (joined.recording(), base.recording(), der.recording());
-    assert_eq!(j.info().channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["a", "b", "Sum", "Twice"]);
+    assert_eq!(j.info().channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["t", "a", "b", "Sum", "Twice"]);
     let held = Held::default();
     let (t0, t1) = (j.time_at(0), j.time_at(n - 1) + 1);
     let vp = Viewport { t0, t1, width_px: 60, raw_max: 0 };
-    let part = |c: usize| -> (&dyn Recording, usize) { if c < 2 { (b, c) } else { (d, c - 2) } };
+    let part = |c: usize| -> (&dyn Recording, usize) { if c < 3 { (b, c) } else { (d, c - 3) } };
     let dbg = |x: &dyn std::fmt::Debug| format!("{x:?}");
     let mask = Mask::from_runs(vec![100..200, 2500..2600]);
 
-    for c in 0..4 {
+    for c in 0..5 {
         let (r, k) = part(c);
         assert_eq!(j.read(c, 10, 90).to_f64(1.0, 0.0), r.read(k, 10, 90).to_f64(1.0, 0.0), "read {c}");
         assert_eq!(j.value_at(c, 123, &held), r.value_at(k, 123, &held), "value_at {c}");
@@ -350,7 +351,7 @@ fn a_joined_recording_reads_each_channel_from_its_part() {
         );
         // the pyramids: the joined one has each part's
         let want = |f: &dyn Fn(&dyn Recording, usize, &tlmbench_core::pyramid::Pyramid) -> String| {
-            let (po, kk) = if c < 2 { (&base, c) } else { (&der, c - 2) };
+            let (po, kk) = if c < 3 { (&base, c) } else { (&der, c - 3) };
             po.with_pyramid(kk, |py| f(r, k, py.expect("built")))
         };
         let got = |f: &dyn Fn(&dyn Recording, usize, &tlmbench_core::pyramid::Pyramid) -> String| {
@@ -379,15 +380,15 @@ fn a_joined_recording_reads_each_channel_from_its_part() {
     assert_eq!(dbg(&g1), dbg(&g2));
     j.prefetch(&[0..10, 20..30]);
     let sums = j.summarize_all(0, 1024);
-    assert_eq!(sums.len(), 4);
-    assert_eq!(dbg(&sums[3]), dbg(&d.summarize(1, 0, 1024)));
+    assert_eq!(sums.len(), 5);
+    assert_eq!(dbg(&sums[4]), dbg(&d.summarize(1, 0, 1024)));
     let mut id = b.layout_id();
     id.push(b'+');
     id.extend(d.layout_id());
     assert_eq!(j.layout_id(), id);
     // none of these decoders has chunked channels: asked for none of their chunks, each channel answers with none
-    let chunks = j.decode_chunks(&[0, 2, 3, 1], 0..0);
-    assert_eq!(chunks.len(), 4);
+    let chunks = j.decode_chunks(&[0, 2, 3, 1, 4], 0..0);
+    assert_eq!(chunks.len(), 5);
     assert!(chunks.iter().all(Vec::is_empty));
     // the time index is the base's (a recording without a time column keeps none)
     j.set_time_index(TimeIndex(vec![5, 6, 7]));
@@ -890,7 +891,9 @@ fn a_group_routes_each_question_to_the_files_that_hold_the_channels() {
     assert_eq!(g.files()[1].1.apply(0), 8_000_000_000);
     g.set_map(1, TimeMap::offset(5_000_000_000));
 
-    assert_eq!(g.route(3), Some((1, 1)));
+    // each file is t, a, b: channels 0..3 are the first file's, 3..6 the second's
+    assert_eq!(g.route(3), Some((1, 0)));
+    assert_eq!(g.route(4), Some((1, 1)));
     assert!(g.route(99).is_none());
     // channels of the first file only
     assert_eq!(g.readings(&[0, 1], 500_000_000).iter().filter(|r| r.is_some()).count(), 2);
@@ -900,7 +903,7 @@ fn a_group_routes_each_question_to_the_files_that_hold_the_channels() {
         .widgets_frame(
             5_500_000_000,
             (5_000_000_000, 6_000_000_000),
-            &[WidgetReq { channel: 2, run: true, ..Default::default() }],
+            &[WidgetReq { channel: 4, run: true, ..Default::default() }],
         )
         .unwrap();
     assert_eq!(
@@ -909,7 +912,7 @@ fn a_group_routes_each_question_to_the_files_that_hold_the_channels() {
     );
     // the first file's only: nothing is asked of the second
     let f =
-        g.widgets_frame(500_000_000, (0, 1_000_000_000), &[WidgetReq { channel: 0, ..Default::default() }]).unwrap();
+        g.widgets_frame(500_000_000, (0, 1_000_000_000), &[WidgetReq { channel: 1, ..Default::default() }]).unwrap();
     assert_eq!(f.widgets[0].value, Some(500.0));
 
     // XY: a channel that isn't there refuses; two of one file pair as they are
@@ -923,13 +926,13 @@ fn a_group_routes_each_question_to_the_files_that_hold_the_channels() {
         max_points: 100,
     };
     assert!(g.xy_points(&q(99, &[1])).is_none());
-    assert!(g.xy_points(&q(0, &[99])).is_none());
-    let xy = g.xy_points(&q(0, &[1])).unwrap();
+    assert!(g.xy_points(&q(1, &[99])).is_none());
+    let xy = g.xy_points(&q(1, &[2])).unwrap();
     assert_eq!(xy.range, Some([0.0, 999.0, 0.0, 1998.0]));
     // a column of another file, held at this file's times; a channel that isn't there, or a time outside the file, is a gap
     assert!(g.held_column(99, &[0, 1]).iter().all(|v| v.is_nan()));
-    assert!(g.held_column(2, &[-9_000_000_000, -8_000_000_000]).iter().all(|v| v.is_nan()));
-    assert_eq!(g.held_column(2, &[5_000_000_000, 5_250_000_000]), [0.0, 250.0]);
+    assert!(g.held_column(4, &[-9_000_000_000, -8_000_000_000]).iter().all(|v| v.is_nan()));
+    assert_eq!(g.held_column(4, &[5_000_000_000, 5_250_000_000]), [0.0, 250.0]);
 
     // building follows each file's progress; cancelling is passed on
     assert_eq!(g.status(), tlmbench_store::Status::Missing);
@@ -938,7 +941,7 @@ fn a_group_routes_each_question_to_the_files_that_hold_the_channels() {
     assert_eq!(last.0, last.1);
     assert_eq!(g.status(), tlmbench_store::Status::Built);
     // one file's channels only: the other is left alone
-    let st = g.stats(&[0], 0, 1_000_000_000).unwrap();
+    let st = g.stats(&[1], 0, 1_000_000_000).unwrap();
     assert_eq!((st[0].count, st[0].min.map(|m| m.0), st[0].max.map(|m| m.0)), (1000, Some(0.0), Some(999.0)));
     g.cancel();
 }

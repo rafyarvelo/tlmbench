@@ -184,8 +184,9 @@ fn a_recording_with_a_time_column_keeps_its_times() {
     let (b, r) = (base.recording(), o.recording());
     assert_eq!(r.read_times(0, 5000), b.read_times(0, 5000));
     let p = r.read(0, 0, 5000).to_f64(1.0, 0.0);
-    let v = b.read(0, 0, 5000).to_f64(1.0, 0.0);
-    let i = b.read(1, 0, 5000).to_f64(1.0, 0.0);
+    // the base's channel 0 is its time column
+    let v = b.read(1, 0, 5000).to_f64(1.0, 0.0);
+    let i = b.read(2, 0, 5000).to_f64(1.0, 0.0);
     assert!((0..5000).all(|k| p[k] == v[k] * i[k]));
     // rate() uses the real intervals: dv / dt between neighbouring samples
     let rate = r.read(1, 0, 5000).to_f64(1.0, 0.0);
@@ -210,15 +211,15 @@ fn spectrum_of_a_channel_over_the_time_view() {
     let o = store.open(&src, None).unwrap();
     let info = o.recording().info();
     let (t0, t1) = (info.t_first.unwrap(), info.t_last.unwrap());
-    let s = o.spectrum(0, t0, t1, 16384).unwrap();
+    let s = o.spectrum(1, t0, t1, 16384).unwrap();
     assert_eq!(s.n, 4096);
     assert!((s.peak_hz - 12.5).abs() < 0.1, "{}", s.peak_hz);
     assert!(s.peak_amp > 2.5 && s.peak_amp < 3.2, "{}", s.peak_amp);
     // a short view has fewer points; under 16 samples there is nothing to show
     let one_second = (t0 + 5_000_000_000, t0 + 6_000_000_000);
-    assert_eq!(o.spectrum(0, one_second.0, one_second.1, 16384).unwrap().n, 128);
-    assert!(o.spectrum(0, t0, t0 + 50_000_000, 16384).is_none());
-    assert_eq!(o.spectrum(0, t0, t1, 1024).unwrap().n, 1024);
+    assert_eq!(o.spectrum(1, one_second.0, one_second.1, 16384).unwrap().n, 128);
+    assert!(o.spectrum(1, t0, t0 + 50_000_000, 16384).is_none());
+    assert_eq!(o.spectrum(1, t0, t1, 1024).unwrap().n, 1024);
 }
 
 #[test]

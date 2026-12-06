@@ -27,8 +27,8 @@ export interface DField {
 }
 export type Time =
   | { source: 'rate'; rate_hz: number; t0_ns?: number }
-  | { source: 'field'; field: string; unit: string; t0_ns?: number }
-  | { source: 'counter'; field: string; clock_hz: number; wraps_at?: number; t0_ns?: number }
+  | { source: 'field'; field: string; unit: string; t0_ns?: number; /** True: the field is a channel too, not only the time (off by default). */ channel?: boolean }
+  | { source: 'counter'; field: string; clock_hz: number; wraps_at?: number; t0_ns?: number; channel?: boolean }
   | { source: 'index' };
 export interface Packets {
   sync?: string;

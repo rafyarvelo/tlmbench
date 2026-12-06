@@ -31,8 +31,10 @@ def rec(csv: Path, tmp_path: Path) -> tlmbench.Recording:
 
 def test_info_and_channels(rec: tlmbench.Recording):
     assert rec.samples == 20000
-    assert [c.name for c in rec.channels] == ["rpm", "temp"]
-    assert rec.channels[0].unit == "rpm"
+    # the CSV's time column is also a channel, first, in seconds (the unit its name gave it)
+    assert [c.name for c in rec.channels] == ["time", "rpm", "temp"]
+    assert rec.channels[0].unit == "s"
+    assert rec.channels[1].unit == "rpm"
     assert rec.t_first == 0
     assert rec.t_last == 199_990_000_000
 
@@ -44,8 +46,8 @@ def test_read_returns_numpy_with_exact_times(rec: tlmbench.Recording):
     assert len(d["time_ns"]) == 100
     assert d["rpm"][0] == pytest.approx(math.sin(100 / 50))
     # by index, and everything when no channel is named
-    assert list(rec.read([1], start=0, until=0.05)) == ["time_ns", "temp"]
-    assert set(rec.read()) == {"time_ns", "rpm", "temp"}
+    assert list(rec.read([2], start=0, until=0.05)) == ["time_ns", "temp"]
+    assert set(rec.read()) == {"time_ns", "time", "rpm", "temp"}  # `time` is the CSV's own time column, as a channel
 
 
 def test_arrow_table_keeps_units(rec: tlmbench.Recording):
@@ -125,15 +127,15 @@ def test_export_html_matches_the_command_line(csv: Path, rec: tlmbench.Recording
 
 def test_derive_makes_a_new_recording_with_the_channel(rec: tlmbench.Recording):
     d = rec.derive("double", "rpm * 2", unit="rpm2")
-    assert [c.name for c in d.channels] == ["rpm", "temp", "double"]
-    assert d.channels[2].unit == "rpm2"
+    assert [c.name for c in d.channels] == ["time", "rpm", "temp", "double"]
+    assert d.channels[3].unit == "rpm2"
     got = d.read(["rpm", "double"], until=1)
     assert got["double"] == pytest.approx(got["rpm"] * 2)
     # the recording it came from is untouched
-    assert [c.name for c in rec.channels] == ["rpm", "temp"]
+    assert [c.name for c in rec.channels] == ["time", "rpm", "temp"]
     # several at once, and a recipe that doesn't apply is an error that says why
     two = rec.derive(recipes=[{"name": "a", "expr": "rpm + 1"}, {"name": "b", "expr": "temp - 1"}])
-    assert [c.name for c in two.channels][2:] == ["a", "b"]
+    assert [c.name for c in two.channels][3:] == ["a", "b"]
     with pytest.raises(ValueError, match="nope"):
         rec.derive("bad", "nope + 1")
     with pytest.raises(ValueError):
@@ -173,14 +175,14 @@ def test_the_folders_configuration_reads_as_objects(csv: Path, tmp_path: Path):
     # the recording opened from that folder derives the shared recipes without being told them
     rec = tlmbench.open(data, cache=str(tmp_path / "cache"))
     d = rec.derive()
-    assert [c.name for c in d.channels] == ["rpm", "temp", "half"]
+    assert [c.name for c in d.channels] == ["time", "rpm", "temp", "half"]
 
 
 def test_arrow_crosses_by_the_c_stream_interface(rec: tlmbench.Recording):
     pa = pytest.importorskip("pyarrow")
     # the PyCapsule interface: pyarrow takes the recording itself, or a stream of some channels
     whole = pa.table(rec)
-    assert whole.num_rows == 20000 and whole.column_names == ["time_ns", "rpm", "temp"]
+    assert whole.num_rows == 20000 and whole.column_names == ["time_ns", "time", "rpm", "temp"]
     sub = pa.table(rec.arrow_stream(["rpm"], start="1 s", until="2 s"))
     assert sub.num_rows == 100 and sub.schema.field("rpm").metadata[b"unit"] == b"rpm"
     assert sub.column("time_ns")[0].as_py() == 1_000_000_000

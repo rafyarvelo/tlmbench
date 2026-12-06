@@ -39,6 +39,9 @@ pub struct Schema {
     pub quoted: bool,
     /// Rows are at this rate from zero (a profile's assumed rate; with `TimeColumn::Index`).
     pub index_rate: Option<f64>,
+    /// The time column is a channel too (the default; a profile's `time_only` turns it off): its numbers as written,
+    /// ISO dates as seconds since 1970. It comes in the file's column order, like a number column.
+    pub time_channel: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -75,8 +78,14 @@ pub enum TimeColumn {
 }
 
 impl Schema {
+    /// The columns read as numbers, in file order: the number columns and, when it is a channel too, the time column.
     pub fn numeric_columns(&self) -> impl Iterator<Item = (usize, &Column)> {
-        self.columns.iter().enumerate().filter(|(_, c)| c.kind == Kind::Number)
+        self.columns.iter().enumerate().filter(|(_, c)| self.is_numeric(c.kind))
+    }
+
+    /// Whether a column of this kind is a channel of numbers.
+    pub fn is_numeric(&self, kind: Kind) -> bool {
+        kind == Kind::Number || (kind == Kind::Time && self.time_channel)
     }
 
     /// The text columns: each opens as a labelled channel when it has at most [`MAX_LABELS`] different texts.
@@ -475,12 +484,22 @@ pub fn scan_with(all: &[u8], profile: Option<&ImportProfile>) -> Result<Schema> 
         Some(p) => apply_profile(p, &mut columns, time, &mut index_rate)?,
         None => time,
     };
-    if let TimeColumn::Numeric { index, .. } | TimeColumn::Iso { index } = time {
+    let at = match time {
+        TimeColumn::Numeric { index, unit_ns } => Some((index, unit_ns)),
+        TimeColumn::Iso { index } => Some((index, 1_000_000_000)),
+        TimeColumn::Index => None,
+    };
+    if let Some((index, unit_ns)) = at {
         columns[index].kind = Kind::Time;
+        // as a channel it says its unit: the time's own (`time_ms` is in ms), seconds for ISO dates
+        if columns[index].unit.is_none() {
+            columns[index].unit = Some(unit_name(unit_ns).to_owned());
+        }
     }
+    let time_channel = time != TimeColumn::Index && !profile.is_some_and(|p| p.time_only);
     // quotes in the sampled rows only: the rest of the file is checked chunk by chunk as it is parsed
     let quoted = memchr::memchr(b'"', &all[data_start..(skip + rec.pos).max(data_start)]).is_some();
-    Ok(Schema { delimiter, data_start, columns, time, quoted, index_rate })
+    Ok(Schema { delimiter, data_start, columns, time, quoted, index_rate, time_channel })
 }
 
 /// Applies a profile's column choices and decides the time: returns the time column to use.
@@ -559,6 +578,16 @@ fn apply_profile(
     Ok(time)
 }
 
+/// A time unit's name, for nanoseconds per unit (`time_unit_of`'s inverse).
+fn unit_name(unit_ns: i64) -> &'static str {
+    match unit_ns {
+        1_000_000 => "ms",
+        1_000 => "us",
+        1 => "ns",
+        _ => "s",
+    }
+}
+
 pub(crate) fn time_unit_of(u: &str) -> Option<i64> {
     match u {
         "s" | "sec" | "secs" | "seconds" => Some(1_000_000_000),
@@ -631,8 +660,11 @@ fn parse_rows(mut rec: impl RowReader, schema: &Schema, numeric: &[usize], out: 
             out.t.push(t);
         }
         for (col, &i) in out.columns.iter_mut().zip(numeric) {
-            let f = rec.field(i);
-            col.push(parse_number(f).unwrap_or(f64::NAN));
+            col.push(match schema.time {
+                // the time column as a channel: an ISO date as seconds since 1970
+                TimeColumn::Iso { index } if index == i => t as f64 / 1e9,
+                _ => parse_number(rec.field(i)).unwrap_or(f64::NAN),
+            });
         }
         for (tx, (i, _)) in out.texts.iter_mut().zip(schema.text_columns()) {
             tx.push(rec.field(i));
@@ -711,7 +743,7 @@ mod tests {
         assert_eq!(
             names,
             [
-                ("time_s", None, Kind::Time),
+                ("time_s", Some("s"), Kind::Time),
                 ("Speed", Some("m/s"), Kind::Number),
                 ("Temp", Some("°C"), Kind::Number),
                 ("Motor.RPM", None, Kind::Number),
@@ -726,8 +758,10 @@ mod tests {
         assert_eq!(s.time, TimeColumn::Numeric { index: 0, unit_ns: 1_000_000_000 });
         assert!(!s.quoted); // the only quotes are in the header
         assert_eq!(rows.t, [0, 10_000_000]);
-        assert_eq!(rows.columns[0], [10.0, 10.5]);
-        assert!(rows.columns[1][1].is_nan());
+        // the numeric columns: the time column first (as written), then Speed, then Temp
+        assert_eq!(rows.columns[0], [0.0, 0.01]);
+        assert_eq!(rows.columns[1], [10.0, 10.5]);
+        assert!(rows.columns[2][1].is_nan());
     }
 
     #[test]

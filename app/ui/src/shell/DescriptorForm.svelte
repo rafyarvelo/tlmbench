@@ -203,6 +203,7 @@
             <label class="lvf"><span>Clock (Hz)</span><input class="sel" id="dscClock" type="number" min="0" step="any" value={t.clock_hz} onchange={(e) => (t.clock_hz = +e.currentTarget.value)} /><small>ticks a second</small></label>
             <label class="lvf"><span>Wraps at</span><input class="sel" id="dscWrap" type="number" min="2" step="1" value={t.wraps_at ?? ''} placeholder="its range" onchange={(e) => (t.wraps_at = e.currentTarget.value ? int(e.currentTarget.value, 2) : undefined)} /><small>the counter's range; blank for the field's own</small></label>
           {/if}
+          <label class="chk dscchan" data-tip="Its values as a channel too, for checks, expressions and Time channel alignment"><input type="checkbox" id="dscTimeChan" checked={t.channel === true} onchange={(e) => (e.currentTarget.checked ? (t.channel = true) : delete t.channel)} />Also keep it as a channel</label>
         {/if}
       </div>
 
@@ -359,6 +360,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
+  }
+  .dscchan {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
   }
   .improw .lvf {
     flex: 1;

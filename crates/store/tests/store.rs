@@ -298,7 +298,7 @@ fn gap_factors_apply_per_channel() {
         endian: Endian::Little,
         header_size: 0,
         record_size: 12,
-        time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0 },
+        time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false },
         fields: vec![field("t", DType::I64, 0), field("a", DType::F32, 8)],
     };
     let path = data.path().join("gaps.tlm");

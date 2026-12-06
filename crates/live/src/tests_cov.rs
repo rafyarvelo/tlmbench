@@ -418,7 +418,7 @@ fn ms_clock() -> Descriptor {
     let mut d = desc();
     d.sequence = None;
     d.fields[0].name = "t".into();
-    d.time = TimeSpec::Field { field: "t".into(), unit: TimeUnit::Ms, t0_ns: 0 };
+    d.time = TimeSpec::Field { field: "t".into(), unit: TimeUnit::Ms, t0_ns: 0, channel: false };
     d
 }
 
@@ -509,7 +509,7 @@ fn time_desc(dtype: DType, big: bool, unit: TimeUnit) -> Descriptor {
     f.offset = 0;
     d.record_size = dtype.size();
     d.fields = vec![f];
-    d.time = TimeSpec::Field { field: "t".into(), unit, t0_ns: 0 };
+    d.time = TimeSpec::Field { field: "t".into(), unit, t0_ns: 0, channel: false };
     d
 }
 
@@ -593,7 +593,7 @@ fn the_clock_watch_reads_the_bits_of_a_packed_time() {
 #[test]
 fn a_counters_wrap_is_not_a_reset_but_a_big_step_back_is() {
     let mut d = time_desc(DType::U8, false, TimeUnit::Ns);
-    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 100.0, wraps_at: None, t0_ns: 0 };
+    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 100.0, wraps_at: None, t0_ns: 0, channel: false };
     // 250 -> 3: a drop of 247 of a range of 256 is a wrap
     assert_eq!(reset_at(&d, &[200.0, 250.0, 3.0, 40.0]), None);
     // 100 -> 20: a drop of 80 ticks is 0.8 s at 100 Hz: held
@@ -602,7 +602,7 @@ fn a_counters_wrap_is_not_a_reset_but_a_big_step_back_is() {
     assert_eq!(reset_at(&d, &[10.0, 126.0, 0.0]), Some(2));
     // a range that is given
     let mut d = time_desc(DType::U16, false, TimeUnit::Ns);
-    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1000.0, wraps_at: Some(1000), t0_ns: 0 };
+    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1000.0, wraps_at: Some(1000), t0_ns: 0, channel: false };
     assert_eq!(reset_at(&d, &[900.0, 990.0, 5.0, 100.0]), None, "wraps at 1000");
 }
 
@@ -614,13 +614,13 @@ fn some_times_cannot_be_watched() {
     d.time = TimeSpec::Rate { rate_hz: 10.0, t0_ns: 0 };
     assert!(TimeWatch::new(&d).is_none(), "a rate has no field");
     let mut d = time_desc(DType::U16, false, TimeUnit::Ms);
-    d.time = TimeSpec::Field { field: "gone".into(), unit: TimeUnit::Ms, t0_ns: 0 };
+    d.time = TimeSpec::Field { field: "gone".into(), unit: TimeUnit::Ms, t0_ns: 0, channel: false };
     assert!(TimeWatch::new(&d).is_none());
-    d.time = TimeSpec::Counter { field: "gone".into(), clock_hz: 1.0, wraps_at: None, t0_ns: 0 };
+    d.time = TimeSpec::Counter { field: "gone".into(), clock_hz: 1.0, wraps_at: None, t0_ns: 0, channel: false };
     assert!(TimeWatch::new(&d).is_none());
     // a 64-bit counter has no range to wrap in
     let mut d = time_desc(DType::U64, false, TimeUnit::Ms);
-    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1.0, wraps_at: None, t0_ns: 0 };
+    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1.0, wraps_at: None, t0_ns: 0, channel: false };
     assert!(TimeWatch::new(&d).is_none());
 }
 

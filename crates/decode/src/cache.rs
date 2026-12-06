@@ -31,8 +31,8 @@ use crate::descriptor::DType;
 use crate::error::{Result, format_err, io_err};
 use crate::profile::{ImportProfile, RateChoice};
 
-/// 2: CSV text columns open as labelled channels (D-ingest-12).
-pub(crate) const MANIFEST_VERSION: u32 = 2;
+/// 2: CSV text columns open as labelled channels (D-ingest-12). 3: the time column is a channel too (owner, Dec 3).
+pub(crate) const MANIFEST_VERSION: u32 = 3;
 
 /// The cache root: `override`, else `$TLMBENCH_CACHE`, else the OS cache dir's `tlmbench` folder (the desktop app
 /// and the CLI share it).
@@ -467,7 +467,7 @@ fn write_columns(
     let (mut n, mut x) = (0, 0);
     for c in &schema.columns {
         match c.kind {
-            csv::Kind::Number => {
+            k @ (csv::Kind::Number | csv::Kind::Time) if schema.is_numeric(k) => {
                 channels.push(ManifestChannel {
                     name: c.name.clone(),
                     unit: c.unit.clone(),
@@ -501,7 +501,7 @@ fn write_columns(
                 x += 1;
             }
             csv::Kind::Skip => skipped_columns.push(c.name.clone()),
-            csv::Kind::Time => {}
+            csv::Kind::Time | csv::Kind::Number => {}
         }
     }
     Ok(Some(Manifest {
@@ -647,9 +647,10 @@ mod tests {
         assert_eq!(r.info().samples, 20_000);
         // a text column with one text opens as a labelled channel (D-ingest-12)
         assert!(r.info().skipped.is_empty());
-        assert_eq!(r.info().channels[1].labels, ["x"]);
+        // the time column is channel 0, then v, then the label
+        assert_eq!(r.info().channels[2].labels, ["x"]);
         assert_eq!(r.info().t_last, Some(1_999_900_000));
-        let tr = r.trace(0, Viewport { t0: 0, t1: 2_000_000_000, width_px: 100, raw_max: 0 });
+        let tr = r.trace(1, Viewport { t0: 0, t1: 2_000_000_000, width_px: 100, raw_max: 0 });
         assert_eq!(tr.kind, tlmbench_core::TraceKind::M4);
         assert!(tr.y.iter().all(|&y| (0.0..=6.0).contains(&y)));
 
@@ -712,11 +713,11 @@ mod tests {
         assert_eq!(r.info().samples, rows);
         assert_eq!(r.info().t_last, Some((rows as i64 - 1) * 1_000_000_000));
         let ch = &r.info().channels;
-        assert_eq!(ch.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["v", "note"]);
-        assert_eq!(ch[1].labels, ["x", long.as_str(), "two, three"]);
-        let v = r.read(0, 0, rows).to_f64(1.0, 0.0);
+        assert_eq!(ch.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["t", "v", "note"]);
+        assert_eq!(ch[2].labels, ["x", long.as_str(), "two, three"]);
+        let v = r.read(1, 0, rows).to_f64(1.0, 0.0);
         assert_eq!(v.iter().sum::<f64>() as u64, sum, "every row read once, none lost at a boundary");
-        let note = |i: usize| r.read(1, i, i + 1).to_f64(1.0, 0.0)[0];
+        let note = |i: usize| r.read(2, i, i + 1).to_f64(1.0, 0.0)[0];
         assert_eq!((note(long_row - 1), note(long_row), note(long_row + 1)), (0.0, 1.0, 0.0));
         assert_eq!((note(rows - 2), note(rows - 1)), (2.0, 0.0));
         // from the cache the second time
@@ -732,7 +733,9 @@ mod tests {
         // rows stay in file order; a row that reads earlier takes the latest time before it
         assert_eq!(r.info().samples, 5);
         assert_eq!(r.read_times(0, 5), vec![0, 2_000_000_000, 2_000_000_000, 4_000_000_000, 4_000_000_000]);
-        assert_eq!(r.read(0, 0, 5).to_f64(1.0, 0.0), vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(r.read(1, 0, 5).to_f64(1.0, 0.0), vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        // the time channel holds the numbers as written, not the clamped times
+        assert_eq!(r.read(0, 0, 5).to_f64(1.0, 0.0), vec![0.0, 2.0, 1.0, 4.0, 3.0]);
         // the note names how many and the first
         let note = r.info().notes.first().expect("a note").clone();
         assert!(
@@ -761,9 +764,9 @@ mod tests {
         let r = open_csv(&src, &tmp.path().join("cache")).unwrap();
         let ch = &r.info().channels;
         // in the file's column order; the codes follow the order the file first has each text
-        assert_eq!(ch.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["mode", "v"]);
-        assert_eq!(ch[0].labels, ["Idle", "Mission", "Return"]);
-        let v = r.read(0, 0, 1000).to_f64(1.0, 0.0);
+        assert_eq!(ch.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["t", "mode", "v"]);
+        assert_eq!(ch[1].labels, ["Idle", "Mission", "Return"]);
+        let v = r.read(1, 0, 1000).to_f64(1.0, 0.0);
         assert_eq!((v[0], v[150], v[350]), (0.0, 1.0, 2.0));
         assert!(v[250].is_nan(), "an empty cell is missing");
         // 1000 different ids: left out, and the note says why
@@ -775,7 +778,7 @@ mod tests {
         );
         // the same from the cache
         let again = open_csv(&src, &tmp.path().join("cache")).unwrap();
-        assert_eq!(again.info().channels[0].labels, ch[0].labels);
+        assert_eq!(again.info().channels[1].labels, ch[1].labels);
     }
 
     fn sample_csv(dir: &Path) -> PathBuf {
@@ -791,7 +794,7 @@ mod tests {
         let src = sample_csv(tmp.path());
         let root = tmp.path().join("cache");
         let plain = open_csv(&src, &root).unwrap();
-        assert_eq!(plain.info().channels.len(), 3); // time_ms is the time column; note is a text channel
+        assert_eq!(plain.info().channels.len(), 4); // time_ms (also the time), Speed, gps and note (a text channel)
         let p = ImportProfile {
             columns: vec![
                 ColumnChoice {
@@ -807,9 +810,9 @@ mod tests {
         };
         let r = open_csv_with(&src, &root, Some(&p)).unwrap();
         let ch = &r.info().channels;
-        assert_eq!(ch.len(), 2); // v, and note as a text channel
+        assert_eq!(ch.len(), 3); // time_ms, v, and note as a text channel
         assert_eq!(
-            (ch[0].name.as_str(), ch[0].unit.as_deref(), ch[0].category.as_deref()),
+            (ch[1].name.as_str(), ch[1].unit.as_deref(), ch[1].category.as_deref()),
             ("v", Some("km/h"), Some("nav"))
         );
         assert_eq!(r.info().skipped, ["gps"]);
@@ -831,7 +834,10 @@ mod tests {
         };
         let r = open_csv_with(&src, &tmp.path().join("c"), Some(&p)).unwrap();
         assert_eq!(r.info().t_last, Some(2_000_000_000));
-        assert_eq!(r.info().channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+        assert_eq!(r.info().channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        // the time column keeps its numbers as written and, with no unit in the file, takes the unit chosen
+        assert_eq!(r.read(1, 0, 3).to_f64(1.0, 0.0), [0.0, 1000.0, 2000.0]);
+        assert_eq!(r.info().channels[1].unit.as_deref(), Some("ms"));
         let bad = ImportProfile { time: TimeChoice::Column { name: "zz".into(), unit: None }, ..Default::default() };
         assert!(open_csv_with(&src, &tmp.path().join("c2"), Some(&bad)).is_err());
     }
@@ -848,9 +854,9 @@ mod tests {
         let at = |hz| ImportProfile { rate: RateChoice::Resample { hz }, ..Default::default() };
         let r = open_csv_with(&src, &root, Some(&at(100_000.0))).unwrap();
         assert_eq!(r.info().samples, 200_001, "more rows than the 64k write buffer");
-        let (scale, offset) = r.scale_offset(0);
-        assert_eq!(r.read(0, 150_000, 150_001).to_f64(scale, offset), [15.0]);
-        assert_eq!(r.read(0, 200_000, 200_001).to_f64(scale, offset), [20.0]);
+        let (scale, offset) = r.scale_offset(1);
+        assert_eq!(r.read(1, 150_000, 150_001).to_f64(scale, offset), [15.0]);
+        assert_eq!(r.read(1, 200_000, 200_001).to_f64(scale, offset), [20.0]);
         let wide = tmp.path().join("wide.csv");
         fs::write(&wide, "time,v\n0,0\n1000000,1\n").unwrap();
         let err = open_csv_with(&wide, &root, Some(&at(1e9))).unwrap_err().to_string();
@@ -897,7 +903,7 @@ mod tests {
         assert_eq!(r.info().samples, 5);
         assert_eq!(r.info().time, TimeSource::Rate { hz: 10.0 });
         assert_eq!(r.info().t_last, Some(400_000_000));
-        let tr = r.trace(0, Viewport { t0: 0, t1: 500_000_000, width_px: 100, raw_max: 100 });
+        let tr = r.trace(1, Viewport { t0: 0, t1: 500_000_000, width_px: 100, raw_max: 100 });
         assert_eq!(tr.y, [1.0, 2.0, 3.0, 4.0, 5.0]); // 0.3 s was never recorded: 4 is interpolated
         // a file with no time column can't be resampled
         let no_time = tmp.path().join("n.csv");

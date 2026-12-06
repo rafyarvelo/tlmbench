@@ -225,11 +225,11 @@ impl FixedWidth {
         match &self.desc.time {
             TimeSpec::Rate { rate_hz, t0_ns } => f(&RateTimes::from_rate(*t0_ns, *rate_hz, self.records)),
             TimeSpec::Index => f(&RateTimes::from_rate(0, 1.0, self.records)),
-            TimeSpec::Field { field, unit, t0_ns } => {
+            TimeSpec::Field { field, unit, t0_ns, .. } => {
                 let tf = self.desc.fields.iter().find(|x| &x.name == field).expect("validated");
                 f(&self.field_times(tf, unit.ns(), *t0_ns))
             }
-            TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns } => {
+            TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns, .. } => {
                 f(&self.counter_times(field, *clock_hz, *wraps_at, *t0_ns))
             }
         }
@@ -384,7 +384,7 @@ impl Channels for FixedWidth {
         match &self.desc.time {
             TimeSpec::Rate { rate_hz, t0_ns } => op.run(&RateTimes::from_rate(*t0_ns, *rate_hz, self.records)),
             TimeSpec::Index => op.run(&RateTimes::from_rate(0, 1.0, self.records)),
-            TimeSpec::Field { field, unit, t0_ns } => {
+            TimeSpec::Field { field, unit, t0_ns, .. } => {
                 let tf = self.desc.fields.iter().find(|x| &x.name == field).expect("validated");
                 let times = self.field_times(tf, unit.ns(), *t0_ns);
                 match self.time_index.get() {
@@ -392,7 +392,7 @@ impl Channels for FixedWidth {
                     None => op.run(&times),
                 }
             }
-            TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns } => {
+            TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns, .. } => {
                 let times = self.counter_times(field, *clock_hz, *wraps_at, *t0_ns);
                 match self.time_index.get() {
                     Some(index) => op.run(&Indexed { times: &times, index }),
@@ -656,7 +656,7 @@ mod tests {
             endian: Endian::Big,
             header_size: 0,
             record_size: 12,
-            time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0 },
+            time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false },
             fields: vec![field("t", DType::U64, 0), v, field("flags", DType::U8, 10)],
         };
         let f = file(
@@ -763,7 +763,7 @@ mod tests {
             endian: Endian::Big,
             header_size: 0,
             record_size: 15,
-            time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 5 },
+            time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 5, channel: false },
             fields: vec![
                 field("t", DType::U32, 0),
                 field("x", DType::F64, 4),
@@ -1026,7 +1026,7 @@ mod tests {
             endian: Endian::Little,
             header_size: 0,
             record_size: 16,
-            time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Ns, t0_ns: 0 },
+            time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false },
             fields: vec![field("t", DType::I64, 0), field("v", DType::F64, 8)],
         };
         let mut data = Vec::new();
@@ -1139,7 +1139,7 @@ mod tests {
     #[test]
     fn a_wrapping_counter_is_unwrapped_into_times() {
         // a u16 counter at 1 kHz, 3 ticks a record: it wraps every 21845 records, 3 ms a record
-        let time = TimeSpec::Counter { field: "c".into(), clock_hz: 1000.0, wraps_at: None, t0_ns: 11 };
+        let time = TimeSpec::Counter { field: "c".into(), clock_hz: 1000.0, wraps_at: None, t0_ns: 11, channel: false };
         let desc = desc_of(6, time, vec![field("c", DType::U16, 0), field("v", DType::F32, 2)]);
         let n = 100_000usize;
         let rec = |i: usize| [((i * 3) as u16).to_le_bytes().to_vec(), (i as f32).to_le_bytes().to_vec()].concat();
@@ -1154,7 +1154,8 @@ mod tests {
         }
         // an explicit range counts in its own ticks, and a counter that steps back a little is time going backwards
         let mut d = desc.clone();
-        d.time = TimeSpec::Counter { field: "c".into(), clock_hz: 1000.0, wraps_at: Some(300), t0_ns: 0 };
+        d.time =
+            TimeSpec::Counter { field: "c".into(), clock_hz: 1000.0, wraps_at: Some(300), t0_ns: 0, channel: false };
         let g = file(&d, (0..1000usize).map(|i| [((i * 3 % 300) as u16).to_le_bytes().to_vec(), vec![0; 4]].concat()));
         assert_eq!(g.info().t_last, Some(999 * 3_000_000));
         let bad = [[1u8, 0, 0, 0, 0, 0], [9, 0, 0, 0, 0, 0], [5, 0, 0, 0, 0, 0]];

@@ -286,6 +286,10 @@ pub enum TimeSpec {
         unit: TimeUnit,
         #[serde(default)]
         t0_ns: i64,
+        /// The field is a channel too, its values as recorded (scaled): `channel = true` (off by default, as a
+        /// descriptor lists its fields one by one).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        channel: bool,
     },
     /// A tick counter that wraps: `raw + wraps_at × (times it has wrapped)` ticks of `clock_hz`. A drop of more than
     /// half the range is a wrap; a smaller one is time going backwards.
@@ -297,6 +301,9 @@ pub enum TimeSpec {
         wraps_at: Option<u64>,
         #[serde(default)]
         t0_ns: i64,
+        /// The counter is a channel too, its raw ticks: `channel = true`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        channel: bool,
     },
     #[default]
     Index,
@@ -313,6 +320,12 @@ impl TimeSpec {
 
     fn is_index(&self) -> bool {
         *self == TimeSpec::Index
+    }
+
+    /// Whether the time's field is a channel too (owner, Dec 3: a GPS time used as the timeline couldn't be picked for
+    /// Time channel alignment, a check or an expression).
+    pub fn keeps_channel(&self) -> bool {
+        matches!(self, TimeSpec::Field { channel: true, .. } | TimeSpec::Counter { channel: true, .. })
     }
 }
 
@@ -592,9 +605,10 @@ impl Descriptor {
         self.fields.iter().filter(|f| f.plugin.is_some())
     }
 
-    /// The fields that are channels the decoders read themselves (all but the time field and plugin fields).
+    /// The fields that are channels the decoders read themselves (all but plugin fields, and the time field when it
+    /// is only the time).
     pub fn channels(&self) -> impl Iterator<Item = (usize, &Field)> {
-        let time = self.time.field();
+        let time = if self.time.keeps_channel() { None } else { self.time.field() };
         self.fields.iter().enumerate().filter(move |(_, f)| Some(f.name.as_str()) != time && f.plugin.is_none())
     }
 }
@@ -1140,7 +1154,7 @@ mod tests {
     #[test]
     fn parses_and_round_trips() {
         let d = Descriptor::parse(EXAMPLE).unwrap();
-        assert_eq!(d.time, TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0 });
+        assert_eq!(d.time, TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false });
         assert_eq!(d.channels().map(|(_, f)| f.name.as_str()).collect::<Vec<_>>(), ["battery_v"]);
         assert_eq!(Descriptor::parse(&d.to_toml()).unwrap(), d);
     }

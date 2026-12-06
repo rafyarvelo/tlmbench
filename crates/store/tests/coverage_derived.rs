@@ -70,7 +70,7 @@ fn another_files_channel_is_read_through_its_map_and_an_empty_range_is_empty() {
     let store = Store::new(Some(&d.path().join("cache")));
     let (oa, ob) = (store.open(&a, None).unwrap(), Arc::new(store.open(&b, None).unwrap()));
     // b's clock is 1 s behind a's: b's own time t is shared time t + 1 s
-    let foreign = [Foreign { name: "Y·2".into(), opened: ob, channel: 0, map: TimeMap::offset(1_000_000_000) }];
+    let foreign = [Foreign { name: "Y·2".into(), opened: ob, channel: 1, map: TimeMap::offset(1_000_000_000) }]; // channel 0 is b's time column
     let env = RecEnv::new(oa.recording()).with_foreign(&foreign);
     let s = env.read("Y·2", 2..4).values_for_test();
     // a's samples 2..4 are at 2 s and 3 s: b has 10..50 at 1 s..5 s, so its values around them are held in view
@@ -81,7 +81,7 @@ fn another_files_channel_is_read_through_its_map_and_an_empty_range_is_empty() {
     assert!(env.read("x", 9..12).unwrap().is_empty());
     // a recipe naming it, from a file on the same samples (same times, no shift), adds them one to one
     let same =
-        [Foreign { name: "Y·2".into(), opened: foreign[0].opened.clone(), channel: 0, map: TimeMap::identity() }];
+        [Foreign { name: "Y·2".into(), opened: foreign[0].opened.clone(), channel: 1, map: TimeMap::identity() }];
     let derived = store.open_derived_cross(&oa, &[recipe("Both", "x + \"Y·2\"")], &same).unwrap().opened.unwrap();
     assert_eq!(derived.recording().read(0, 0, 5).to_f64(1.0, 0.0), [11.0, 22.0, 33.0, 44.0, 55.0]);
 }
@@ -107,17 +107,17 @@ fn a_spectrum_over_nothing_is_none() {
     let o = store.open(&csv(d.path(), "s.csv", &text), None).unwrap();
     let info = o.recording().info();
     let (t0, t1) = (info.t_first.unwrap(), info.t_last.unwrap());
-    assert!(o.spectrum(0, t0, t1, 256).is_some());
+    assert!(o.spectrum(1, t0, t1, 256).is_some());
     // a view after the end of the data, before it, backwards, or of nothing
-    assert!(o.spectrum(0, t1 + 10_000_000_000, t1 + 20_000_000_000, 256).is_none());
-    assert!(o.spectrum(0, t0 - 20_000_000_000, t0 - 10_000_000_000, 256).is_none());
-    assert!(o.spectrum(0, t1, t0, 256).is_none());
-    assert!(o.spectrum(0, t0, t0, 256).is_none());
+    assert!(o.spectrum(1, t1 + 10_000_000_000, t1 + 20_000_000_000, 256).is_none());
+    assert!(o.spectrum(1, t0 - 20_000_000_000, t0 - 10_000_000_000, 256).is_none());
+    assert!(o.spectrum(1, t1, t0, 256).is_none());
+    assert!(o.spectrum(1, t0, t0, 256).is_none());
     // a recording with no samples has no spectrum
     let empty = store.open(&csv(d.path(), "e.csv", "t,v\n"), None).unwrap();
-    assert!(empty.spectrum(0, 0, 1_000_000_000, 256).is_none());
+    assert!(empty.spectrum(1, 0, 1_000_000_000, 256).is_none());
     // a view that is half past the end is windowed over what is there and is still a spectrum
-    let half = o.spectrum(0, t1 - 1_000_000_000, t1 + 1_000_000_000, 256);
+    let half = o.spectrum(1, t1 - 1_000_000_000, t1 + 1_000_000_000, 256);
     assert!(half.is_none() || half.unwrap().n >= 16);
 }
 

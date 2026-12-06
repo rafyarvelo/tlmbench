@@ -478,7 +478,8 @@ impl Rec {
         };
         let o = self.opened.clone();
         let n = o.recording().info().samples;
-        let chans = channels.unwrap_or_else(|| (0..o.recording().info().channels.len()).collect());
+        // all channels leaves out the recording's own time column: the export writes the time once
+        let chans = channels.unwrap_or_else(|| tlmbench_export::all_channels(o.recording()));
         let opts = Options::new(format, chans, start, end.unwrap_or(n).min(n));
         let out = PathBuf::from(out);
         let w = py.detach(move || tlmbench_export::export(o.recording(), &opts, &out)).map_err(err)?;

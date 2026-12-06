@@ -43,6 +43,8 @@ export interface Profile {
   /** The panes its files open with: a starter (D-ui-57); none: Settings' "Files opened for the first time". */
   panes?: StarterPanes | null;
   prefix?: PrefixRule | null;
+  /** The time column is only the timeline, not also a channel (it is one by default; owner, Dec 3). */
+  time_only?: boolean;
 }
 
 export type PrefixRule = { type: 'file_name' } | { type: 'separator' } | { type: 'pattern'; pattern: string } | { type: 'custom'; text: string };
@@ -128,6 +130,8 @@ export interface Job {
   /** How its files open ('' follows Settings' choice for a file opened for the first time). */
   panes: '' | StarterPanes;
   prefix: PrefixRule | null;
+  /** The time column is also a channel ("Also keep it as a channel"; on by default). */
+  timeChannel: boolean;
 }
 
 export const RATE_UNITS: [string, number][] = [
@@ -199,6 +203,7 @@ export function makeJob(paths: string[], insp: Inspection, near: Found['near']):
     layout: '',
     panes: '',
     prefix: null,
+    timeChannel: true,
   };
 }
 
@@ -225,6 +230,7 @@ export function toProfile(job: Job): Profile {
   const ev = job.cols.filter((c) => c.events && c.kind !== 'skip' && c.source !== job.timeCol).map((c) => c.source);
   if (ev.length) out.event_columns = ev;
   if (job.prefix && job.prefix.type !== 'file_name') out.prefix = job.prefix;
+  if (!job.timeChannel && job.timeCol != null) out.time_only = true;
   return out;
 }
 
@@ -250,6 +256,7 @@ export function applyProfile(job: Job, p: Profile, label: string): void {
     if (ch.kind) c.kind = ch.kind;
     if (ch.category) c.category = ch.category;
   }
+  job.timeChannel = !p.time_only;
   job.checkSets = [...(p.check_sets ?? [])];
   job.recipes = [...(p.recipes ?? [])];
   job.layout = p.layout ?? '';

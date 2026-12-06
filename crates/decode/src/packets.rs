@@ -260,7 +260,7 @@ impl PacketFile {
     /// The time of each record in `recs` (records as read, the first being record `first` of the file), when time
     /// is a field or a counter.
     fn times_of(&self, recs: &[u8], first: usize) -> Vec<Timestamp> {
-        if let TimeSpec::Field { field, unit, t0_ns } = &self.desc.time {
+        if let TimeSpec::Field { field, unit, t0_ns, .. } = &self.desc.time {
             // an integer or a float (seconds as f64), to the nanosecond
             let f = self.desc.fields.iter().find(|f| &f.name == field).expect("validated");
             let (off, big, scale) = (f.offset as usize, self.big(), unit.ns());
@@ -277,7 +277,7 @@ impl PacketFile {
                 .collect();
         }
         let (field, convert): (&String, ToTime) = match &self.desc.time {
-            TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns } => {
+            TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns, .. } => {
                 let f = self.desc.fields.iter().find(|f| &f.name == field).expect("validated");
                 let range = counter_range(f, *wraps_at).expect("validated");
                 let (hz, t0) = (*clock_hz, *t0_ns);

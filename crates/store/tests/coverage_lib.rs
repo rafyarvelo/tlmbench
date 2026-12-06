@@ -26,11 +26,11 @@ fn the_sample_nearest_a_time_at_the_ends_of_a_recording_and_in_an_empty_one() {
     let store = Store::new(Some(&d.path().join("cache")));
     let o = store.open(&csv(d.path(), "a.csv", 5), None).unwrap();
     let (t0, t1) = (o.recording().info().t_first.unwrap(), o.recording().info().t_last.unwrap());
-    let at = |t| o.values_at(&[0], t).map(|(i, t, v)| (i, t, v[0]));
+    let at = |t| o.values_at(&[1], t).map(|(i, t, v)| (i, t, v[0]));
     assert_eq!(at(t0 - 5_000_000_000).map(|x| x.0), Some(0), "before the first sample: the first");
     assert_eq!(at(t1 + 5_000_000_000).map(|x| x.0), Some(4), "after the last: the last");
     assert_eq!(at(t0 + 1_400_000_000).map(|x| x.0), Some(1), "between two: the nearer");
-    assert_eq!(o.nearest(0, t0 + 3_600_000_000).map(|x| (x.0, x.2)), Some((4, 40.0)));
+    assert_eq!(o.nearest(1, t0 + 3_600_000_000).map(|x| (x.0, x.2)), Some((4, 40.0)));
     let empty = store
         .open(
             &{
@@ -52,18 +52,19 @@ fn a_column_of_another_file_with_nothing_to_read_it_is_blank_and_a_cancelled_fil
     let all = (i64::MIN / 2, i64::MAX / 2);
     let go = |_: f64| true;
     let f = |t: &str| Filter::parse(t).unwrap().unwrap();
-    // column 1 is past the file's own and nothing reads it: every row is blank, and a blank passes no filter
-    let (_, rows) = o.select_rows(all, vec![(Col::Channel(1), f(">= 0"))], Vec::new(), &go).unwrap();
+    // column 2 is past the file's own (0 is the time column, 1 is a) and nothing reads it: every row is blank, and a
+    // blank passes no filter
+    let (_, rows) = o.select_rows(all, vec![(Col::Channel(2), f(">= 0"))], Vec::new(), &go).unwrap();
     assert!(rows.ids.is_empty());
-    let (_, rows) = o.select_rows(all, vec![(Col::Channel(0), f(">= 100"))], Vec::new(), &go).unwrap();
+    let (_, rows) = o.select_rows(all, vec![(Col::Channel(1), f(">= 100"))], Vec::new(), &go).unwrap();
     assert_eq!(rows.ids, (10..20).collect::<Vec<u32>>());
     // the held column is read when there is one
     let held = |c: usize, times: &[i64]| vec![c as f64; times.len()];
-    let (_, rows) = o.select_rows_with(all, vec![(Col::Channel(1), f(">= 1"))], Vec::new(), Some(&held), &go).unwrap();
+    let (_, rows) = o.select_rows_with(all, vec![(Col::Channel(2), f(">= 1"))], Vec::new(), Some(&held), &go).unwrap();
     assert_eq!(rows.ids.len(), 20);
     // cancelled: the mask is nothing, not an empty mask
-    assert!(o.filter_mask(all, vec![(Col::Channel(0), f(">= 100"))], None, &|_| false).is_none());
-    assert!(o.filter_mask(all, vec![(Col::Channel(0), f(">= 100"))], None, &go).is_some());
+    assert!(o.filter_mask(all, vec![(Col::Channel(1), f(">= 100"))], None, &|_| false).is_none());
+    assert!(o.filter_mask(all, vec![(Col::Channel(1), f(">= 100"))], None, &go).is_some());
 }
 
 #[test]

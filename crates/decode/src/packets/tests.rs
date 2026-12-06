@@ -32,7 +32,7 @@ fn desc(compression: Compression, checksum: Checksum) -> Descriptor {
         header_size: 0,
         record_size: 14,
         sequence: None,
-        time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0 },
+        time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false },
         fields: vec![field("count", DType::U32, 4), field("t", DType::U64, 12), field("v", DType::F32, 20), w],
         files: Vec::new(),
         packet_types: Vec::new(),
@@ -517,7 +517,7 @@ fn a_counter_time_base_is_unwrapped_across_and_inside_packets() {
     let tmp = tempfile::tempdir().unwrap();
     let mut d = desc(Compression::Zstd, Checksum::Crc16Ccitt);
     // a counter of 100 000 ticks of 1 MHz: one wrap every 100 records, 1 ms a record
-    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1e6, wraps_at: Some(100_000), t0_ns: 7 };
+    d.time = TimeSpec::Counter { field: "t".into(), clock_hz: 1e6, wraps_at: Some(100_000), t0_ns: 7, channel: false };
     let data = bytes_with(&d, 300, 250, |i| i * 1000 % 100_000);
     let f = open(tmp.path(), "counter.bin", &d, &data);
     let n = 300 * 250;

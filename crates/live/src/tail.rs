@@ -396,7 +396,10 @@ impl CsvParser {
         let mut fields = Vec::new();
         let time = match s.time {
             TimeColumn::Numeric { index, .. } | TimeColumn::Iso { index } => {
-                let name = s.columns[index].name.clone();
+                // the column is a channel of its own too (its values as written): the timeline's field needs
+                // another name
+                let col = &s.columns[index].name;
+                let name = if s.time_channel { format!("{col} (ns)") } else { col.clone() };
                 fields.push(Field {
                     name: name.clone(),
                     dtype: DType::I64,
@@ -410,7 +413,7 @@ impl CsvParser {
                     size: 0,
                     params: None,
                 });
-                TimeSpec::Field { field: name, unit: TimeUnit::Ns, t0_ns: 0 }
+                TimeSpec::Field { field: name, unit: TimeUnit::Ns, t0_ns: 0, channel: false }
             }
             TimeColumn::Index => TimeSpec::Index,
         };
@@ -523,11 +526,17 @@ mod tests {
         let (d, rows) = &got[0];
         assert_eq!(
             d.fields.iter().map(|f| (f.name.as_str(), f.unit.as_deref())).collect::<Vec<_>>(),
-            [("time_s", None), ("count", None), ("volts", Some("V"))]
+            // the time column is a channel too, so the timeline's own field has another name
+            [("time_s (ns)", None), ("time_s", Some("s")), ("count", None), ("volts", Some("V"))]
         );
-        assert_eq!(d.time, TimeSpec::Field { field: "time_s".into(), unit: TimeUnit::Ns, t0_ns: 0 });
+        assert_eq!(
+            d.time,
+            TimeSpec::Field { field: "time_s (ns)".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false }
+        );
         for (i, r) in rows.iter().enumerate() {
-            assert_eq!(r, &[i as f64 * 1e6, (i * 2) as f64, (i as f64 * 0.25 * 100.0).round() / 100.0], "row {i}");
+            let written: f64 = format!("{}.{:03}", i / 1000, i % 1000).parse().unwrap();
+            let volts = (i as f64 * 0.25 * 100.0).round() / 100.0;
+            assert_eq!(r, &[i as f64 * 1e6, written, (i * 2) as f64, volts], "row {i}");
         }
     }
 
@@ -545,7 +554,7 @@ mod tests {
         write(&csv, format!("te\n{}", csv_rows(0, 10, false)).as_bytes());
         let h = src.wait();
         assert_eq!(h.records_written, 10, "{h:?}");
-        assert_eq!(parts(&h)[0].1[9][1], 18.0);
+        assert_eq!(parts(&h)[0].1[9][2], 18.0);
     }
 
     #[test]
@@ -573,8 +582,8 @@ mod tests {
         assert_eq!(third, "time_s,count,volts [V],note,amps\n1.000,1,1.5,x,0.5\n2.000,2,2.5,y,0.25\n");
         assert_eq!(got.iter().map(|p| p.1.len()).collect::<Vec<_>>(), [100, 30, 2]);
         assert_eq!(got[1].1[0][0], 0.0, "times as written: the second part starts again at 0");
-        assert_eq!(got[2].0.fields.len(), 4);
-        assert_eq!(got[2].1[1], [2e9, 2.0, 2.5, 0.25]);
+        assert_eq!(got[2].0.fields.len(), 5);
+        assert_eq!(got[2].1[1], [2e9, 2.0, 2.0, 2.5, 0.25]);
     }
 
     #[test]
@@ -599,7 +608,7 @@ mod tests {
             "{h:?}"
         );
         assert_eq!(
-            parts(&h)[0].1.iter().map(|r| r[1]).collect::<Vec<_>>(),
+            parts(&h)[0].1.iter().map(|r| r[2]).collect::<Vec<_>>(),
             (1..=20).map(|i| i as f64 * 10.0).collect::<Vec<_>>()
         );
     }
@@ -681,9 +690,10 @@ mod tests {
         assert_eq!((h.records_written, h.rows_skipped, h.malformed_bytes, &h.error), (400, 0, 0, &None), "{h:?}");
         let got = parts(&h);
         let (d, recs) = &got[0];
-        assert_eq!(d.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["time_s", "count"]);
+        assert_eq!(d.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["time_s (ns)", "time_s", "count"]);
         for (i, r) in recs.iter().enumerate() {
-            assert_eq!(r, &[i as f64 * 1e6, (i * 3) as f64], "row {i}");
+            let written: f64 = format!("{}.{:03}", i / 1000, i % 1000).parse().unwrap();
+            assert_eq!(r, &[i as f64 * 1e6, written, (i * 3) as f64], "row {i}");
         }
     }
 
@@ -753,7 +763,7 @@ mod tests {
         let _keep = src.scratch();
         let h = src.wait();
         assert_eq!((h.records_written, h.malformed_bytes, &h.error), (3, 0, &None), "{h:?}");
-        assert_eq!(parts(&h)[0].1[2], [3e9, 30.0]);
+        assert_eq!(parts(&h)[0].1[2], [3e9, 3.0, 30.0]);
     }
 
     /// A file that is neither named like a CSV or a .tlm, nor long enough to tell which, leaves its bytes counted as
@@ -838,7 +848,7 @@ mod tests {
         let h = src.wait();
         assert_eq!((h.records_written, h.rows_skipped, h.malformed_bytes, &h.error), (6, 0, 0, &None), "{h:?}");
         let got = parts(&h);
-        assert_eq!(got[0].1.iter().map(|r| r[1]).collect::<Vec<_>>(), [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(got[0].1.iter().map(|r| r[2]).collect::<Vec<_>>(), [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
         assert_eq!(got[0].1[5][0], 5e6);
     }
 
@@ -853,8 +863,19 @@ mod tests {
         let h = src.wait();
         assert_eq!((h.records_written, &h.error), (3, &None), "{h:?}");
         let got = parts(&h);
-        assert_eq!(got[0].0.time, TimeSpec::Field { field: "when".into(), unit: TimeUnit::Ns, t0_ns: 0 });
-        assert_eq!(got[0].1, [[1_704_067_200e9, 1.0], [1_704_067_200.5e9, 2.0], [1_704_067_201e9, 3.0]]);
+        assert_eq!(
+            got[0].0.time,
+            TimeSpec::Field { field: "when (ns)".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false }
+        );
+        // the date is a channel too: seconds since 1970
+        assert_eq!(
+            got[0].1,
+            [
+                [1_704_067_200e9, 1_704_067_200.0, 1.0],
+                [1_704_067_200.5e9, 1_704_067_200.5, 2.0],
+                [1_704_067_201e9, 1_704_067_201.0, 3.0]
+            ]
+        );
 
         let plain = dir.path().join("plain.csv");
         write(&plain, b"a,b\n5,2\n3,9\n8,1\n4,7\n");

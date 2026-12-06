@@ -37,7 +37,7 @@ fn write(path: &Path, n: usize) {
         endian: Endian::Little,
         header_size: 0,
         record_size: 12,
-        time: TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0 },
+        time: TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false },
         fields: vec![field("time", DType::I64, 0), field("v", DType::F32, 8)],
     };
     let mut w = std::io::BufWriter::new(fs::File::create(path).unwrap());

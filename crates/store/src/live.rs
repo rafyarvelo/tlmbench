@@ -339,7 +339,12 @@ impl Store {
             endian: Endian::Little,
             header_size: 0,
             record_size: 8 * fields.len() as u64,
-            time: tlmbench_decode::descriptor::TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0 },
+            time: tlmbench_decode::descriptor::TimeSpec::Field {
+                field: "time".into(),
+                unit: TimeUnit::Ns,
+                t0_ns: 0,
+                channel: false,
+            },
             fields,
         };
         let path = dir.join("derived.tlm");

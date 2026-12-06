@@ -136,6 +136,10 @@ pub struct ImportProfile {
     /// The channel prefix these files take in a tab with several files.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prefix: Option<PrefixRule>,
+    /// The time column is only the timeline. Off (the default), it is also a channel, so a check, an expression or
+    /// Time channel alignment can use it (owner, Dec 3): numbers as written, ISO dates as seconds since 1970.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub time_only: bool,
 }
 
 impl ImportProfile {
@@ -335,7 +339,10 @@ mod tests {
             panes: Some("table".into()),
             event_columns: vec!["mode".into()],
             prefix: Some(PrefixRule::Pattern { pattern: "^(.+?)_".into() }),
+            time_only: true,
         };
+        // the time column only as the timeline decodes otherwise: its own key
+        assert_ne!(p.key(), ImportProfile { time_only: false, ..p.clone() }.key());
         // the sets a profile names don't change how a file opens: same key, still the default when nothing else is set
         assert_eq!(p.key(), ImportProfile { check_sets: Vec::new(), ..p.clone() }.key());
         assert!(ImportProfile { check_sets: vec!["x".into()], ..Default::default() }.is_default());

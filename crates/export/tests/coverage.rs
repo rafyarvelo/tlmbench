@@ -91,9 +91,11 @@ fn every_stored_type_survives_every_columnar_format_raw_and_the_scaled_one_is_a_
             let w = export(rec.as_ref(), &o, &out).unwrap();
             assert_eq!(w.rows, 5);
             let back = open(&out, &cache, None);
+            // a CSV read back has its time column as channel 0
+            let shift = usize::from(format == Format::Csv);
             for (c, ty) in types.iter().enumerate() {
                 let want = if raw { values_raw(rec.as_ref(), c) } else { values(rec.as_ref(), c) };
-                assert!(same(&values(back.as_ref(), c), &want), "{format:?} raw={raw} {ty}");
+                assert!(same(&values(back.as_ref(), c + shift), &want), "{format:?} raw={raw} {ty}");
             }
             if format == Format::Parquet {
                 for (c, ty) in types.iter().enumerate() {
@@ -297,7 +299,7 @@ fn hdf5_and_mat_keep_types_name_columns_apart_and_say_how_time_is_written() {
     let src = tmp.path().join("slash.csv");
     fs::write(&src, "t,a/b,a/b\n0,1,2\n0.5,3,4\n1,5,6\n").unwrap();
     let rec = open(&src, &tmp.path().join("cache9"), None);
-    let mut o = Options::new(Format::Hdf5, vec![0, 1], 0, usize::MAX);
+    let mut o = Options::new(Format::Hdf5, vec![1, 2], 0, usize::MAX);
     o.resample_hz = Some(4.0);
     o.time = TimeFormat::Iso;
     let out = tmp.path().join("slash.h5");
@@ -386,7 +388,8 @@ fn resampling_across_formats_layouts_and_spans() {
     fs::write(&src, "t,v,w\n0,1,10\n0.25,2,20\n1,3,\n2,4,40\n").unwrap();
     let rec = open(&src, &tmp.path().join("cache"), None);
     let go = |format: Format, f: &dyn Fn(&mut Options), name: &str| {
-        let mut o = Options::new(format, vec![0, 1], 0, usize::MAX);
+        // channel 0 is the CSV's time column
+        let mut o = Options::new(format, vec![1, 2], 0, usize::MAX);
         o.resample_hz = Some(2.0);
         f(&mut o);
         let out = tmp.path().join(name);

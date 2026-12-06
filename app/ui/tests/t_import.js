@@ -53,6 +53,9 @@ run(
     await p.click('input[name=imprate][value=fixed]');
     await p.fill('#impRateFixed', '50');
     await p.dispatchEvent('#impRateFixed', 'change');
+    // the time column is a channel too unless asked otherwise (owner, Dec 3)
+    check('"Also keep it as a channel" is on by default', await p.isChecked('#impTimeChan'));
+    await p.uncheck('#impTimeChan');
     await p.click('#impGo');
     check('Open opens the file', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => n.textContent === 'run_a.csv')));
     const saved = await fake(() => window.__tlmFake.saved);
@@ -60,6 +63,7 @@ run(
     const prof = saved[0]?.profile;
     check('time column and unit', prof?.time?.type === 'column' && prof.time.name === 'time_ms' && prof.time.unit === 'ms', prof?.time);
     check('Resample at 50 Hz', prof?.rate?.type === 'resample' && prof.rate.hz === 50, prof?.rate);
+    check('the time column only as the timeline is kept with the profile', prof?.time_only === true, prof);
     const cols = Object.fromEntries((prof?.columns ?? []).map((c) => [c.source, c]));
     check('only changes are in the profile', Object.keys(cols).sort().join() === 'Speed,temp_out', Object.keys(cols));
     check('name, unit and category', cols.Speed?.name === 'v' && cols.Speed?.unit === 'km/h' && cols.Speed?.category === 'nav', cols.Speed);
@@ -99,6 +103,7 @@ run(
     await p.click('input[name=imprate][value=assume]');
     await p.fill('#impRateAssume', '0');
     await p.dispatchEvent('#impRateAssume', 'change');
+    check('with no time column there is nothing to keep as a channel', !(await p.$('#impTimeChan')));
     check('a rate of zero blocks Open and says why', (await p.isDisabled('#impGo')) && /rate above zero/.test((await text('#importDlg footer')) ?? ''), await text('#importDlg footer'));
     await p.fill('#impRateAssume', '25');
     await p.dispatchEvent('#impRateAssume', 'change');

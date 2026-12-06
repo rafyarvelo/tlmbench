@@ -22,7 +22,13 @@ fn to_each_format_and_back() {
     let cache = tmp.path().join("cache");
     let src = fixtures().join("fold/stocks/AAPL.csv");
     let src = src.to_str().unwrap();
+    // the Date column is a channel here; a convert writes the time once (as "time"), so the channel isn't carried
+    let without_time = |text: &str, name: &str| -> String {
+        text.lines().filter(|l| !l.starts_with(&format!("{name},"))).collect::<Vec<_>>().join("\n")
+    };
     let before = ok(&run(&cache, "query", &["values", "--at", "100000", src]));
+    assert!(before.lines().any(|l| l.starts_with("Date,")), "{before}");
+    let before = without_time(&before, "Date");
     for to in ["csv", "parquet"] {
         let out = tmp.path().join(to);
         let line = ok(&run(&cache, "convert", &["--to", to, "--out", out.to_str().unwrap(), "--json", src]));
@@ -31,6 +37,8 @@ fn to_each_format_and_back() {
         let file = out.join(format!("AAPL.{to}"));
         assert!(out.join("AAPL.channels.csv").exists());
         let again = ok(&run(&cache, "query", &["values", "--at", "100000", file.to_str().unwrap()]));
+        // read back from a CSV the time is a channel again (named "time"); from Parquet it is only the time
+        let again = without_time(&again, "time");
         assert_eq!(again, before, "{to}");
     }
     // nothing was written beside the input

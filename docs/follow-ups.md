@@ -369,3 +369,9 @@ deleted at the release tag (R8).
   the rest. Share… of a view carries the recipes its panes plot, and opening one offers to add the ones you lack, each to
   the file it's plotted from. The Recipes list has Add to this file (in a tab of several files: each file that has the
   channels). For the design's derived-channels and shared-objects sections.
+- **Dec 5, the time column as a channel (owner, approved Dec 3).** A CSV's time column is also a channel, on by
+  default: "Also keep it as a channel" under Time column in the import dialog, kept with the profile (`time_only: true`
+  when off). Its numbers are as written (`time_ms` in ms, its unit said); ISO dates read as seconds since 1970. A
+  descriptor's time field (field or counter) is a channel too with `channel = true` in `[time]`, off by default (the form
+  has the same switch; owner to confirm the default). Every CSV gains a channel, so caches rebuild (manifest 3). For the design's Import
+  profiles and Format descriptors sections.

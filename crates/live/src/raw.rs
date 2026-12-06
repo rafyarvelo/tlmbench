@@ -531,7 +531,7 @@ pub(crate) fn plugin_layout(name: &str, schema: &PluginSchema) -> Descriptor {
     let mut at = 0;
     if schema.timed {
         d.fields.push(plain("time", DType::I64, 0, None));
-        d.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0 };
+        d.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false };
         at = 8;
     }
     for c in &schema.channels {

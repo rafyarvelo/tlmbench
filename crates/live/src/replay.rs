@@ -129,7 +129,7 @@ fn descriptor(path: &Path, info: &tlmbench_core::RecordingInfo) -> Descriptor {
         endian: Endian::Little,
         header_size: 0,
         record_size: 8 * fields.len() as u64,
-        time: TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0 },
+        time: TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false },
         fields,
     }
 }
@@ -191,7 +191,7 @@ mod tests {
         let rec = tlmbench_decode::open(&h.files[0], &Default::default()).unwrap();
         let info = rec.info();
         assert_eq!(info.samples, 1000);
-        assert_eq!(info.channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["count", "volts"]);
+        assert_eq!(info.channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["time_s", "count", "volts"]);
         // session time: 250 ms for the second of data
         assert_eq!(info.t_first, Some(0));
         assert!((info.t_last.unwrap() - 249_750_000).abs() < 1000, "{:?}", info.t_last);
@@ -215,7 +215,8 @@ mod tests {
         // the records as played, raw, reopening through their layout's copy beside them (owner, Dec 1)
         assert_eq!(h.files[0].extension().unwrap(), "bin");
         let rec = tlmbench_decode::open(&h.files[0], &Default::default()).unwrap();
-        assert_eq!(rec.read(0, 0, 1).to_f64(1.0, 0.0), [500.0], "starts at 0.5 s");
+        assert_eq!(rec.read(1, 0, 1).to_f64(1.0, 0.0), [500.0], "starts at 0.5 s");
+        assert_eq!(rec.read(0, 0, 1).to_f64(1.0, 0.0), [0.5], "the time column is a channel, as written");
         let times = rec.read_times(0, rec.info().samples);
         assert!(times.windows(2).all(|w| w[1] > w[0]), "session time only goes forward");
     }

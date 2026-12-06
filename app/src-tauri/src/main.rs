@@ -4661,7 +4661,7 @@ mod tests {
         let rec = tlmbench_decode::open(&path, &opts).unwrap();
         // rows 2..8 of the file, ids as offsets from 2: (b descending) then the ones 3, 4, 5 are consecutive
         let q = RowQuery { first: 2, ids: vec![5, 0, 1, 2, 3], hits: Vec::new() };
-        let out = encode_query_rows(rec.as_ref(), None, &[1], &q, 1, 10);
+        let out = encode_query_rows(rec.as_ref(), None, &[2], &q, 1, 10); // channel 0 is the time column
         let u32_at = |o: usize| u32::from_le_bytes(out[o..o + 4].try_into().unwrap());
         let u64_at = |o: usize| u64::from_le_bytes(out[o..o + 8].try_into().unwrap());
         assert_eq!((u64_at(16), u32_at(24), u32_at(28)), (5, 4, 1), "total, rows returned, indexed");
@@ -4692,7 +4692,7 @@ mod tests {
         let rec = tlmbench_decode::open(&path, &opts).unwrap();
         let t = |i: usize| rec.time_at(i);
         // samples 2..8 are in view; rows 1..4 of them, channel 9 doesn't exist
-        let out = encode_rows(rec.as_ref(), None, &[1, 9], t(2), t(8), 1, 3);
+        let out = encode_rows(rec.as_ref(), None, &[2, 9], t(2), t(8), 1, 3);
         let u32_at = |o: usize| u32::from_le_bytes(out[o..o + 4].try_into().unwrap());
         let u64_at = |o: usize| u64::from_le_bytes(out[o..o + 8].try_into().unwrap());
         assert_eq!(&out[..4], b"TLMR");
@@ -4739,19 +4739,19 @@ mod derive_tests {
 
         let (shown, derived, skipped) = with_derived(&store, &base, &[], &[], &[]).unwrap();
         let names: Vec<&str> = shown.recording().info().channels.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(names, ["v", "i", "Power"]);
+        assert_eq!(names, ["time", "v", "i", "Power"]);
         assert_eq!(
             (derived.len(), derived[0].channel, derived[0].expr.as_str(), derived[0].automatic),
-            (1, 2, "v * i", true)
+            (1, 3, "v * i", true)
         );
         assert!(skipped.is_empty());
 
         let (shown, derived, skipped) =
             with_derived(&store, &base, &["Half".into(), "Bad".into(), "Gone".into()], &[], &[]).unwrap();
-        assert_eq!(shown.recording().info().channels.len(), 4);
+        assert_eq!(shown.recording().info().channels.len(), 5);
         assert_eq!(
             derived.iter().map(|d| (d.name.as_str(), d.channel)).collect::<Vec<_>>(),
-            [("Half", 2), ("Power", 3)]
+            [("Half", 3), ("Power", 4)]
         );
         let mut s: Vec<(String, String)> = skipped.into_iter().map(|s| (s.name, s.why)).collect();
         s.sort();
@@ -4763,7 +4763,7 @@ mod derive_tests {
             ]
         );
         // the derived channel's values are in the joined recording
-        assert_eq!(shown.recording().value_at(3, 1, &Default::default()), 22.0);
+        assert_eq!(shown.recording().value_at(4, 1, &Default::default()), 22.0);
 
         // an automatic recipe can be left out of one file
         let (shown, derived, _) = with_derived(&store, &base, &[], &["Power".into()], &[]).unwrap();
@@ -4806,8 +4806,8 @@ mod group_tests {
             Group::new(vec![(a.clone(), TimeMap::identity()), (b.clone(), TimeMap::offset(5_000_000_000))], vec![1, 2]);
         let names: Vec<String> =
             foreign_named(&g, Some(&["flight".into(), "gps".into()])).into_iter().map(|f| f.name).collect();
-        assert_eq!(names, ["v·2", "gps v"]);
-        assert_eq!(foreign_named(&g, None).len(), 1);
+        assert_eq!(names, ["time·2", "v·2", "gps time", "gps v"]);
+        assert_eq!(foreign_named(&g, None).len(), 2);
         assert!(
             tlmbench_store::check_cross(
                 a.recording(),
@@ -4818,15 +4818,15 @@ mod group_tests {
         );
         assert!(tlmbench_store::check_cross(a.recording(), "v - \"gps v\"", &g.foreign()).is_err());
 
-        // channel 1 is file 2's v: its spectrum over shared 5..15 s is its own over 0..10 s
+        // channel 3 is file 2's v (2 is its time column): its spectrum over shared 5..15 s is its own over 0..10 s
         let (t0, t1) = (5_000_000_000, 15_000_000_000);
-        let got = channel_spectrum(&a, Some(&g), 1, t0, t1).unwrap();
-        let own = b.spectrum(0, 0, 10_000_000_000, tlmbench_expr::fft::MAX_POINTS).unwrap();
+        let got = channel_spectrum(&a, Some(&g), 3, t0, t1).unwrap();
+        let own = b.spectrum(1, 0, 10_000_000_000, tlmbench_expr::fft::MAX_POINTS).unwrap();
         assert_eq!((got.n, got.peak_hz), (own.n, own.peak_hz));
-        // and channel 0 is still the primary's
-        let prim = channel_spectrum(&a, Some(&g), 0, t0, t1).unwrap();
-        assert_eq!(prim.peak_hz, a.spectrum(0, t0, t1, tlmbench_expr::fft::MAX_POINTS).unwrap().peak_hz);
-        assert!(channel_spectrum(&a, Some(&g), 2, t0, t1).is_none());
+        // and channel 1 is still the primary's
+        let prim = channel_spectrum(&a, Some(&g), 1, t0, t1).unwrap();
+        assert_eq!(prim.peak_hz, a.spectrum(1, t0, t1, tlmbench_expr::fft::MAX_POINTS).unwrap().peak_hz);
+        assert!(channel_spectrum(&a, Some(&g), 4, t0, t1).is_none());
     }
 }
 

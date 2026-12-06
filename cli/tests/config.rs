@@ -127,7 +127,7 @@ fn validate_with_a_sample_tries_the_folder_on_it() {
     let ok = go();
     let (out, err) = (String::from_utf8_lossy(&ok.stdout), String::from_utf8_lossy(&ok.stderr));
     assert!(ok.status.success(), "{out}\n{err}");
-    assert!(out.contains("opens, 2 channels"), "the time column is the time: {out}");
+    assert!(out.contains("opens, 3 channels"), "the time column is a channel too: {out}");
     assert!(out.contains("1 of 1 recipe compute"), "{out}");
     assert!(out.contains("set \"Bench\": 2 of 2 run"), "a check on a recipe runs too: {out}");
     assert!(

@@ -153,6 +153,11 @@ run(
     await p.selectOption('#dscTime', 'field');
     await p.selectOption('#dscTimeField', 'timestamp_us');
     check('back to the field', await until(() => { const t = window.__tlmFake.previewed.at(-1)?.time; return t?.source === 'field' && t.field === 'timestamp_us'; }));
+    // the time field is a channel too unless asked otherwise (owner, Dec 3)
+    check('"Also keep it as a channel" is off for a descriptor, and nothing is sent for it', !(await p.isChecked('#dscTimeChan')) && (await last()).time?.channel === undefined, (await last()).time);
+    await p.check('#dscTimeChan');
+    check('on, the descriptor says the field is a channel too', await until(() => window.__tlmFake.previewed.at(-1)?.time?.channel === true), (await last()).time);
+    await p.uncheck('#dscTimeChan');
 
     // the TOML the core writes
     await p.evaluate(() => { document.querySelector('#dscDlg details.dscview').open = true; });

@@ -1321,7 +1321,10 @@ fn select(o: &Opened, derived: Option<&Opened>, patterns: &[String]) -> Result<V
         .collect();
     let patterns: Vec<&str> = patterns.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
     if patterns.is_empty() {
-        return Ok((0..chans.len()).collect());
+        // all channels: the recording's own time column is written once as the time, so not again as a channel
+        let own = tlmbench_export::all_channels(o.recording());
+        let n = o.recording().info().channels.len();
+        return Ok(own.into_iter().chain(n..chans.len()).collect());
     }
     if let Some(p) = patterns.iter().find(|p| !chans.iter().any(|c| glob(p, &c.name))) {
         return Err(Fail(3, format!("no channel matches {p:?} in {}", o.recording().info().path.display())));

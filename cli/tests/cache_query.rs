@@ -41,7 +41,12 @@ fn recording(dir: &Path, n: usize) -> PathBuf {
         endian: Endian::Little,
         header_size: 0,
         record_size: 16,
-        time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 1_767_225_600_000_000_000 },
+        time: TimeSpec::Field {
+            field: "t".into(),
+            unit: TimeUnit::Us,
+            t0_ns: 1_767_225_600_000_000_000,
+            channel: false,
+        },
         fields: vec![field("t", DType::I64, 0), field("volts", DType::F32, 8), field("amps", DType::F32, 12)],
     };
     let path = dir.join("bench.tlm");
@@ -200,8 +205,8 @@ fn query_view_connects_gaps_when_asked() {
     let f = f.to_str().unwrap();
     // the gap index comes with the pyramid
     run(cache.path(), &["cache", "build", f, "--quiet"]);
-    let plain = text(&run(cache.path(), &["query", "view", f, "--width", "50"]));
-    let connected = text(&run(cache.path(), &["query", "view", f, "--width", "50", "--connect-gaps"]));
+    let plain = text(&run(cache.path(), &["query", "view", f, "-c", "v", "--width", "50"]));
+    let connected = text(&run(cache.path(), &["query", "view", f, "-c", "v", "--width", "50", "--connect-gaps"]));
     // broken (the default): no dashed column; connected: the segment that ends after the hole is marked dashed
     assert_eq!(plain.lines().next().unwrap(), "channel,time_ns,value", "{plain}");
     assert_eq!(connected.lines().next().unwrap(), "channel,time_ns,value,dashed", "{connected}");

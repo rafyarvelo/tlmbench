@@ -94,7 +94,7 @@ pub(crate) fn plans(d: &Descriptor) -> Result<Vec<Plan>, String> {
             let mut at = 0;
             if schema.timed {
                 record.fields.push(plain("time".into(), DType::I64, 0, None));
-                record.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0 };
+                record.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false };
                 at = 8;
             }
             for c in &schema.channels {
@@ -637,7 +637,7 @@ length = { offset = 2, type = "u16" }
         assert!(e.contains("field \"h\" needs the plugin \"ghost\""), "{e}");
         // a record layout that doesn't hold together
         let mut d = descriptor("none", IMU);
-        d.packet_types[0].time = TimeSpec::Field { field: "nope".into(), unit: TimeUnit::Us, t0_ns: 0 };
+        d.packet_types[0].time = TimeSpec::Field { field: "nope".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false };
         assert!(plans(&d).err().expect("a refusal").contains("nope"));
         // a sync word that isn't hex is the demux's refusal
         let mut d = descriptor("none", IMU);

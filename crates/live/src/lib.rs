@@ -1700,7 +1700,12 @@ mod tests {
         let mut d = desc();
         d.sequence = None;
         d.fields[0].name = "t".into();
-        d.time = TimeSpec::Field { field: "t".into(), unit: tlmbench_decode::descriptor::TimeUnit::Ms, t0_ns: 0 };
+        d.time = TimeSpec::Field {
+            field: "t".into(),
+            unit: tlmbench_decode::descriptor::TimeUnit::Ms,
+            t0_ns: 0,
+            channel: false,
+        };
         let ms = |r: std::ops::Range<u32>| records(r);
         // first link: 0..2000 ms, then back half a second (1500..2500: kept); second link: the clock starts over at 0
         let (first, second) = ([ms(0..2000), ms(1500..2500)].concat(), ms(0..1000));

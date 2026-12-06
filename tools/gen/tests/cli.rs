@@ -324,7 +324,7 @@ fn tailed_tlm(csv: &Path, out: &Path, corrupt_row: Option<usize>) {
         }
     }
     d.record_size = 8 * (channels as u64 + 1);
-    d.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0 };
+    d.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false };
     let mut bytes = Vec::new();
     reference::write_header(&mut bytes, &d).unwrap();
     for (n, l) in text.lines().skip(1).enumerate() {

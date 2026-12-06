@@ -170,6 +170,18 @@ pub fn export(rec: &dyn Recording, opts: &Options, out: &Path) -> Result<Written
     export_with(rec, &[], opts, out)
 }
 
+/// Every channel of `rec` for "export all": all but the recording's own time column (a CSV's time column is also a
+/// channel, and the export writes the time once, so keeping it would add a column per round trip). A channel the
+/// caller names is not touched by this.
+pub fn all_channels(rec: &dyn Recording) -> Vec<usize> {
+    let info = rec.info();
+    let own = match &info.time {
+        TimeSource::Column { name } => Some(name.as_str()),
+        _ => None,
+    };
+    (0..info.channels.len()).filter(|&i| Some(info.channels[i].name.as_str()) != own).collect()
+}
+
 /// [`export`] with more channels from recordings that share `rec`'s sample times (derived channels): channel numbers
 /// in `opts` count `rec`'s channels first, then each of `extra`'s in turn.
 pub fn export_with(rec: &dyn Recording, extra: &[&dyn Recording], opts: &Options, out: &Path) -> Result<Written> {

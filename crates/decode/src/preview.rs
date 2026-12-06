@@ -95,7 +95,7 @@ fn times(d: &Descriptor, recs: &[&[u8]]) -> Vec<Option<f64>> {
         TimeSpec::Rate { rate_hz, t0_ns } => {
             (0..recs.len()).map(|k| Some(*t0_ns as f64 / 1e9 + k as f64 / rate_hz)).collect()
         }
-        TimeSpec::Field { field: name, unit, t0_ns } => {
+        TimeSpec::Field { field: name, unit, t0_ns, .. } => {
             let f = field(name);
             recs.iter()
                 .map(|r| {
@@ -106,7 +106,7 @@ fn times(d: &Descriptor, recs: &[&[u8]]) -> Vec<Option<f64>> {
                 })
                 .collect()
         }
-        TimeSpec::Counter { field: name, clock_hz, wraps_at, t0_ns } => {
+        TimeSpec::Counter { field: name, clock_hz, wraps_at, t0_ns, .. } => {
             let Some(f) = field(name) else { return vec![None; recs.len()] };
             let range = counter_range(f, *wraps_at).unwrap_or(i64::MAX);
             let (mut wraps, mut prev) = (0i64, None::<i64>);

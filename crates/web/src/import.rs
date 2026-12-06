@@ -47,7 +47,7 @@ pub fn import_csv(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8
     let (mut nums, mut texts) = (rows.columns.into_iter(), rows.texts.into_iter());
     for c in &schema.columns {
         match c.kind {
-            Kind::Number => {
+            k @ (Kind::Number | Kind::Time) if schema.is_numeric(k) => {
                 channels.push(ChannelInfo {
                     name: c.name.clone(),
                     unit: c.unit.clone(),
@@ -78,7 +78,7 @@ pub fn import_csv(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8
                 values.push(t.codes.iter().map(|&k| if k == u16::MAX { f64::NAN } else { k as f64 }).collect());
             }
             Kind::Skip => skipped.push(c.name.clone()),
-            Kind::Time => {}
+            Kind::Time | Kind::Number => {}
         }
     }
     let mut d = Ds::new(path, "CSV", None, n, time, tm, channels);
@@ -412,14 +412,14 @@ fn import_records(
             (TimeSource::Rate { hz: *rate_hz }, Tm::Rate(RateTimes::from_rate(*t0_ns, *rate_hz, n)))
         }
         TimeSpec::Index => (TimeSource::Index, Tm::Rate(RateTimes::from_rate(0, 1.0, n))),
-        TimeSpec::Field { field, unit, t0_ns } => {
+        TimeSpec::Field { field, unit, t0_ns, .. } => {
             let t = times_of(field, unit.ns(), *t0_ns);
             let mut v: Vec<i64> = (0..n).map(|i| t.at(i)).collect();
             // time that goes backwards is flagged and held, never reordered (the decoder's rule for every format)
             clamp_backwards(&mut v, &mut None, 1, &mut found);
             (TimeSource::Column { name: field.clone() }, Tm::Col(v))
         }
-        TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns } => {
+        TimeSpec::Counter { field, clock_hz, wraps_at, t0_ns, .. } => {
             let tf = desc.fields.iter().find(|x| &x.name == field).expect("validated");
             let range = counter_range(tf, *wraps_at).expect("validated");
             let raw = times_of(field, 1, 0);

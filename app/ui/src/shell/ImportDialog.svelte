@@ -129,6 +129,7 @@
               <select class="sel" id="impUnit" disabled={fixedRate} bind:value={job.unit}>
                 {#each TIME_UNITS as [v, t] (v)}<option value={v}>{t}</option>{/each}
               </select></label>
+            <label class="chk impchan" class:dis={fixedRate} data-tip="Its values as a channel too, for checks, expressions and Time channel alignment. Dates read as seconds since 1970."><input type="checkbox" id="impTimeChan" disabled={fixedRate} bind:checked={job.timeChannel} />Also keep it as a channel</label>
           {/if}
         </div>
         <div class="imprate" role="radiogroup" aria-label="Data rate">
@@ -412,6 +413,16 @@
   .improw .lvf {
     flex: 1;
     min-width: 180px;
+  }
+  .impchan {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .impchan.dis {
+    color: var(--fg-muted);
   }
   .lvf {
     display: flex;

@@ -79,9 +79,14 @@ fn csv_and_parquet_read_back_exactly() {
         let w = export(src.as_ref(), &Options::new(format, vec![0, 1], 0, usize::MAX), &out).unwrap();
         assert_eq!(w.rows, 150_000);
         let back = open(&out, &cache);
-        let names: Vec<_> = back.info().channels.iter().map(|c| (c.name.clone(), c.unit.clone())).collect();
+        let mut names: Vec<_> = back.info().channels.iter().map(|c| (c.name.clone(), c.unit.clone())).collect();
+        let (t2, mut v2) = contents(back.as_ref());
+        if format == Format::Csv {
+            // a CSV's time column is a channel of its own when it is read back, in seconds
+            assert_eq!(names.remove(0), ("time".to_owned(), Some("s".to_owned())));
+            v2.remove(0);
+        }
         assert_eq!(names, [("volts".to_owned(), Some("V".to_owned())), ("temp".to_owned(), None)], "{format:?}");
-        let (t2, v2) = contents(back.as_ref());
         assert_eq!(t2, times, "{format:?}");
         // CSV reads every number as f64: the f32 column's shortest text is the f32, so compare as f32
         let v2: Vec<Vec<f64>> = match format {
@@ -131,13 +136,14 @@ fn long_layout_and_arrow() {
     let cache = tmp.path().join("cache");
     let src = open(&csv, &cache);
     let out = tmp.path().join("long.csv");
-    let mut o = Options::new(Format::Csv, vec![0, 1], 0, usize::MAX);
+    // channels 1 and 2: channel 0 is the CSV's time column
+    let mut o = Options::new(Format::Csv, vec![1, 2], 0, usize::MAX);
     o.layout = Layout::Long;
     export(src.as_ref(), &o, &out).unwrap();
     assert_eq!(fs::read_to_string(&out).unwrap(), "time,channel,value\n0,a,1\n0,b,2\n0.5,a,3\n0.5,b,\n");
 
     let arrow = tmp.path().join("w.arrow");
-    export(src.as_ref(), &Options::new(Format::Arrow, vec![0, 1], 0, usize::MAX), &arrow).unwrap();
+    export(src.as_ref(), &Options::new(Format::Arrow, vec![1, 2], 0, usize::MAX), &arrow).unwrap();
     let r = arrow_ipc::reader::FileReader::try_new(fs::File::open(&arrow).unwrap(), None).unwrap();
     let schema = r.schema();
     assert_eq!(schema.field(0).name(), "time_ns");
@@ -154,7 +160,7 @@ fn resampling_holds_the_last_value() {
     let cache = tmp.path().join("cache");
     let src = open(&csv, &cache);
     let out = tmp.path().join("grid.csv");
-    let mut o = Options::new(Format::Csv, vec![0], 0, usize::MAX);
+    let mut o = Options::new(Format::Csv, vec![1], 0, usize::MAX);
     o.resample_hz = Some(2.0);
     export(src.as_ref(), &o, &out).unwrap();
     let text = fs::read_to_string(&out).unwrap();
@@ -447,4 +453,28 @@ fn a_sets_own_detail_sets_the_windows_around_its_violations_unless_the_export_sa
     let none = crate::html::window_spans(default, false, &events, &[(Some("0"), marked.clone())]).unwrap();
     assert_eq!(none, vec![default.around(100 * s, 0)]);
     assert!(html::window_spans(default, false, &events, &[(Some("soon"), marked)]).is_err());
+}
+
+#[test]
+fn exporting_all_channels_leaves_out_the_recordings_own_time_column() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cache = tmp.path().join("cache");
+    let csv = tmp.path().join("in.csv");
+    fs::write(&csv, "time_s,volts,temp\n0,1,10\n1,2,20\n2,3,30\n").unwrap();
+    let src = open(&csv, &cache);
+    let names: Vec<_> = src.info().channels.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["time_s", "volts", "temp"]);
+    // all channels: the time column is the time, written once
+    let all = all_channels(src.as_ref());
+    assert_eq!(all, [1, 2]);
+    let out = tmp.path().join("all.csv");
+    export(src.as_ref(), &Options::new(Format::Csv, all, 0, usize::MAX), &out).unwrap();
+    let back = open(&out, &cache);
+    let names: Vec<_> = back.info().channels.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["time", "volts", "temp"], "a round trip doesn't grow a column");
+    // named: kept
+    let out = tmp.path().join("named.csv");
+    export(src.as_ref(), &Options::new(Format::Csv, vec![0, 1], 0, usize::MAX), &out).unwrap();
+    let text = fs::read_to_string(&out).unwrap();
+    assert!(text.lines().next().unwrap().starts_with("time,time_s"), "{text}");
 }

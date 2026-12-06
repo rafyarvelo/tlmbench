@@ -294,7 +294,13 @@ fn channels_are_picked_by_patterns_with_stars_and_a_pattern_that_matches_nothing
     assert_eq!(header("*o*s").as_deref(), Some("time,volts"), "a star in the middle too");
     assert_eq!(header("*o*e").as_deref(), Some("time,mode"));
     assert_eq!(header("volts,mode").as_deref(), Some("time,volts,mode"));
-    assert_eq!(header("*").as_deref(), Some("time,volts,mode"));
+    // a pattern is a choice: `*` names the time column too, and it is kept; with no choice at all it is left out
+    // (the time is written once)
+    assert_eq!(header("*").as_deref(), Some("time,time [s],volts,mode"));
+    let o = convert(cache.path(), &[s(&f), "--to", "csv", "--out", s(&out)]);
+    assert!(o.status.success(), "{}", err_of(&o));
+    let all = std::fs::read_to_string(out.join("log.csv")).unwrap();
+    assert_eq!(all.lines().next(), Some("time,volts,mode"), "{all}");
     for bad in ["*z*s", "volts,nope", "vol*zz*", "m*d*o*e*"] {
         let o = convert(cache.path(), &[s(&f), "--to", "csv", "--out", s(&out), "--channels", bad]);
         assert_eq!(code(&o), 3, "{bad}: {}", err_of(&o));

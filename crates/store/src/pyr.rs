@@ -739,8 +739,8 @@ mod tests {
         let (ga, gb) = (loaded(&a), loaded(&a));
         let (la, lb) = (ga.as_ref().unwrap(), gb.as_ref().unwrap());
         let both = Loaded::concat(la, lb).unwrap().unwrap();
-        assert_eq!((both.maps.len(), both.done, both.complete), (4, 5000, true));
-        assert_eq!(both.pyramid(3).unwrap().levels[0], la.pyramid(1).unwrap().levels[0]);
+        assert_eq!((both.maps.len(), both.done, both.complete), (6, 5000, true)); // t, a, b twice
+        assert_eq!(both.pyramid(5).unwrap().levels[0], la.pyramid(2).unwrap().levels[0]);
         // not finished, or other levels
         let mut building = Loaded::from_memory(Vec::new(), la.lens.clone(), la.done, GapIndex::default());
         building.offsets = la.offsets.clone();
@@ -762,6 +762,6 @@ mod tests {
         assert!(Loaded::concat(&one(vec![0], 8), la).unwrap().is_none());
         assert!(Loaded::concat(la, &one(vec![0], 8)).unwrap().is_none());
         // finished pyramids share their maps: nothing is read again, and each channel keeps its place in its file
-        assert_eq!(both.paths[3], la.paths[1]);
+        assert_eq!(both.paths[5], la.paths[2]);
     }
 }

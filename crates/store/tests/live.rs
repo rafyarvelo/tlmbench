@@ -34,7 +34,7 @@ fn descriptor(column: bool) -> Descriptor {
         params: None,
     };
     let (time, fields, size) = if column {
-        let t = TimeSpec::Field { field: "t".into(), unit: TimeUnit::Ns, t0_ns: 0 };
+        let t = TimeSpec::Field { field: "t".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false };
         (t, vec![field("t", DType::I64, 0), field("a", DType::F32, 8), field("b", DType::F32, 12)], 16)
     } else {
         (TimeSpec::Rate { rate_hz: 1000.0, t0_ns: 0 }, vec![field("a", DType::F32, 0), field("b", DType::F32, 4)], 8)
