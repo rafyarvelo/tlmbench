@@ -1,0 +1,35 @@
+// Nothing listening (owner, Dec 3): Connect to a TCP port with nothing there. With Reconnect off the dialog says so
+// at once and stays open; with it on the tab opens at once with no sample, says RECONNECTING, and fills once the
+// device comes up (connect first, power the rig second).
+import { run } from './lib.js';
+
+const TCP = 'tcp://127.0.0.1:9100';
+run(
+  'nolisten',
+  async ({ p, check, text, fake, until }) => {
+    const errs = [];
+    p.on('pageerror', (e) => errs.push(String(e)));
+    await p.click('[data-rail="live"]');
+    await p.click('#liveDlg [data-kind="tcp"]');
+    await p.fill('#lvHost', '127.0.0.1');
+    await p.fill('#lvPortNo', '9100');
+    await p.fill('#lvDesc', '/data/frames.toml');
+    await p.uncheck('#lvReconnect');
+    await p.click('#lvConnect');
+    check('Reconnect off: the dialog says nothing is listening there', await until(() => /nothing is listening at 127\.0\.0\.1:9100/.test(document.getElementById('lvErr')?.textContent ?? '')), await text('#lvErr'));
+    check('...and stays open', !!(await p.$('#liveDlg')));
+
+    await p.check('#lvReconnect');
+    await p.click('#lvConnect');
+    check('Reconnect on: the tab opens at once', await until(() => !document.querySelector('#liveDlg')));
+    check('it says RECONNECTING', await until(() => document.getElementById('lvBadge')?.textContent === 'RECONNECTING'), await text('#lvBadge'));
+    const tip = await p.getAttribute('#lvBadge', 'data-tip');
+    check('its tip says it is connecting', /connecting/i.test(tip ?? ''), tip);
+    check('its channels are listed before any sample', await until(() => /rpm/.test(document.querySelector('#explorer, .explorer')?.textContent ?? '')));
+
+    await fake((e) => Object.assign(window.__tlmFake.sources[e], { listening: true, upAt: Date.now() }), TCP);
+    check('the device comes up: LIVE', await until(() => document.getElementById('lvBadge')?.textContent === 'LIVE', null, 5000), await text('#lvBadge'));
+    check('no page errors while it had no sample', errs.length === 0, errs);
+  },
+  { files: {}, launch: null },
+);

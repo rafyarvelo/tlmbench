@@ -17,6 +17,8 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   check('laid out as the prototype\'s: the kinds on the left, each with what it\'s for', (await p.$$eval('#liveDlg .lvkind', (b) => b.map((x) => x.querySelector('b').textContent))).join() === 'File playback,Serial port,UDP,TCP,Tail a file' && (await p.getAttribute('#liveDlg [data-kind="tcp"]', 'aria-pressed')) === 'true');
   check('...over a scrim, with a × to close', (await p.isVisible('.scrim')) && (await p.isVisible('#liveDlg .dclose')));
   await p.click('#liveDlg [data-kind="serial"]');
+  // with Reconnect a missing port opens a tab that waits for it (t_nolisten); without, the dialog says why
+  await p.uncheck('#lvReconnect');
   await p.fill('#lvPort', '/dev/tty.usbserial-1');
   await p.fill('#lvDesc', '/data/frames.toml');
   await p.selectOption('#lvBaud', '921600');
@@ -27,7 +29,8 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   await p.fill('#lvPortNo', '9999');
   await p.fill('#lvDesc', '/data/frames.toml');
   await p.click('#lvConnect');
-  check('a refused connection says so', await until(() => /connection refused/.test(document.getElementById('lvErr')?.textContent ?? '')), await text('#lvErr'));
+  check('a refused connection says so', await until(() => /nothing is listening at 127\.0\.0\.1:9999/.test(document.getElementById('lvErr')?.textContent ?? '')), await text('#lvErr'));
+  await p.check('#lvReconnect');
   await p.fill('#lvHost', '127.0.0.1');
   await p.fill('#lvPortNo', '9000');
   // S5.5-02: nothing reads the stream until asked; Preview a frame reads it for a second and shows the latest frame

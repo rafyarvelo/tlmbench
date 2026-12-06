@@ -135,7 +135,8 @@ impl fmt::Display for Endpoint {
 pub struct Options {
     /// Ring buffer size in bytes (default: about 10 s at the descriptor's rate, 16–256 MB; 64 MB without a rate).
     pub ring_bytes: Option<usize>,
-    /// How long a TCP source keeps trying to connect.
+    /// How long a TCP source keeps trying to connect at first (without [`Options::reconnect`]; with it, it keeps
+    /// trying until stopped).
     pub connect_timeout: Duration,
     /// A UDP source ends after this long without a datagram, once one has arrived, and a file source after this
     /// long without growing (None: only when stopped).
@@ -798,8 +799,9 @@ fn resolve(addr: &str) -> io::Result<std::net::SocketAddr> {
 const RETRY: Duration = Duration::from_millis(500);
 
 /// Runs a link (`open` makes it, true the first time; `read` reads it until it ends) and, with
-/// [`Options::reconnect`], makes it again whenever it drops, until the source is stopped. The first connection's
-/// failure is the source's error, as without reconnecting; later tries go on quietly, `reconnecting` set meanwhile.
+/// [`Options::reconnect`], makes it again whenever it drops, until the source is stopped. Without it, the first
+/// connection's failure is the source's error; with it, a first connection that fails is tried again as a dropped
+/// one (owner, Dec 3: connect first, power the rig second), `reconnecting` set meanwhile.
 fn linked<S>(
     mut open: impl FnMut(bool) -> io::Result<S>,
     mut read: impl FnMut(&mut S) -> io::Result<()>,
@@ -807,15 +809,22 @@ fn linked<S>(
     opts: &Options,
     counters: &[&Counters],
 ) -> io::Result<()> {
-    let mut link = open(true)?;
+    let mut link = match open(true) {
+        Ok(l) => Some(l),
+        Err(e) if !opts.reconnect => return Err(e),
+        Err(_) => None,
+    };
+    // a link made before: the next one is a reconnect (the first, made late, isn't)
+    let mut had = link.is_some();
     loop {
-        let r = read(&mut link);
-        if stop.load(Ordering::Acquire) || !opts.reconnect {
-            return r;
+        if let Some(mut l) = link.take() {
+            let r = read(&mut l);
+            if stop.load(Ordering::Acquire) || !opts.reconnect {
+                return r;
+            }
         }
-        drop(link);
         counters.iter().for_each(|c| c.reconnecting.store(true, Ordering::Release));
-        link = loop {
+        let l = loop {
             if stop.load(Ordering::Acquire) {
                 counters.iter().for_each(|c| c.reconnecting.store(false, Ordering::Release));
                 return Ok(());
@@ -826,9 +835,13 @@ fn linked<S>(
             }
         };
         for c in counters {
-            c.reconnects.fetch_add(1, Ordering::Relaxed);
+            if had {
+                c.reconnects.fetch_add(1, Ordering::Relaxed);
+            }
             c.reconnecting.store(false, Ordering::Release);
         }
+        had = true;
+        link = Some(l);
     }
 }
 
@@ -836,21 +849,37 @@ fn connect_tcp(addr: &str, stop: &AtomicBool, opts: &Options) -> io::Result<TcpS
     connect_tcp_until(addr, stop, Some(Instant::now() + opts.connect_timeout))
 }
 
-/// Connects to `addr`, trying again until `deadline` (None: one try) or the source stops.
+/// Connects to `addr`, trying again until `deadline` (None: one try) or the source stops. Each try waits up to
+/// [`TRY`] for an answer (a slow link's handshake takes more than a poll).
 fn connect_tcp_until(addr: &str, stop: &AtomicBool, deadline: Option<Instant>) -> io::Result<TcpStream> {
     let to = resolve(addr)?;
     let stream = loop {
-        match TcpStream::connect_timeout(&to, POLL) {
+        let wait = deadline.map_or(TRY, |d| d.saturating_duration_since(Instant::now()).clamp(POLL, TRY));
+        match TcpStream::connect_timeout(&to, wait) {
             Ok(s) => break s,
             Err(_) if deadline.is_some_and(|d| Instant::now() < d) && !stop.load(Ordering::Acquire) => {
                 thread::sleep(POLL)
             }
-            Err(e) => return Err(io::Error::new(e.kind(), format!("couldn't connect to {addr}: {e}"))),
+            Err(e) => return Err(no_link(addr, e)),
         }
     };
     stream.set_read_timeout(Some(POLL))?;
     stream.set_nodelay(true)?;
     Ok(stream)
+}
+
+/// The longest one try to connect waits for an answer.
+const TRY: Duration = Duration::from_secs(1);
+
+/// A failed connection in plain words: refused or unanswered is "nothing is listening" (owner, Dec 3; the system's
+/// own words differ: "refused" on macOS and Linux, "timed out" on Windows).
+fn no_link(addr: &str, e: io::Error) -> io::Error {
+    match e.kind() {
+        ErrorKind::ConnectionRefused | ErrorKind::TimedOut => {
+            io::Error::new(e.kind(), format!("nothing is listening at {addr}"))
+        }
+        _ => io::Error::new(e.kind(), format!("couldn't connect to {addr}: {e}")),
+    }
 }
 
 /// Reads a byte stream into `feed` until it ends or the source stops (a packet stream: framing is the feed's).
@@ -1691,6 +1720,47 @@ mod tests {
         let h = src.wait();
         sender.join().unwrap();
         assert_eq!((h.records_written, h.reconnects, h.ended), (10, 0, true));
+    }
+
+    /// Nothing listening (owner, Dec 3): without Reconnect the source ends soon, saying so in plain words; with it,
+    /// the source is reconnecting from the start and records once the device comes up (connect first, power the
+    /// rig second), in one file, not counted as a reconnect.
+    #[test]
+    fn nothing_listening_fails_fast_or_waits_reconnecting() {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let addr = format!("127.0.0.1:{port}");
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = Session::create(dir.path()).unwrap();
+        let t = Instant::now();
+        let quick = Options { connect_timeout: Duration::from_millis(300), ..Options::default() };
+        let h = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &quick).unwrap().wait();
+        assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        assert_eq!(h.error.as_deref(), Some(format!("nothing is listening at {addr}").as_str()), "{h:?}");
+        assert!(h.ended && !h.reconnecting, "{h:?}");
+
+        let opts = Options { reconnect: true, ..quick };
+        let src = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &opts).unwrap();
+        let until = |f: &dyn Fn(&Health) -> bool| {
+            let t = Instant::now();
+            while !f(&src.health()) {
+                assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        until(&|h| h.reconnecting);
+        thread::sleep(Duration::from_millis(500));
+        let h = src.health();
+        assert!(h.reconnecting && !h.ended && h.error.is_none() && h.records_written == 0, "{h:?}");
+        let listener = TcpListener::bind(&addr).unwrap();
+        let sender = thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            s.write_all(&records(0..10)).unwrap();
+            thread::sleep(Duration::from_millis(200));
+        });
+        until(&|h| h.records_written == 10 && !h.reconnecting);
+        sender.join().unwrap();
+        let h = src.stop();
+        assert_eq!((h.records_written, h.reconnects, h.files.len()), (10, 0, 1), "{h:?}");
     }
 
     /// A device that resets its clock (owner, Dec 1, after W4 Nov 22): the recording keeps the times as written, and

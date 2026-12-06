@@ -706,6 +706,6 @@ fn record_of_a_source_that_cannot_connect_ends_with_its_error_and_code_2() {
     let o = plain(&["record", &url, "--descriptor", s(&toml), "--out", s(sessions.path()), "--seconds", "30"]);
     assert_eq!(code(&o), 2, "{}{}", out_of(&o), err_of(&o));
     assert!(err_of(&o).starts_with("tlmbench: "), "{}", err_of(&o));
-    // the system's own words differ: "refused" on macOS and Linux, "timed out" on Windows (CI, Nov 29)
-    assert!(err_of(&o).contains("couldn't connect to 127.0.0.1"), "{}", err_of(&o));
+    // in plain words, whichever the system's are ("refused" on macOS and Linux, "timed out" on Windows: CI, Nov 29)
+    assert!(err_of(&o).contains(&format!("nothing is listening at 127.0.0.1:{port}")), "{}", err_of(&o));
 }

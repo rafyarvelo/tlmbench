@@ -2194,7 +2194,10 @@ async function openLive(a: ConnectArgs, save: boolean, form: ConnectForm): Promi
     const o = await invoke<Opened & { name?: string; siblings?: (Opened & { name: string })[] }>('live_connect', {
       args: { endpoint: a.endpoint, descriptor: a.descriptor || null, name: a.name || null, record: a.record, dir: a.recordTo || settings.recordTo || null, addTo, reconnect: !!a.reconnect, ext: a.ext || null, plugin: a.plugin || null },
     });
-    if (!o.range) throw new Error('no samples yet');
+    // a source still connecting (Reconnect on, nothing listening yet) opens with no sample: its span starts now and
+    // grows from its first one (owner, Dec 3: connect first, power the rig second)
+    const now = String(BigInt(Date.now()) * 1_000_000n);
+    o.range ??= [now, now];
     // a packet stream's other packet types, from the same connection: a live tab each (owner, Nov 16; D-ingest-11)
     const end = o.range[1];
     const siblingTabs = () => (o.siblings ?? []).map((s) => addLiveTab(s.id, s.info, s.range ?? [end, end], s.name, a.endpoint));
@@ -2260,7 +2263,12 @@ async function pollLive(): Promise<void> {
   if (!live.on || !f) return;
   try {
     const st = await invoke<LiveState>('live_state', { file: liveId(f) });
-    if (state.file !== f || !st.range) return;
+    if (state.file !== f) return;
+    // no sample yet: only the source's state (Reconnecting) until the first comes
+    if (!st.range) {
+      live.health = st.health;
+      return;
+    }
     let info = st.info;
     let range = st.range;
     // a tab of several sources: the channels and span are the group's

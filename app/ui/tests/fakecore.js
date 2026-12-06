@@ -1250,8 +1250,13 @@
       // own, a replay's records as bin; `args.ext` wins
       const own = endpoint.startsWith('file://') ? (/\.([A-Za-z0-9_-]+)$/.exec(endpoint)?.[1] ?? 'bin') : replay ? 'bin' : (fake.sources[endpoint]?.rawExt ?? 'bin');
       const rawExt = (args.ext || own).replace(/^\.+/, '');
-      const spec = fake.sources[endpoint] ?? (replay ? { rate: 1000, already: 1 } : null);
-      if (!spec) throw `couldn't connect to ${endpoint}: connection refused`;
+      let spec = fake.sources[endpoint] ?? (replay ? { rate: 1000, already: 1 } : null);
+      // nothing there (owner, Dec 3): with Reconnect a socket or serial port opens at once, reconnecting with no sample
+      // until a test sets `listening` (the device comes up); without it TCP says nothing is listening
+      if ((!spec || spec.listening === false) && !replay && !endpoint.startsWith('file://')) {
+        if (!args.reconnect) throw endpoint.startsWith('tcp://') ? `nothing is listening at ${endpoint.slice(6)}` : `couldn't connect to ${endpoint}: connection refused`;
+        spec = fake.sources[endpoint] ??= { channels: ['rpm', 'temp'], rate: 1000, already: 0, listening: false };
+      }
       if (!replay && !endpoint.startsWith('file://') && !descriptor) throw `${endpoint} needs a descriptor for its frames`;
       const r = recording(endpoint, { ...spec, samples: 1 });
       r.base = r.chans.slice();
@@ -1262,11 +1267,12 @@
       let paused = false;
       // the clock the recording grows with: a replay's stops while paused
       const clock = () => (stopped ?? (replay && pausedAt != null ? pausedAt : Date.now())) - (replay ? pausedFor : 0);
-      const n = () => Math.max(1, Math.floor(((clock() - t0) / 1000) * r.rate));
+      // a source still connecting has no sample; it starts counting when it comes up (`upAt`)
+      const n = () => (spec.listening === false ? 0 : Math.max(1, Math.floor(((clock() - (spec.upAt ?? t0)) / 1000) * r.rate)));
       Object.defineProperty(r, 'samples', { get: n });
       Object.defineProperty(r, 'done', { get: n });
       const id = nextFile++;
-      const health = () => ({ endpoint, bytes_in: n() * 24, records_in: n(), records_dropped: fake.liveDropped ?? 0, records_written: n(), sequence_missing: 0, sequence_repeated: 0, malformed_bytes: 0, rows_skipped: 0, rows_back_in_time: 0, files: [file ?? `/rec/session-1/source-${addTo != null ? 2 : 1}.${rawExt}`], ring_bytes: 1 << 26, ring_high_water_bytes: 4096, ended: stopped != null, error: null, paused, seconds: (clock() - t0) / 1000, ...(fake.reconnecting?.[endpoint] ? { reconnecting: true, reconnects: fake.reconnecting[endpoint] } : {}), clock_resets: fake.clockResets?.[endpoint] ?? 0 });
+      const health = () => ({ endpoint, bytes_in: n() * 24, records_in: n(), records_dropped: fake.liveDropped ?? 0, records_written: n(), sequence_missing: 0, sequence_repeated: 0, malformed_bytes: 0, rows_skipped: 0, rows_back_in_time: 0, files: [file ?? `/rec/session-1/source-${addTo != null ? 2 : 1}.${rawExt}`], ring_bytes: 1 << 26, ring_high_water_bytes: 4096, ended: stopped != null, error: null, paused, seconds: (clock() - t0) / 1000, ...(fake.reconnecting?.[endpoint] ? { reconnecting: true, reconnects: fake.reconnecting[endpoint] } : spec.listening === false ? { reconnecting: true, reconnects: 0 } : {}), clock_resets: fake.clockResets?.[endpoint] ?? 0 });
       const live = {
         health,
         name: name || endpoint,
@@ -1288,7 +1294,7 @@
       fake.files[endpoint] = spec;
       const info = () => ({ path: endpoint, format: 'tlm', samples: n(), time: { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] });
       fake.open.get(id).info = info;
-      return { id, info: info(), range: [String(timeAt(r, 0)), String(timeAt(r, n() - 1))], status: { state: 'built' } };
+      return { id, info: info(), range: n() ? [String(timeAt(r, 0)), String(timeAt(r, n() - 1))] : null, status: { state: 'built' } };
     },
     live_state({ file }) {
       const o = fake.open.get(file);
@@ -1306,7 +1312,7 @@
         fake.events[o.r.path] = [...(fake.events[o.r.path] ?? []), ev];
       }
       const trigger = T ? { armed: T.armed, count: T.count, last: T.last, pending: T.last != null && BigInt(T.last) + BigInt(Math.round(T.spec.post * 1e9)) > last, error: null, spec: T.spec, rule: `prev(${T.spec.channel}) < ${T.spec.level} && ${T.spec.channel} >= ${T.spec.level}` } : { armed: false, count: 0, last: null, pending: false, error: null, spec: null, rule: null };
-      return { range: [String(timeAt(o.r, 0)), String(last)], samples: o.r.samples, part: 1, info: o.info(), session: '/rec/session-1', name: L.name, recording: L.recording, stopped: L.stopped(), health: L.health(), trigger };
+      return { range: o.r.samples ? [String(timeAt(o.r, 0)), String(last)] : null, samples: o.r.samples, part: 1, info: o.info(), session: '/rec/session-1', name: L.name, recording: L.recording, stopped: L.stopped(), health: L.health(), trigger };
     },
     live_stop({ file }) {
       const o = fake.open.get(file);

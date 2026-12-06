@@ -147,6 +147,27 @@ fn follow(column: bool) {
     assert_eq!(dirs(), 0, "the growing pyramid goes with the Live");
 }
 
+/// A source that is still connecting opens its tab with no sample yet (owner, Dec 3): the live view starts empty and
+/// grows as the first records come.
+#[test]
+fn a_live_file_with_no_sample_yet_opens_and_grows() {
+    for column in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("live.tlm");
+        let mut f = fs::File::create(&path).unwrap();
+        reference::write_header(&mut f, &descriptor(column)).unwrap();
+        drop(f);
+        let store = Store::new(Some(&dir.path().join("cache")));
+        let live = store.open_live(&path).unwrap();
+        assert_eq!(live.opened().recording().info().samples, 0);
+        append(&path, column, 0, 1_000);
+        assert!(live.refresh().unwrap());
+        let whole = store.open(&path, None).unwrap();
+        whole.build(&mut |_, _| {}).unwrap();
+        same(&live.opened(), &whole);
+    }
+}
+
 #[test]
 fn a_growing_fixed_rate_file_answers_like_the_whole_file() {
     follow(false);

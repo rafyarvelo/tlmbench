@@ -1567,6 +1567,9 @@ async fn live_connect<R: tauri::Runtime>(
             let first = session.sources();
             let opts = tlmbench_live::Options {
                 reconnect: args.reconnect,
+                // without Reconnect, nothing answering fails in the dialog soon (owner, Dec 3); with it, the source
+                // keeps trying and the tab opens at once, reconnecting
+                connect_timeout: Duration::from_secs(3),
                 raw_ext: args.ext.filter(|e| !e.trim().is_empty()),
                 // a raw stream's decoded records go to the cache's live folders, swept after a crash (D-store-11)
                 decoded_root: Some(store.root().join("live")),
@@ -1578,12 +1581,16 @@ async fn live_connect<R: tauri::Runtime>(
             };
             (sources, first, session.dir().to_owned())
         };
-        // the recording opens once it holds a sample; the other packet types get a moment more to send theirs
+        // the recording opens once it holds a sample, or at once with nothing yet while it is connecting again (owner,
+        // Dec 3: connect first, power the rig second); the other packet types get a moment more to send theirs
         let started = Instant::now();
         while sources[0].records_written() == 0 {
             let h = sources[0].health();
             if let Some(e) = h.error {
                 return Err(e);
+            }
+            if h.reconnecting {
+                break;
             }
             if h.ended || started.elapsed() > Duration::from_secs(15) {
                 return Err(format!("no data from {endpoint} yet"));
@@ -1591,7 +1598,10 @@ async fn live_connect<R: tauri::Runtime>(
             std::thread::sleep(Duration::from_millis(20));
         }
         let first_data = Instant::now();
-        while sources.iter().any(|s| s.records_written() == 0) && first_data.elapsed() < Duration::from_secs(2) {
+        while sources.iter().any(|s| s.records_written() == 0)
+            && !sources[0].health().reconnecting
+            && first_data.elapsed() < Duration::from_secs(2)
+        {
             std::thread::sleep(Duration::from_millis(20));
         }
         let base = args.name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| endpoint.to_string());
