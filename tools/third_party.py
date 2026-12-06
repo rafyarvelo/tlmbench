@@ -22,11 +22,17 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "THIRD_PARTY_LICENSES.md"
 SBOM = ROOT / "sbom.cdx.json"
 NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")
+# crates whose Cargo.toml names a licence file instead of an SPDX expression: the licence that file holds (its text is
+# shipped from that file). hdf5-metno-src builds the HDF5 C library into the binaries (BSD-3-Clause, notice required).
+LICENSE_FILES = {"hdf5-metno-src": "BSD-3-Clause"}
 
 
-def texts(folder: Path) -> list[tuple[str, str]]:
+def texts(folder: Path, license_file: str = "") -> list[tuple[str, str]]:
     found = []
-    for p in sorted(folder.iterdir()) if folder.is_dir() else []:
+    files = sorted(folder.iterdir()) if folder.is_dir() else []
+    if license_file and (folder / license_file).is_file() and (folder / license_file).parent != folder:
+        files.append(folder / license_file)  # a licence file in a subfolder (a bundled C library's)
+    for p in files:
         if p.is_file() and p.name.upper().startswith(NAMES):
             try:
                 found.append((p.name, p.read_text(encoding="utf-8", errors="replace").strip()))
@@ -56,8 +62,11 @@ def crates(manifest: Path) -> dict:
         p = pkgs[i]
         if p["source"] is None:  # a path crate of this repository (tools, plugins, shims)
             continue
-        out[(p["name"], p["version"])] = (p.get("license") or p.get("license_file") or "see its texts",
-                                          p.get("repository") or "", Path(p["manifest_path"]).parent)
+        lic = p.get("license") or LICENSE_FILES.get(p["name"])
+        if not lic and p.get("license_file"):
+            sys.exit(f"{p['name']}: names only a licence file ({p['license_file']}); add its licence to LICENSE_FILES")
+        out[(p["name"], p["version"])] = (lic or "see its texts", p.get("repository") or "", Path(p["manifest_path"]).parent,
+                                          p.get("license_file") or "")
     return out
 
 
@@ -77,7 +86,7 @@ def npm() -> dict:
             continue
         lic = m.get("license") or (m.get("licenses") or [{}])[0].get("type") or "see its texts"
         repo = m.get("repository")
-        out[key] = (lic, repo.get("url", "") if isinstance(repo, dict) else (repo or ""), d)
+        out[key] = (lic, repo.get("url", "") if isinstance(repo, dict) else (repo or ""), d, "")
         todo += list(m.get("dependencies", {}))
     return out
 
@@ -108,8 +117,8 @@ def sbom(rust: dict, js: dict) -> str:
             c["externalReferences"] = [{"type": "vcs", "url": repo.removeprefix("git+")}]
         return c
 
-    comps = [comp(f"pkg:cargo/{n}@{v}", n, v, l, r) for (n, v), (l, r, _) in sorted(rust.items())]
-    comps += [comp(f"pkg:npm/{n.replace('@', '%40', 1) if n.startswith('@') else n}@{v}", n, v, l, r) for (n, v), (l, r, _) in sorted(js.items())]
+    comps = [comp(f"pkg:cargo/{n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(rust.items())]
+    comps += [comp(f"pkg:npm/{n.replace('@', '%40', 1) if n.startswith('@') else n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(js.items())]
     bom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
@@ -141,15 +150,15 @@ def render(rust: dict, js: dict) -> str:
         "| Package | Version | Licence |",
         "| --- | --- | --- |",
     ]
-    for (n, v), (lic, _, _) in sorted(rust.items()):
+    for (n, v), (lic, *_) in sorted(rust.items()):
         lines.append(f"| {n} (Rust) | {v} | {lic} |")
-    for (n, v), (lic, _, _) in sorted(js.items()):
+    for (n, v), (lic, *_) in sorted(js.items()):
         lines.append(f"| {n} (npm) | {v} | {lic} |")
     # each distinct text once, with the packages that ship it
     by_text: dict[str, list[str]] = {}
     for kind, table in (("Rust", rust), ("npm", js)):
-        for (n, v), (_, _, folder) in sorted(table.items()):
-            for _, t in texts(folder):
+        for (n, v), (_, _, folder, license_file) in sorted(table.items()):
+            for _, t in texts(folder, license_file):
                 by_text.setdefault(t, []).append(f"{n} {v}")
     lines += ["", "## Licence texts", ""]
     for t, who in sorted(by_text.items(), key=lambda x: x[1][0].lower()):

@@ -3632,7 +3632,7 @@
    "purl": "pkg:cargo/hdf5-metno-src@0.10.4",
    "licenses": [
     {
-     "expression": "ext OR hdf5 OR LICENSE"
+     "expression": "BSD-3-Clause"
     }
    ],
    "externalReferences": [
