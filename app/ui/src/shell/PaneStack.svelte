@@ -199,6 +199,7 @@
     e.stopPropagation();
     chanOver = to;
     chanSide = sideOf(e, to);
+    if (to >= 0) seen(e, to);
   }
   function dropChans(e: DragEvent, to: number) {
     if (isChip(e)) return dropChip(e, to);
@@ -380,16 +381,30 @@
   let zoneAt = $state<null | { i: number; zone: Zone }>(null);
   /** The copy key is down during a pane drag: the drop boxes say Copy. */
   let paneCopy = $state(false);
-  /** The prototype's zones: the outer 22% of the width places beside, the top and bottom 30% start a row, the rest merges. */
-  function zoneOf(e: DragEvent): Zone {
+  /** The part of a pane in view, from its top (a tall pane scrolled part way out shows its drop boxes there, and its
+   *  zones are of that part: owner, Dec 3, the drops landed off the boxes in a stack with a scroll bar). */
+  let vis = $state<null | { i: number; vt: number; vh: number }>(null);
+  function seen(e: DragEvent, i: number): { top: number; h: number } {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const [fx, fy] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+    const s = (e.currentTarget as HTMLElement).closest('.stack')?.getBoundingClientRect();
+    const top = Math.max(r.top, s?.top ?? r.top);
+    const h = Math.max(1, Math.min(r.bottom, s?.bottom ?? r.bottom) - top);
+    const vt = Math.round(top - r.top);
+    if (vis?.i !== i || vis.vt !== vt || vis.vh !== Math.round(h)) vis = { i, vt, vh: Math.round(h) };
+    return { top, h };
+  }
+  /** The prototype's zones: the outer 22% of the width places beside, the top and bottom 30% start a row, the rest merges
+   *  (of the part of the pane in view). */
+  function zoneOf(e: DragEvent, i: number): Zone {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const v = seen(e, i);
+    const [fx, fy] = [(e.clientX - r.left) / r.width, (e.clientY - v.top) / v.h];
     return fx < 0.22 ? 'left' : fx > 0.78 ? 'right' : fy < 0.3 ? 'top' : fy > 0.7 ? 'bottom' : 'middle';
   }
   function paneOver(e: DragEvent, i: number) {
     if (dragFrom == null) return overChans(e, i);
     paneCopy = isCopy(e);
-    const zone = zoneOf(e);
+    const zone = zoneOf(e, i);
     // over itself a pane only moves out of a shared row (or copies), as the prototype: nothing to show otherwise
     const alone = (rows().find((r) => r.includes(i)) ?? []).length === 1;
     if (dragFrom === i && !paneCopy && (zone === 'middle' || alone)) return void (zoneAt = null);
@@ -562,7 +577,7 @@
         <div class="pcol" style:flex-grow={stack.panes[col[0]].grow ?? 1}>
           {#each col as i (stack.panes[i])}
             {@const p = stack.panes[i]}
-            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} class:bandhover={ui.bandTag?.pane === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
+            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} class:bandhover={ui.bandTag?.pane === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={[p.h ? `--ph: ${p.h}px` : '', vis?.i === i && (zoneAt?.i === i || chanOver === i) ? `--vt: ${vis.vt}px; --vh: ${vis.vh}px` : ''].filter(Boolean).join('; ') || undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
               <div
                 class="phead"
                 use:fitChips={[i, p.channels.length]}
@@ -1038,12 +1053,13 @@
     text-align: center;
     pointer-events: none;
   }
+  /* the boxes cover the part of the pane in view (--vt from its top, --vh tall) */
   .pane[data-side]::after,
   .pane[data-zone='left']::after,
   .pane[data-zone='right']::after {
     content: 'Place on the left';
-    top: 4px;
-    bottom: 4px;
+    top: calc(var(--vt, 0px) + 4px);
+    height: calc(var(--vh, 100%) - 8px);
     left: 4px;
     width: 22%;
   }
@@ -1056,20 +1072,19 @@
   .pane[data-zone='top']::after,
   .pane[data-zone='bottom']::after {
     content: 'Move to a new row above';
-    top: 4px;
+    top: calc(var(--vt, 0px) + 4px);
     left: 4px;
     right: 4px;
-    height: 30%;
+    height: calc(var(--vh, 100%) * 0.3);
   }
   .pane[data-zone='bottom']::after {
     content: 'Move to a new row below';
-    top: auto;
-    bottom: 4px;
+    top: calc(var(--vt, 0px) + var(--vh, 100%) * 0.7 - 4px);
   }
   .pane[data-zone='middle']::after {
     content: 'Merge into this pane';
-    top: 30%;
-    bottom: 30%;
+    top: calc(var(--vt, 0px) + var(--vh, 100%) * 0.3);
+    height: calc(var(--vh, 100%) * 0.4);
     left: 22%;
     right: 22%;
   }

@@ -207,6 +207,36 @@ try {
   const h1 = await p.evaluate(() => document.querySelector('#stack [data-pane="0"] .hgrip')?.getAttribute('aria-valuenow'));
   check('unlocked: a pane’s height grip resizes it', h0 !== h1, [h0, h1]);
 
+  // ---- a drag in a stack scrolled down (owner, Dec 3: in Chrome the drops landed off where the boxes showed, only with
+  // the stack's scroll bar): the drop gaps that appear when the drag starts must not move what is under the pointer
+  await p.evaluate(() => window.__tlmApp.setPanes([0, 1, 2, 3].map((c) => ({ channels: [c], h: 420 }))));
+  await until(() => document.querySelectorAll('#stack [data-pane]').length === 4);
+  await p.evaluate(() => { const s = document.getElementById('stack'); s.scrollTop = s.scrollHeight; });
+  await p.waitForTimeout(200);
+  const st0 = await p.evaluate(() => document.getElementById('stack').scrollTop);
+  const src = await box('#stack [data-pane="3"] .pnum');
+  await p.mouse.move(src.x, src.y);
+  await p.mouse.down();
+  await p.mouse.move(src.x + 20, src.y + 20, { steps: 4 });
+  await p.waitForTimeout(150);
+  // the gaps are in: aim at the middle of what shows of pane 2, as a person would, and check it stays put meanwhile
+  const sb = await p.locator('#stack').boundingBox();
+  const tgt = await p.locator('#stack [data-pane="2"]').boundingBox();
+  const top = Math.max(tgt.y, sb.y);
+  const aim = { x: tgt.x + tgt.width / 2, y: (top + Math.min(tgt.y + tgt.height, sb.y + sb.height)) / 2 };
+  await p.mouse.move(aim.x, aim.y, { steps: 8 });
+  await p.waitForTimeout(100);
+  const tgt1 = await p.locator('#stack [data-pane="2"]').boundingBox();
+  const zone = await p.evaluate(() => { const z = document.querySelector('#stack .pane[data-zone]'); return z && { i: z.getAttribute('data-pane'), zone: z.getAttribute('data-zone'), vt: parseFloat(z.style.getPropertyValue('--vt')) }; });
+  await p.mouse.up();
+  await p.waitForTimeout(250);
+  const st1 = await p.evaluate(() => document.getElementById('stack').scrollTop);
+  check('scrolled down: the stack scrolls', st0 > 300, st0);
+  check('...the panes stay put while the pointer moves to its target', Math.abs(tgt1.y - tgt.y) < 2, [tgt.y, tgt1.y, st0, st1]);
+  // the zones are of the part in view: its middle merges, and the box is drawn there, not on the part scrolled away
+  check('...the middle of the part in view merges, its box drawn on that part', zone?.i === '2' && zone.zone === 'middle' && Math.abs(zone.vt - (top - tgt.y)) < 2, [zone, top - tgt.y]);
+  check('...and the drop merges into it', JSON.stringify(JSON.parse(await panes()).slice(-1)) === '[[2,3]]', await panes());
+
   // ---- Lock again
   await p.click('#b-lock');
   const locked = await panes();
@@ -320,7 +350,12 @@ try {
   for (const state of ['locked', 'unlocked']) {
     for (const panel of ['explorer', 'events', 'checks', 'measure', 'settings']) await sweep(state, panel);
     await menuSweep(state, 'the ⋯ menu', () => p.click('#b-more'));
-    await menuSweep(state, 'a tab’s ⋯ menu', () => p.click('#wsTabs .tm'));
+    // an export's tab menu has nothing to act on (no Save, Share, Close: 7a, owner Dec 3): it says what the tab shows
+    await load(state === 'unlocked');
+    await p.click('#wsTabs .tm');
+    const tm = await p.evaluate(() => ({ name: document.getElementById('tmName')?.textContent, files: document.getElementById('tabFiles')?.textContent ?? '', items: document.querySelectorAll('.menu [role^="menuitem"]').length }));
+    check(`${state}: a tab’s ⋯ says what it shows, with nothing to close`, !!tm.name && /bench\.csv/.test(tm.files) && tm.items === 0, tm);
+    await p.keyboard.press('Escape');
     await menuSweep(state, 'a pane’s menu', async () => {
       await p.locator('#stack [data-pane="0"]').hover();
       await p.click('#stack [data-pane="0"] [data-pmenu]', { force: true });

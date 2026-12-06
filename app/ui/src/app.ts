@@ -7050,8 +7050,8 @@ export const gateApi = {
   saveAs: (name: string) => saveAs(tabs.active, name),
   sharedView: (name: string) => JSON.parse(JSON.stringify(sharedView(name))),
   /** Replaces the panes of the tab in front (channel numbers each) and selects the first. */
-  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; beside?: boolean; under?: boolean }[]) => {
-    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}) }));
+  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; beside?: boolean; under?: boolean; h?: number }[]) => {
+    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}), ...(p.h ? { h: p.h } : {}) }));
     stack.sel = 0;
     normalize();
     renderPanes();
