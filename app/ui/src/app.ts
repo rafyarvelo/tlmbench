@@ -479,7 +479,11 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
   const inView = samplesInView();
   // values and table panes have no plot to ask for
   const rawMax = Number(settings.drawRaw) || 0;
-  const entries: (ReturnType<typeof entry> & { since?: string })[] = panes().flatMap((chans, i) => (hasPlot(i) ? [entry(i, chans, state.t0, state.t1, widthPx(i), rawMax)] : []));
+  // only the panes on screen or about a screen away: one pane each of 773 channels asked the core for 773 views at once
+  // (owner, Dec 3: ~5 s, where the same channels in one pane drew at once); the others are asked for as they come near
+  const near = nearPanes();
+  const entries: (ReturnType<typeof entry> & { since?: string })[] = panes().flatMap((chans, i) => (hasPlot(i) && near(i) ? [entry(i, chans, state.t0, state.t1, widthPx(i), rawMax)] : []));
+  for (const e of entries) askedKey.set(e.id, viewKey(e));
   // following live at the zoom a pane already holds: ask only for what changed since its newest point
   const following = live.on && live.following && want === 'exact';
   const sinceOf = new Map<number, bigint>();
@@ -563,6 +567,41 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
     else if (followUp) void requestView('exact');
   }
 }
+
+/** What each pane was last asked for (its span and shape): a pane scrolled near that wasn't asked for this view is. */
+const askedKey = new Map<number, string>();
+const viewKey = (e: ReturnType<typeof entry>) => `${state.file?.id}|${e.t0}|${shapeOf(e)}`;
+/** Which panes are on screen or within a screen of it, from one read of the layout. */
+function nearPanes(): (i: number) => boolean {
+  const s = stackEl.getBoundingClientRect();
+  if (s.height <= 0) return () => true;
+  const tops = new Map<number, [number, number]>();
+  for (const el of stackEl.querySelectorAll<HTMLElement>('section.pane[data-pane]')) {
+    const r = el.getBoundingClientRect();
+    tops.set(Number(el.dataset.pane), [r.top, r.bottom]);
+  }
+  return (i) => {
+    const r = tops.get(i);
+    return !r || (r[1] >= s.top - s.height && r[0] <= s.bottom + s.height);
+  };
+}
+let nearRaf = 0;
+/** The stack scrolled: panes that came near and weren't asked for the view in front are asked for now. */
+stackEl.addEventListener(
+  'scroll',
+  () => {
+    if (nearRaf) return;
+    nearRaf = requestAnimationFrame(() => {
+      nearRaf = 0;
+      if (!state.file) return;
+      const near = nearPanes();
+      const rawMax = Number(settings.drawRaw) || 0;
+      const stale = panes().some((chans, i) => hasPlot(i) && near(i) && askedKey.get(i) !== viewKey(entry(i, chans, state.t0, state.t1, widthPx(i), rawMax)));
+      if (stale) void requestView('exact');
+    });
+  },
+  { passive: true },
+);
 
 /** For the tests: each tail a pane joined while following live (points sent, joined or not). */
 const liveTail: { pane: number; sent: number; joined: boolean }[] = [];
