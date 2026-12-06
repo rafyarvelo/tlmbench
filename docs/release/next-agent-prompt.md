@@ -21,6 +21,22 @@ Dec 2: agents in parallel ran out the usage limit).
   first, then on from 6.3. `tools/testdata/make.py` writes `wide/wide-58M.bin` (773 f64 channels, the rc.4 slow file's
   shape) and `make.py wide10g` a 10 GB one.
 
+## Progress of the Dec 5 run (Opus; kept current in case the run stops mid-way)
+
+- Done and committed: item 0 (`bdbc09b`, t_groupreopen), item 2 (`7506690`, t_togetherimport), 7(a) (viewer has no
+  Close; t_viewer needs `just viewer` rebuilt to check it), owner F 7.5 (Gauges/Values height grip), HDF5 licence text in
+  THIRD_PARTY_LICENSES.md, `just app-shot` stops on a failed build (macOS 13.3 failed on a stale hdf5 CMake cache in
+  `target/release/build/hdf5-metno-src-*`, deleted).
+- Also committed: item 4 (t_slotcats), item 6 (a)(b)(c) (t_tableband), item 8: arrangements (t_exeach), width grips
+  (t_widths), far panes ask no views (t_farpanes; still owed: DOM placeholders for far panes, a release-build timing of
+  One pane each on wide-58M.bin).
+- In the working tree, committing next: item 1 (CSV time column and descriptor time field as channels, on by default;
+  manifest 3), File › Exit (Ctrl+Q) on Windows/Linux (owner F 11.2/14.6), test plan wording (13.2, 14.6, 11.2),
+  CHANGELOG "Unreleased (1.0.0-rc.6)".
+- Owner, Dec 5 night: cleared to push and watch CI for rc.6 (tags stay the owner's). Watch the 5-hour usage limit.
+- Owner asks: bring HDF5/MAT reading into rc.6 (licence was the only concern; it is clear: see the RC row). Waiting
+  on the owner's go.
+
 ## This run
 
 0. **Owner F (Dec 3), data loss, do first of all:** a tab of 2 files together, with derived channels, exported to HTML;

@@ -270,7 +270,7 @@ Result:
 **13.1** Walk the app once more in light and dark: start page, Explorer, a few panes, a dialog, Settings, the Report
 tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: Note:
 
-**13.2** Turn on Reduce motion (System Settings › Accessibility › Display): zooms and menus don't animate. Result: Fail? I couldn't find the setting but I don't think it's actually needed in the app
+**13.2** *(optional)* Turn on Reduce motion (System Settings › Accessibility › Display › Reduce motion; macOS 12 and older: System Preferences › Accessibility › Display): zooms and menus don't animate. The app follows the system's setting; it has no switch of its own. Result: Fail? I couldn't find the setting but I don't think it's actually needed in the app
 
 **13.3** *(for the manual, on a Mac)* Two screenshots the headless run can't take: the native menu bar with the View menu open
 (`docs/manual/15-keyboard-and-mouse.md`, now showing the ⋯ menu), and two real windows side by side with the time view

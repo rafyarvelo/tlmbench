@@ -250,7 +250,7 @@ GitHub Pages); 11.3 and 11.4 here are its quick check.
 
 **11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result: Pass
 
-**11.2** Two windows, quit, reopen: both come back where they were. Result: Fail - No way to quit all windows at once in windows?
+**11.2** Two windows, quit (File › Exit or Ctrl+Q, new in rc.6), reopen: both come back where they were. Result: Fail - No way to quit all windows at once in windows?
 
 **11.3** Browser-only: unpack `tlmbench-…-browser-site.zip`, serve it (`python3 -m http.server` in that folder), open
 `http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result: Pass
@@ -272,7 +272,7 @@ Result: Pass
 **13.1** Walk the app once more in light and dark: start page, Explorer, a few panes, a dialog, Settings, the Report
 tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: Note: Pass
 
-**13.2** Turn off animations (Settings › Accessibility › Visual effects › Animation effects off): zooms and menus don't animate. Result: I couldn't find this setting. Not sure it matters?
+**13.2** *(optional)* Turn off animations (Windows 11: Settings › Accessibility › Visual effects › Animation effects; Windows 10: Settings › Ease of Access › Display › Show animations in Windows): zooms and menus don't animate. The app follows the system's reduce-motion setting; it has no switch of its own. Result: I couldn't find this setting. Not sure it matters?
 
 **13.4** Last: uninstall (Settings › Apps › TelemetryBench). A new PowerShell says `tlmbench` isn't recognised. Result:
 
@@ -302,8 +302,8 @@ seconds. Ctrl+Z / Ctrl+Z brings it back at once. Result: Pass
 **14.5** *(optional, with `make.py wide10g`)* Open `wide/wide-10G.bin`: the first pane draws within a few seconds, a
 progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at once. Result: Pass
 
-**14.6** Masks per tab: open `flight-1.csv` in two tabs. In tab 1's table, filter battery_v `> 15` and tick **Apply to
-charts**; tab 2's charts stay whole. Filter tab 2 differently: each tab keeps its own. Close and reopen the app: each
+**14.6** Masks per tab: open `flight-1.csv` in two tabs (open it, then **+** at the end of the tab strip › Empty layout…, name it, and add a Table pane of battery_v there: a second tab on the same file). In tab 1's table, filter battery_v `> 15` and tick **Apply to
+charts**; tab 2's charts stay whole. Filter tab 2 differently: each tab keeps its own. Quit (File › Exit, Ctrl+Q, new in rc.6) and reopen the app: each
 tab's filter is still there. Result: Fail? I don't seem to know how to open 2 tabs of the same file, I'm not sure it's possible unless you move it to it's own window, in which case I can't test closing and reopening because I can't find a way to close all windows at once in windows (no equivalent to Cmd + Q on MacOS?)
  
 **14.7** Explorer: pick three channels (⌘/Ctrl-click), right-click › Move to a category…, name one: all three move,

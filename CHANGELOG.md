@@ -2,6 +2,20 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased (1.0.0-rc.6)
+
+- A CSV's time column is also a channel, on by default ("Also keep it as a channel" in the import dialog), so a GPS
+  time can be used for Time channel alignment, a check or an expression; ISO dates read as seconds since 1970. A
+  descriptor's time field can be one too (`channel = true`). Caches rebuild once.
+- A tab of several files with derived channels comes back whole: a recipe made from one file's channels is that file's
+  own (it applies when the file opens alone too), a tab saved as a layout keeps its files, and Share… carries the
+  recipes a view plots. The Recipes list has Add to this file.
+- Open together asks about CSVs it hasn't seen before, and its first layout is a starter's (eight channels at most).
+- Gauges and Values panes resize with a height grip.
+- Windows and Linux: File › Exit (Ctrl+Q) quits with every window kept for the next run.
+- An HTML export's viewer offers no Close.
+- `THIRD_PARTY_LICENSES.md` includes the HDF5 library's licence (built in for MAT and HDF5 export).
+
 ## 1.0.0-rc.5
 
 The fifth release candidate and the v1.0.0 candidate: wide files open fast, live data is recorded raw, decoder plugins
