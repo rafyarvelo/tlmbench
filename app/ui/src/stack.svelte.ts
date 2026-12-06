@@ -524,24 +524,63 @@ export function newPaneBelowSelected(chs: number[], mode?: PaneMode): void {
 
 /** A new chart pane for each channel, in the order given, below the selected pane's row (at the end when none is
  * selected); the last is selected. One step of Undo, also in the note (owner, Windows test plan note 2). */
-export function newPaneEach(chs: number[]): void {
+/** How One pane each lays its panes out: one under another, side by side (at most four a row, more wrap evenly), or in
+ *  a grid of about √N across (owner, Dec 3). */
+export type Arrange = 'stacked' | 'row' | 'grid';
+
+/** The rows of `n` panes for an arrangement: how many in each row. `across` is the grid's override (0: about √N). */
+export function arrangeRows(n: number, arrange: Arrange, across = 0, width = Infinity): number[] {
+  if (arrange === 'stacked' || n <= 1) return Array.from({ length: n }, () => 1);
+  if (arrange === 'row') {
+    const rows = Math.ceil(n / MAX_PER_ROW);
+    const base = Math.floor(n / rows);
+    return Array.from({ length: rows }, (_, r) => base + (r < n % rows ? 1 : 0));
+  }
+  // a grid: about √N across, at most four and at least ~320 px a pane; the last row is the short one
+  let k = across >= 2 ? Math.min(across, MAX_PER_ROW) : Math.min(MAX_PER_ROW, Math.ceil(Math.sqrt(n)));
+  if (!(across >= 2)) k = Math.max(1, Math.min(k, Math.floor(width / 320)));
+  return Array.from({ length: Math.ceil(n / k) }, (_, r) => Math.min(k, n - r * k));
+}
+
+/** One pane each, after the selected pane's row, arranged as asked; over 16 panes a note asks first. One undo step. */
+export function newPaneEach(chs: number[], arrange: Arrange = 'stacked', confirmed = false): void {
   if (!chs.length) return;
   if (viewLocked()) return void note('The layout is locked.', () => setLocked(false), 'Unlock');
+  if (chs.length > 16 && !confirmed) return void note(`One pane each makes ${chs.length} panes.`, () => newPaneEach(chs, arrange, true), `Make ${chs.length} panes`);
   const n = stack.panes.length;
   const at = stack.sel >= 0 && stack.sel < n ? rowOf(stack.sel).slice(-1)[0] + 1 : n;
   const before = copy(stack.panes);
   const sel = stack.sel;
-  edit(() => {
-    stack.panes.splice(at, 0, ...chs.map((ch) => ({ channels: [ch] })));
-    stack.sel = at + chs.length - 1;
-  });
+  const width = typeof document === 'undefined' ? Infinity : (document.getElementById('stack')?.clientWidth ?? Infinity);
+  const lay = (across: number) => {
+    const rows = arrangeRows(chs.length, arrange, across, width);
+    const made: Pane[] = [];
+    let k = 0;
+    for (const len of rows) for (let c = 0; c < len; c++) made.push({ channels: [chs[k++]], ...(c > 0 ? { beside: true } : {}) });
+    edit(() => {
+      const arr = copy(before);
+      arr.splice(at, 0, ...made);
+      stack.panes = arr;
+      stack.sel = at + chs.length - 1;
+    });
+    return rows;
+  };
+  const rows = lay(settings.eachAcross);
   const back = stepBack(() =>
     edit(() => {
       stack.panes = before;
       stack.sel = sel;
     }),
   );
-  note(`Added ${chs.length === 1 ? 'a pane' : `${chs.length} panes`}, one per channel.`, back);
+  const what = `Added ${chs.length === 1 ? 'a pane' : `${chs.length} panes`}, one per channel${arrange === 'stacked' ? '' : arrange === 'row' ? ', side by side' : `, ${rows[0]} across`}.`;
+  if (arrange !== 'grid' || chs.length < 3) return void note(what, back);
+  // a grid offers the next width: 2, 3, 4 across, remembered for the next grid
+  const next = (rows[0] % MAX_PER_ROW) + 1 < 2 ? 2 : (rows[0] % MAX_PER_ROW) + 1;
+  note(what, () => {
+    setSetting('eachAcross', next);
+    const again = lay(next);
+    note(`${chs.length} panes, ${again[0]} across.`, back);
+  }, `${next} across`);
 }
 
 /** A new pane, a row of its own, before pane `before` (a row's first pane). */

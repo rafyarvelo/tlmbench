@@ -41,6 +41,24 @@ run(
     check('right-click on a channel alone still opens its own menu', await until(() => !!document.querySelector('.chanmenu')) && !(await p.$('.selmenu')));
     await p.keyboard.press('Escape');
 
+    // in a row and in a grid (owner, Dec 3): side by side, at most four a row, wrapping evenly; a grid about √N across
+    const arrange = async (sm, chs) => {
+      await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }]));
+      await p.click(`${row(chs[0])} .nm`);
+      for (const c of chs.slice(1)) await p.click(`${row(c)} .nm`, { modifiers: ['ControlOrMeta'] });
+      await p.click(`${row(chs.at(-1))} .nm`, { button: 'right' });
+      await p.click(`.selmenu [data-sm="${sm}"]`);
+      await until(() => window.__tlmApp.panes().length > 1);
+      return app('rows');
+    };
+    check('in a row: three side by side', JSON.stringify(await arrange('eachrow', [1, 2, 3])) === '[[0],[1,2,3]]', await app('rows'));
+    check('in a row: five wrap evenly, 3 + 2', JSON.stringify(await arrange('eachrow', [0, 1, 2, 3, 4])) === '[[0],[1,2,3],[4,5]]', await app('rows'));
+    check('in a grid: four are 2 across', JSON.stringify(await arrange('eachgrid', [1, 2, 3, 4])) === '[[0],[1,2],[3,4]]', await app('rows'));
+    check('the grid\'s note offers another width', /2 across/.test(await text('#wsNote')) && /3 across/.test(await p.$eval('#wsNote button.tbtn', (b) => b.textContent).catch(() => '')), await text('#wsNote'));
+    await p.click('#wsNote button.tbtn');
+    check('...which lays them out again, 3 across, and is remembered', await until(() => JSON.stringify(window.__tlmApp.rows()) === '[[0],[1,2,3],[4]]') && (await p.evaluate(() => JSON.parse(localStorage.getItem('tlmbench.settings') || '{}').eachAcross)) === 3, await app('rows'));
+    await p.keyboard.press('ControlOrMeta+z');
+
     // locked: refused, as other pane edits are
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }]));
     await p.click(`${row(1)} .nm`);

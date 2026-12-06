@@ -163,6 +163,8 @@ export interface Settings {
   theme: Theme;
   zoomSpeed: ZoomSpeed;
   dblFit: boolean;
+  /** One pane each in a grid: how many across (2, 3 or 4; 0 picks about √N, at least ~320 px a pane). */
+  eachAcross: number;
   /** The time view can't be changed by gestures; cursors still work unless `lockCursors` is off. */
   locked: boolean;
   lockCursors: boolean;
@@ -319,6 +321,7 @@ export const DEFAULTS: Settings = {
   theme: 'system',
   zoomSpeed: 'normal',
   dblFit: true,
+  eachAcross: 0,
   locked: false,
   lockCursors: true,
   lockLayout: true,
