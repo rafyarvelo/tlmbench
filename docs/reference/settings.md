@@ -10,6 +10,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `theme` | `Theme` | `'system'` |  |
 | `zoomSpeed` | `ZoomSpeed` | `'normal'` |  |
 | `dblFit` | `boolean` | `true` |  |
+| `eachAcross` | `number` | `0` | One pane each in a grid: how many across (2, 3 or 4; 0 picks about √N, at least ~320 px a pane). |
 | `locked` | `boolean` | `false` | The time view can't be changed by gestures; cursors still work unless `lockCursors` is off. |
 | `lockCursors` | `boolean` | `true` |  |
 | `lockLayout` | `boolean` | `true` | A locked view also refuses edits of the panes. |
