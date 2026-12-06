@@ -249,7 +249,13 @@
   }
   /** A file's own row in a tab of several files folds on its own (owner, Dec 3); its key in `exFilesShut`. */
   const slotKey = (sl: { slot: number; path: string }) => `slot:${sl.slot}:${sl.path}`;
-  const collapseAll = () => (setSetting('exExpanded', openWays()), setSetting('exFilesShut', [...openFiles.map((f) => f.path), ...ui.slots.map(slotKey)]));
+  /** A file's categories in a tab of several files: its own channels grouped as its own tab would (by its names without
+   *  the tab's `·n`), numbered in the tab's channels. */
+  const slotGroups = (sl: { first: number; count: number; path: string }): Group[] =>
+    groupChannels(sl.path, ui.channels.slice(sl.first, sl.first + sl.count).map((c) => ({ ...c, name: c.name.replace(/·\d+$/, '') }))).map((g) => ({ ...g, chs: g.chs.map((k) => k + sl.first) }));
+  /** Every category's fold key of the tab in front: the file's, or each file's in a tab of several. */
+  const allCatKeys = () => (ui.slots.length > 1 ? ui.slots.flatMap((sl) => slotGroups(sl).map((g) => `${sl.path}\u0000${g.name}`)) : groups.map((g) => g.name));
+  const collapseAll = () => (setSetting('exExpanded', openWays()), setSetting('exFilesShut', [...openFiles.map((f) => f.path), ...ui.slots.map(slotKey)]), setSetting('exCatClosed', [...new Set([...settings.exCatClosed, ...allCatKeys()])]));
   /** A file's channels are folded away (a filter shows them anyway). */
   const fileShut = (path: string) => !q.trim() && settings.exFilesShut.includes(path);
   function toggleFile(path: string) {
@@ -518,7 +524,7 @@
     {#if !ui.browserOnly}<button class="ibtn exall" id="exDerive" aria-label="New derived channel" disabled={!ui.file || ui.viewer} data-tip={ui.viewer ? 'Derived channels are made in the app' : "New derived channel: compute one from this file's channels"} onclick={() => actions.deriveOpen(picked.length ? picked : sel?.startsWith('ch:') ? [+sel.slice(3)] : [])}>ƒ</button>{/if}
     <span class="exsep" aria-hidden="true"></span>
     <button class="ibtn exall" id="onlyOpen" aria-label="Show only open files" aria-pressed={settings.exOnlyOpen} data-tip={settings.exOnlyOpen ? 'Showing only the open files. Click to list every file' : 'List only the open files'} onclick={() => setSetting('exOnlyOpen', !settings.exOnlyOpen)}>{@html ICON.onlyOpen}</button>
-    <button class="ibtn exall" id="treeExpand" aria-label="Expand all" data-tip="Expand all folders and channel groups" onclick={() => (setSetting('exExpanded', allDirs(ui.folder)), setSetting('exFilesShut', []))}>{@html ICON.expand}</button>
+    <button class="ibtn exall" id="treeExpand" aria-label="Expand all" data-tip="Expand all folders and channel groups" onclick={() => (setSetting('exExpanded', allDirs(ui.folder)), setSetting('exFilesShut', []), setSetting('exCatClosed', settings.exCatClosed.filter((k) => !allCatKeys().includes(k))))}>{@html ICON.expand}</button>
     <button class="ibtn exall" id="treeCollapse" aria-label="Collapse all" data-tip="Collapse all channel groups, and the folders without an open file" onclick={collapseAll}>{@html ICON.collapse}</button>
     <button class="ibtn pmove" id="swapSides" data-pmove aria-label="Move Explorer to the {otherSide} sidebar" data-tip="Move to the {otherSide} sidebar" onclick={() => movePanel('explorer', otherSide)}>{@html ICON.swap}</button>
   </div>
@@ -726,34 +732,19 @@
           {@render slotHead(sl, depth + 1)}
           {#if alignOpen === sl.slot && sl.slot > 1}<Alignment slot={sl} />{/if}
           {#if !fileShut(slotKey(sl))}
-            {#each ui.channels.slice(sl.first, sl.first + sl.count) as c, k (sl.first + k)}
-              {#if chanMatch(c) || matcher.test(name)}{@render chanRow(sl.first + k, depth + 2)}{/if}
-            {/each}
+            {@const sg = slotGroups(sl)}
+            {#if settings.exCategories && sg.length > 1}
+              <!-- each file groups its channels by category as a one-file tab does, each category folding on its own, kept per file (owner, Dec 3) -->
+              {@render catBlock(sg, depth + 2, (n) => `${sl.path}\u0000${n}`, name)}
+            {:else}
+              {#each ui.channels.slice(sl.first, sl.first + sl.count) as c, k (sl.first + k)}
+                {#if chanMatch(c) || matcher.test(name)}{@render chanRow(sl.first + k, depth + 2)}{/if}
+              {/each}
+            {/if}
           {/if}
         {/each}
       {:else if categorised}
-        {#each groups as g (g.name)}
-          {@const shut = settings.exCatClosed.includes(g.name)}
-          {@const vis = g.chs.filter((ch) => chanMatch(ui.channels[ch]) || matcher.test(name))}
-          {#if vis.length}
-            <div class="row cat" class:catover={catOver === g.name} role="treeitem" aria-selected={pickedCats.includes(g.name)} aria-expanded={!shut} tabindex="0" style="--d: {depth + 1}" data-cat={g.name}
-              ondragover={(e) => e.dataTransfer?.types.includes('application/x-tlm-channels') && (e.preventDefault(), (catOver = g.name))}
-              ondragleave={() => catOver === g.name && (catOver = null)}
-              ondrop={(e) => dropOnCat(e, g.name)}
-              oncontextmenucapture={(e) => catMenu(e, g.name, groups)}
-              onclick={(e) => !clickCat(e, g.name, groups) && setSetting('exCatClosed', shut ? settings.exCatClosed.filter((n) => n !== g.name) : [...settings.exCatClosed, g.name])}
-              onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pickedCats.length > 1 && pickedCats.includes(g.name) ? addChannels(picked) : (e.currentTarget as HTMLElement).click())}>
-              <span class="chev" class:on={!shut}>{@html ICON.chev}</span><span class="nm">{g.name}</span>
-              <span class="hov" data-hov>
-                <button class="ibtn" data-cat-act="add" disabled={viewLocked()} aria-label="Add the {vis.length} {g.name} channels shown to pane {stack.sel + 1}" data-tip="Add the group to pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), addChannels(vis))}>{@html ICON.plus}</button>
-                <button class="ibtn" data-cat-act="table" disabled={viewLocked()} aria-label="Open the {vis.length} {g.name} channels shown in a new table pane" data-tip="Open the group in a new table pane below pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), newPaneBelowSelected(vis, 'table'))}>{@html ICON.vtable}</button>
-                <button class="ibtn" data-cat-act="chart" disabled={viewLocked()} aria-label="Open the {vis.length} {g.name} channels shown in a new chart pane" data-tip="Open the group in a new chart pane below pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), newPaneBelowSelected(vis))}>{@html ICON.vchart}</button>
-              </span>
-              <span class="meta num" data-count>{vis.filter(plottedAnywhere).length} / {vis.length}</span>
-            </div>
-            {#if !shut}{#each vis as ch (ch)}{@render chanRow(ch, depth + 2)}{/each}{/if}
-          {/if}
-        {/each}
+        {@render catBlock(groups, depth + 1, (n) => n, name)}
       {:else}
         {#each ui.channels as c, ch (ch)}
           {#if chanMatch(c) || matcher.test(name)}{@render chanRow(ch, depth + 1)}{/if}
@@ -761,6 +752,32 @@
       {/if}
     </div>
   {/if}
+{/snippet}
+
+{#snippet catBlock(gs: Group[], d: number, catKey: (name: string) => string, fname: string)}
+    {#each gs as g (g.name)}
+      {@const ck = catKey(g.name)}
+      {@const shut = settings.exCatClosed.includes(ck)}
+      {@const vis = g.chs.filter((ch) => chanMatch(ui.channels[ch]) || matcher.test(fname))}
+      {#if vis.length}
+        <div class="row cat" class:catover={catOver === g.name} role="treeitem" aria-selected={pickedCats.includes(g.name)} aria-expanded={!shut} tabindex="0" style="--d: {d}" data-cat={g.name}
+          ondragover={(e) => e.dataTransfer?.types.includes('application/x-tlm-channels') && (e.preventDefault(), (catOver = g.name))}
+          ondragleave={() => catOver === g.name && (catOver = null)}
+          ondrop={(e) => dropOnCat(e, g.name)}
+          oncontextmenucapture={(e) => catMenu(e, g.name, gs)}
+          onclick={(e) => !clickCat(e, g.name, gs) && setSetting('exCatClosed', shut ? settings.exCatClosed.filter((n) => n !== ck) : [...settings.exCatClosed, ck])}
+          onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pickedCats.length > 1 && pickedCats.includes(g.name) ? addChannels(picked) : (e.currentTarget as HTMLElement).click())}>
+          <span class="chev" class:on={!shut}>{@html ICON.chev}</span><span class="nm">{g.name}</span>
+          <span class="hov" data-hov>
+            <button class="ibtn" data-cat-act="add" disabled={viewLocked()} aria-label="Add the {vis.length} {g.name} channels shown to pane {stack.sel + 1}" data-tip="Add the group to pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), addChannels(vis))}>{@html ICON.plus}</button>
+            <button class="ibtn" data-cat-act="table" disabled={viewLocked()} aria-label="Open the {vis.length} {g.name} channels shown in a new table pane" data-tip="Open the group in a new table pane below pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), newPaneBelowSelected(vis, 'table'))}>{@html ICON.vtable}</button>
+            <button class="ibtn" data-cat-act="chart" disabled={viewLocked()} aria-label="Open the {vis.length} {g.name} channels shown in a new chart pane" data-tip="Open the group in a new chart pane below pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), newPaneBelowSelected(vis))}>{@html ICON.vchart}</button>
+          </span>
+          <span class="meta num" data-count>{vis.filter(plottedAnywhere).length} / {vis.length}</span>
+        </div>
+        {#if !shut}{#each vis as ch (ch)}{@render chanRow(ch, d + 1)}{/each}{/if}
+      {/if}
+    {/each}
 {/snippet}
 
 {#snippet slotHead(sl: (typeof ui.slots)[number], depth: number)}
