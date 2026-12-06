@@ -31,7 +31,8 @@ run(
     const tab = () => p.evaluate(() => { const t = document.querySelector('#wsTabs .wstab[aria-selected=true]'); return { name: t?.querySelector('.nm')?.textContent, tip: t?.dataset.tip }; });
     check('the tab is named for both files, its tooltip lists each (owner, Nov 16)', await until(() => document.querySelector('#wsTabs .wstab[aria-selected=true] .nm')?.textContent === 'flight + gps') && (await tab()).tip === `${A}\n${B}`, await tab());
     check('the primary\'s row in Explorer reads as the tab, with how many files (owner, Nov 16)', await until((a) => document.querySelector(`#explorer .row.file[data-path="${a}"] .nm`)?.textContent === 'flight + gps' && /2 files/.test(document.querySelector(`#explorer .row.file[data-path="${a}"] [data-fslotmeta]`)?.textContent ?? ''), A), await p.evaluate((a) => document.querySelector(`#explorer .row.file[data-path="${a}"]`)?.textContent, A));
-    check('the shared channel first, each file\'s copy in the one pane; then each file\'s own channels as starter charts', await until(() => window.__tlmApp.panes().length === 6) && JSON.stringify(await panes()) === '[[0,8],[1,2],[3,4],[5],[6],[7]]', await panes());
+    // the whole layout is a starter's: eight channels at most, in four panes (owner, Dec 3: five files gave 24 panes)
+    check('the shared channel first, each file\'s copy in the one pane; then each file\'s own channels, eight in four panes', await until(() => window.__tlmApp.panes().length === 4) && JSON.stringify(await panes()) === '[[0,8,1],[2,3],[4,5],[6,7]]', await panes());
 
     // a table over both files' copies: the slower file holds its last sample, dimmed where unchanged (S4.2-09)
     await p.click('#stack [data-pane="0"] [data-vmenu]');
@@ -57,7 +58,7 @@ run(
     // XY across the two files (S5.6-13): flight's channel against gps's, which the core pairs on the shared timeline
     await p.click('#stack [data-pane="0"] [data-vmenu]');
     await p.click('.menu [data-vm="xy"]');
-    check('an XY pane of both files asks for the pair', await until(() => { const a = window.__tlmFake.xyAsks.at(-1)?.ask; return a?.x === 0 && JSON.stringify(a.ys) === '[8]'; }), await p.evaluate(() => window.__tlmFake.xyAsks.at(-1)));
+    check('an XY pane of both files asks for the pair', await until(() => { const a = window.__tlmFake.xyAsks.at(-1)?.ask; return a?.x === 0 && JSON.stringify(a.ys) === '[8,1]'; }), await p.evaluate(() => window.__tlmFake.xyAsks.at(-1)));
     await p.click('#stack [data-pane="0"] [data-vmenu]');
     await p.click('.menu [data-vm="chart"]');
 
@@ -65,7 +66,7 @@ run(
     await p.click(`#explorer .row.file[data-path="${DIR}/bench.tlm"]`);
     await p.click(`#explorer .row.file[data-path="${B}"]`, { modifiers: ['ControlOrMeta'] });
     await p.click('[data-fsel="together"]');
-    check('a tab opened with the first file draws both: bench\'s two charts, then gps\'s three', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => /^bench/.test(n.textContent ?? ''))) && (await until(() => window.__tlmApp.panes().length === 5)) && JSON.stringify(await panes()) === '[[0],[1],[2],[3],[4]]', await panes());
+    check('a tab opened with the first file draws both: bench\'s two channels, then gps\'s three, as one starter\'s five', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => /^bench/.test(n.textContent ?? ''))) && (await until(() => window.__tlmApp.panes().length === 3)) && JSON.stringify(await panes()) === '[[0,1],[2,3],[4]]', await panes());
 
     // a tab that was open already keeps its own panes
     await p.click(`#wsTabs .wstab:has-text("flight")`);

@@ -3516,6 +3516,8 @@ async function chooseFile(): Promise<void> {
 
 /** Files that need no dialog (a profile for their header is saved, or they aren't CSV): opened once the dialog is done. */
 let importDirect: string[] = [];
+/** Open together's files, in their order, while the import dialog asks about the new headers among them. */
+let importTogether: string[] | null = null;
 /** A file whose import settings are being changed again: it reopens with them. */
 let importRedo: string | null = null;
 
@@ -3553,6 +3555,30 @@ async function openWithImport(paths: string[], importOnly = false): Promise<void
   Object.assign(imp, { jobs: [...groups.values()].map((g) => makeJob(g.paths, g.i.inspection!, g.i.found.near)), sel: 0, bad: [], error: '', busy: false, open: true, where: importOnly ? 'none' : settings.importWhere });
 }
 
+/** Open together, asking first about CSVs whose header has no import settings (owner, Dec 3: five files opened with
+ *  detected settings and no dialog): the dialog has a page for each new header, and the tab opens when it is done. */
+async function openTogetherAsking(paths: string[]): Promise<void> {
+  if (!paths.length) return;
+  let found: Inspected[];
+  try {
+    found = await invoke<Inspected[]>('import_inspect', { paths });
+  } catch {
+    return openTogether(paths);
+  }
+  const groups = new Map<string, { paths: string[]; i: Inspected }>();
+  for (const f of found) {
+    if (!f.inspection || f.found.exact) continue;
+    const g = groups.get(f.inspection.header_key);
+    if (g) g.paths.push(f.path);
+    else groups.set(f.inspection.header_key, { paths: [f.path], i: f });
+  }
+  if (!groups.size) return openTogether(paths);
+  importDirect = [];
+  importRedo = null;
+  importTogether = paths;
+  Object.assign(imp, { jobs: [...groups.values()].map((g) => makeJob(g.paths, g.i.inspection!, g.i.found.near)), sel: 0, bad: [], error: '', busy: false, open: true, where: paths.length > 1 ? 'shared' : 'tabs' });
+}
+
 /** The import dialog again for a file that has settings: they are filled in; saving reopens the file with them. */
 async function importAgain(path: string): Promise<void> {
   let f: Inspected | undefined;
@@ -3582,10 +3608,13 @@ async function importGo(): Promise<void> {
     imp.error = `Couldn't save the settings: ${e}`;
     return;
   }
-  const paths = imp.jobs.flatMap((j) => j.paths);
+  const together = importTogether;
+  importTogether = null;
+  // Open together's: every file it was given, in its order, not only the ones the dialog asked about
+  const paths = together ?? imp.jobs.flatMap((j) => j.paths);
   const where = imp.where;
   const redo = importRedo;
-  const direct = importDirect;
+  const direct = together ? [] : importDirect;
   imp.open = false;
   imp.busy = false;
   setSetting('importWhere', where);
@@ -3617,6 +3646,7 @@ async function importGo(): Promise<void> {
 function importCancel(): void {
   imp.open = false;
   importDirect = [];
+  importTogether = null;
   importRedo = null;
 }
 
@@ -4981,14 +5011,13 @@ function togetherLayout(f: OpenFile): Pane[] {
   const count = new Map<string, number>();
   for (const l of own) for (const c of l) count.set(c.name, (count.get(c.name) ?? 0) + 1);
   const shared = [...new Set(own.flatMap((l) => l.map((c) => c.name)))].filter((n) => (count.get(n) ?? 0) > 1);
-  const panes: Pane[] = defaultPanes(shared.length).map((p) => ({
-    channels: p.channels.flatMap((k) => own.flatMap((l) => l.filter((c) => c.name === shared[k]).map((c) => c.ch))),
-  }));
-  for (const l of own) {
-    const only = l.filter((c) => (count.get(c.name) ?? 0) < 2);
-    for (const p of defaultPanes(only.length)) panes.push({ channels: p.channels.map((k) => only[k].ch) });
-  }
-  return panes;
+  // the whole layout is a starter's, at most eight channels in four panes: the shared ones first (each with every file's
+  // copy), then each file's own in file order (owner, Dec 3: five files gave 24 panes, four for each file's own)
+  const items: number[][] = [
+    ...shared.map((n) => own.flatMap((l) => l.filter((c) => c.name === n).map((c) => c.ch))),
+    ...own.flatMap((l) => l.filter((c) => (count.get(c.name) ?? 0) < 2).map((c) => [c.ch])),
+  ];
+  return defaultPanes(items.length).map((p) => ({ channels: p.channels.flatMap((k) => items[k]) }));
 }
 
 /** The first channel of up to four groups the two files share, a pane each with both files' channel (the names the files have in common). */
@@ -6570,7 +6599,7 @@ Object.assign(actions, {
       });
       await openLayout(pend.ws, pend.shared, true);
     })(),
-  openTogether: (ps: string[]) => void openTogether(ps),
+  openTogether: (ps: string[]) => void openTogetherAsking(ps),
   compare: (a: string, b: string) => void compareRuns(a, b),
   closeSlot: (n: number) => void closeSlot(n),
   makePrimary: (n: number) => void makePrimary(n),
@@ -7052,7 +7081,7 @@ if ((window as unknown as { __tlmViewer?: boolean }).__tlmViewer) {
   // the export's widgets: SVG made safe and code as value cards, so nothing the file carries runs
   if (boot.widgets?.length) setSetting('customWidgets', boot.widgets);
   // several files are one tab: the first, and the others on its timeline (the export says how each lines up)
-  if (boot.files.length > 1) await openTogether(boot.files);
+  if (boot.files.length > 1) await openTogetherAsking(boot.files);
   else for (const p of boot.files) await openPath(p);
   if (boot.files.length && boot.layout?.panes) {
     // the layout is of the first file
