@@ -50,4 +50,17 @@ run('panegrips', async ({ p, check, until }) => {
   check('with no hint under each built-in widget name', await p.$$eval('.widgetmenu .mi[data-wt]', (e) => e.filter((x) => !/^(sw_|fw_|cw_)/.test(x.dataset.wt)).every((x) => !x.querySelector('small'))));
   await p.keyboard.press('Escape');
   check('and closes without an error', await until(() => !document.querySelector('.widgetmenu')));
+
+  // Gauges and Values panes resize too (owner, rc.5 Windows test plan 7.5)
+  const G = '#stack [data-pane="2"]';
+  const gh0 = await p.$eval(`${G} [data-fgauges]`, (e) => e.getBoundingClientRect().height);
+  check('Gauges has a height grip', !!(await p.$(`${G} [data-fgauges] + .hgrip`)));
+  await drag(`${G} [data-fgauges] + .hgrip`, 120);
+  check('dragging it makes the gauges taller', await until(([s, h]) => document.querySelector(`${s} [data-fgauges]`).getBoundingClientRect().height > h + 90, [G, gh0]), [gh0, await p.$eval(`${G} [data-fgauges]`, (e) => e.getBoundingClientRect().height)]);
+  await mode(1, 'values');
+  const V = '#stack [data-pane="1"]';
+  check('Values has a height grip', await until((s) => !!document.querySelector(`${s} [data-tiles] + .hgrip`), V));
+  const vh0 = await p.$eval(`${V} [data-tiles]`, (e) => e.getBoundingClientRect().height);
+  await drag(`${V} [data-tiles] + .hgrip`, 100);
+  check('dragging it makes the values taller', await until(([s, h]) => document.querySelector(`${s} [data-tiles]`).getBoundingClientRect().height > h + 70, [V, vh0]), [vh0, await p.$eval(`${V} [data-tiles]`, (e) => e.getBoundingClientRect().height)]);
 });

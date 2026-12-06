@@ -479,7 +479,7 @@
   }
 </script>
 
-<div class="fgauges" data-fgauges>
+<div class="fgauges" data-fgauges style:height={stack.panes[i]?.h ? `${stack.panes[i].h}px` : undefined} style:flex={stack.panes[i]?.h ? "none" : undefined}>
   <div class="fvwhere muted" data-where-line>{ui.valuesAt}</div>
   <div class="ggrid">
     {#each order as { ch, L } (ch)}

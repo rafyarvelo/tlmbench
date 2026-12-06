@@ -216,7 +216,7 @@
   let grip: null | { i: number; y: number; h: number } = null;
   function gripDown(e: PointerEvent, i: number) {
     if (lk) return;
-    const plot = (e.currentTarget as HTMLElement).parentElement?.querySelector('.plot, [data-xy] canvas');
+    const plot = (e.currentTarget as HTMLElement).parentElement?.querySelector('.plot, [data-xy] canvas, [data-fchecks], [data-fgauges], [data-tiles]');
     grip = { i, y: e.clientY, h: plot?.getBoundingClientRect().height ?? 150 };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -227,7 +227,7 @@
   function gripKey(e: KeyboardEvent, i: number) {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
-    const h = (e.currentTarget as HTMLElement).parentElement?.querySelector('.plot, [data-xy] canvas')?.getBoundingClientRect().height ?? 150;
+    const h = (e.currentTarget as HTMLElement).parentElement?.querySelector('.plot, [data-xy] canvas, [data-fchecks], [data-fgauges], [data-tiles]')?.getBoundingClientRect().height ?? 150;
     setPlotH(i, h + (e.key === 'ArrowDown' ? 10 : -10));
   }
   /** A chip dragged by its name: its channel and pane (drop on a chip to reorder, on a pane to move; the copy key copies: isCopy). */
@@ -484,7 +484,7 @@
 {/snippet}
 
 {#snippet tileGrid(p: (typeof stack.panes)[number])}
-                <div class="tiles" data-tiles>
+                <div class="tiles" data-tiles style:height={p.mode === 'values' && p.h ? `${p.h}px` : undefined} style:flex={p.mode === 'values' && p.h ? 'none' : undefined}>
                   <div class="twhere" data-where-line>{ui.valuesAt}</div>
                   {#each p.channels as ch (ch)}
                     {@const lvl = stack.values[ch] != null ? stack.levels[ch] : stack.restingLevels[ch]}
@@ -645,6 +645,7 @@
               </div>
               {#if p.mode === 'values'}
                 {@render tileGrid(p)}
+                {@render heightGrip(i, p.h ?? 150, 'Values height', 'Drag to resize the values (double-click resets, ↑ ↓ step)')}
               {:else if p.mode === 'table'}
                 <Table {i} alone height={p.tableH ?? null} />
               {:else if p.mode === 'spectrum'}
@@ -654,6 +655,7 @@
                 {@render heightGrip(i, p.h ?? 240, 'Checks height', 'Drag to resize the list (double-click resets, ↑ ↓ step)')}
               {:else if p.mode === 'gauges'}
                 <Gauges {i} />
+                {@render heightGrip(i, p.h ?? 240, 'Gauges height', 'Drag to resize the gauges (double-click resets, ↑ ↓ step)')}
               {:else if p.mode === 'xy'}
                 <XY {i} />
                 {@render heightGrip(i, p.h ?? 340, 'Plot height', 'Drag to resize the plot (double-click resets, ↑ ↓ step)')}
