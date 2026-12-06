@@ -505,6 +505,21 @@
 <svelte:document onpointerdown={outside} ondragstart={dragStart} ondragend={dragOver} />
 <svelte:window onpointerup={() => (headGrab = null)} onkeydowncapture={key} ondropcapture={() => setTimeout(dragOver)} onpointermove={(e) => e.buttons === 0 && (carrying || dragging != null) && dragOver()} />
 
+{#if ui.bandTag}
+  {@const bt = ui.bandTag}
+  <button
+    class="bandtag"
+    data-bandtag={bt.pane}
+    style="left: {bt.x}px; top: {bt.y}px"
+    data-tip="Select and show that table"
+    onpointerleave={() => (ui.bandTag = null)}
+    onclick={() => {
+      stack.sel = bt.pane;
+      document.querySelector(`#stack [data-pane="${bt.pane}"]`)?.scrollIntoView({ block: 'nearest' });
+      ui.bandTag = null;
+    }}>Pane {bt.pane + 1} · rows</button
+  >
+{/if}
 <div id="stack" class="stack" class:nopanes={!stack.panes.length} class:chanover={chanOver === -1} ondragover={(e) => overChans(e, -1)} ondragleave={() => (chanOver = chanSide = null)} ondrop={(e) => dropChans(e, -1)} role="presentation" style="--ph: {rows().length <= 3 ? 150 : rows().length <= 5 ? 125 : 105}px">
   <!-- rows, columns and panes are keyed by the pane itself: keyed by index, closing a pane re-rendered every pane after it
        with the next one's channels (four tables of 193 channels: 2.9 s in the real window, 0.8 s keyed; owner, Dec 2) -->
@@ -517,7 +532,7 @@
         <div class="pcol">
           {#each col as i (stack.panes[i])}
             {@const p = stack.panes[i]}
-            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
+            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} class:bandhover={ui.bandTag?.pane === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
               <div
                 class="phead"
                 use:fitChips={[i, p.channels.length]}
@@ -949,6 +964,21 @@
   }
   .pane.dragging {
     opacity: 0.45;
+  }
+  /* the table pane whose rows the band under the pointer shows */
+  .pane.bandhover {
+    box-shadow: 0 0 0 2px var(--accent) inset;
+  }
+  .bandtag {
+    position: fixed;
+    z-index: 30;
+    padding: 2px 8px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--fg);
+    font-size: 11px;
+    cursor: pointer;
   }
   .pane[data-side]::after,
   .pane[data-zone]::after {

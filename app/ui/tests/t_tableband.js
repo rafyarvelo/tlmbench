@@ -16,6 +16,28 @@ run('tableband', async ({ p, check, until }) => {
   // a selected table pane owns it
   await p.click('#stack [data-pane="1"] .pnum');
   check('the selected table pane owns the band', await until(() => window.__tlmApp.bandOwner() === 1, null, 3000), await app('bandOwner'));
+  // the tag: only while pointing at the band, on a chart; it outlines its table and a click selects it
+  await p.click('#stack [data-pane="2"] .pnum');
+  await until(() => window.__tlmApp.bandOwner() === 2, null, 3000);
+  const own = await p.evaluate(() => window.__tlmApp.bands().find((b) => b[0] === 2));
+  await app('setView', [own[1], own[2]]);
+  check('no tag while the pointer is elsewhere', !(await p.$('[data-bandtag]')));
+  const plot = await p.evaluate(() => { const r = document.querySelectorAll('#stack .plot')[0].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  await p.mouse.move(plot.x, plot.y);
+  await p.mouse.move(plot.x + 5, plot.y);
+  check('over the band a tag names its table', await until(() => document.querySelector('[data-bandtag]')?.textContent === 'Pane 3 · rows', null, 3000), await p.evaluate(() => document.querySelector('[data-bandtag]')?.textContent ?? null));
+  check('...and outlines that table pane', await p.$eval('#stack [data-pane="2"]', (e) => e.classList.contains('bandhover')));
+  // with a chart selected, the table scrolled last owns the band: its tag selects it
+  await p.click('#stack [data-pane="0"] .pnum');
+  await p.mouse.move(plot.x, plot.y);
+  await p.mouse.move(plot.x + 5, plot.y);
+  await until(() => !!document.querySelector('[data-bandtag]'), null, 3000);
+  const tagPane = await p.$eval('[data-bandtag]', (e) => +e.dataset.bandtag);
+  await p.click('[data-bandtag]');
+  check('a click on the tag selects its table pane', tagPane === 2 && (await until((k) => document.querySelector(`#stack [data-pane="${k}"]`)?.classList.contains('sel'), tagPane, 3000)), tagPane);
+  await p.mouse.move(5, 5);
+  check('leaving the charts takes the tag away', await until(() => !document.querySelector('[data-bandtag]'), null, 3000));
+
   // a pane closed above: the bands move with their tables, none left at the old numbers
   await p.hover('#stack [data-pane="0"] .phead');
   await p.click('#stack [data-pane="0"] [data-pclose]');

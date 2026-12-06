@@ -5942,17 +5942,28 @@ stackEl.addEventListener('pointermove', (e) => {
     const x = e.clientX - center.getBoundingClientRect().left;
     placeCursor(drag.which, tAt(drag.r, Math.max(drag.r.x, Math.min(drag.r.x + drag.r.w, x))));
   }
+  // the band's tag stays while the pointer is on it
+  if ((e.target as Element).closest?.('[data-bandtag]')) return;
   // over a table row, the row sets the hover time (see hoverAt)
   if ((e.target as Element).closest?.('[data-table]')) return;
   const over = hit && hit.x >= hit.r.x && hit.x <= hit.r.x + hit.r.w;
   state.hoverT = over ? tAt(hit.r, hit.x) : null;
+  // over the band of a table's rows: a small tag says whose it is, only while pointing at it (owner, Dec 3)
+  const own = bandOwner();
+  const band = own != null ? ui.bands[own] : undefined;
+  if (!drag && hit && band && own !== hit.i && state.hoverT != null && state.hoverT >= band[0] && state.hoverT <= band[1]) {
+    const c = center.getBoundingClientRect();
+    ui.bandTag = { pane: own!, x: e.clientX + 10, y: c.top + hit.r.y + 4 };
+  } else if (ui.bandTag) ui.bandTag = null;
   void requestHover(state.hoverT);
   updateChips();
   scheduleDraw();
 });
 
-stackEl.addEventListener('pointerleave', () => {
+stackEl.addEventListener('pointerleave', (e) => {
   if (drag) return;
+  // onto the band's tag: it stays to be clicked
+  if (!(e.relatedTarget as Element | null)?.closest?.('[data-bandtag]')) ui.bandTag = null;
   lastPointer = null;
   state.hoverT = null;
   void requestHover(null);

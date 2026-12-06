@@ -124,6 +124,8 @@ export const ui = $state({
   bands: {} as Record<number, [bigint, bigint]>,
   /** The table pane last scrolled: its band shows when no table pane is selected (one band at a time; owner, Dec 3). */
   bandLast: null as number | null,
+  /** The band's tag while the pointer is over the band: the table pane it shows, and where (viewport px). */
+  bandTag: null as null | { pane: number; x: number; y: number },
   /** A table's Apply to charts is on: how many rows it leaves out, and the pane that holds it. */
   filtered: null as null | { rows: number; pane: number },
   /** Both cursors are placed; any is. */
