@@ -43,6 +43,7 @@
     paneEvents,
     renamePane,
     duplicateFor,
+    setGrow,
   } from '../stack.svelte';
   import { failingChannels } from '../checks.svelte';
   import { settings } from '../settings.svelte';
@@ -220,6 +221,31 @@
     grip = { i, y: e.clientY, h: plot?.getBoundingClientRect().height ?? 150 };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     e.preventDefault();
+  }
+  /** A width grip being dragged: the row's columns (first panes), their widths when it started, and which grip. */
+  let wgrip: null | { firsts: number[]; widths: number[]; k: number; x: number } = null;
+  function wgripDown(e: PointerEvent, row: number[]) {
+    if (lk) return;
+    const g = e.currentTarget as HTMLElement;
+    const cols = [...(g.parentElement?.querySelectorAll<HTMLElement>(':scope > .pcol') ?? [])];
+    const firsts = columns(row).map((c) => c[0]);
+    const k = firsts.indexOf(Number(g.dataset.wgrip));
+    if (k < 1 || cols.length !== firsts.length) return;
+    wgrip = { firsts, widths: cols.map((c) => c.getBoundingClientRect().width), k, x: e.clientX };
+    g.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function wgripMove(e: PointerEvent) {
+    if (!wgrip) return;
+    const { widths, k } = wgrip;
+    // the two panes either side trade width, ~200 px each at least; the others keep theirs
+    const pair = widths[k - 1] + widths[k];
+    const left = Math.max(200, Math.min(pair - 200, widths[k - 1] + e.clientX - wgrip.x));
+    const next = widths.slice();
+    next[k - 1] = left;
+    next[k] = pair - left;
+    const total = next.reduce((a, b) => a + b, 0);
+    setGrow(wgrip.firsts, next.map((w) => (w / total) * next.length));
   }
   function gripMove(e: PointerEvent) {
     if (grip) setPlotH(grip.i, grip.h + e.clientY - grip.y);
@@ -528,8 +554,12 @@
       <div class="dropgap" class:over={gapOver === r} data-dropgap={r} role="presentation" ondragover={(e) => overGap(e, r)} ondragleave={() => (gapOver = null)} ondrop={(e) => dropGap(e, r)}>{gapText()}</div>
     {/if}
     <div class="prow">
-      {#each columns(row) as col (stack.panes[col[0]])}
-        <div class="pcol">
+      {#each columns(row) as col, ci (stack.panes[col[0]])}
+        {#if ci > 0}
+          <!-- the grip between two panes of a row: drag to share the width, double-click for equal widths (owner, Dec 3) -->
+          <div class="wgrip" role="separator" aria-orientation="vertical" aria-label="Width of the panes either side" tabindex="-1" data-wgrip={col[0]} data-tip={lk ? 'Unlock to resize panes' : 'Drag to resize the panes either side (double-click: equal widths)'} onpointerdown={(e) => wgripDown(e, row)} onpointermove={wgripMove} onpointerup={() => (wgrip = null)} ondblclick={() => !lk && setGrow(columns(row).map((c) => c[0]), null)}></div>
+        {/if}
+        <div class="pcol" style:flex-grow={stack.panes[col[0]].grow ?? 1}>
           {#each col as i (stack.panes[i])}
             {@const p = stack.panes[i]}
             <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} class:bandhover={ui.bandTag?.pane === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={p.h ? `--ph: ${p.h}px` : undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
@@ -794,9 +824,21 @@
     flex: none;
     gap: 8px;
   }
+  .wgrip {
+    flex: none;
+    width: 6px;
+    margin: 0 -7px;
+    z-index: 3;
+    cursor: col-resize;
+    border-radius: 4px;
+  }
+  .wgrip:hover,
+  .wgrip:active {
+    background: var(--accent-line);
+  }
   .pcol {
     display: flex;
-    flex: 1;
+    flex: 1 1 0;
     flex-direction: column;
     min-width: 0;
   }

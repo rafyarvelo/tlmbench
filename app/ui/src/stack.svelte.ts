@@ -38,6 +38,8 @@ export interface Pane {
   fold?: string[];
   /** The table's height under a chart ('both'), where dragged. */
   tableH?: number;
+  /** A column's share of its row's width (on the column's first pane), where dragged: 1 each by default. */
+  grow?: number;
   /** Table sort keys in order, by column id ('t', 'c<channel>'; the sample column can't sort). */
   sort?: { col: string; desc: boolean }[];
   /** Table filters by column id: the text typed (`> 1.5`, `1..2`, `blank`, joined with and / or). */
@@ -771,6 +773,16 @@ export function setPlotH(i: number, h: number | undefined): void {
       if (h == null) delete stack.panes[k].h;
       else stack.panes[k].h = Math.round(Math.max(60, Math.min(800, h)));
     }
+  });
+}
+
+/** The columns of a row (by their first panes) take these shares of its width; none: equal again. */
+export function setGrow(firsts: number[], shares: number[] | null): void {
+  edit(() => {
+    firsts.forEach((k, n) => {
+      if (!shares) delete stack.panes[k].grow;
+      else stack.panes[k].grow = Math.round(shares[n] * 1000) / 1000;
+    });
   });
 }
 
