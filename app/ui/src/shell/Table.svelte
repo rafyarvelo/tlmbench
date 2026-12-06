@@ -533,7 +533,46 @@
   // the rows on screen: a shaded band on the charts. It moves once scrolling pauses: every move redraws the charts and the
   // overview, which a scroll of a frame at a time can't afford (S4.2-17); it stays put while the rows in view are read.
   let bandTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The pane the band was kept under: a pane that moves (one above it closed) takes its band along, and leaves none at
+   *  its old number (owner, Dec 3: a band showed with no table open). */
+  let bandAt: number | null = null;
+  /** Whether the table is in the stack's view: one scrolled out of sight shows no band. */
+  let inView = $state(true);
   $effect(() => {
+    if (!box) return;
+    const io = new IntersectionObserver((es) => (inView = es.some((e) => e.isIntersecting)), { root: box.closest('.stack') });
+    io.observe(box);
+    return () => io.disconnect();
+  });
+  /** The band this table last kept: another table that moved into its old number keeps its own. */
+  let mine: [bigint, bigint] | null = null;
+  const dropBand = (k: number | null) => {
+    const b = k == null ? undefined : ui.bands[k];
+    if (k == null || !b || !mine || b[0] !== mine[0] || b[1] !== mine[1]) return;
+    delete ui.bands[k];
+    if (ui.bandLast === k) ui.bandLast = null;
+    actions.redraw();
+  };
+  $effect(() => {
+    const now = i; // read first: the effect follows the pane's number
+    if (bandAt != null && bandAt !== now) {
+      const was = mine && ui.bands[bandAt];
+      dropBand(bandAt);
+      bandAt = null;
+      // the rows in view are the same: the band moves with its table at once
+      if (was && inView && mine) {
+        ui.bands[now] = [mine[0], mine[1]];
+        bandAt = now;
+        actions.redraw();
+      }
+    }
+  });
+  $effect(() => {
+    if (!inView) {
+      clearTimeout(bandTimer);
+      dropBand(i);
+      return;
+    }
     let [a, b]: [bigint | null, bigint | null] = [null, null];
     for (let r = lo; r < Math.min(hi, count); r++) {
       const t = row(r)?.t;
@@ -547,22 +586,23 @@
     bandTimer = setTimeout(() => {
       const old = ui.bands[i];
       if (a == null || b == null) {
-        if (old) {
-          delete ui.bands[i];
-          actions.redraw();
-        }
+        dropBand(i);
+        mine = null;
       } else if (!old || old[0] !== a || old[1] !== b) {
         ui.bands[i] = [a, b];
+        mine = [a, b];
+        bandAt = i;
+        // the table last scrolled owns the band when no table pane is selected
+        if (old) ui.bandLast = i;
+        else if (ui.bandLast == null) ui.bandLast = i;
         actions.redraw();
       }
     }, BAND_MS);
   });
   onDestroy(() => {
     clearTimeout(bandTimer);
-    if (ui.bands[i]) {
-      delete ui.bands[i];
-      actions.redraw();
-    }
+    dropBand(i);
+    if (bandAt !== i) dropBand(bandAt);
   });
 
   /** Whether row `r` is the sample a cursor sits on (the last at or before it). */

@@ -122,6 +122,8 @@ export const ui = $state({
   marks: null as null | { pane: number; hits: [bigint, bigint][]; excluded: [bigint, bigint][]; overview: [bigint, bigint][] },
   /** The time span of the rows each table pane shows, by pane: a shaded band on the charts. */
   bands: {} as Record<number, [bigint, bigint]>,
+  /** The table pane last scrolled: its band shows when no table pane is selected (one band at a time; owner, Dec 3). */
+  bandLast: null as number | null,
   /** A table's Apply to charts is on: how many rows it leaves out, and the pane that holds it. */
   filtered: null as null | { rows: number; pane: number },
   /** Both cursors are placed; any is. */

@@ -1232,11 +1232,21 @@ function glideHatch(): void {
   scheduleDraw();
 }
 
+/** The table pane whose rows the charts' band shows: one band, from one table: the selected table pane's, else the one
+ *  last scrolled (owner, Dec 3: two tables drew two unlabelled bands). */
+function bandOwner(): number | null {
+  if (ui.bands[stack.sel]) return stack.sel;
+  if (ui.bandLast != null && ui.bands[ui.bandLast]) return ui.bandLast;
+  const first = Object.keys(ui.bands)[0];
+  return first == null ? null : Number(first);
+}
+
 /** A table filter's matches (a light shade and a tick along the top) and the rows Apply to charts leaves out (a veil
  * and hatching along the bottom). */
 function drawMarks(ctx: CanvasRenderingContext2D, r: Rect, tk: Record<string, string>): void {
   const m = ui.marks;
-  const bands = Object.values(ui.bands);
+  const own = bandOwner();
+  const bands = own != null ? [ui.bands[own]] : [];
   if (!m && !bands.length) return;
   const span = Number(state.t1 - state.t0);
   if (span <= 0) return;
@@ -7038,6 +7048,8 @@ export const gateApi = {
   dashes: () => state.layers.map((l) => (l ? [...l.traces.values()].map((t) => [t.gl.dashes.length, t.gl.runs.length]) : null)),
   /** The marks the charts draw: matches and rows left out. */
   bands: () => Object.entries(ui.bands).map(([i, [a, b]]) => [Number(i), String(a), String(b)]),
+  /** The pane whose band the charts draw (null: none). */
+  bandOwner: () => bandOwner(),
   marks: () => (ui.marks ? { pane: ui.marks.pane, hits: ui.marks.hits.length, excluded: ui.marks.excluded.length, overview: ui.marks.overview.length } : null),
   /** How many events each pane drew last. */
   eventsDrawn: () => [...evDrawn],
