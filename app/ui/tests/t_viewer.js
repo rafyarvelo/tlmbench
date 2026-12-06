@@ -131,7 +131,8 @@ try {
   writeFileSync(join(work, 'light.json'), JSON.stringify({ schema: 1, name: 'Light', panes: [{ channels: ['rpm'], view: 'chart' }, { channels: ['temp'], view: 'table' }] }));
   const light = join(work, 'light');
   const rl = spawnSync(CLI, ['export', 'html', csv, '--layout', join(work, 'light.json'), '--mode', 'light', '--cache', join(work, 'cache'), '--out', light, '--viewer', VIEWER], { encoding: 'utf8' });
-  check('Light writes the chart-only channel as a pyramid alone', rl.status === 0 && !existsSync(join(light, 'data/f0/c0.0.bin')) && existsSync(join(light, 'data/f0/c1.0.bin')), rl.stderr);
+  // files are named by the recording's channel number: the CSV's time column is channel 0, rpm 1, temp 2
+  check('Light writes the chart-only channel as a pyramid alone', rl.status === 0 && !existsSync(join(light, 'data/f0/c1.0.bin')) && existsSync(join(light, 'data/f0/c2.0.bin')), rl.stderr);
   site = light;
   const q = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errs2 = [];
@@ -331,7 +332,7 @@ try {
   // a damaged chunk is an error, never data
   const bad1 = join(work, 'damaged');
   spawnSync(CLI, ['export', 'html', csv, '--layout', join(work, 'layout.json'), '--cache', join(work, 'cache'), '--out', bad1, '--viewer', VIEWER], { encoding: 'utf8' });
-  const chunk = join(bad1, 'data/f0/c0.0.bin');
+  const chunk = join(bad1, 'data/f0/c1.0.bin');
   const buf = readFileSync(chunk);
   buf[buf.length >> 1] ^= 0xff;
   writeFileSync(chunk, buf);
