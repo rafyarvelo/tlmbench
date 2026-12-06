@@ -74,6 +74,11 @@ try {
   check('and has no Export button (nothing is exported from an export)', !(await p.$('#b-export')));
   check('Explorer lists the exported channels, with the layout\'s panes', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 2 && /pane 2/.test(document.querySelector('#explorer .tree')?.textContent ?? '')), await p.$$eval('#explorer .tree .row', (r) => r.map((x) => x.className)));
   check('nothing edits: no new tab, no layouts, no live, no start page', !(await p.$('#wsTabNew')) && !(await p.$('[data-rail="layouts"]')) && !(await p.$('[data-rail="live"]')) && !(await p.$('#b-start')));
+  // no Close, as there is no Open (owner, Dec 3: closing its file left nothing but Undo)
+  check('nothing closes its file: no × on the tab, none in Explorer\'s open files', !(await p.$('#wsTabs .wstab .tx')) && !(await p.$('#closeAll')) && !(await p.$('#openFiles .ofx')));
+  await p.click('#wsTabs .wstab', { button: 'right' });
+  check('...nor in the tab\'s menu', await until(() => !!document.querySelector('#tmName')) && !(await p.$('#tmClose')) && !(await p.$$eval('.menu .mi .nm', (n) => n.some((x) => /^Close/.test(x.textContent)))));
+  await p.keyboard.press('Escape');
   check('the tab shows its name from the start, never cut at the left (D-ui-41)', await p.evaluate(() => { const st = document.querySelector('#wsTabs').getBoundingClientRect(); const nm = document.querySelector('#wsTabs [aria-selected=true] .nm').getBoundingClientRect(); return nm.left >= st.left - 1; }));
   check('a viewer cannot make exports: Export data and Export to HTML are not in its menu (cut from the build, not disabled)', await (async () => {
     await p.click('#b-more');

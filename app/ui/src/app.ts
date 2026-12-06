@@ -5060,6 +5060,7 @@ async function compareRuns(a: string, b: string): Promise<void> {
 }
 
 async function closeSlot(slot: number): Promise<void> {
+  if (ui.viewer) return;
   const f = state.file;
   const ms = f?.members;
   if (!f || !ms || ms.length < 2 || slot < 1 || slot > ms.length) return;
@@ -6400,7 +6401,7 @@ const ENABLED: Record<string, () => boolean> = {
   exportData: () => !!state.file && !ui.viewer,
   exportHtml: () => !!state.file && !ui.viewer,
   saveImage: () => !!state.file && stack.panes.length > 0,
-  closeTab: () => tabs.active >= 0,
+  closeTab: () => tabs.active >= 0 && !ui.viewer,
   undo: () => true,
   clearCursors: () => ui.anyCursor,
   back: () => ui.canBack,
@@ -6611,10 +6612,12 @@ Object.assign(actions, {
   alignPair,
   alignPairs,
   setPrefix,
-  closeFile: () => void closeAll(),
+  // an export's viewer offers no Close, as it offers no Open: closing its file left nothing but Undo (owner, Dec 3)
+  closeFile: () => void (ui.viewer || closeAll()),
   showTab: (key: number) => void showTab(key),
   closeTab: (key: number) =>
     void (async () => {
+      if (ui.viewer) return;
       const t = tabs.list.find((x) => x.key === key);
       await closeTab(key);
       if (t && !t.ws && !t.live) note(`Closed ${t.name}.`, () => void openPath(t.path));
@@ -6625,6 +6628,7 @@ Object.assign(actions, {
   revealPath: (path: string) => void invoke('reveal_path', { path }).catch((e) => note(`Couldn't show ${nameOf(path)}: ${e}`)),
   closePath: (path: string) =>
     void (async () => {
+      if (ui.viewer) return;
       for (const t of tabs.list.filter((t) => t.path === path)) await closeTab(t.key);
     })(),
   resetSession: () =>

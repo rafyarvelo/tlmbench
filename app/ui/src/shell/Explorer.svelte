@@ -486,8 +486,8 @@
     // the OS opens the file with its default app (to look at the raw data; owner, v1): the app asks, it runs nothing itself
     { label: 'Open with its default app', data: { fm: 'system' }, run: () => actions.openWithSystem(path) },
     ...(canReveal ? [{ label: SHOW_FOLDER, data: { fm: 'reveal' }, run: () => actions.revealPath(path) }] : []),
-    { label: 'Close this file', data: { fm: 'close' }, disabled: !inTab(path), run: () => (slotOf(path) && !ui.slots.every((x) => x.path === path) ? actions.closeSlot(slotOf(path)!.slot) : actions.closePath(path)) },
-    { label: 'Close all files', data: { fm: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile },
+    ...(ui.viewer ? [] : [{ label: 'Close this file', data: { fm: 'close' }, disabled: !inTab(path), run: () => (slotOf(path) && !ui.slots.every((x) => x.path === path) ? actions.closeSlot(slotOf(path)!.slot) : actions.closePath(path)) },
+    { label: 'Close all files', data: { fm: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile }]),
   ];
   /** A browser tab has one file per tab: no layouts, Compare, Add to tab, primary or alignment there (they come after v1). */
   const AFTER_V1 = ['withlayout', 'compare', 'add', 'primary', 'align'];
@@ -544,16 +544,16 @@
     <div class="exopen">
       <div class="exoh">
         <span>Open · {openFiles.length}</span><span class="spacer"></span>
-        <button class="linkbtn" id="closeAll" onclick={actions.closeFile}>Close all</button>
+        {#if !ui.viewer}<button class="linkbtn" id="closeAll" onclick={actions.closeFile}>Close all</button>{/if}
       </div>
       <div class="exol" id="openFiles">
         {#each openFiles as f (f.path)}
           <span class="ofile" class:on={f.front} data-tip={f.path}>
-            <button class="ofnm" onclick={() => actions.showTab(f.tab.key)}>{f.name}</button><button
+            <button class="ofnm" onclick={() => actions.showTab(f.tab.key)}>{f.name}</button>{#if !ui.viewer}<button
               class="ofx"
               aria-label="Close {f.name}"
               onclick={() => ((slotOf(f.path)?.slot ?? 1) > 1 ? actions.closeSlot(slotOf(f.path)!.slot) : actions.closePath(f.path))}>{@html ICON.close}</button
-            >
+            >{/if}
           </span>
         {/each}
       </div>
@@ -657,7 +657,7 @@
       { label: 'Collapse all folders', data: { ex: 'collapse' }, disabled: !ui.folder, run: collapseAll },
       { sep: true },
       { label: 'Remove the folder from Explorer', data: { ex: 'remove' }, disabled: !ui.folder, run: () => (setSetting('folder', ''), (ui.folder = null)) },
-      { label: 'Close all files', data: { ex: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile },
+      ...(ui.viewer ? [] : [{ label: 'Close all files', data: { ex: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile }]),
     ]}
   />
 {/if}
@@ -772,7 +772,7 @@
     {#if sl.slot === 1}<span class="meta" data-primary>primary</span>{:else}<span class="meta" data-asum>{sl.align.locked ? 'locked · ' : ''}{alignWord(sl)}</span>{/if}
     <span class="slotact">
       {#if sl.slot > 1}<button class="linkbtn" data-makeprimary data-tip="Make this file the primary: file 1 keeps plain channel names and defines time zero" onclick={(e) => (e.stopPropagation(), actions.makePrimary(sl.slot))}>Make primary</button>{/if}
-      <button class="ibtn" data-closeslot aria-label="Close {sl.name}" data-tip="Close this file" onclick={(e) => (e.stopPropagation(), actions.closeSlot(sl.slot))}>{@html ICON.close}</button>
+      {#if !ui.viewer}<button class="ibtn" data-closeslot aria-label="Close {sl.name}" data-tip="Close this file" onclick={(e) => (e.stopPropagation(), actions.closeSlot(sl.slot))}>{@html ICON.close}</button>{/if}
     </span>
   </div>
 {/snippet}

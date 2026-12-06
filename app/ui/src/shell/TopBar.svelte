@@ -200,9 +200,9 @@
         onclick={() => actions.showTab(t.key)}
         onkeydown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') (e.preventDefault(), actions.showTab(t.key));
-          else if (e.key === 'Delete') (e.preventDefault(), actions.closeTab(t.key));
+          else if (e.key === 'Delete' && !ui.viewer) (e.preventDefault(), actions.closeTab(t.key));
         }}
-        onauxclick={(e) => e.button === 1 && actions.closeTab(t.key)}
+        onauxclick={(e) => e.button === 1 && !ui.viewer && actions.closeTab(t.key)}
         oncontextmenu={(e) => (e.preventDefault(), openTabMenu(t.key, { at: { x: e.clientX, y: e.clientY } }))}
         ondragstart={() => (dragTab = i)}
         ondragover={(e) => dragTab != null && e.preventDefault()}
@@ -236,14 +236,14 @@
           }}
           onkeydown={() => {}}>{@html ICON.chevron}</span
         >
-        <span
-          class="tx"
-          role="button"
-          tabindex="-1"
-          aria-label="Close {t.name}"
-          onclick={(e) => (e.stopPropagation(), actions.closeTab(t.key))}
-          onkeydown={() => {}}>{@html ICON.close}</span
-        >
+        {#if !ui.viewer}<span
+            class="tx"
+            role="button"
+            tabindex="-1"
+            aria-label="Close {t.name}"
+            onclick={(e) => (e.stopPropagation(), actions.closeTab(t.key))}
+            onkeydown={() => {}}>{@html ICON.close}</span
+          >{/if}
       </div>
     {/each}
     {#each ui.opening as name, k (k)}
@@ -344,7 +344,7 @@
       {:else}
         {#if menuTab}
           {@const sharedBy = menuTab.shared ? ui.shared.find((v) => v.file === menuTab.shared)?.ws?.by : undefined}
-          <div class="tmhead"><b class="tmname" id="tmName">{menuTab.name}</b><button class="tmx" id="tmClose" aria-label="Close tab" data-tip="Close this tab" onclick={() => tabAct(actions.closeTab)}>{@html ICON.close}</button></div>
+          <div class="tmhead"><b class="tmname" id="tmName">{menuTab.name}</b>{#if !ui.viewer}<button class="tmx" id="tmClose" aria-label="Close tab" data-tip="Close this tab" onclick={() => tabAct(actions.closeTab)}>{@html ICON.close}</button>{/if}</div>
           <div class="tmstat" id="wsStatus">
             {#if menuTab.report}{@html ICON.checks}<span>The folder report of {menuTab.report}, kept with the set. Run again from the tab.</span>
             {:else if menuTab.live}<span class="dot live"></span><span>Live session. Its panes live with the tab.</span>
@@ -412,11 +412,13 @@
         <button class="mi" role="menuitem" data-ws="newwin" onclick={() => tabAct((k) => actions.moveToWindow(k))}><span class="nm">Move to new window</span></button>
         {/if}
         {#if menuTab?.live}<button class="mi" role="menuitem" data-ws="showwin" data-tip="The source keeps recording once and shows in both windows" onclick={() => tabAct((k) => actions.moveToWindow(k, true))}><span class="nm">Show in new window</span></button>{/if}
-        <button class="mi" role="menuitem" onclick={() => tabAct(actions.closeTab)}><span class="nm">Close tab</span></button>
-      <button class="mi" role="menuitem" disabled={tabs.list.length < 2} onclick={() => tabAct(actions.closeOtherTabs)}
-        ><span class="nm">Close other tabs</span></button
-      >
-      <button class="mi" role="menuitem" onclick={() => tabAct(() => actions.closeFile())}><span class="nm">Close all tabs</span></button>
+        {#if !ui.viewer}
+          <button class="mi" role="menuitem" onclick={() => tabAct(actions.closeTab)}><span class="nm">Close tab</span></button>
+          <button class="mi" role="menuitem" disabled={tabs.list.length < 2} onclick={() => tabAct(actions.closeOtherTabs)}
+            ><span class="nm">Close other tabs</span></button
+          >
+          <button class="mi" role="menuitem" onclick={() => tabAct(() => actions.closeFile())}><span class="nm">Close all tabs</span></button>
+        {/if}
       {/if}
     </Menu>
   {/if}
