@@ -3,7 +3,7 @@
      shared TOML text (the same one Share writes to .tlmbench/recipes/); Import… takes it back. -->
 <script lang="ts">
   import { ICON } from '../icons';
-  import { actions } from '../ui.svelte';
+  import { actions, ui } from '../ui.svelte';
   import { manager, recipes } from '../derive.svelte';
   import { cfg } from '../share.svelte';
   import { settings } from '../settings.svelte';
@@ -80,6 +80,7 @@
               <div class="act">
                 <label class="chk"><input type="checkbox" data-auto checked={r.automatic} onchange={(e) => actions.recipeAuto(r.name, e.currentTarget.checked)} />Any file with these channels</label>
                 <span class="spacer"></span>
+                {#if ui.file}<button class="linkbtn" data-tofile data-tip="Add it to the file in front" onclick={() => actions.recipeToFront(r.name)}>Add to this file</button>{/if}
                 <button class="linkbtn" data-edit onclick={() => (actions.recipesClose(), actions.recipeEdit(r.name))}>Edit</button>
                 <button class="linkbtn" data-pin aria-pressed={settings.pins.some((p) => p.kind === 'recipe' && p.name === r.name)} onclick={() => actions.togglePin('recipe', r.name)}>{settings.pins.some((p) => p.kind === 'recipe' && p.name === r.name) ? 'Unpin' : 'Pin to the top bar'}</button>
                 <button class="linkbtn" data-dup onclick={() => actions.recipeDuplicate(r.name)}>Duplicate</button>

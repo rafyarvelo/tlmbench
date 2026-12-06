@@ -62,9 +62,10 @@ run(
     await p.click('#wsTabNew');
     await until(() => !!document.querySelector('.addmenu [data-shopen="power.tlmview.json"]'));
     await p.click('.addmenu [data-shopen="power.tlmview.json"]');
-    check('opening it says which recipes you lack and offers to add them', await until(() => /plots a recipe you don't have: Power/.test(document.querySelector('#wsNote .txt')?.textContent ?? '')) && /Add recipe/.test(await p.$eval('#wsNote button.tbtn', (e) => e.textContent).catch(() => '')), await noteText());
+    check('opening it says which recipes you lack and offers to add them', await until(() => /plots a recipe this file doesn't have: Power/.test(document.querySelector('#wsNote .txt')?.textContent ?? '')) && /Add recipe/.test(await p.$eval('#wsNote button.tbtn', (e) => e.textContent).catch(() => '')), await noteText());
     await p.click('#wsNote button.tbtn');
     check('Add recipe puts it in the library', await until(() => window.__tlmFake.recipes.some((r) => r.name === 'Power' && r.expr === 'accel_x * accel_y' && !r.automatic)), await fake(() => window.__tlmFake.recipes));
+    check('...and on the file it is plotted from, so the view shows it (owner, Dec 3)', await until(() => [...document.querySelectorAll('#explorer .row.chan[data-derived] .nm')].some((x) => x.textContent === 'Power')) && (await settingsLS()).fileRecipes?.['/rec/flights/a.tlm']?.includes('Power'), (await settingsLS()).fileRecipes);
     await p.click('#wsTabs .wstab[data-tip="/rec/flights/a.tlm"]');
 
     // a recording that was renamed or moved: the shared events are filed under its old name, and one click updates them (D-cfg-04)

@@ -360,3 +360,12 @@ deleted at the release tag (R8).
   folder's / Show yours). Share… writes over the folder's file (in whichever `.tlmbench/` holds it) instead of adding one
   beside it, and your copy, now the same, goes. Closing the form with unsaved edits asks first. The design's
   descriptor-form text could add the precedence and the Share-over rule.
+- **Dec 5, derived channels in a tab of several files (owner F, Dec 3: lost on reopening).** A recipe made in a tab of
+  several files from one other file's channels only (`"speed·2" * 3.6`) is now that file's own: kept in its names
+  (`speed * 3.6`) and attached to its path, so it comes back when the file opens alone or in any tab; a recipe that reads
+  several files stays file 1's and is applied whenever the tab's files are all in (a session, Open together, a shared
+  view, the slot picker, Add to tab). The session keeps the other files of a layout tab too (Save as… on a tab of
+  several files lost them, and the layout then asked for "a file"); a file that's gone is named and the tab opens with
+  the rest. Share… of a view carries the recipes its panes plot, and opening one offers to add the ones you lack, each to
+  the file it's plotted from. The Recipes list has Add to this file (in a tab of several files: each file that has the
+  channels). For the design's derived-channels and shared-objects sections.

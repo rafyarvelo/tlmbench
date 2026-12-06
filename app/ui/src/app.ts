@@ -70,7 +70,7 @@ import { blankFor, checkSize, dsc, editing, fieldsEnd, type Frames, type Known, 
 import { filterExpr } from './filterrule';
 import { applyProfile, type Profile, fmtRate, imp, prefixFor, profileOf, type Inspected, makeJob, type Job, toProfile } from './imports.svelte';
 import { type ExportContext, exp, FORMATS, html, img } from './exports.svelte';
-import { derive, type DerivedInfo, manager, type SavedProfile, quoteName, type Recipe, recipes, TEMPLATES, TEMPLATES2 } from './derive.svelte';
+import { derive, type DerivedInfo, manager, type SavedProfile, exprNames, oneFileExpr, quoteName, type Recipe, recipes, TEMPLATES, TEMPLATES2 } from './derive.svelte';
 import { SvgContext, svg } from './svgctx';
 import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
@@ -2035,7 +2035,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
         throw new Error('it has no samples');
       }
       file = { id: o.id, info: o.info, first: BigInt(o.range[0]), last: BigInt(o.range[1]), derived: o.derived ?? [], missing: o.missing ?? [], adjustKey: JSON.stringify(adjustList()), eventChannels: o.event_channels ?? [] };
-      for (const k of o.skipped ?? []) note(`Recipe ${k.name} doesn't apply to ${nameOf(path)}: ${k.why}`);
+      for (const k of o.skipped ?? []) if (!readsOtherFiles(k.name)) note(`Recipe ${k.name} doesn't apply to ${nameOf(path)}: ${k.why}`);
       notes = (o.info.notes ?? []).map((n) => `${nameOf(path)}: ${n}`);
       building = o.status.state === 'built' ? null : { done: 0, total: o.info.samples, until: null };
       // progress that came before a reply still building (a small file is read by then) is where the build stands; a reply
@@ -2531,9 +2531,12 @@ function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
   }
   if (Object.keys(evf).length) session.events = evf;
   const groups: NonNullable<Session['groups']> = {};
-  for (const t of kept) {
-    const ms = t.ws ? undefined : fileOf(t.key)?.members;
-    if (ms && ms.length > 1) groups[t.path] = ms.slice(1).map((m) => ({ path: m.path, ...(m.part ? { part: m.part } : {}), ...alignSaved(m.align, m.knots) }));
+  // a file tab's first, then a layout tab's (Save as… on a tab of several files makes it one: its files came back without
+  // the others and the layout asked for a file; owner, Dec 3). A layout tab shows its path's file tab's file, so one
+  // entry a path serves both.
+  for (const t of [...kept.filter((x) => !x.ws), ...kept.filter((x) => x.ws)]) {
+    const ms = fileOf(t.key)?.members;
+    if (ms && ms.length > 1 && !groups[t.path]) groups[t.path] = ms.slice(1).map((m) => ({ path: m.path, ...(m.part ? { part: m.part } : {}), ...alignSaved(m.align, m.knots) }));
   }
   if (Object.keys(groups).length) session.groups = groups;
   session.at = Date.now();
@@ -2666,14 +2669,29 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
     };
     for (const f of files) {
       await openPath(f);
-      for (const m of s?.groups?.[f] ?? []) await addToTab(m.path, m, m.part);
+      const group = s?.groups?.[f] ?? [];
+      if (state.file?.info.path !== f) {
+        // the tab's first file is gone: say so by name, and offer the rest together
+        const rest = [...new Set(group.map((m) => m.path))];
+        if (rest.length) note(`${nameOf(f)} isn't where it was, so its tab of ${rest.length + 1} files didn't open.`, () => void openTogether(rest), rest.length === 1 ? `Open ${nameOf(rest[0])}` : 'Open the rest together');
+        continue;
+      }
+      const gone: string[] = [];
+      await addingFiles(async () => {
+        for (const m of group) {
+          await addToTab(m.path, m, m.part);
+          if (!membersOf(state.file!).some((x) => x.path === m.path && (x.part ?? null) === (m.part ?? null))) gone.push(tabName(m.path, m.part));
+        }
+      });
+      if (gone.length) note(`${gone.join(', ')} ${gone.length === 1 ? "isn't" : "aren't"} where ${gone.length === 1 ? 'it was' : 'they were'}: the tab opened with the other files.`);
       at(f);
     }
     if (ws?.some((w) => w.shared)) await loadShared().catch(() => {});
     for (const w of ws ?? []) {
       await openPath(w.path);
+      if (state.file?.info.path !== w.path) continue;
       if (w.shared) await openShared(w.shared);
-      else await openWs(w.name);
+      else await openWs(w.name, true);
       // back where it was among the tabs
       const k = tabs.list.findIndex((t) => t.ws === w.name && t.shared === w.shared);
       if (k >= 0 && k !== w.at) tabs.list.splice(w.at, 0, ...tabs.list.splice(k, 1));
@@ -2868,11 +2886,13 @@ function dropWs(name: string): void {
 }
 
 /** Opens layout `name` in a tab of its own on the file in front (or brings its tab forward). */
-async function openWs(name: string): Promise<void> {
+/** Opens layout `name` in a tab; `restoring`, a session's, on the files it has (no slot picker: a file that is gone was
+ *  named already, and the layout keeps every channel for when it is back). */
+async function openWs(name: string, restoring = false): Promise<void> {
   const open = tabs.list.find((t) => t.ws === name && !t.shared);
   if (open) return showTab(open.key);
   const ws = findWs(name);
-  if (ws) await openLayout(ws);
+  if (ws) await openLayout(ws, undefined, restoring);
 }
 
 /** The layout the slot picker is asking files for. */
@@ -2886,19 +2906,41 @@ function withRecipes(ws: Workspace): Workspace {
   return own.length ? { ...rest, recipes: own } : rest;
 }
 
-/** A shared layout plots recipes you don't have: offers to add them (D-cfg-07). Existing names are left as they are. */
+/** A shared layout plots recipes the tab's files don't have (D-cfg-07): offers, in one click, to add the ones you lack to
+ *  your library and each to the file the layout plots it from (`speed_kmh·2`: file 2), so the view opens with them
+ *  (owner, Dec 3). A recipe of yours by the same name is used as it is. */
 function offerRecipes(ws: Workspace): boolean {
-  const lack = (ws.recipes ?? []).filter((r) => !recipes.list.some((x) => x.name === r.name));
+  const f = state.file;
+  if (!f || !ws.recipes?.length) return false;
+  const ms = membersOf(f);
+  const shown = new Set(f.info.channels.map((c) => c.name));
+  const slots = new Map<string, Set<number>>();
+  const see = (n: string | undefined) => {
+    if (!n) return;
+    const m = /^(.*)·(\d+)$/.exec(n);
+    const [name, slot] = m ? [m[1], +m[2]] : [n, 1];
+    if (!shown.has(n) && slot <= ms.length) slots.set(name, (slots.get(name) ?? new Set()).add(slot));
+  };
+  for (const p of ws.panes) {
+    p.channels?.forEach(see);
+    see(p.x);
+    p.hide?.forEach(see);
+    Object.keys(p.widgets ?? {}).forEach(see);
+  }
+  const lack = ws.recipes.filter((r) => slots.has(r.name));
   if (!lack.length) return false;
   const list = lack.slice(0, 3).map((r) => r.name).join(', ') + (lack.length > 3 ? ', …' : '');
   note(
-    `"${ws.name}" plots ${lack.length === 1 ? 'a recipe' : `${lack.length} recipes`} you don't have: ${list}.`,
+    `"${ws.name}" plots ${lack.length === 1 ? 'a recipe' : `${lack.length} recipes`} ${ms.length > 1 ? 'these files' : 'this file'} ${lack.length === 1 ? "doesn't" : "don't"} have: ${list}.`,
     () => {
       void (async () => {
-        for (const r of lack) await invoke('recipe_save', { recipe: { ...r, automatic: false }, replacing: null });
+        for (const r of lack) if (!recipes.list.some((x) => x.name === r.name)) await invoke('recipe_save', { recipe: { ...r, automatic: false }, replacing: null });
+        const att = { ...settings.fileRecipes };
+        for (const r of lack) for (const k of slots.get(r.name)!) att[ms[k - 1].path] = dedupe([...(att[ms[k - 1].path] ?? []), r.name]);
+        setSetting('fileRecipes', att);
         await refreshRecipes();
         await reapplyAll();
-        note(`Added ${lack.length === 1 ? lack[0].name : `${lack.length} recipes`}. Add ${lack.length === 1 ? 'it' : 'them'} to a file from Derive….`, undefined);
+        note(`Added ${lack.length === 1 ? lack[0].name : `${lack.length} recipes`}.`);
       })();
     },
     lack.length === 1 ? 'Add recipe' : 'Add recipes',
@@ -2980,10 +3022,12 @@ async function openShared(file: string): Promise<void> {
     if (state.file?.info.path !== path) return;
   }
   // the other files join the primary's timeline with the alignment the view was shared with
-  for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
-    const s = sep(settings.folder);
-    await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! });
-  }
+  await addingFiles(async () => {
+    for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
+      const s = sep(settings.folder);
+      await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! });
+    }
+  });
   await openLayout(ws, file);
 }
 
@@ -3003,7 +3047,8 @@ function sharedView(name: string): Workspace | string {
     slot: i + 1,
     ...(i > 0 && m.align ? { align: alignSaved(m.align, m.knots) } : {}),
   }));
-  return { ...wsOfTab(name), files, view: [secs(state.t0), secs(state.t1)] };
+  // the recipes its panes plot go with it (owner, Dec 3: a view of several files with derived channels lost them)
+  return withRecipes({ ...wsOfTab(name), files, view: [secs(state.t0), secs(state.t1)] });
 }
 
 /** Share…: writes tab `key`'s layout to the folder's `.tlmbench/views/`; a folder that can't be written offers
@@ -4786,7 +4831,38 @@ function closeMembers(file: OpenFile): void {
 /** Whether two files' own times overlap: logged on one clock, most likely. */
 const overlaps = (a: [bigint, bigint], b: [bigint, bigint]) => a[0] <= b[1] && b[0] <= a[1];
 
+/** Files joining a tab one after another (a session, Open together, a shared view): the tab's recipes are applied once,
+ *  when they are all in. */
+let addingBatch = 0;
+async function addingFiles(add: () => Promise<void>): Promise<void> {
+  addingBatch++;
+  try {
+    await add();
+  } finally {
+    addingBatch--;
+  }
+  if (!addingBatch) await groupRecipes();
+}
+
+/** The tab in front's file 1 has recipes that read the other files (`"speed·2" - speed`), which it can't have alone:
+ *  once its files are in, the group applies them (owner, Dec 3: a reopened tab of two files lost its derived channels). */
+async function groupRecipes(): Promise<void> {
+  const f = state.file;
+  const prim = f?.members?.[0];
+  if (!f || !prim || f.members!.length < 2) return;
+  const lacks = wantedRecipes(prim.path, prim.derived).some((n) => !prim.derived.some((d) => d.name === n));
+  if (lacks) await reapply(f);
+}
+
+/** Whether recipe `name` reads another file of a tab (`"speed·2"`): opened alone, a file doesn't say it can't have it. */
+const readsOtherFiles = (name: string) => exprNames(recipes.list.find((r) => r.name === name)?.expr ?? '').some((t) => /·\d+(\||$)/.test(t.name));
+
 async function addToTab(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<void> {
+  await addToTabNow(path, saved, part);
+  if (!addingBatch) await groupRecipes();
+}
+
+async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<void> {
   const f = state.file;
   if (!f || live.on) return void note('Files join a live tab as sources: use + Add source on its strip.');
   const have = membersOf(f);
@@ -4870,7 +4946,9 @@ async function openTogether(paths: string[]): Promise<void> {
     await openPath(first);
     const t = tabs.list.find((x) => x.path === first && !x.ws && !x.live);
     if (t) await showTab(t.key);
-    for (const p of rest) await addToTab(p);
+    await addingFiles(async () => {
+      for (const p of rest) await addToTab(p);
+    });
     const f = state.file;
     if (!fresh || !f?.members || f.members.length < 2) {
       // a single file (the others didn't open): its own layout after all
@@ -5158,6 +5236,13 @@ async function deriveSubmit(): Promise<void> {
     decimals: derive.decimals,
     automatic: derive.scope === 'auto' ? true : derive.scope === 'keep' ? (old?.automatic ?? false) : false,
   };
+  // in a tab of several files, a new recipe that reads one other file's channels only is that file's own: kept in its
+  // names, for its path, so it comes back when the file opens alone or in another tab (owner, Dec 3: it was kept for
+  // file 1 as `"speed·2" * 3.6`, which nothing could apply again)
+  const own = !editingName && f.members && f.members.length > 1 ? oneFileExpr(recipe.expr, prefixesOf(f), (k, n) => !!f.members![k - 1]?.info.channels.some((c) => c.name === n)) : null;
+  const ownM = own ? f.members![own.slot - 1] : null;
+  if (own) recipe.expr = own.expr;
+  const target = ownM?.path ?? f.info.path;
   try {
     await invoke('recipe_save', { recipe, replacing: editingName });
     // a rename: files that had the recipe keep it under its new name
@@ -5168,12 +5253,12 @@ async function deriveSubmit(): Promise<void> {
     }
     if (!editingName && derive.scope === 'profile') {
       // the files open with this header get it as this one does; reapplyAll below computes it for each
-      const reach = await recipeToProfile(f.info.path, name);
+      const reach = await recipeToProfile(target, name);
       setSetting('fileRecipes', { ...settings.fileRecipes, ...Object.fromEntries(reach.map((p) => [p, dedupe([...(settings.fileRecipes[p] ?? []), name])])) });
     }
-    if (!editingName && derive.scope === 'file') setSetting('fileRecipes', { ...settings.fileRecipes, [f.info.path]: dedupe([...(settings.fileRecipes[f.info.path] ?? []), name]) });
+    if (!editingName && derive.scope === 'file') setSetting('fileRecipes', { ...settings.fileRecipes, [target]: dedupe([...(settings.fileRecipes[target] ?? []), name]) });
     // an automatic recipe on a file that had left it out comes back
-    if (recipe.automatic && settings.fileRecipesOff[f.info.path]?.includes(name)) setSetting('fileRecipesOff', { ...settings.fileRecipesOff, [f.info.path]: settings.fileRecipesOff[f.info.path].filter((n) => n !== name) });
+    if (recipe.automatic && settings.fileRecipesOff[target]?.includes(name)) setSetting('fileRecipesOff', { ...settings.fileRecipesOff, [target]: settings.fileRecipesOff[target].filter((n) => n !== name) });
     await refreshRecipes();
     derive.open = false;
     renamed = editingName && editingName !== name ? { [editingName]: name } : {};
@@ -5183,7 +5268,8 @@ async function deriveSubmit(): Promise<void> {
       renamed = {};
     }
     if (!editingName) {
-      const ch = f.info.channels.findIndex((c, i) => c.name === name && f.derived.some((d) => d.channel === i));
+      const shown = own ? `${name}·${own.slot}` : name;
+      const ch = f.info.channels.findIndex((c, i) => c.name === shown && f.derived.some((d) => d.channel === i));
       if (ch >= 0) addChannels([ch]);
     }
   } catch (e) {
@@ -5191,6 +5277,29 @@ async function deriveSubmit(): Promise<void> {
   } finally {
     derive.busy = false;
   }
+}
+
+/** Add to this file (a pinned recipe, the Recipes list): recipe `name` on the file in front; in a tab of several files,
+ *  on each file that has every channel it reads (file 1 when none has, as a recipe reading several files is file 1's). */
+async function recipeToFront(name: string): Promise<void> {
+  const f = state.file;
+  if (!f) return void note('Open a recording first: a recipe is added to the file in front.');
+  const r = recipes.list.find((x) => x.name === name);
+  const ms = membersOf(f);
+  const reads = exprNames(r?.expr ?? '');
+  const fits = (m: (typeof ms)[number]) => reads.every((t) => t.name.split('|').some((a) => m.info.channels.some((c) => c.name === a)));
+  const to = ms.length > 1 ? ms.filter((m) => reads.length && fits(m)).map((m) => m.path) : [];
+  const paths = to.length ? [...new Set(to)] : [ms[0]?.path ?? f.info.path];
+  const att = { ...settings.fileRecipes };
+  const off = { ...settings.fileRecipesOff };
+  for (const p of paths) {
+    att[p] = dedupe([...(att[p] ?? []), name]);
+    if (off[p]?.includes(name)) off[p] = off[p].filter((n) => n !== name);
+  }
+  setSetting('fileRecipes', att);
+  setSetting('fileRecipesOff', off);
+  await reapplyAll();
+  note(`Added ${name} to ${paths.map(nameOf).join(' and ')}.`);
 }
 
 /** Takes a derived channel off this file (an attached recipe is detached; an automatic one is left out) or deletes its recipe; Undo puts it back. */
@@ -6456,7 +6565,9 @@ Object.assign(actions, {
       pendingLayout = null;
       if (!sp || !pend) return;
       // the chosen files join in slot order (a gap can't be skipped: later ones take the next number and the layout's names for them stay out)
-      for (const k of sp.need) if (sp.pick[k]) await addToTab(sp.pick[k]);
+      await addingFiles(async () => {
+        for (const k of sp.need) if (sp.pick[k]) await addToTab(sp.pick[k]);
+      });
       await openLayout(pend.ws, pend.shared, true);
     })(),
   openTogether: (ps: string[]) => void openTogether(ps),
@@ -6620,13 +6731,9 @@ Object.assign(actions, {
       const open = tabs.list.find((t) => t.ws === name && !t.shared);
       return void (open ? showTab(open.key) : openWs(name));
     }
-    const f = state.file;
-    if (!f) return void note('Open a recording first: a recipe is added to the file in front.');
-    const path = f.info.path;
-    setSetting('fileRecipes', { ...settings.fileRecipes, [path]: [...new Set([...(settings.fileRecipes[path] ?? []), name])] });
-    if (settings.fileRecipesOff[path]?.includes(name)) setSetting('fileRecipesOff', { ...settings.fileRecipesOff, [path]: settings.fileRecipesOff[path].filter((n) => n !== name) });
-    void reapplyAll().then(() => note(`Added ${name} to ${nameOf(path)}.`));
+    void recipeToFront(name);
   },
+  recipeToFront: (name: string) => void recipeToFront(name),
   newWs,
   loadShared: () => void loadShared().catch((e) => note(`Couldn't read the folder's shared views: ${e}`)),
   openShared: (file: string) => void openShared(file),
@@ -6837,6 +6944,9 @@ export const gateApi = {
   sharedConfig: () => ({ dir: cfg.dir, categories: JSON.parse(JSON.stringify(cfg.categories)), widgets: cfg.widgets.map((w) => ({ id: w.id, name: w.name, svg: !!w.svg, code: !!w.code })) }),
   /** Adds a file to the tab in front, on its timeline (what the import dialog's "This tab" does). */
   addToTab: (path: string) => addToTab(path),
+  /** Save as… on the tab in front, and the view Share… would write for it (its files, panes and recipes). */
+  saveAs: (name: string) => saveAs(tabs.active, name),
+  sharedView: (name: string) => JSON.parse(JSON.stringify(sharedView(name))),
   /** Replaces the panes of the tab in front (channel numbers each) and selects the first. */
   setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; beside?: boolean; under?: boolean }[]) => {
     stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}) }));

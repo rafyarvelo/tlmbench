@@ -264,6 +264,7 @@ export const actions = {
   recipesClose: () => {},
   recipeEdit: (_name: string) => {},
   recipeDuplicate: (_name: string) => {},
+  recipeToFront: (_name: string) => {},
   recipeDelete: (_name: string) => {},
   recipeAuto: (_name: string, _on: boolean) => {},
   recipesExport: () => {},

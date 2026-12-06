@@ -98,3 +98,76 @@ export interface SavedProfile {
   profile: import('./imports.svelte').Profile;
 }
 export const manager = $state({ open: false, tab: 'recipes' as 'recipes' | 'profiles', panel: '' as '' | 'export' | 'import', text: '', error: '', profiles: [] as SavedProfile[] });
+
+/** The channel names an expression reads, in order, each with where it is written (`at`..`end`) and whether it is in
+ *  quotes; a quoted `"Close|Adj Close"` is one name of alternatives. Follows the core's lexer (`crates/expr/src/lex.rs`):
+ *  numbers (with a unit, `5s`), single-quoted value labels and calls are not names, nor are `pi` and `e`. */
+export function exprNames(expr: string): { name: string; at: number; end: number }[] {
+  const out: { name: string; at: number; end: number }[] = [];
+  const c = expr;
+  let i = 0;
+  while (i < c.length) {
+    const ch = c[i];
+    if (/\d/.test(ch) || (ch === '.' && /\d/.test(c[i + 1] ?? ''))) {
+      i++;
+      while (i < c.length && /[\d.]/.test(c[i])) i++;
+      if (/[eE]/.test(c[i] ?? '') && /[\d+-]/.test(c[i + 1] ?? '')) {
+        i += 2;
+        while (i < c.length && /\d/.test(c[i])) i++;
+      }
+      while (i < c.length && /[A-Za-z]/.test(c[i])) i++; // a unit: 5s, 30d, 2ms
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const j = c.indexOf(ch, i + 1);
+      if (j < 0) break;
+      if (ch !== "'") out.push({ name: c.slice(i + 1, j), at: i, end: j + 1 });
+      i = j + 1;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      const at = i;
+      while (i < c.length && /[A-Za-z0-9_.]/.test(c[i])) i++;
+      const name = c.slice(at, i);
+      const call = c.slice(i).trimStart().startsWith('(');
+      if (!call && name !== 'pi' && name !== 'e') out.push({ name, at, end: i });
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+/** An expression made in a tab of several files that reads one file's channels only, as that file's own recipe: which
+ *  file (its slot, 2 or more) and the expression in its own names (`"speed·2" * 3.6` → `speed * 3.6`). `prefixes` are
+ *  each file's short names in slot order (`"MS Close"` is file 2's Close), `has(slot, name)` whether a file has a
+ *  channel. Null when it reads file 1's channels, several files', or none. */
+export function oneFileExpr(expr: string, prefixes: string[], has: (slot: number, name: string) => boolean): { slot: number; expr: string } | null {
+  const names = exprNames(expr);
+  if (!names.length) return null;
+  const local = (n: string): { slot: number; name: string } => {
+    const m = /^(.*)·(\d+)$/.exec(n);
+    if (m && +m[2] >= 2) return { slot: +m[2], name: m[1] };
+    for (let k = 2; k <= prefixes.length; k++) {
+      const p = prefixes[k - 1];
+      if (p && n.startsWith(`${p} `) && has(k, n.slice(p.length + 1))) return { slot: k, name: n.slice(p.length + 1) };
+    }
+    return { slot: 1, name: n };
+  };
+  let slot = 0;
+  const parts = names.map((t) => {
+    const alts = t.name.split('|').map(local);
+    for (const a of alts) {
+      if (slot && a.slot !== slot) slot = -1;
+      else if (!slot) slot = a.slot;
+    }
+    return alts.map((a) => a.name).join('|');
+  });
+  if (slot < 2) return null;
+  let out = expr;
+  for (let k = names.length - 1; k >= 0; k--) {
+    const p = parts[k];
+    out = out.slice(0, names[k].at) + (p.includes('|') ? `"${p}"` : quoteName(p)) + out.slice(names[k].end);
+  }
+  return { slot, expr: out };
+}
