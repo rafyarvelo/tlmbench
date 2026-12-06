@@ -39,6 +39,9 @@ type Setter = Box<dyn Fn(bool, bool) + Send + Sync>;
 #[derive(Default)]
 pub struct MenuState(Mutex<HashMap<String, Setter>>);
 
+/// File › Exit on Windows and Linux.
+const QUIT: &str = "app-quit";
+
 const ORDER: [&str; 6] = ["File", "Edit", "View", "Pane", "Window", "Help"];
 
 /// The menu names in `entries` that the bar has no place for (their items would be dropped).
@@ -115,6 +118,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, entries: &[Entry]) -> Result<(Menu<
         if name == "File" {
             sub.append(&PredefinedMenuItem::separator(app).map_err(err)?).map_err(err)?;
             sub.append(&PredefinedMenuItem::close_window(app, None).map_err(err)?).map_err(err)?;
+            // Windows and Linux have no app menu to quit from: closing the windows one by one forgets each, so the
+            // next run opened one (owner, rc.5 Windows test plan 11.2). Exit quits with every window kept.
+            #[cfg(not(target_os = "macos"))]
+            sub.append(&MenuItem::with_id(app, QUIT, "Exit", true, Some("Ctrl+Q")).map_err(err)?).map_err(err)?;
         }
         if name == "Window" {
             sub.append(&PredefinedMenuItem::separator(app).map_err(err)?).map_err(err)?;
@@ -184,6 +191,10 @@ pub fn menu_state(updates: Vec<Update>, state: State<'_, MenuState>) -> Result<(
 
 /// A click: the command goes to the window in front (the first one if none says it is).
 pub fn clicked<R: Runtime>(app: &AppHandle<R>, id: &str) {
+    if id == QUIT {
+        // as the Mac's Quit: the windows stay listed in the settings and come back on the next run
+        return app.exit(0);
+    }
     let Some(state) = app.try_state::<MenuState>() else { return };
     if !state.0.lock().is_ok_and(|s| s.contains_key(id)) {
         return;
