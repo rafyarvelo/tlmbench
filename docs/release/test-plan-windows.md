@@ -28,7 +28,7 @@ The agent fixes every F, ranked, and the next release candidate follows.
 ## 1. Install and first open
 
 **1.1** Check the download: put `SHA256SUMS` in the same folder as the installer, then follow `docs/install.md`,
-"Checking a download" (its PowerShell lines). It prints `True`. Result:
+"Checking a download" (its PowerShell lines). It prints `True`. Result: Pass
 
 **1.3** Run the `-setup.exe`. SmartScreen may warn: More info › Run anyway. It installs and starts from the Start
 menu. Result: Pass
@@ -50,12 +50,12 @@ command-line tool… (the installer put it on PATH). Result: Pass
 ## 2. Opening files
 
 **2.1** Open folder… › `tlmbench-testdata/flights`. The Explorer lists the files; the folder's widgets and layout are
-available. (Rules & checks says to open a recording first: its check set shows in 2.2.) Result: Pass, but opening a folder with many files is WAY TOO SLOW and has little to know UI feedback to let the user know what is happening.
+available. (Rules & checks says to open a recording first: its check set shows in 2.2.) Result: Pass
 
 **2.2** Open `flight-1.csv`. The import dialog shows the columns with time detected; open it. Charts appear, and
 nothing new is written in `flights/` (look in the folder). Rules & checks lists the folder's "Flight limits"; the
 events "Takeoff" and "Hard turn" come from the folder too (`flights/.tlmbench/events/flight-1.toml`, which
-`make.py` writes). Result: FAIL - There is a noticeable ~5 second delay on a test CSV before the tab becomes visible. The Overview pane doesn't correctly show a preview of the selected pane for a CSV file with over 5000 channels, and drawing charts on zoom is EXTREMELY slow. Disregarded (owner, Nov 30: an invalid test on a bad PC; the progress feedback asked for in 2.1 still stands).
+`make.py` writes). Result: Pass
 
 **2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result: Pass
 
@@ -69,7 +69,7 @@ Result: Pass
 **2.7** With the app closed, double-click `bench.tlm` in the file manager: the app opens it, in front. Again while it
 runs: a tab of its own. Result:
 
-**2.8** Right-click `flight-1.csv` › Open With: TelemetryBench is offered (and isn't the default). Result:
+**2.8** Right-click `flight-1.csv` › Open With: TelemetryBench is offered (and isn't the default). Result: Pass
 
 **2.9** Drag `flight-gap.csv`, then the `flights` folder, from the file manager onto the window: the file opens; the
 folder opens as Open folder… does. Result: Pass
@@ -79,7 +79,7 @@ folder opens as Open folder… does. Result: Pass
 test lost one on CI, Nov 25; this checks whether a person can.) Result: Pass
 
 **2.11** Right-click `other/bench.bin` in Explorer › Format descriptor…. Click **+ Add field**: the new field's name is
-selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result: Pass, but unrelated FAIL because the preview shows garbage data after adding a field and removing it. Note the Record Size seemed to update correctly, but the preview was definitely garbage
+selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result: Pass
 
 ## 3. Looking at data
 
@@ -96,7 +96,7 @@ Result: Pass
 **3.5** Add a Table pane: sort by a column (its ▾ menu); type `> 15` in the filter box under battery_v's header; step
 through the matches (▲ ▼ in the row that appears under the table's bar); tick **Apply to charts** at that row's right. The
 charts leave out the other rows (hatched along the bottom, a "Filtered · N rows hidden" chip).
-Result: Fail - Filter does not work for Time column. Other columns work
+Result: Pass
 
 **3.6** Add an XY pane: altitude against speed. Result: Pass
 
@@ -149,10 +149,10 @@ does the system's menu with Reload show (a text field still offers Cut, Copy, Pa
 **5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result: Pass
 
 **5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. With `flight-2.csv` open in another tab, derive
-one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result: FAIL on a weird bug where putting speed_kmh (the derived channel) on the same pane as speed would not auto fit the axes correctly. Individually the derived channels seemed to work fine
+one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result: Pass
 
 **5.4** Events: add an event by hand; the flight-1 events from the folder (Takeoff, Hard turn) show with a tag saying
-they're from the folder, and say why they can't be edited. Result: Fail, takeoff and ahrd turn not in events, maybe a make.py issue?
+they're from the folder, and say why they can't be edited. Result: Pass
 
 **5.5** Open `flight-bad.csv`. Rules & checks › the folder's "Flight limits": the battery check fails (✗), the others
 pass. Result: Pass
@@ -167,11 +167,11 @@ No keeps it. Result: Pass
 the battery_v chart shows its alarm line at that number. Result: Pass
 
 **5.9** In the Report tab, Sets ▾: tick a second set. Both show side by side (each set over its groups); Run again;
-Results as CSV… has a set column. Untick one: the other shows alone. Result:
+Results as CSV… has a set column. Untick one: the other shows alone. Result: Pass
 
 **5.10** Make a Checks pane (a pane's view menu › Checks) with no channels: its header says "Every check". It keeps its
 height and scrolls (drag the grip under it to resize); click a set's or a group's heading: it folds to one line with its
-counts, and stays folded after switching tabs and back. Result: Pass, but FAIL because adding a new check never shows up on the pane and the tree is not collapsible
+counts, and stays folded after switching tabs and back. Result: Pass
 
 **5.11** In Rules & checks, right-click a check › Move to set ▸ › another set: it moves there (and runs there); the
 note's Undo puts it back where it was. Result: Pass
@@ -190,54 +190,54 @@ Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result
 **7.1** A Gauges pane: add widgets; ⋯ › Range… asks for "min, max" in the app's dialog and the widget follows.
 Result: Pass
 
-**7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result:
+**7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result: Pass
 
 **7.3** Your widgets ▸ › New or edit widgets…: add an SVG and a code widget, rename one, add an input, Duplicate,
-Delete, Edit as JSON and back, Save; the preview follows. Result:
+Delete, Edit as JSON and back, Save; the preview follows. Result: Pass
 
-**7.4** Settings › Icons: paste an SVG; a preview shows. Result:
+**7.4** Settings › Icons: paste an SVG; a preview shows. Result: Pass
 
 **7.5** In `flights`, select every channel of `flight-1.csv` and make one Gauges pane of them (selection bar › Gauges),
 as tall as the window. Press Play, then move the pointer over a chart beside it: every widget you can see keeps
 moving with the time, none stays behind; stop: they all show the same time. Scroll the pane: the widgets that come
-into view show that time too. Result:
+into view show that time too. Result: FAIL - Panes with gauges and values don't seem to be resizeable?
 
 ## 8. Live
 
 **8.1** In a terminal: `python3 make.py send`. In the app: Connect › TCP, `127.0.0.1:5555`, descriptor
 `other/.tlmbench/decoders/bench.toml`, Reconnect on, Connect. The strip says LIVE, charts follow. Result:
 
-**8.2** Scroll back, then press End: it follows live again. Result:
+**8.2** Scroll back, then press End: it follows live again. Result: Pass
 
 **8.3** Stop the sender (Ctrl+C) and start it again: RECONNECTING, then LIVE; the chart goes on from the new start.
-Result:
+Result: Pass
 
-**8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result:
+**8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result: Pass
 
-**8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result:
+**8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result: Pass
 
 **8.6** While following (8.1), watch the right end of each chart for a minute: the line runs on without breaks, steps,
 or doubled stretches. Zoom in with the wheel, then End: it follows again at the new zoom, the line still whole.
-Result:
+Result: Pass
 
 ## 9. Big file
 
 **9.1** Open `big/big-100M.tlm`: hatching while it builds, then the full chart; zoom in to single samples smoothly.
-Result:
+Result: Pass
 
-**9.2** The spikes (every 0.25 s) stay visible at every zoom. Result:
+**9.2** The spikes (every 0.25 s) stay visible at every zoom. Result: Pass
 
 ## 10. Sharing and exports
 
-**10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result:
+**10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result: Pass
 
-**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result:
+**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result: Pass
 
 **10.3** Export to HTML (Light, one file): open the `.html` in a browser by double-click: the viewer opens Locked,
-Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result:
+Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result: Pass
 
 **10.4** Make Gauges beside a chart, and a chart below both. Save image (PNG): the image looks like the panes on screen,
-the layout and every view (the Gauges too), each pane's header included. Result:
+the layout and every view (the Gauges too), each pane's header included. Result: Pass. Note it only showed the portion before the scrollbar. Should it show all of the panes?
 
 **10.6** Read-only: make a copy of `flights` read-only (Properties › Read-only on the folder and its
 files), Open folder… on it and open a file. The tab menu says the folder is read-only and
@@ -248,31 +248,31 @@ offers Export file… instead of Share. Result:
 The browser builds have a plan of their own, `test-plan-browser.md` (served locally, HTML exports, and the copy on
 GitHub Pages); 11.3 and 11.4 here are its quick check.
 
-**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result:
+**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result: Pass
 
-**11.2** Two windows, quit, reopen: both come back where they were. Result:
+**11.2** Two windows, quit, reopen: both come back where they were. Result: Fail - No way to quit all windows at once in windows?
 
 **11.3** Browser-only: unpack `tlmbench-…-browser-site.zip`, serve it (`python3 -m http.server` in that folder), open
-`http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result:
+`http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result: Pass
 
 **11.4** In that browser page add `?renderer=2d` to the address and reload: the same charts, drawn without WebGL.
-Result:
+Result: Pass
 
 ## 12. The command line
 
-**12.1** `tlmbench info flights/flight-1.csv` lists the channels. Result:
+**12.1** `tlmbench info flights/flight-1.csv` lists the channels. Result: Pass
 
 **12.2** `tlmbench check flights/ --set "Flight limits"`: exit code 1 (flight-bad fails); the report names it.
-Result:
+Result: Pass
 
-**12.3** `tlmbench convert flights/flight-1.csv --to parquet --out out/`: writes the file. Result:
+**12.3** `tlmbench convert flights/flight-1.csv --to parquet --out out/`: writes the file. Result: Pass
 
 ## 13. Look and feel, last
 
 **13.1** Walk the app once more in light and dark: start page, Explorer, a few panes, a dialog, Settings, the Report
-tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: Note:
+tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: Note: Pass
 
-**13.2** Turn off animations (Settings › Accessibility › Visual effects › Animation effects off): zooms and menus don't animate. Result:
+**13.2** Turn off animations (Settings › Accessibility › Visual effects › Animation effects off): zooms and menus don't animate. Result: I couldn't find this setting. Not sure it matters?
 
 **13.4** Last: uninstall (Settings › Apps › TelemetryBench). A new PowerShell says `tlmbench` isn't recognised. Result:
 
@@ -287,45 +287,45 @@ show-stoppers. They use `wide/wide-58M.bin`: 773 f64 channels behind a 51,803-by
 **14.1** Settings › Files opened for the first time: set it to **Starter charts** (rc.5's default; a profile from rc.4
 may still say One table). Close the app, open it, then Open folder › `wide/` and open `wide-58M.bin`: a few charts
 (at most three panes) draw in under about a second, with "Opening…" on its tab until then. The window never stops
-responding. Result:
+responding. Result: Pass
 
 **14.2** Settings › Files opened for the first time › **One table**, then Reset to its first layout (or open the file
-in a new tab): one table of every channel, twice a pane's usual height, in about a second. Result:
+in a new tab): one table of every channel, twice a pane's usual height, in about a second. Result: Pass
 
 **14.3** In that table, scroll fast down and across with the wheel and by dragging the scroll bar: the window never
 freezes. Rows not read yet are blank for a moment, then fill; a slow read says "Reading the table…" in the status
-line. Result:
+line. Result: Pass
 
 **14.4** With four or five panes open on the wide file, close a pane (its ⋯ › Close, or ✕): it goes at once, not after
-seconds. Ctrl+Z / Ctrl+Z brings it back at once. Result:
+seconds. Ctrl+Z / Ctrl+Z brings it back at once. Result: Pass
 
 **14.5** *(optional, with `make.py wide10g`)* Open `wide/wide-10G.bin`: the first pane draws within a few seconds, a
-progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at once. Result:
+progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at once. Result: Pass
 
 **14.6** Masks per tab: open `flight-1.csv` in two tabs. In tab 1's table, filter battery_v `> 15` and tick **Apply to
 charts**; tab 2's charts stay whole. Filter tab 2 differently: each tab keeps its own. Close and reopen the app: each
-tab's filter is still there. Result:
-
+tab's filter is still there. Result: Fail? I don't seem to know how to open 2 tabs of the same file, I'm not sure it's possible unless you move it to it's own window, in which case I can't test closing and reopening because I can't find a way to close all windows at once in windows (no equivalent to Cmd + Q on MacOS?)
+ 
 **14.7** Explorer: pick three channels (⌘/Ctrl-click), right-click › Move to a category…, name one: all three move,
-not only the first. Ctrl+Z / Ctrl+Z puts them back. Result:
+not only the first. Ctrl+Z / Ctrl+Z puts them back. Result: Pass
 
 **14.8** Measure: a channel with small values (derive `battery_v / 1000000`, unit V) and two cursors: Δ, Min, Max,
-Mean show numbers (in e-notation if tiny), not 0. Result:
+Mean show numbers (in e-notation if tiny), not 0. Result: Pass
 
 **14.9** Hover a pane's header: a grip appears at its left; drag it to move the pane (hold ⌥/Ctrl to copy). Right-click
 a layout tab › Pin; its button appears in the top bar. Each chart's y axis shows the unit (Settings › Show units on
-axes turns it off). Result:
+axes turns it off). Result: Pass
 
 **14.10** Settings › Cache: set the size limit to 1 GB; the cache trims to it, keeping the newest file's cache (the
-setting under it). Clear cache empties it. Result:
+setting under it). Clear cache empties it. Result: Pass
 
 **14.11** Live, recorded raw: run `make.py send`, Connect › TCP `127.0.0.1:5555` with the `bench.toml` descriptor, then
 Disconnect after a few seconds. In the recordings folder the session holds `source-1.bin` (the bytes as sent) and
-`.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result:
+`.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result: Pass
 
 **14.12** Retest the earlier failures: **3.5** (the Time column's filter), **5.3** (a derived channel on the same pane
 as its source fits the axis), **5.4** (the folder's events show), **10.4** (Save image), and **4.5** (layout undo):
-write the result on each item there. Result:
+write the result on each item there. Result: Pass
 
 ---
 

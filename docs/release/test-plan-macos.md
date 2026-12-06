@@ -270,13 +270,42 @@ Result:
 **13.1** Walk the app once more in light and dark: start page, Explorer, a few panes, a dialog, Settings, the Report
 tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: Note:
 
-**13.2** Turn on Reduce motion (System Settings › Accessibility › Display): zooms and menus don't animate. Result:
+**13.2** Turn on Reduce motion (System Settings › Accessibility › Display): zooms and menus don't animate. Result: Fail? I couldn't find the setting but I don't think it's actually needed in the app
 
 **13.3** *(for the manual, on a Mac)* Two screenshots the headless run can't take: the native menu bar with the View menu open
 (`docs/manual/15-keyboard-and-mouse.md`, now showing the ⋯ menu), and two real windows side by side with the time view
 linked (`docs/manual/13-windows.md`, now two page shots joined). Take them with `just app-shot` or ⇧⌘4 into
 `docs/images/manual/shortcuts-menu.png` and `windows-two.png`, same file as the manual's other shots (`flight-1.csv` from
-`tools/testdata/make.py`). Result:
+`tools/testdata/make.py`). Result: Failed with these errors:
+
+  running: cd "/Users/rafy/workspace/tlmbench/target/release/build/hdf5-metno-src-7bf69f601089deba/out/build" && CMAKE_PREFIX_PATH="/Users/rafy/Qt5.9.1/5.9.1/clang_64/lib/cmake:" LC_ALL="C" "cmake" "/Users/rafy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/hdf5-metno-src-0.10.4/ext/hdf5" "-B" "/Users/rafy/workspace/tlmbench/target/release/build/hdf5-metno-src-7bf69f601089deba/out/build" "-DCMAKE_OSX_ARCHITECTURES=arm64" "-DCMAKE_INSTALL_LIBDIR=lib" "-DHDF5_NO_PACKAGES=ON" "-DBUILD_SHARED_LIBS=OFF" "-DBUILD_TESTING=OFF" "-DHDF5_BUILD_TOOLS=OFF" "-DHDF5_BUILD_EXAMPLES=OFF" "-DHDF5_BUILD_JAVA=OFF" "-DHDF5_BUILD_FORTRAN=OFF" "-DHDF5_BUILD_CPP_LIB=OFF" "-DHDF5_BUILD_UTILS=OFF" "-DHDF5_ENABLE_PARALLEL=OFF" "-DHDF5_ENABLE_NONSTANDARD_FEATURES=OFF" "-DHDF5_ENABLE_DEPRECATED_SYMBOLS=OFF" "-DHDF5_ENABLE_THREADSAFE=OFF" "-DHDF5_ALLOW_UNSUPPORTED=OFF" "-DHDF5_BUILD_HL_LIB=OFF" "-DHDF5_ENABLE_NONSTANDARD_FEATURE_FLOAT16=OFF" "-DHDF5_ENABLE_SZIP_SUPPORT=OFF" "-DHDF5_ENABLE_ZLIB_SUPPORT=ON" "-DH5_ZLIB_HEADER=/Users/rafy/workspace/tlmbench/target/release/build/libz-sys-5b1f34f80e287e09/out/include/zlib.h" "-DZLIB_STATIC_LIBRARY=z" "-DTEST_LFS_WORKS_RUN=OFF" "-DH5_PRINTF_LL_TEST_RUN=OFF" "-DH5_PRINTF_LL_TEST_RUN__TRYRUN_OUTPUT=OFF" "-DH5_LDOUBLE_TO_LONG_SPECIAL_RUN=OFF" "-DH5_LDOUBLE_TO_LONG_SPECIAL_RUN__TRYRUN_OUTPUT=OFF" "-DH5_LONG_TO_LDOUBLE_SPECIAL_RUN=OFF" "-DH5_LONG_TO_LDOUBLE_SPECIAL_RUN__TRYRUN_OUTPUT=OFF" "-DH5_LDOUBLE_TO_LLONG_ACCURATE_RUN=OFF" "-DH5_LDOUBLE_TO_LLONG_ACCURATE_RUN__TRYRUN_OUTPUT=OFF" "-DH5_LLONG_TO_LDOUBLE_CORRECT_RUN=OFF" "-DH5_LLONG_TO_LDOUBLE_CORRECT_RUN__TRYRUN_OUTPUT=OFF" "-DH5_DISABLE_SOME_LDOUBLE_CONV_RUN=OFF" "-DH5_DISABLE_SOME_LDOUBLE_CONV_RUN__TRYRUN_OUTPUT=OFF" "-DH5_NO_ALIGNMENT_RESTRICTIONS_RUN=OFF" "-DH5_NO_ALIGNMENT_RESTRICTIONS_RUN__TRYRUN_OUTPUT=OFF" "-DCMAKE_INSTALL_PREFIX=/Users/rafy/workspace/tlmbench/target/release/build/hdf5-metno-src-7bf69f601089deba/out" "-DCMAKE_C_FLAGS= -ffunction-sections -fdata-sections -fPIC --target=arm64-apple-macosx -mmacosx-version-min=10.13 -w" "-DCMAKE_C_COMPILER=/usr/bin/clang" "-DCMAKE_CXX_FLAGS= -ffunction-sections -fdata-sections -fPIC --target=arm64-apple-macosx -mmacosx-version-min=10.13 -w" "-DCMAKE_CXX_COMPILER=/usr/bin/clang++" "-DCMAKE_ASM_FLAGS= -ffunction-sections -fdata-sections -fPIC --target=arm64-apple-macosx -mmacosx-version-min=10.13 -w" "-DCMAKE_ASM_COMPILER=/usr/bin/clang" "-DCMAKE_BUILD_TYPE=Release"
+  You have changed variables that require your cache to be deleted.
+  Configure will be re-run and you may have to reset some variables.
+  The following variables have changed:
+  CMAKE_C_COMPILER= /usr/bin/clang
+  CMAKE_C_COMPILER= /usr/bin/clang
+  CMAKE_C_COMPILER= /usr/bin/clang
+  CMAKE_C_COMPILER= /usr/bin/clang
+
+  CMake Error at hl/CMakeLists.txt:21 (add_subdirectory):
+    add_subdirectory given source "tools" which is not an existing directory.
+
+
+  CMake Error at hl/CMakeLists.txt:26 (add_subdirectory):
+    add_subdirectory given source "test" which is not an existing directory.
+
+
+
+  thread 'main' (38587070) panicked at /Users/rafy/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cmake-0.1.58/src/lib.rs:1132:5:
+
+  command did not execute successfully, got: exit status: 1
+
+  build script failed, must exit now
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: build failed, waiting for other jobs to finish...
+       Error failed to build app: failed to build app
+<unknown>:0: error: no such file or directory: 'tools/winid/winid.swift'
+error: recipe `app-shot` failed with exit code 1
 
 ## 14. New in rc.5: do these first
 
