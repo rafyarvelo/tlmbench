@@ -226,7 +226,7 @@ app-icons:
 app-shot file=(data / "gate/gate-100M.tlm") out="target/app-shot.png" wait="3":
     #!/usr/bin/env bash
     set -euo pipefail
-    cd app/src-tauri && cargo tauri build --no-bundle && cd ../..
+    (cd app/src-tauri && cargo tauri build --no-bundle)
     mkdir -p target && swiftc -O tools/winid/winid.swift -o target/winid
     target/release/tlmbench-app "{{file}}" > /dev/null 2>&1 & pid=$!
     trap 'kill $pid 2> /dev/null || true' EXIT
