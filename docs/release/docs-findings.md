@@ -20,17 +20,17 @@ app, for the owner:
 
 | Where | Finding | What was done |
 | --- | --- | --- |
-| `app/ui/src/shell/DeriveDialog.svelte:100` | **Files with this import profile** is offered only for `.csv`, `.tsv` and `.txt`, though HDF5 and MAT files have import profiles since rc.6. | Left; the manual says "CSV files only", as the app does. Owner to decide (a one-line regex). |
-| `app/ui/src/shell/RecipesDialog.svelte:37` | The Import profiles tab's hint says a profile is "what you decided for a CSV header". | Left: wording, owner to decide. |
-| `app/ui/src/shell/Settings.svelte:356` | Settings › Import profiles, empty: "A CSV's import settings are kept by its columns the first time it opens." | Left: wording, owner to decide. |
+| `app/ui/src/shell/DeriveDialog.svelte:100` | **Files with this import profile** is offered only for `.csv`, `.tsv` and `.txt`, though HDF5 and MAT files have import profiles since rc.6. | Fixed (owner, Dec 7): offered for HDF5 and MAT too; `t_import` checks it; the manual updated. |
+| `app/ui/src/shell/RecipesDialog.svelte:37` | The Import profiles tab's hint says a profile is "what you decided for a CSV header". | Fixed (owner, Dec 7): names HDF5 and MAT arrays too. |
+| `app/ui/src/shell/Settings.svelte:356` | Settings › Import profiles, empty: "A CSV's import settings are kept by its columns the first time it opens." | Fixed (owner, Dec 7). |
 | `cli/src/check.rs:36,43` | `check --set` said sets are "Looked for in --sets" (the option is `--sets-from`); `--sets-from-profile` said "each CSV file's". | Fixed (help text); `just reference` regenerated. |
-| `app/ui/src/browser-only.ts:492` | Browser-only mode doesn't read a folder's `channels.toml`, and has no import dialog (a file opens with the automatic choices). | The manual's browser chapter lists both under "After v1"; owner to confirm the classification. |
+| `app/ui/src/browser-only.ts:492` | Browser-only mode doesn't read a folder's `channels.toml`, and has no import dialog (a file opens with the automatic choices). | After v1 (owner, Dec 7): in the manual's browser chapter and `post-v1.md`. |
 | `CHANGELOG.md` | rc.6's One pane each (row, grid), the width grip, the table band and small numbers were missing. | Added under 1.0.0-rc.6 (the draft release's notes were made from the tag's copy: paste them in when publishing). |
 | `crates/live/src/raw.rs:1`, `crates/decode/src/profile.rs:1`, `crates/store/src/lib.rs:16` | Module docs said a fixed-width live stream keeps a `.tlm`, profiles are CSV-only and kept as JSON, and the cache cap is fixed at 20 GB. | Fixed (doc comments only). |
-| `crates/decode/fuzz` | No fuzz target for the pure-Rust MAT v5/v7 reader (`hdf::open_mat5`, `arrays.rs`), which parses untrusted files. | Left: recommend a `mat5` target. Owner to decide. |
-| `.github/workflows/release.yml:215` | The release smoke runs `tools/smoke.mjs` without `--manual`, so the bundled manual isn't checked, though the script can. | Left: recommend passing `--manual`. Owner to decide. |
-| `app/ui/tests/run.sh:6` | CI doesn't set `STRICT_SKIP`, so a UI test that skips in CI passes. | Left: owner to decide whether `ci-linux` sets it. |
-| `docs/developers/building-and-testing.md` (daemon) | Says `cargo build -p tlmbench-app`, against the "workspace-wide, not -p" rule in `repository.md`. | Left: owner to decide. |
-| `docs/browser-only.md`, `docs/exports.md` | Old notes now covered by manual chapters 18 and 12. | Fixed; recommend deleting them and repointing their links to the manual. Owner to decide. |
-| `docs/viewer-store.md` | A developer design note among user docs. | Fixed; recommend moving it to `docs/developers/`. Owner to decide. |
+| `crates/decode/fuzz` | No fuzz target for the pure-Rust MAT v5/v7 reader (`hdf::open_mat5`, `arrays.rs`), which parses untrusted files. | Fixed (owner, Dec 7): `mat5` target with three seeds; fuzz-smoke runs it. |
+| `.github/workflows/release.yml:215` | The release smoke runs `tools/smoke.mjs` without `--manual`, so the bundled manual isn't checked, though the script can. | Fixed (owner, Dec 7): every OS's smoke passes `--manual` (Linux finds the PDF under `/usr/lib`). |
+| `app/ui/tests/run.sh:6` | CI doesn't set `STRICT_SKIP`, so a UI test that skips in CI passes. | Fixed (owner, Dec 7): CI sets it, and `ci-linux` builds the app before the UI tests (six tests used to skip there). |
+| `docs/developers/building-and-testing.md` (daemon) | Says `cargo build -p tlmbench-app`, against the "workspace-wide, not -p" rule in `repository.md`. | Fixed (owner, Dec 7): `cargo build --workspace`. |
+| `docs/browser-only.md`, `docs/exports.md` | Old notes now covered by manual chapters 18 and 12. | Deleted (owner, Dec 7); links point to the manual. |
+| `docs/viewer-store.md` | A developer design note among user docs. | Moved to `docs/developers/viewer-store.md` (owner, Dec 7). |
 | `docs/developers/coverage.md` | Line ranges are as of Nov 29; rc.6's new code (HDF5/MAT, raw recorder, folder config) isn't measured. | Noted in the file; needs a fresh `cargo llvm-cov` run. |

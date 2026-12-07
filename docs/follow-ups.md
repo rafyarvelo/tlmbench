@@ -433,3 +433,8 @@ deleted at the release tag (R8).
   `tools/third_party.py`). The HDF5 library's BSD-3-Clause notice must ship with binaries that contain it. For the
   design's Distribution section.
 
+- **Dec 7, Derive's import-profile scope for HDF5 and MAT (owner, after the docs audit).** "Files with this import
+  profile" is offered for HDF5 and MAT files too, whose import profiles (since rc.6) are keyed by their array names; the
+  recipe goes into the profile as it does for a CSV header. For the design's Derived channels section. Also: the release
+  smoke checks the bundled manual on every OS, CI's UI tests run with STRICT_SKIP (the app is built first), and the MAT
+  v5/v7 reader has a fuzz target. Browser-only mode's import dialog and a folder's `channels.toml` there are after v1.

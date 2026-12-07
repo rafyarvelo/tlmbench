@@ -11,6 +11,7 @@ Using the app is in the [User Manual](../manual/README.md). What the product pro
 5. [Gates and measurements](gates.md): the performance and correctness gates and how each is judged.
    [Test coverage](coverage.md): how to measure it (Rust and the UI), where it stands, and what stays uncovered on purpose.
 6. [File formats](formats.md): `.tlm`, the cache, descriptors, `.tlmbench/`, exports, the wire protocol.
+   [What an HTML export holds](viewer-store.md): the manifest, pyramid levels, raw windows and which data each view reads.
 7. [Plugins](plugins.md): decoders, payload decoders and alignment estimators (WASM), native decoders (C).
 8. [Changing the UI](ui-conventions.md): the conventions a new control follows.
 9. [Releasing](releasing.md): the release workflow as a runbook.

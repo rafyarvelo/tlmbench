@@ -19,10 +19,7 @@
   signed, and what to check instead. `manual/`: the User Manual (`just manual`
   builds its PDF); start with `manual/00-how-it-fits-together.md` for the big picture, with diagrams. `python-api.md`: the Python API, generated.
 - `design.md`: the design doc (architecture, data model, UI, checks, CLI, sharing, roadmap), exported from the living doc. Each suggestion carries its decision (Proposed, Accepted, Modified, Rejected).
-- `developers/`: the developers guide: architecture, the repository, building and testing, the test suites, test coverage, the gates, file formats, plugins, UI conventions, releasing. `reference/`: the CLI help, expression functions, settings keys and shortcuts, generated from the source (`just reference`).
-- `exports.md`: HTML exports, a folder or one file; why a folder needs a web server; what a trimmed export shows.
-- `viewer-store.md`: what an export holds and which data the viewer's views read.
-- `browser-only.md`: the app in a browser tab with no install, and how to host it.
+- `developers/`: the developers guide: architecture, the repository, building and testing, the test suites, test coverage, the gates, file formats, what an HTML export holds (`viewer-store.md`), plugins, UI conventions, releasing. `reference/`: the CLI help, expression functions, settings keys and shortcuts, generated from the source (`just reference`).
 - `web/index.html`: the landing page of the web copy (`just pages`).
 
 **History:** the roadmap (steps 4.1 to 5.10), the feature matrix, the parity audit (Nov 11), the parity classes (R3.0)

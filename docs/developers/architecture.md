@@ -92,7 +92,7 @@ clock and a CPU and memory budget; native decoders are trusted code the user tur
 
 A recording's samples to CSV, Parquet, Arrow IPC, HDF5 or MAT v7.3, streamed chunk by chunk so memory stays flat, and the
 **HTML export**: a folder (or one file) with the viewer, the core as WASM, a manifest and the data in checksummed chunks.
-[`docs/exports.md`](../exports.md) says what a user sees; [`docs/viewer-store.md`](../viewer-store.md) says what an
+[the manual's Exporting chapter](../manual/12-exporting.md) says what a user sees; [`viewer-store.md`](viewer-store.md) says what an
 export holds and the integrity rule: a viewer only ever shows a raw sample or an exact aggregate.
 
 ## The app (`app/src-tauri`, `app/ui`)

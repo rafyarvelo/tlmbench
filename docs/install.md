@@ -12,7 +12,7 @@ example `1.0.0`.
 | Linux x86_64, any distribution | `TelemetryBench-<version>-linux-x86_64.AppImage` |
 | Only the command line | `tlmbench-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows): macos-arm64, macos-x86_64, windows-x64, linux-x86_64, linux-arm64 |
 | Python | `pip install tlmbench` |
-| No install at all | `tlmbench-<version>-browser-site.zip`: browser-only mode, served from any static host ([browser-only.md](browser-only.md)) |
+| No install at all | `tlmbench-<version>-browser-site.zip`: browser-only mode, served from any static host ([browser-only mode](manual/18-browser-only.md#hosting-it)) |
 
 The app carries the command line too: the Windows installers and the `.deb` put `tlmbench` on your PATH; elsewhere,
 Help › Install command-line tool… does.
