@@ -315,7 +315,8 @@ fn matrix(rd: &Rd, d: &[u8], prefix: &str, vars: &mut Vec<Var>, skipped: &mut Ve
     let (_, name, mut at) = sub.element(at)?;
     let name = format!("{prefix}{}", String::from_utf8_lossy(name));
     if class == MX_STRUCT {
-        if dims.iter().product::<usize>() != 1 {
+        // a file's dimensions can be anything: their product checked, not overflowed (fuzz target mat5, Dec 7)
+        if dims.iter().try_fold(1usize, |n, &d| n.checked_mul(d)) != Some(1) {
             skipped.push(format!("{name} (an array of structs)"));
             return Ok(());
         }
@@ -356,7 +357,7 @@ fn matrix(rd: &Rd, d: &[u8], prefix: &str, vars: &mut Vec<Var>, skipped: &mut Ve
     }
     let (t, real, _) = sub.element(at)?;
     let values = sub.numbers(t, real)?;
-    if values.len() != dims[0] * dims[1] {
+    if Some(values.len()) != dims[0].checked_mul(dims[1]) {
         return Err(format!("{name}: {} values for {}×{}", values.len(), dims[0], dims[1]));
     }
     vars.push(Var { name, rows: dims[0], cols: dims[1], values });
@@ -498,5 +499,17 @@ pub(crate) mod tests {
         assert_eq!(left_out_note(&[]), None);
         assert!(read_mat5(b"not a mat file").is_err());
         assert!(read_mat5(&mat5(&[("x", 1, 3, &[1.0, 2.0, 3.0])], false)[..140]).is_err());
+    }
+
+    /// Dimensions whose product overflows read as an error or a left-out variable, never a panic (found by the `mat5`
+    /// fuzz target, Dec 7: a struct's 1×1 check multiplied them unchecked).
+    #[test]
+    fn dimensions_that_overflow_are_refused_not_multiplied() {
+        let _ = read_mat5(include_bytes!("../fuzz/seeds/mat5/overflowing_dims"));
+        let mut huge = mat5(&[("x", 1, 3, &[1.0, 2.0, 3.0])], false);
+        // the dims subelement's two i32s: rows and columns, far too big for their product
+        let at = huge.windows(8).position(|w| w == [1, 0, 0, 0, 3, 0, 0, 0]).unwrap();
+        huge[at..at + 8].copy_from_slice(&[0xff, 0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x7f]);
+        assert!(read_mat5(&huge).is_err());
     }
 }

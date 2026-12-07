@@ -46,3 +46,10 @@ path = "fuzz_targets/packets.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "mat5"
+path = "fuzz_targets/mat5.rs"
+test = false
+doc = false
+bench = false
