@@ -5,6 +5,7 @@
 import { PAD, value } from './axes';
 import { setSetting, settings } from './settings.svelte';
 import { isLocked, setLocked, ui, viewLocked } from './ui.svelte';
+import { dispOf, labelsOf } from './display.svelte';
 
 /** How a pane shows its channels: the chart (the default, left out of saved layouts), a table of the samples in
  * view, the chart with its table below, or value tiles. */
@@ -114,7 +115,7 @@ export function learnDecimals(file: number, ch: number, lo: number, hi: number):
 /** A channel's value labels: the person's value map over the file's own texts (a CSV text column, D-ingest-12). */
 export function valueMap(name: string): Record<string, string> | undefined {
   const own = ui.channels.find((c) => c.name === name)?.labels;
-  const mine = settings.valueMaps[name];
+  const mine = labelsOf(name);
   if (!own?.length) return mine;
   return { ...Object.fromEntries(own.map((l, k) => [String(k), l])), ...mine };
 }
@@ -124,7 +125,7 @@ export function fmtCh(file: number | null, ch: number, v: number | null | undefi
   const name = ui.channels[ch]?.name ?? '';
   const label = v == null ? undefined : valueMap(name)?.[String(v)];
   if (label != null) return label;
-  const d = settings.chdisp[name]?.dec ?? (file == null ? undefined : decs[`${file}:${ch}`]);
+  const d = dispOf(name).dec ?? (file == null ? undefined : decs[`${file}:${ch}`]);
   if (d == null || v == null || !Number.isFinite(v)) return value(v);
   return v.toFixed(d);
 }

@@ -19,7 +19,11 @@ use serde::{Deserialize, Serialize};
 use crate::events::Event;
 use crate::{Error, Result};
 
-pub use crate::config_core::{Category, FromFolder, Icon, SCHEMA, Tree, Widget, WidgetInput, WidgetParam, from_tree};
+pub use crate::config_core::{
+    AlignRule, Category, ChannelColor, ChannelEntry, FromFolder, Icon, RULE_METHODS, SCHEMA, Tree, Widget, WidgetInput,
+    WidgetParam, from_tree,
+};
+use crate::config_core::{AlignmentFile, ChannelsFile};
 use crate::config_core::{CategoryFile, WidgetFile, schema_ok};
 
 /// The kinds of object a `.tlmbench/` holds.
@@ -36,10 +40,14 @@ pub enum Kind {
     Widgets,
     Icons,
     Timemaps,
+    /// `alignment.toml`: how new pairs of the folder's files line up (one file, as categories).
+    Alignment,
+    /// `channels.toml`: units, decimals, value labels, limits and looks by channel name (one file).
+    Channels,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 12] = [
         Kind::Views,
         Kind::Events,
         Kind::Checks,
@@ -50,6 +58,8 @@ impl Kind {
         Kind::Widgets,
         Kind::Icons,
         Kind::Timemaps,
+        Kind::Alignment,
+        Kind::Channels,
     ];
 
     /// Where its objects live in the folder (a directory; categories are the one single file).
@@ -65,6 +75,8 @@ impl Kind {
             Kind::Widgets => "widgets",
             Kind::Icons => "icons",
             Kind::Timemaps => "timemaps",
+            Kind::Alignment => "alignment.toml",
+            Kind::Channels => "channels.toml",
         }
     }
 }
@@ -128,6 +140,10 @@ pub struct Own {
     pub icons: Vec<Icon>,
     pub views: Vec<View>,
     pub recordings: Vec<Recording>,
+    /// Your alignment rule for the folder being shared to or compared with.
+    pub alignment: Option<AlignRule>,
+    /// Channel entries for the folder (the app merges yours with the folder's by their precedence).
+    pub channels: BTreeMap<String, ChannelEntry>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -185,6 +201,9 @@ pub struct TimeMapFile {
     pub seconds: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub channel: String,
+    /// Time channel: the other file's own name for it, when it differs from `channel` (`GPS_TOW` against `gps_time`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub in_target: String,
     /// For the `plugin` method: the estimator plugin's name and the parameters it was given (JSON text).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub plugin: String,
@@ -228,6 +247,43 @@ fn toml_of<T: Serialize>(v: &T) -> Vec<u8> {
 
 fn json_of(v: &serde_json::Value) -> Vec<u8> {
     (serde_json::to_string_pretty(v).expect("a view serializes") + "\n").into_bytes()
+}
+
+fn channels_to_toml(c: &BTreeMap<String, ChannelEntry>) -> Vec<u8> {
+    toml_of(&ChannelsFile { schema: SCHEMA, channels: c.clone() })
+}
+
+/// The value labels and warn/alarm limits that expressions name (`past_warn(x)`, `x == 'Armed'`), from the
+/// `channels.toml` of `dirs` (later folders win, channel by channel), for the CLI and Python: the app sends its own.
+pub fn expr_env(dirs: &[PathBuf]) -> crate::ExprEnv {
+    let mut by: BTreeMap<String, ChannelEntry> = BTreeMap::new();
+    for d in dirs {
+        if let Some(f) = fs::read_to_string(d.join(Kind::Channels.path()))
+            .ok()
+            .and_then(|t| toml::from_str::<ChannelsFile>(&t).ok())
+            .filter(|f| f.schema == SCHEMA)
+        {
+            by.extend(f.channels);
+        }
+    }
+    let mut env = crate::ExprEnv::default();
+    for (name, e) in by {
+        for (v, text) in &e.labels {
+            if let Ok(v) = v.trim().parse::<f64>() {
+                env.labels.insert((name.clone(), text.clone()), v);
+            }
+        }
+        for (alarm, lo, hi) in [(false, e.warn_low, e.warn_high), (true, e.alarm_low, e.alarm_high)] {
+            if lo.is_some() || hi.is_some() {
+                env.limits.insert((name.clone(), alarm), (lo, hi));
+            }
+        }
+    }
+    env
+}
+
+fn alignment_to_toml(r: &AlignRule) -> Vec<u8> {
+    toml_of(&AlignmentFile { schema: SCHEMA, rule: r.clone() })
 }
 
 fn categories_to_toml(c: &[Category]) -> Vec<u8> {
@@ -474,6 +530,40 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
             Err(why) => problems.push(Problem { path: "categories.toml".into(), why }),
         }
     }
+    // the alignment rule: one file
+    if let Ok(t) = fs::read_to_string(dir.join(Kind::Alignment.path())) {
+        match toml::from_str::<AlignmentFile>(&t)
+            .map_err(|e| e.to_string())
+            .and_then(|f| schema_ok(f.schema, "alignment").map(|()| f))
+            .and_then(|f| {
+                if RULE_METHODS.contains(&f.rule.method.as_str()) {
+                    Ok(f)
+                } else {
+                    Err(format!("method {:?} isn't one of {}", f.rule.method, RULE_METHODS.join(", ")))
+                }
+            }) {
+            Ok(f) => items.push(Item {
+                kind: Kind::Alignment,
+                name: "Alignment of new files".into(),
+                files: vec![("alignment.toml".into(), alignment_to_toml(&f.rule))],
+            }),
+            Err(why) => problems.push(Problem { path: "alignment.toml".into(), why }),
+        }
+    }
+    // channels: one file
+    if let Ok(t) = fs::read_to_string(dir.join(Kind::Channels.path())) {
+        match toml::from_str::<ChannelsFile>(&t)
+            .map_err(|e| e.to_string())
+            .and_then(|f| schema_ok(f.schema, "channels").map(|()| f))
+        {
+            Ok(f) => items.push(Item {
+                kind: Kind::Channels,
+                name: "Channel units, limits and looks".into(),
+                files: vec![("channels.toml".into(), channels_to_toml(&f.channels))],
+            }),
+            Err(why) => problems.push(Problem { path: "channels.toml".into(), why }),
+        }
+    }
     // widgets: a folder each
     if let Ok(rd) = fs::read_dir(dir.join("widgets")) {
         let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
@@ -548,6 +638,20 @@ pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {
             kind: Kind::Categories,
             name: "Event categories".into(),
             files: vec![("categories.toml".into(), categories_to_toml(&own.categories))],
+        });
+    }
+    if let Some(r) = &own.alignment {
+        items.push(Item {
+            kind: Kind::Alignment,
+            name: "Alignment of new files".into(),
+            files: vec![("alignment.toml".into(), alignment_to_toml(r))],
+        });
+    }
+    if !own.channels.is_empty() {
+        items.push(Item {
+            kind: Kind::Channels,
+            name: "Channel units, limits and looks".into(),
+            files: vec![("channels.toml".into(), channels_to_toml(&own.channels))],
         });
     }
     for w in own.widgets.iter().filter(|w| w.svg.is_some() || w.code.is_some()) {
@@ -1074,6 +1178,7 @@ mod tests {
             method: "sync".into(),
             knots: vec![[0, 5], [10, 20]],
             pairs: vec![[1.0, 2.5]],
+            in_target: "GPS_TOW".into(),
             ..Default::default()
         };
         assert_eq!(t.file_name(), "a--b-2.toml");
@@ -1147,5 +1252,37 @@ mod tests {
         let text = std::fs::read_to_string(dir.join("events/a.toml")).unwrap();
         assert!(text.contains("archive/a.csv") && !text.contains("runs/a.csv") && text.contains("Spike"), "{text}");
         assert!(renamed_recordings(&dir, &[moved]).is_empty());
+    }
+
+    /// channels.toml (owner, Dec 3): read as an item, written by Share from yours, canonical so an unchanged entry
+    /// rewrites nothing, and the labels and limits it holds are what the CLI's and Python's expressions see.
+    #[test]
+    fn a_folders_channels_toml_reads_shares_and_feeds_expressions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(".tlmbench");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("channels.toml"),
+            "schema = 1\n[channels.battery_v]\nunit = \"V\"\ndecimals = 2\nwarn_low = 22.2\nalarm_low = 21.0\ncolor = 3\n\n[channels.mode]\nlabels = { 0 = \"Idle\", 1 = \"Armed\" }\ncolor = \"#d14b2b\"\n",
+        )
+        .unwrap();
+        let (items, problems) = read_folder(&dir);
+        assert!(problems.is_empty(), "{problems:?}");
+        let it = items.iter().find(|i| i.kind == Kind::Channels).expect("channels.toml is an item");
+        let from = from_tree(&FsTree(&dir));
+        assert_eq!(from.channels["battery_v"].unit.as_deref(), Some("V"));
+        assert_eq!(from.channels["battery_v"].color, Some(ChannelColor::Slot(3)));
+        assert_eq!(from.channels["mode"].color, Some(ChannelColor::Hex("#d14b2b".into())));
+        // Share from the same entries writes the same bytes
+        let own = Own { channels: from.channels.clone(), ..Own::default() };
+        let mine = cache_items(&tmp.path().join("cache"), &own);
+        assert_eq!(mine.iter().find(|i| i.kind == Kind::Channels).unwrap().files, it.files);
+        let env = expr_env(std::slice::from_ref(&dir));
+        assert_eq!(env.limits[&("battery_v".to_owned(), false)], (Some(22.2), None));
+        assert_eq!(env.limits[&("battery_v".to_owned(), true)], (Some(21.0), None));
+        assert_eq!(env.labels[&("mode".to_owned(), "Armed".to_owned())], 1.0);
+        // a field it doesn't know is a problem, not a guess
+        fs::write(dir.join("channels.toml"), "schema = 1\n[channels.x]\ncolour = 3\n").unwrap();
+        assert!(read_folder(&dir).1.iter().any(|p| p.path == "channels.toml" && p.why.contains("unknown field")));
     }
 }

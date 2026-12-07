@@ -1,12 +1,56 @@
 // How channels look: the alias, colour, decimals and unit label a person set (settings.chdisp, by channel name), over
 // what the recording says. Everything that draws a channel's name, colour, unit or value asks here.
 
-import { settings, setSetting, type ChannelDisplay } from './settings.svelte';
+import { settings, setSetting, type ChannelDisplay, type ChannelShared } from './settings.svelte';
+import { cfg } from './share.svelte';
 import { colorIdx } from './stack.svelte';
 import { ui } from './ui.svelte';
 
-/** The display settings of channel `name`. */
-export const dispOf = (name: string): ChannelDisplay => settings.chdisp[name] ?? {};
+/** The open folder's entry for channel `name` (`.tlmbench/channels.toml`), if it has one. */
+export const folderCh = (name: string): ChannelShared | undefined => (Object.hasOwn(cfg.channels, name) ? cfg.channels[name] : undefined);
+/** The folder's entry says what the data means: a unit, decimals, value labels or a limit. */
+export const folderData = (f: ChannelShared | undefined): boolean =>
+  !!f && (f.unit != null || f.decimals != null || Object.keys(f.labels ?? {}).length > 0 || [f.alarm_low, f.warn_low, f.warn_high, f.alarm_high].some((x) => x != null));
+/** You chose your unit, decimals, labels and limits for `name` over the folder's ("Use mine instead"). */
+export const mineHere = (name: string): boolean => !!settings.chMine[settings.folder]?.includes(name);
+/** The folder's unit, decimals, labels and limits apply to `name`: it has some, and you didn't choose yours. */
+export const folderWins = (name: string): boolean => folderData(folderCh(name)) && !mineHere(name);
+
+/** "Use mine instead" (true) or "Use the folder's" (false) for channel `name` in the open folder. */
+export function setMineHere(name: string, mine: boolean): void {
+  const f = settings.folder;
+  const list = (settings.chMine[f] ?? []).filter((n) => n !== name);
+  if (mine) list.push(name);
+  const all = { ...settings.chMine };
+  if (list.length) all[f] = list;
+  else delete all[f];
+  setSetting('chMine', all);
+}
+
+/** The display settings of channel `name`: yours, over the folder's for how it looks (colour, line), and under the
+ *  folder's for what the data means (unit, decimals) unless you chose yours (owner, Dec 3). */
+export const dispOf = (name: string): ChannelDisplay => {
+  const mine = settings.chdisp[name] ?? {};
+  const f = folderCh(name);
+  if (!f) return mine;
+  const out: ChannelDisplay = { ...mine };
+  if (out.color == null && f.color != null) out.color = f.color;
+  if (out.width == null && f.width != null) out.width = f.width;
+  if (out.dash == null && f.dash != null) out.dash = f.dash;
+  if (out.step == null && f.step != null) out.step = f.step;
+  if (folderWins(name)) {
+    if (f.unit != null) out.unit = f.unit;
+    if (f.decimals != null) out.dec = f.decimals;
+  }
+  return out;
+};
+
+/** Channel `name`'s value labels as you set them, or the folder's where they win. */
+export function labelsOf(name: string): Record<string, string> | undefined {
+  const f = folderCh(name);
+  if (folderWins(name) && Object.keys(f?.labels ?? {}).length) return f!.labels;
+  return settings.valueMaps[name];
+}
 
 const info = (ch: number) => ui.channels[ch];
 
@@ -95,8 +139,22 @@ const SEEDS: [RegExp, Limits][] = [
   [/^failsafe$/, { ah: 0.5 }],
 ];
 
-/** The limits of channel `name`: its own, else the starting ones for its name. */
+/** The limits of channel `name`: the folder's where they win, else yours, else the starting ones for its name. */
 export function limitsOf(name: string): Limits {
+  const f = folderCh(name);
+  if (f && folderWins(name) && [f.alarm_low, f.warn_low, f.warn_high, f.alarm_high].some((x) => x != null)) {
+    const l: Limits = {};
+    if (f.alarm_low != null) l.al = f.alarm_low;
+    if (f.warn_low != null) l.wl = f.warn_low;
+    if (f.warn_high != null) l.wh = f.warn_high;
+    if (f.alarm_high != null) l.ah = f.alarm_high;
+    return l;
+  }
+  return mineLimits(name);
+}
+
+/** Your limits of channel `name` (else the starting ones for its name), whatever the folder says. */
+export function mineLimits(name: string): Limits {
   if (Object.hasOwn(settings.limits, name)) return settings.limits[name];
   return { ...(SEEDS.find(([re]) => re.test(name))?.[1] ?? {}) };
 }

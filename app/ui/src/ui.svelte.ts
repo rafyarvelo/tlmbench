@@ -4,7 +4,20 @@ import type { FileTime } from './axes';
 import type { Check, CheckSet, Outcome } from './checks.svelte';
 import type { TlmEvent } from './events.svelte';
 import type { Workspace } from './workspaces';
-import { type Pin, setSetting, settings } from './settings.svelte';
+import { type AlignRule, type Pin, setSetting, settings } from './settings.svelte';
+
+/** A file's alignment as a rule for new files: the method and only what that method uses. */
+export function ruleFrom(a: Pick<AlignView, 'method' | 'channel' | 'inTarget' | 'plugin' | 'params'>): AlignRule {
+  const m = a.method as AlignRule['method'];
+  return {
+    method: m,
+    ...((m === 'timesrc' || m === 'xcorr' || m === 'events') && a.channel ? { channel: a.channel } : {}),
+    ...(m === 'timesrc' && a.inTarget ? { in_target: a.inTarget } : {}),
+    ...(m === 'plugin' && a.plugin ? { plugin: a.plugin } : {}),
+    ...(m === 'plugin' && a.params ? { params: a.params } : {}),
+  };
+}
+export const sameRule = (a: AlignRule | undefined, b: AlignRule): boolean => !!a && ['method', 'channel', 'in_target', 'plugin', 'params'].every((k) => (a[k as keyof AlignRule] ?? '') === (b[k as keyof AlignRule] ?? ''));
 
 /** A listed folder or recording (the app's `list_folder`). */
 export interface FolderEntry {
@@ -33,6 +46,8 @@ export interface AlignView {
   channel?: string;
   /** Time channel: this file's own when it is named otherwise than file 1's `channel` (owner, Dec 3). */
   inTarget?: string;
+  /** Lined up by an alignment rule when the pair was new: yours for the folder, or the folder's (owner, Dec 3). */
+  rule?: 'yours' | 'folder';
   /** The estimator plugin and its parameters (JSON text), for the plugin method. */
   plugin?: string;
   params?: string;
@@ -191,6 +206,7 @@ export const actions = {
   makePrimary: (_slot: number) => {},
   /** A file's alignment: choose a method (with its parameters), nudge it, lock it, add a sync point from cursors A and B. */
   alignSet: (_slot: number, _method: AlignMethod, _arg?: { seconds?: number; channel?: string; inTarget?: string; plugin?: string; params?: string }) => {},
+  alignRuleToggle: (_slot: number) => {},
   alignApply: (_slot: number) => {},
   alignDiscard: (_slot: number) => {},
   alignNudge: (_slot: number, _seconds: number) => {},
@@ -289,6 +305,7 @@ export const actions = {
   descriptorForm: (_path: string) => {},
   sniffFiles: (_paths: string[]) => {},
   dscPick: (_id: string) => {},
+  dscUseFolders: async () => {},
   dscPreview: () => {},
   dscFind: () => {},
   dscSave: () => {},

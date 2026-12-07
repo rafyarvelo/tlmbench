@@ -417,7 +417,9 @@ fn every_kind_has_its_place_and_a_folder_gives_its_icons_widgets_and_categories(
             "decoders",
             "widgets",
             "icons",
-            "timemaps"
+            "timemaps",
+            "alignment.toml",
+            "channels.toml"
         ]
     );
     let d = tempfile::tempdir().unwrap();

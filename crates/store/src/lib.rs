@@ -451,13 +451,13 @@ impl Store {
 
 #[cfg(feature = "native")]
 /// Folders under the cache root holding column caches, named by the format they decode.
-const COLUMN_CACHES: [&str; 3] = ["csv", "parquet", "derived"];
+const COLUMN_CACHES: [&str; 5] = ["csv", "parquet", "hdf5", "mat", "derived"];
 
 #[cfg(feature = "native")]
 /// One cache entry.
 #[derive(Clone, Debug, Serialize)]
 pub struct Entry {
-    /// "csv", "parquet" or "derived" (a column cache), "packets" (a packet index), "plugin" or "payload" (what a plugin
+    /// "csv", "parquet", "hdf5", "mat" or "derived" (a column cache), "packets" (a packet index), "plugin" or "payload" (what a plugin
     /// decoded), "live" (a live source's growing pyramid), "live-sessions" (a session not kept) or "pyramid".
     pub kind: &'static str,
     pub path: PathBuf,

@@ -1068,8 +1068,20 @@ impl Store {
     /// the set, the recipes it names and (for expressions that use them) the value labels and limits. Nothing is
     /// written beside the recording.
     pub fn run_checks(&self, base: &Opened, set: &CheckSet, recipes: &[Recipe]) -> Result<SetResult> {
-        let rec = base.recording();
         let shared = self.expr_env.read().unwrap().clone();
+        self.run_checks_with(base, set, recipes, shared)
+    }
+
+    /// [`Store::run_checks`] with these value labels and limits rather than the store's (the CLI's files can come
+    /// from several folders, each with its own `channels.toml`).
+    pub fn run_checks_with(
+        &self,
+        base: &Opened,
+        set: &CheckSet,
+        recipes: &[Recipe],
+        shared: crate::ExprEnv,
+    ) -> Result<SetResult> {
+        let rec = base.recording();
         let mut h = blake3::Hasher::new();
         h.update(base.fingerprint().as_bytes());
         h.update(&rec.layout_id());

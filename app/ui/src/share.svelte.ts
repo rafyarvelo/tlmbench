@@ -1,10 +1,11 @@
 import type { CustomWidget } from './widgets';
+import type { AlignRule, ChannelShared } from './settings.svelte';
 
 // Shared configuration in the UI: the Share dialog's state (what you have against the folder's `.tlmbench/`), and what
 // the app knows about the folder it reads configuration from. The core compares and writes; the dialog only picks.
 
 /** The kinds of object a `.tlmbench/` holds, in the order the dialog lists them. */
-export const KINDS = ['views', 'events', 'checks', 'categories', 'recipes', 'profiles', 'decoders', 'widgets', 'icons', 'timemaps'] as const;
+export const KINDS = ['views', 'events', 'checks', 'categories', 'recipes', 'profiles', 'decoders', 'widgets', 'icons', 'timemaps', 'alignment', 'channels'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const KIND_TITLE: Record<Kind, string> = {
@@ -18,6 +19,8 @@ export const KIND_TITLE: Record<Kind, string> = {
   widgets: 'Widgets',
   icons: 'Icons',
   timemaps: 'Time maps (alignment)',
+  alignment: 'Alignment of new files',
+  channels: 'Channel units, limits and looks',
 };
 
 /** One object: yours only (new), both but different (changed), equal (same), or only the folder's (folder). */
@@ -68,6 +71,10 @@ export const cfg = $state({
   icons: [] as { name: string; svg: string }[],
   /** False when the open folder looks read-only: Share offers Export file… from the start (sheet A6). */
   writable: true,
+  /** The folder's alignment rule for new pairs of its files (`.tlmbench/alignment.toml`). */
+  alignRule: null as AlignRule | null,
+  /** The folder's channel entries by name (`.tlmbench/channels.toml`). */
+  channels: {} as Record<string, ChannelShared>,
 });
 
 export const rowKey = (r: { kind: string; key: string }): string => `${r.kind}:${r.key}`;

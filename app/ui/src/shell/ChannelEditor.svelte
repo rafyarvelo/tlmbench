@@ -3,12 +3,19 @@
 <script lang="ts">
   import { ICON } from '../icons';
   import { settings, setSetting } from '../settings.svelte';
-  import { chBase, closeChannelEditor, dispOf, editor, limitsOf, setDisplay, setLimits } from '../display.svelte';
+  import { chBase, closeChannelEditor, dispOf, editor, folderCh, folderWins, labelsOf, limitsOf, mineHere, setDisplay, setLimits, setMineHere } from '../display.svelte';
   import { ui } from '../ui.svelte';
 
   const info = $derived(editor.ch == null ? null : ui.channels[editor.ch]);
   const d = $derived(info ? dispOf(info.name) : {});
-  const set = (patch: Record<string, unknown>) => info && setDisplay(info.name, { ...d, ...patch });
+  /** Edits change your settings only; what shows is theirs merged with the folder's (owner, Dec 3). */
+  const set = (patch: Record<string, unknown>) => info && setDisplay(info.name, { ...(settings.chdisp[info.name] ?? {}), ...patch });
+  /** The folder's channels.toml entry, and whether its unit, decimals, labels and limits apply here. */
+  const fch = $derived(info ? folderCh(info.name) : undefined);
+  const fwins = $derived(!!info && folderWins(info.name));
+  const fmine = $derived(!!info && !!fch && mineHere(info.name));
+  /** The folder sets how this channel looks and you left it to the folder. */
+  const fLook = $derived(!!fch && !!info && (['color', 'width', 'dash', 'step'] as const).some((k) => fch[k] != null && settings.chdisp[info.name]?.[k] == null));
   const num = (v: string) => (v === '' || !Number.isFinite(+v) ? undefined : +v);
   const custom = $derived(typeof d.color === 'string' ? d.color : '');
   /** Limits go by the channel's own name, so every file's copy of it shares them. */
@@ -22,7 +29,7 @@
     setLimits(limKey, next);
   };
   const LIMS: [string, string][] = [['al', 'Alarm at or below'], ['ah', 'Alarm at or above'], ['wl', 'Warn at or below'], ['wh', 'Warn at or above']];
-  const mapText = $derived(Object.entries(info ? (settings.valueMaps[info.name] ?? {}) : {}).map(([k, l]) => `${k} = ${l}`).join('\n'));
+  const mapText = $derived(Object.entries(info ? (labelsOf(info.name) ?? {}) : {}).map(([k, l]) => `${k} = ${l}`).join('\n'));
   function commitLabels(text: string) {
     if (!info) return;
     const m: Record<string, string> = {};
@@ -70,24 +77,32 @@
       <button role="tab" data-tab="limits" aria-selected={editor.tab === 'limits'} onclick={() => (editor.tab = 'limits')}>Limits</button>
       <button role="tab" data-tab="labels" aria-selected={editor.tab === 'labels'} onclick={() => (editor.tab = 'labels')}>Value labels</button>
     </div>
+    {#snippet source()}
+      {#if fwins}<p class="hint src" data-chsrc="folder">From the folder's channels.toml. <button class="linkbtn" data-usemine onclick={() => setMineHere(info!.name, true)}>Use mine instead</button></p>
+      {:else if fmine}<p class="hint src" data-chsrc="mine">Yours, over the folder's. <button class="linkbtn" data-usefolder onclick={() => setMineHere(info!.name, false)}>Use the folder's</button></p>{/if}
+    {/snippet}
     {#if editor.tab === 'labels'}
     <div class="chbody">
+      {@render source()}
       <label class="lvf"><span>Value labels</span>
-        <textarea class="sel" data-vl rows="7" spellcheck="false" placeholder={'0 = IDLE\n1 = ARMED\n2 = CRUISE'} value={mapText} onchange={(e) => commitLabels(e.currentTarget.value)}></textarea>
+        <textarea class="sel" data-vl rows="7" spellcheck="false" disabled={fwins && !!Object.keys(fch?.labels ?? {}).length} placeholder={'0 = IDLE\n1 = ARMED\n2 = CRUISE'} value={mapText} onchange={(e) => commitLabels(e.currentTarget.value)}></textarea>
         <small>One per line: value = text. Tiles, tables and Measure show the text; values without a label show as numbers. Expressions can use it: <code>state == 'CRUISE'</code>.</small></label>
       <p class="hint">Saved in settings for “{info.name}”, in every pane and file.</p>
     </div>
     <footer><button class="linkbtn" data-vlclear onclick={() => commitLabels('')}>No labels</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={closeChannelEditor}>Done</button></footer>
     {:else if editor.tab === 'limits'}
+    {@const limFolder = fwins && [fch?.alarm_low, fch?.warn_low, fch?.warn_high, fch?.alarm_high].some((x) => x != null)}
     <div class="chbody">
-      <div class="lvrow">{#each LIMS.slice(0, 2) as [k, t] (k)}<label class="lvf"><span>{t}</span><input class="sel" type="number" step="any" data-lim={k} value={lim[k as 'al'] ?? ''} placeholder="none" oninput={(e) => setLim(k, e.currentTarget.value)} /></label>{/each}</div>
-      <div class="lvrow">{#each LIMS.slice(2) as [k, t] (k)}<label class="lvf"><span>{t}</span><input class="sel" type="number" step="any" data-lim={k} value={lim[k as 'al'] ?? ''} placeholder="none" oninput={(e) => setLim(k, e.currentTarget.value)} /></label>{/each}</div>
+      {@render source()}
+      <div class="lvrow">{#each LIMS.slice(0, 2) as [k, t] (k)}<label class="lvf"><span>{t}</span><input class="sel" type="number" step="any" data-lim={k} disabled={limFolder} value={lim[k as 'al'] ?? ''} placeholder="none" oninput={(e) => setLim(k, e.currentTarget.value)} /></label>{/each}</div>
+      <div class="lvrow">{#each LIMS.slice(2) as [k, t] (k)}<label class="lvf"><span>{t}</span><input class="sel" type="number" step="any" data-lim={k} disabled={limFolder} value={lim[k as 'al'] ?? ''} placeholder="none" oninput={(e) => setLim(k, e.currentTarget.value)} /></label>{/each}</div>
       <p class="hint">Charts draw each limit as a dashed line with shading beyond it: yellow past warn, red past alarm. Value tiles turn green, yellow or red.</p>
       <p class="hint" data-limscope>{ui.slots.length > 1 ? `Applies to every file with “${limKey}”, in every pane.` : `Saved in settings for “${limKey}”, in every pane and file.`}</p>
     </div>
     <footer><button class="linkbtn" data-clear onclick={() => setLimits(limKey, {})}>No limits</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={closeChannelEditor}>Done</button></footer>
     {:else}
     <div class="chbody">
+      {@render source()}
       <label class="lvf"><span>Name shown</span>
         <input class="sel" data-d="alias" value={d.alias ?? ''} placeholder={info.name} onchange={(e) => set({ alias: e.currentTarget.value.trim() })} />
         <small>Used in chips, tables and tiles. Search still finds the original name.</small></label>
@@ -101,11 +116,11 @@
         </div></div>
       <div class="lvrow">
         <label class="lvf"><span>Decimals</span>
-          <select class="sel" data-d="dec" value={d.dec == null ? '' : String(d.dec)} onchange={(e) => set({ dec: num(e.currentTarget.value) })}>
+          <select class="sel" data-d="dec" disabled={fwins && fch?.decimals != null} value={d.dec == null ? '' : String(d.dec)} onchange={(e) => set({ dec: num(e.currentTarget.value) })}>
             <option value="">Auto</option>{#each [0, 1, 2, 3, 4, 5, 6] as n (n)}<option value={String(n)}>{n}</option>{/each}
           </select></label>
         <label class="lvf"><span>Unit label</span>
-          <input class="sel" data-d="unit" value={d.unit ?? ''} placeholder={info.unit ?? 'none'} onchange={(e) => set({ unit: e.currentTarget.value.trim() })} /></label>
+          <input class="sel" data-d="unit" disabled={fwins && fch?.unit != null} value={d.unit ?? ''} placeholder={info.unit ?? 'none'} onchange={(e) => set({ unit: e.currentTarget.value.trim() })} /></label>
       </div>
       <!-- scale, offset and missing values open the file again in the core: the browser builds' core can't (after v1) -->
       {#if !ui.browserOnly && !ui.viewer}
@@ -142,7 +157,7 @@
           </select>
           <label class="chk"><input type="checkbox" data-d="step" checked={!!d.step} onchange={(e) => set({ step: e.currentTarget.checked })} />Steps (flags, modes)</label></div>
       </div>
-      <p class="hint">Saved in settings for “{info.name}”, in every pane and file.</p>
+      <p class="hint">{#if fLook}<span data-chsrc="shared">Colour and line shared in this folder; yours win when you set them. </span>{/if}Saved in settings for “{info.name}”, in every pane and file.</p>
     </div>
     <footer><button class="linkbtn" data-dreset onclick={() => setDisplay(info.name, {})}>Reset display</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={closeChannelEditor}>Done</button></footer>
     {/if}
@@ -261,6 +276,11 @@
   }
   .err {
     color: var(--danger);
+  }
+  .src {
+    padding: 6px 8px;
+    border-radius: 4px;
+    background: var(--bg-subtle, rgba(127, 127, 127, 0.08));
   }
   .chk {
     display: flex;

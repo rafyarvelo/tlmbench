@@ -1,0 +1,24 @@
+schema = 1
+
+[channels.battery_v]
+unit = "V"
+decimals = 2
+alarm_low = 21.0
+warn_low = 22.2
+
+[channels.esc_temp_1]
+unit = "°C"
+decimals = 1
+warn_high = 60.0
+alarm_high = 75.0
+color = 5
+
+[channels.flight_mode]
+color = "#7A5AF8"
+step = true
+
+[channels.flight_mode.labels]
+0 = "Manual"
+1 = "Hold"
+2 = "Mission"
+3 = "Return"

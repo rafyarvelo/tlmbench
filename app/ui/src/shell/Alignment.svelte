@@ -3,8 +3,9 @@
      prefix. Everything reads through the file's time map; nothing in the data is rewritten. -->
 <script lang="ts">
   import { duration } from '../axes';
-  import { ui, actions, type AlignMethod, type SlotRow } from '../ui.svelte';
+  import { ui, actions, ruleFrom, sameRule, type AlignMethod, type SlotRow } from '../ui.svelte';
   import { estimators, readPlugins } from '../plugins.svelte';
+  import { settings } from '../settings.svelte';
 
   let { slot }: { slot: SlotRow } = $props();
   const a = $derived(slot.align);
@@ -38,6 +39,10 @@
   const signed = (s: number) => `${s < 0 ? '−' : '+'}${duration(Math.abs(s) * 1e9)}`;
   const pct = (q: number) => `${Math.round(q * 100)}%`;
   const clean = (n: string) => n;
+  /** The methods a rule for new files can be (a pair's own offset or sync points don't carry to other files). */
+  const RULED: AlignMethod[] = ['starts', 'clock', 'timesrc', 'xcorr', 'events', 'plugin'];
+  /** This file's alignment is your rule for new files from the folder. */
+  const ruleOn = $derived(sameRule(settings.alignRules[settings.folder], ruleFrom(a)));
 
   function choose(e: Event) {
     const raw = (e.currentTarget as HTMLSelectElement).value;
@@ -69,6 +74,7 @@
       {#if m === 'plugin' && !plug.some((p) => p.name === a.plugin)}<option value="plugin:{a.plugin ?? ''}">{a.plugin} (not loaded)</option>{/if}
     </select>
   </label>
+  {#if a.rule}<small class="anote" data-rule={a.rule}>{a.rule === 'folder' ? "From the folder's rule for new files" : 'From your rule for new files in this folder'}</small>{/if}
 
   {#if m === 'manual'}
     <label class="arow">
@@ -124,6 +130,9 @@
     </div>
   {/if}
 
+  {#if RULED.includes(m) && settings.folder && !a.locked}
+    <button class="linkbtn" data-userule={ruleOn ? 'on' : 'off'} data-tip={ruleOn ? 'New pairs of files from this folder stop lining up this way' : "New pairs of files from this folder line up this way when they weren't aligned before. Share writes it for the folder"} onclick={() => actions.alignRuleToggle(slot.slot)}>{ruleOn ? 'Stop using for new files' : 'Use for new files in this folder'}</button>
+  {/if}
   {#if a.note}<small class="anote" class:bad={a.quality == null && /^(No|The |Both|Not|A file|Couldn)/.test(a.note)}>{a.note}</small>{/if}
   {#if a.quality != null}
     <div class="fit" data-fit>

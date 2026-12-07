@@ -29,6 +29,7 @@ run('zones', async ({ p, check, wait, until, paneCount, visible, text }) => {
   await p.evaluate(() => (localStorage.clear(), localStorage.setItem('tlmbench.settings', JSON.stringify({ fileOpenNew: 'starter' }))));
   await p.reload();
   await wait(1000);
+  await settled();
   const orig = await app('panes');
   s = await size(1);
   await drop(2, 1, s.w * 0.5, s.h * 0.08);

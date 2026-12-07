@@ -3,6 +3,8 @@
 //! (`config.rs`); the browser-only page reads the folder it was given by a directory handle (`crates/web` includes this
 //! file as source), so both take a folder's objects by the same rules. Nothing here writes.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 pub const SCHEMA: u32 = 1;
@@ -84,12 +86,93 @@ pub struct Icon {
     pub svg: String,
 }
 
+/// How a new pair of files from a folder lines up when nothing aligned that pair before (owner, Dec 3): a method and
+/// what it needs, as `.tlmbench/alignment.toml` (the folder's) or your rule for the folder (the app's settings).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct AlignRule {
+    /// The Alignment section's method: `starts`, `clock`, `timesrc`, `xcorr`, `events` or `plugin`.
+    pub method: String,
+    /// The channel matched on (the time channel in file 1, the cross-correlation's, the events' name).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub channel: String,
+    /// Time channel: the other file's own name for it (`GPS_TOW` against `gps_time`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub in_target: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub plugin: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub params: String,
+}
+
+/// `.tlmbench/alignment.toml`.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct AlignmentFile {
+    pub(crate) schema: u32,
+    #[serde(flatten)]
+    pub(crate) rule: AlignRule,
+}
+
+/// The methods a rule may name (a pair's own offset or sync points don't carry to other files).
+pub const RULE_METHODS: [&str; 6] = ["starts", "clock", "timesrc", "xcorr", "events", "plugin"];
+
+/// A channel's colour: a palette slot (1–8) or `#rrggbb`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ChannelColor {
+    Slot(u8),
+    Hex(String),
+}
+
+/// One channel's entry in `.tlmbench/channels.toml`, by channel name (owner, Dec 3). What the data means (unit,
+/// decimals, value labels, limits) is the folder's and wins over yours; how it looks (colour, line) is yours, the
+/// folder's being the default.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChannelEntry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<u8>,
+    /// Value labels: a stored value (as text, `"3"`) to what it reads as.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub labels: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alarm_low: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_low: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warn_high: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alarm_high: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<ChannelColor>,
+    /// Line width: 1 thin, 2 thick, 3 heavy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dash: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<bool>,
+}
+
+/// `.tlmbench/channels.toml`.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct ChannelsFile {
+    pub(crate) schema: u32,
+    #[serde(default)]
+    pub(crate) channels: BTreeMap<String, ChannelEntry>,
+}
+
 /// What a folder holds of those, for the app to take into its settings.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct FromFolder {
     pub categories: Vec<Category>,
     pub widgets: Vec<Widget>,
     pub icons: Vec<Icon>,
+    /// The folder's alignment rule for new pairs of its files.
+    pub alignment: Option<AlignRule>,
+    /// The folder's channel entries, by channel name.
+    pub channels: BTreeMap<String, ChannelEntry>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -158,6 +241,17 @@ pub fn from_tree(t: &dyn Tree) -> FromFolder {
         && f.schema == SCHEMA
     {
         out.categories = f.categories;
+    }
+    if let Some(f) = t.text("alignment.toml").and_then(|text| toml::from_str::<AlignmentFile>(&text).ok())
+        && f.schema == SCHEMA
+        && RULE_METHODS.contains(&f.rule.method.as_str())
+    {
+        out.alignment = Some(f.rule);
+    }
+    if let Some(f) = t.text("channels.toml").and_then(|text| toml::from_str::<ChannelsFile>(&text).ok())
+        && f.schema == SCHEMA
+    {
+        out.channels = f.channels;
     }
     for d in t.dirs("widgets") {
         if let Ok(mut w) = read_widget(t, &join("widgets", &d)) {

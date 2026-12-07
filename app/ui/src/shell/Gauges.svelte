@@ -7,7 +7,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
 
   import { violationAt } from '../checks.svelte';
-  import { chCss, chLimits, chName, chUnit, type Limits, levelOf, openChannelEditor } from '../display.svelte';
+  import { chCss, chLimits, chName, chUnit, dispOf, type Limits, levelOf, openChannelEditor } from '../display.svelte';
   import { type Ctx, type Extra, type GChan, groupKey, HOLD_TYPES, type Layout, layoutOf, LVL_COLOR, memberLabels, MULTI, partRoles, rangeOf, type Reading, targetOf, TYPES, typeName, xyPartner, autoWidget, zonesOf as zonesFor, fr, patch } from '../gauges';
   import { readoutTime } from '../axes';
   import { settings } from '../settings.svelte';
@@ -178,7 +178,7 @@
       const cfg = cfgOf(ch);
       const lim = chLimits(ch);
       const [lo, hi] = rangeOf(ranges[ch] ?? null, lim, cfg);
-      m.set(ch, { name: chName(ch), unit: chUnit(ch), lim, lo, hi, zones: zonesFor(lim, lo, hi), dec: settings.chdisp[name]?.dec, css: chCss(ch), labels: valueMap(name), cfg });
+      m.set(ch, { name: chName(ch), unit: chUnit(ch), lim, lo, hi, zones: zonesFor(lim, lo, hi), dec: dispOf(name).dec, css: chCss(ch), labels: valueMap(name), cfg });
     };
     for (const [ch, L] of lay) [ch, L.ref?.ch, ...(L.members ?? []).map((x) => x.ch)].forEach((c) => c != null && add(c));
     return m;

@@ -158,6 +158,31 @@ export interface WindowSaved {
   frame?: { x: number; y: number; w: number; h: number };
 }
 
+/** How a new pair of files from a folder lines up when nothing aligned that pair before: a method and what it needs
+ *  (the core's AlignRule; the folder's is `.tlmbench/alignment.toml`). */
+export interface AlignRule {
+  method: 'starts' | 'clock' | 'timesrc' | 'xcorr' | 'events' | 'plugin';
+  channel?: string;
+  in_target?: string;
+  plugin?: string;
+  params?: string;
+}
+
+/** One channel's entry in a folder's `.tlmbench/channels.toml` (the core's ChannelEntry). */
+export interface ChannelShared {
+  unit?: string;
+  decimals?: number;
+  labels?: Record<string, string>;
+  alarm_low?: number;
+  warn_low?: number;
+  warn_high?: number;
+  alarm_high?: number;
+  color?: number | string;
+  width?: number;
+  dash?: boolean;
+  step?: boolean;
+}
+
 export interface Settings {
   mode: Mode;
   theme: Theme;
@@ -257,6 +282,11 @@ export interface Settings {
   evChartsFollow: boolean;
   /** Event categories (name, colour, whether charts mark them); events point at them by id. */
   eventCats: EventCategory[];
+  /** Your alignment rule for new pairs of files, by folder ("Use for new files in this folder"; owner, Dec 3). */
+  alignRules: Record<string, AlignRule>;
+  /** Channels whose unit, decimals, labels and limits are yours rather than the folder's, by folder ("Use mine
+   *  instead"; the folder's channels.toml wins otherwise; owner, Dec 3). */
+  chMine: Record<string, string[]>;
   /** Which check sets run where besides "every file": by file path and by layout name. */
   checkAttach: { files: Record<string, string[]>; layouts: Record<string, string[]> };
   /** Value labels (enums) by channel name: the stored number as text → what it is called. */
@@ -377,6 +407,8 @@ export const DEFAULTS: Settings = {
   eventsOn: true,
   evChartsFollow: true,
   eventCats: structuredClone(DEFAULT_CATEGORIES),
+  alignRules: {},
+  chMine: {},
   checkAttach: { files: {}, layouts: {} },
   exCategories: true,
   exCatClosed: [],
