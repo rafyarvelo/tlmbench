@@ -178,6 +178,12 @@ than rc.4. Gate 3's display-latency criterion (D-live-10, added Nov 30) has neve
 | `just gate5` | pass: the 2 h flight's Full export, 119.3 MB in 0.3 s; first chart view 323 ms, no page errors |
 | Soak | **not run to the hour**: 32 × 125 kHz over TCP on the internal disk, stopped at 14 min when the disk filled (28 GB free at the start). Until then none dropped or missing, the ring under half full, 17 of 50,243 frames missed at the full rate, latency p50 29 ms, p95 53 ms; app memory 375 to 680 MB. A second try of 30 min with `TMPDIR` on the external drive (a microSD card on a USB 2.0 hub, 13.9 MB/s) was invalid: the card held the app back, 112M of 225M records reached the recording and the display fell minutes behind; still none dropped from the ring, no errors, 16 of 108,259 frames missed |
 
+Rerun on `9af4ff1` (Dec 7), after the recorder fix that macOS CI found (records before their part's file opened):
+`gate3 core` pass, both shapes every record identical, ring at most 1.52%; `gate3 app` 32 × 125 kHz 0 of 3,534 frames
+missed, every record verified, latency p95 49.8 ms (fails on the latency criterion with the vsync allowance);
+4 × 1 MHz invalid (the window hidden or the sender late), still every record verified and 2 of 3,527 frames missed.
+The release's tag moved to the fix (owner's OK: nothing had been published).
+
 The soak writes about 33 MB/s, twice what the note below says: since `245ea7b` (Dec 1, every recording raw) a live tab
 writes the raw bytes (the recording, under `TMPDIR`) and their decoded records (a scratch file in the app cache, under
 `live/`, removed when the tab closes; the cache's sweep removes one a killed app left). An hour needs about 120 GB
