@@ -26,12 +26,12 @@ import { groupChannels, overrideKey } from './groups';
 import Menu, { type MenuItem } from './shell/Menu.svelte';
 import { bindTips, flash } from './tips';
 import { COMMANDS, matches, menuLabel } from './commands';
-import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
+import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
 import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, newCheck, newSet, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
-import { adjustList, chColor, chDisp, chUnit, editor, chLevel, chLimits, hasLimits, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
+import { adjustList, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
   addPaneBelowSelected,
@@ -78,7 +78,7 @@ import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
 import { pluginsState, readPlugins } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
-import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, setLocked, ui, viewLocked } from './ui.svelte';
+import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
 import { namesUsed, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
@@ -3202,6 +3202,50 @@ async function offerRenames(): Promise<void> {
 }
 
 /** What the app's settings and open files hold that the folder's `.tlmbench/` can hold too. */
+/** What Share writes to the folder's channels.toml: for every channel the folder has an entry for, or that an open
+ *  file in it has and you set something for, the folder's unit, decimals, labels and limits (yours where you chose
+ *  yours, or the folder has none) and your colour and line over the folder's (owner, Dec 3). */
+function sharedChannels(): Record<string, ChannelShared> {
+  const names = new Set(Object.keys(cfg.channels));
+  const mine = (n: string) => Object.hasOwn(settings.chdisp, n) || Object.hasOwn(settings.limits, n) || Object.hasOwn(settings.valueMaps, n);
+  for (const t of tabs.list) {
+    const f = t.live ? null : fileOf(t.key);
+    for (const c of f?.info.channels ?? []) {
+      const n = c.name.replace(/·\d+$/, '');
+      if (mine(n)) names.add(n);
+    }
+  }
+  const out: Record<string, ChannelShared> = {};
+  for (const n of [...names].sort()) {
+    const f = cfg.channels[n] ?? {};
+    const d = settings.chdisp[n] ?? {};
+    const e: ChannelShared = {};
+    if (folderWins(n)) {
+      for (const k of ['unit', 'decimals', 'labels', 'alarm_low', 'warn_low', 'warn_high', 'alarm_high'] as const) if (f[k] != null) (e as Record<string, unknown>)[k] = f[k];
+    } else {
+      if (d.unit) e.unit = d.unit;
+      if (d.dec != null) e.decimals = d.dec;
+      const labels = settings.valueMaps[n];
+      if (labels && Object.keys(labels).length) e.labels = labels;
+      const l = Object.hasOwn(settings.limits, n) ? settings.limits[n] : {};
+      if (l.al != null) e.alarm_low = l.al;
+      if (l.wl != null) e.warn_low = l.wl;
+      if (l.wh != null) e.warn_high = l.wh;
+      if (l.ah != null) e.alarm_high = l.ah;
+    }
+    const color = d.color ?? f.color;
+    if (color != null) e.color = color;
+    const width = d.width ?? f.width;
+    if (width != null) e.width = width;
+    const dash = d.dash ?? f.dash;
+    if (dash != null) e.dash = dash;
+    const step = d.step ?? f.step;
+    if (step != null) e.step = step;
+    if (Object.keys(e).length) out[n] = e;
+  }
+  return out;
+}
+
 function ownConfig(): Record<string, unknown> {
   // the open files in the folder: their events are shared by name and identity
   const recordings = openRecordings();
@@ -3211,6 +3255,8 @@ function ownConfig(): Record<string, unknown> {
     icons: settings.userIcons.map((i) => ({ name: i.name, svg: i.svg })),
     views: settings.workspaces.map((w) => ({ file: viewFile(w.name), view: withRecipes(plain(w)) })),
     recordings,
+    alignment: settings.alignRules[settings.folder] ?? null,
+    channels: sharedChannels(),
   };
 }
 
@@ -3218,8 +3264,10 @@ function ownConfig(): Record<string, unknown> {
  * read besides yours, and its categories and widgets are used where yours don't say otherwise. */
 async function configUse(): Promise<void> {
   try {
-    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[] }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
-    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false });
+    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
+    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {} });
+    // the folder's labels and limits, for expressions and checks
+    void labelsChanged();
     cfg.widgets = r.from.widgets.map((w) => widgetFrom(w, r.dir ?? ''));
     cfg.icons = r.from.icons ?? [];
     await Promise.all([refreshRecipes(), loadCheckSets()]);
@@ -3294,7 +3342,7 @@ async function shareApply(): Promise<void> {
       }
     }
     if (theirs.length) {
-      const got = await invoke<{ from: { categories: Record<string, unknown>[]; widgets: Record<string, unknown>[] }; views: { file: string; view: Workspace }[]; taken: string[] }>('config_pull', { folder: settings.folder, own: ownConfig(), keys: theirs });
+      const got = await invoke<{ from: { categories: Record<string, unknown>[]; widgets: Record<string, unknown>[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; views: { file: string; view: Workspace }[]; taken: string[] }>('config_pull', { folder: settings.folder, own: ownConfig(), keys: theirs });
       await takePulled(got);
       parts.push(`took ${theirs.length} from the folder`);
     }
@@ -3310,7 +3358,25 @@ async function shareApply(): Promise<void> {
 }
 
 /** The settings-owned objects Use the folder's brought back: categories (the folder's win an id), widgets and layouts. */
-async function takePulled(got: { from: { categories: Record<string, unknown>[]; widgets: Record<string, unknown>[] }; views: { file: string; view: Workspace }[] }): Promise<void> {
+async function takePulled(got: { from: { categories: Record<string, unknown>[]; widgets: Record<string, unknown>[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; views: { file: string; view: Workspace }[] }): Promise<void> {
+  const taken = Object.keys(got.from.channels ?? {});
+  if (taken.length && settings.folder) {
+    cfg.channels = got.from.channels!;
+    const disp = { ...settings.chdisp };
+    for (const n of taken) {
+      if (!disp[n]) continue;
+      const { color: _c, width: _w, dash: _d, step: _s, ...rest } = disp[n];
+      if (Object.keys(rest).length) disp[n] = rest;
+      else delete disp[n];
+    }
+    setSetting('chdisp', disp);
+    const left = (settings.chMine[settings.folder] ?? []).filter((n) => !taken.includes(n));
+    const all = { ...settings.chMine };
+    if (left.length) all[settings.folder] = left;
+    else delete all[settings.folder];
+    setSetting('chMine', all);
+  }
+  if (got.from.alignment && settings.folder) setSetting('alignRules', { ...settings.alignRules, [settings.folder]: got.from.alignment });
   if (got.from.categories.length) {
     const cats = [...settings.eventCats];
     for (const c of got.from.categories) {
@@ -3748,6 +3814,25 @@ async function dscClose(): Promise<void> {
     if (!go) return;
   }
   dsc.open = false;
+}
+
+/** Use the folder's: drops your copy of the folder's descriptor (saving the folder's as yours keeps no copy), so the
+ *  folder's opens the files again and its changes are seen (owner, Dec 3). */
+async function dscUseFolders(): Promise<void> {
+  const folders = dscFolders();
+  if (!folders || dsc.busy) return;
+  dsc.busy = true;
+  try {
+    await invoke<Known>('descriptor_save', { descriptor: folders.descriptor, replace: null, shadow: folders.path });
+    dsc.known = await invoke<Known[]>('descriptor_list', { path: dsc.path });
+    const now = dsc.known.find((x) => x.path === folders.path);
+    if (now) dscLoad(now);
+    if (settings.folder && dsc.path.startsWith(settings.folder)) await listFolder(settings.folder);
+  } catch (e) {
+    dsc.error = `Couldn't use the folder's descriptor: ${e}`;
+  } finally {
+    dsc.busy = false;
+  }
 }
 
 function dscPick(path: string): void {
@@ -4596,8 +4681,9 @@ function checkFor(ch: number, rule: boolean): void {
 
 /** Tells the core the value labels and limits that expressions can name. */
 async function syncExprEnv(): Promise<void> {
-  const labels = Object.entries(settings.valueMaps).flatMap(([channel, m]) => Object.entries(m).map(([k, text]) => ({ channel, text, value: Number(k) })));
-  const names = new Set([...Object.keys(settings.limits), ...(state.file?.info.channels.map((c) => c.name) ?? [])]);
+  const named = new Set([...Object.keys(settings.valueMaps), ...Object.keys(cfg.channels)]);
+  const labels = [...named].flatMap((channel) => Object.entries(labelsOf(channel) ?? {}).map(([k, text]) => ({ channel, text, value: Number(k) })));
+  const names = new Set([...Object.keys(settings.limits), ...Object.keys(cfg.channels), ...(state.file?.info.channels.map((c) => c.name) ?? [])]);
   const limits = [...names].flatMap((channel) => {
     const l = limitsOf(channel);
     return [
@@ -4826,7 +4912,7 @@ function saveTimemapsSoon(f: OpenFile): void {
     for (const m of ms.slice(1)) {
       // a packet file's own types share its clock: nothing to keep
       if (m.part && m.path === ms[0].path) continue;
-      const map = { folder: settings.folder, primary: ms[0].id, file: m.id, method: m.align.method, seconds: m.align.seconds, channel: m.align.channel ?? '', plugin: m.align.plugin ?? '', params: m.align.params ?? '', locked: m.align.locked, knots: m.knots, pairs: m.align.pairs };
+      const map = { folder: settings.folder, primary: ms[0].id, file: m.id, method: m.align.method, seconds: m.align.seconds, channel: m.align.channel ?? '', inTarget: m.align.inTarget ?? '', plugin: m.align.plugin ?? '', params: m.align.params ?? '', locked: m.align.locked, knots: m.knots, pairs: m.align.pairs };
       void invoke('timemap_save', { map }).catch(() => {});
     }
   }, 600);
@@ -4984,16 +5070,23 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
     }
     await groupApply(f, order);
     // a pair aligned before (yours, or the folder's .tlmbench/timemaps) opens as it was left
-    const found = await invoke<NonNullable<Session['groups']>[string][number] | null>('timemap_find', { folder: settings.folder, primary: have[0].id, file: m.id }).catch(() => null);
+    const found = await invoke<(NonNullable<Session['groups']>[string][number] & { in_target?: string }) | null>('timemap_find', { folder: settings.folder, primary: have[0].id, file: m.id }).catch(() => null);
     if (found) {
       m.knots = found.knots;
-      m.align = { ...m.align, method: found.method as AlignMethod, seconds: found.seconds, channel: found.channel || undefined, plugin: found.plugin || undefined, params: found.params || undefined, locked: found.locked, pairs: found.pairs, ...mapFacts(found.knots, m.own[0]) };
+      m.align = { ...m.align, method: found.method as AlignMethod, seconds: found.seconds, channel: found.channel || undefined, inTarget: found.in_target || undefined, plugin: found.plugin || undefined, params: found.params || undefined, locked: found.locked, pairs: found.pairs, ...mapFacts(found.knots, m.own[0]) };
       await groupApply(f, order);
       publishSlots(f);
       return;
     }
+    // a rule for new pairs from this folder (yours, else the folder's alignment.toml; owner, Dec 3); one that doesn't
+    // fit this pair says why and the default applies
+    const mine = settings.alignRules[settings.folder];
+    const rule = mine ?? cfg.alignRule;
+    if (rule && (await alignSet(order.length, rule.method, { channel: rule.channel || undefined, inTarget: rule.in_target || undefined, plugin: rule.plugin || undefined, params: rule.params || undefined, rule: mine ? 'yours' : 'folder' }))) return;
+    const why = rule ? m.align.note : undefined;
     // files logged in one session share a clock; separate runs line up at their starts
     await alignSet(order.length, overlaps(order[0].own, m.own) ? 'clock' : 'starts');
+    if (why) note(`${mine ? 'Your' : "The folder's"} alignment rule didn't fit ${nameOf(path)}: ${why}`);
   } catch (e) {
     note(`Couldn't add ${nameOf(path)}: ${e}`);
   }
@@ -5170,27 +5263,44 @@ function alignRequest(f: OpenFile, m: Member, method: AlignMethod, arg: AlignArg
 const FITS: AlignMethod[] = ['sync', 'events', 'xcorr', 'timesrc', 'plugin'];
 
 /** What a method may be given besides its name. */
-type AlignArg = { seconds?: number; channel?: string; inTarget?: string; plugin?: string; params?: string };
+type AlignArg = { seconds?: number; channel?: string; inTarget?: string; plugin?: string; params?: string; rule?: 'yours' | 'folder' };
 
 /** Lines file `slot` up with the primary by `method`; the result is applied, with a preview to keep or undo for methods that fit. */
-async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): Promise<void> {
+async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): Promise<boolean> {
   const f = state.file;
   const m = f?.members?.[slot - 1];
-  if (!f || !m || slot < 2 || m.align.locked) return;
+  if (!f || !m || slot < 2 || m.align.locked) return false;
   const before = m.knots;
   try {
     const a = await invoke<AlignOut>('align_estimate', { group: f.id, slot: slot - 1, method: alignRequest(f, m, method, arg) });
     const res: [number, number][] = a.residuals.map(([t, r]) => [Number(BigInt(t) - f.first) / 1e9, r / 1e6]);
-    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) ? { knots: before } : null };
+    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) && !arg.rule ? { knots: before } : null, rule: arg.rule };
     await setMap(f, slot, a.knots);
+    return true;
   } catch (e) {
     // the channels picked stay picked: a Time channel named otherwise in this file fails on the same name until "In
     // this file" picks its own (owner, Dec 4: file 1's pick was dropped, so the second picker never opened)
     const keep = method === 'timesrc' || method === 'xcorr' || method === 'events' ? { channel: 'channel' in arg ? arg.channel : m.align.channel, inTarget: method === 'timesrc' ? ('inTarget' in arg ? arg.inTarget : m.align.inTarget) : m.align.inTarget } : {};
-    m.align = { ...m.align, method, ...keep, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: String(e).replace(/^Error:\s*/, ''), quality: undefined, residuals: [], preview: null };
+    m.align = { ...m.align, method, ...keep, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: String(e).replace(/^Error:\s*/, ''), quality: undefined, residuals: [], preview: null, rule: undefined };
     publishSlots(f);
+    return false;
   }
 }
+
+/** "Use for new files in this folder": file `slot`'s alignment becomes your rule for new pairs from the folder (Share
+ *  writes it to `.tlmbench/alignment.toml`); again, it stops being the rule. */
+function alignRuleToggle(slot: number): void {
+  const m = state.file?.members?.[slot - 1];
+  if (!m || !settings.folder) return;
+  const rules = { ...settings.alignRules };
+  const rule = ruleFrom(m.align);
+  if (sameRule(rules[settings.folder], rule)) delete rules[settings.folder];
+  else rules[settings.folder] = rule;
+  setSetting('alignRules', rules);
+  m.align = { ...m.align, rule: rules[settings.folder] ? 'yours' : undefined };
+  publishSlots(state.file!);
+}
+
 
 async function setMap(f: OpenFile, slot: number, knots: [string, string][]): Promise<void> {
   const m = f.members![slot - 1];
