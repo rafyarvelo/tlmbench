@@ -1045,6 +1045,10 @@ impl Writer {
         let mut straddle = Vec::new();
         loop {
             let ended = counters.ended.load(Ordering::Acquire);
+            // the bytes in the ring before the queue: a part is queued before its records are pushed, so every byte
+            // counted here has its part in the queue read next (the other order raced: records seen with no part
+            // open, "records come after their part", macOS CI 47793281938)
+            let avail = self.consumer.slots();
             // the next part starts here: open its file first
             let next = self.parts.queue.lock().unwrap().front().map(|p| p.at);
             if next == Some(self.taken) {
@@ -1052,7 +1056,7 @@ impl Writer {
                 self.open(&p.descriptor)?;
                 continue;
             }
-            let mut take = self.consumer.slots() / self.rs * self.rs;
+            let mut take = avail / self.rs * self.rs;
             if let Some(at) = next {
                 take = take.min((at - self.taken) as usize * self.rs);
             }
