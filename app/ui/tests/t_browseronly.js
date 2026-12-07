@@ -107,7 +107,7 @@ try {
   await p.click('#explorer .exnone button:last-of-type');
   await (await chooser).setFiles(csv);
   check('the file opens in a tab, named as the file', await until(() => /bench run\.csv/.test(document.querySelector('#wsTabs .wstab')?.textContent ?? '')), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
-  check('its channels list with the unit read from the header', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 2 && /Speed/.test(document.querySelector('#explorer .tree')?.textContent ?? '')), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent)));
+  check('its channels list with the unit read from the header, its time column too', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3 && /Speed/.test(document.querySelector('#explorer .tree')?.textContent ?? '')), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent)));
   check('the first open parses the file', (await p.evaluate(() => window.__tlmCache)) === 'miss');
   check('in a Worker, not on the page\'s thread (R2.2)', (await p.evaluate(() => window.__tlmParse)) === 'worker', await p.evaluate(() => window.__tlmParse));
   check('time that goes backwards is flagged on opening, not reordered', await until(() => /Time goes backwards in 1 row \(first at data row 1501/.test(document.body.textContent ?? '')), await p.evaluate(() => document.querySelector('#note, .note')?.textContent ?? ''));
@@ -168,24 +168,24 @@ try {
   };
   const tstat = () => p.$eval(`${T} [data-tstat]`, (e) => e.textContent ?? '').catch(() => '');
   check('the table shows the rows', await until((t) => /3,000 rows/.test(document.querySelector(`${t} [data-tstat]`)?.textContent ?? ''), T), await tstat());
-  await p.hover(`${T} [data-col="c0"]`);
-  await p.click(`${T} [data-colmenu="c0"]`);
+  await p.hover(`${T} [data-col="c1"]`);
+  await p.click(`${T} [data-colmenu="c1"]`);
   await p.click('.menu [data-hm="desc"]');
   const speed = Array.from({ length: 3000 }, (_, i) => Math.sin(i / 40));
   const top = Math.max(...speed);
-  check('Sort descending puts the largest Speed first', (await p.getAttribute(`${T} [data-col="c0"]`, 'aria-sort')) === 'descending' && (await rowsAre('c0', (v) => Math.abs(v[0] - top) < 0.001 && v.every((x, j) => j === 0 || x <= v[j - 1]))), await colVals('c0'));
-  await p.hover(`${T} [data-col="c0"]`);
-  await p.click(`${T} [data-colmenu="c0"]`);
+  check('Sort descending puts the largest Speed first', (await p.getAttribute(`${T} [data-col="c1"]`, 'aria-sort')) === 'descending' && (await rowsAre('c1', (v) => Math.abs(v[0] - top) < 0.001 && v.every((x, j) => j === 0 || x <= v[j - 1]))), await colVals('c1'));
+  await p.hover(`${T} [data-col="c1"]`);
+  await p.click(`${T} [data-colmenu="c1"]`);
   await p.click('.menu [data-hm="asc"]');
-  check('and ascending the smallest', await rowsAre('c0', (v) => Math.abs(v[0] - Math.min(...speed)) < 0.001 && v.every((x, j) => j === 0 || x >= v[j - 1])), await colVals('c0'));
-  await p.hover(`${T} [data-col="c0"]`);
-  await p.click(`${T} [data-colmenu="c0"]`);
+  check('and ascending the smallest', await rowsAre('c1', (v) => Math.abs(v[0] - Math.min(...speed)) < 0.001 && v.every((x, j) => j === 0 || x >= v[j - 1])), await colVals('c1'));
+  await p.hover(`${T} [data-col="c1"]`);
+  await p.click(`${T} [data-colmenu="c1"]`);
   await p.click('.menu [data-hm="clear"]');
-  await p.fill(`${T} [data-filter="c0"]`, '> 0.9');
+  await p.fill(`${T} [data-filter="c1"]`, '> 0.9');
   const over = speed.filter((v) => v > 0.9).length;
   const runs = speed.reduce((n, v, i) => n + (v > 0.9 && !(i > 0 && speed[i - 1] > 0.9) ? 1 : 0), 0);
   check('a filter leaves the rows that pass, counted of the rows in view', await until((n) => new RegExp(`^${n} of 3,000 rows`).test(document.querySelector('[data-table] [data-tstat]')?.textContent ?? ''), over.toLocaleString()), [await tstat(), over]);
-  check('every row shown passes', await rowsAre('c0', (v) => v.every((x) => x > 0.899)), await colVals('c0'));
+  check('every row shown passes', await rowsAre('c1', (v) => v.every((x) => x > 0.899)), await colVals('c1'));
   check('it counts the matches (runs)', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `${runs} matches`), await p.$eval(`${T} [data-fpos]`, (e) => e.textContent).catch(() => null));
   await p.click(`${T} [data-fstep="1"]`);
   check('▼ goes to the first match, cursor A on it', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n && window.__tlmApp.cursors().A != null, `1 of ${runs}`), [await p.$eval(`${T} [data-fpos]`, (e) => e.textContent), await p.evaluate(() => window.__tlmApp.cursors())]);
@@ -193,7 +193,7 @@ try {
   check('...the first row that passes', (await p.evaluate(() => window.__tlmApp.cursors().A)) === String(firstMatch * 100_000_000), [await p.evaluate(() => window.__tlmApp.cursors().A), firstMatch]);
   await p.click(`${T} [data-fstep="-1"]`);
   check('▲ steps back, wrapping to the last', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `${runs} of ${runs}`), await p.$eval(`${T} [data-fpos]`, (e) => e.textContent));
-  await p.fill(`${T} [data-filter="c0"]`, '');
+  await p.fill(`${T} [data-filter="c1"]`, '');
   check('no filter: every row again', await until((t) => /^3,000 rows/.test(document.querySelector(`${t} [data-tstat]`)?.textContent ?? ''), T), await tstat());
   // a column header dragged onto another pane (the browser's own drag here): its column leaves the table with the header the
   // drag started on, so the drag's end never reached the page and "Drop here for a new pane" stayed (rc.3 test plan 11.3)
@@ -229,7 +229,7 @@ try {
   check('the file is back after the reload, with no picker (R2.2)', await until(() => /bench run\.csv/.test(document.querySelector('#wsTabs .wstab')?.textContent ?? ''), null, 15000), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
   const how = await p.evaluate(() => window.__tlmCache);
   check('from the stored columns, with no parse', how === 'restored', how);
-  check('with its channels listed again', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 2 && /Speed/.test(document.querySelector('#explorer .tree')?.textContent ?? '')));
+  check('with its channels listed again', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3 && /Speed/.test(document.querySelector('#explorer .tree')?.textContent ?? '')));
 
   // what comes after v1 is hidden, not greyed (D-brow-05): layouts, rules and checks, derived channels, several files in a tab,
   // editing events (owner's scope, Nov 15)
@@ -336,7 +336,7 @@ try {
   });
   check('a file dropped on the page opens too', await until(() => [...document.querySelectorAll('#wsTabs .wstab')].some((t) => /dropped\.csv/.test(t.textContent ?? ''))), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
   await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /dropped\.csv/.test(t.textContent ?? ''))?.click());
-  check('its text column is a labelled channel in the page too (D-ingest-12)', await until(() => window.__tlmApp.fmt(1, 1) === 'Mission' && window.__tlmApp.fmt(1, 0) === 'Idle'), await p.evaluate(() => [window.__tlmApp.fmt(1, 0), window.__tlmApp.fmt(1, 1), document.querySelector('#wsTabs [aria-selected=true]')?.textContent, [...document.querySelectorAll('#explorer .row.chan')].map((r) => r.textContent.trim())]));
+  check('its text column is a labelled channel in the page too (D-ingest-12)', await until(() => window.__tlmApp.fmt(2, 1) === 'Mission' && window.__tlmApp.fmt(2, 0) === 'Idle'), await p.evaluate(() => [window.__tlmApp.fmt(2, 0), window.__tlmApp.fmt(2, 1), document.querySelector('#wsTabs [aria-selected=true]')?.textContent, [...document.querySelectorAll('#explorer .row.chan')].map((r) => r.textContent.trim())]));
 
   // a .tlm: the decoder's own header and descriptor reader, in the page
   {
@@ -345,7 +345,7 @@ try {
     await p.click('.moremenu .mi:has-text("Open recording")');
     await (await chooser2).setFiles(tlm);
     check('a .tlm opens in a tab', await until(() => [...document.querySelectorAll('#wsTabs .wstab')].some((t) => /flight\.tlm/.test(t.textContent ?? ''))), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
-    check('its fields list as channels, the time field left out, with the unit from its descriptor', await until(() => { const r = [...document.querySelectorAll('#explorer .tree .row.chan')].map((x) => x.textContent ?? ''); return r.length === 2 && /volts/.test(r[0]) && /armed/.test(r[1]); }), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent)));
+    check('its fields list as channels, the time field too (on by default), with the unit from its descriptor', await until(() => { const r = [...document.querySelectorAll('#explorer .tree .row.chan')].map((x) => x.textContent ?? ''); return r.length === 3 && /volts/.test(r[1]) && /armed/.test(r[2]); }), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent)));
     check('read in the Worker', (await p.evaluate(() => window.__tlmParse)) === 'worker');
     const w = await until(() => window.__tlmApp.view().t0 !== window.__tlmApp.view().t1) && (await p.evaluate(() => window.__tlmApp.view()));
     check('its time field gives the times: 4,000 records a millisecond apart (the view ends 1 ns after the last)', w && w.t0 === '0' && w.t1 === '3999000001', w);

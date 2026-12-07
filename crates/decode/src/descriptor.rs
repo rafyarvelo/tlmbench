@@ -17,7 +17,7 @@
 //!
 //! [time]
 //! source = "field"       # rate | field | counter | index
-//! field = "t"            # a field, not a channel: an integer, or f32/f64 (rounded to the nanosecond)
+//! field = "t"            # an integer, or f32/f64 (rounded to the nanosecond); also a channel unless channel = false
 //! unit = "us"            # ns | us | ms | s
 //! # source = "rate": rate_hz = 1000.0, t0_ns = 1793491200000000000
 //! # source = "counter": field = "ticks", clock_hz = 1000000.0, wraps_at = 65536 (default: 2^bits of the field)
@@ -286,9 +286,8 @@ pub enum TimeSpec {
         unit: TimeUnit,
         #[serde(default)]
         t0_ns: i64,
-        /// The field is a channel too, its values as recorded (scaled): `channel = true` (off by default, as a
-        /// descriptor lists its fields one by one).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        /// The field is a channel too, its values as recorded (scaled); on unless `channel = false` (owner, Dec 6).
+        #[serde(default = "yes", skip_serializing_if = "is_yes")]
         channel: bool,
     },
     /// A tick counter that wraps: `raw + wraps_at × (times it has wrapped)` ticks of `clock_hz`. A drop of more than
@@ -301,12 +300,20 @@ pub enum TimeSpec {
         wraps_at: Option<u64>,
         #[serde(default)]
         t0_ns: i64,
-        /// The counter is a channel too, its raw ticks: `channel = true`.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        /// The counter is a channel too, its raw ticks; on unless `channel = false`.
+        #[serde(default = "yes", skip_serializing_if = "is_yes")]
         channel: bool,
     },
     #[default]
     Index,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(b: &bool) -> bool {
+    *b
 }
 
 impl TimeSpec {
@@ -802,6 +809,20 @@ pub struct Known {
     /// In the data's folder rather than the app cache.
     pub shared: bool,
     pub descriptor: Descriptor,
+    /// Your copy of a folder's descriptor, and the folder's file changed since you saved it (owner, Dec 3: yours wins
+    /// the name, so a teammate's later change would go unseen).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub folder_changed: bool,
+}
+
+/// What a folder's descriptor file was when your copy of it was saved: `decoders/<id>.base` beside the copy holds a
+/// hash of the folder's file then.
+fn base_of(cache_root: &std::path::Path, id: &str) -> std::path::PathBuf {
+    cache_root.join("decoders").join(format!("{id}.base"))
+}
+
+fn hash_of(path: &std::path::Path) -> Option<String> {
+    std::fs::read(path).ok().map(|b| blake3::hash(&b).to_hex().to_string())
 }
 
 static CONFIG_DIRS: std::sync::RwLock<Vec<std::path::PathBuf>> = std::sync::RwLock::new(Vec::new());
@@ -862,7 +883,11 @@ pub fn known(dir: &std::path::Path, cache_root: &std::path::Path) -> Vec<Known> 
     let mut out = Vec::with_capacity(shared.len() + own.len());
     for k in shared {
         if let Some(i) = own.iter().position(|o| o.id == k.id) {
-            out.push(own.remove(i));
+            let mut o = own.remove(i);
+            // a copy saved before the hash was kept says nothing
+            o.folder_changed = std::fs::read_to_string(base_of(cache_root, &o.id))
+                .is_ok_and(|b| Some(b.trim().to_owned()) != hash_of(&k.path));
+            out.push(o);
         }
         out.push(k);
     }
@@ -884,7 +909,7 @@ fn known_in_order(dir: &std::path::Path, cache_root: &std::path::Path) -> Vec<Kn
             let Ok(text) = std::fs::read_to_string(&path) else { continue };
             let Ok(descriptor) = Descriptor::parse(&text) else { continue };
             let id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            out.push(Known { id, path, shared, descriptor });
+            out.push(Known { id, path, shared, descriptor, folder_changed: false });
         }
     }
     out
@@ -944,7 +969,7 @@ pub fn save(d: &Descriptor, replace: Option<&str>, cache_root: &std::path::Path)
     if let Some(old) = replace.filter(|r| bare(r) && *r != id) {
         let _ = std::fs::remove_file(dir.join(format!("{old}.toml")));
     }
-    Ok(Known { id, path, shared: false, descriptor: d.clone() })
+    Ok(Known { id, path, shared: false, descriptor: d.clone(), folder_changed: false })
 }
 
 /// Save on a folder's shared descriptor (`over`, its file): writes `d` to the app cache's `decoders/<id>.toml`, the
@@ -959,13 +984,19 @@ pub fn save_as(d: &Descriptor, over: &std::path::Path, cache_root: &std::path::P
     }
     let dir = cache_root.join("decoders");
     let path = dir.join(format!("{id}.toml"));
+    let base = base_of(cache_root, &id);
     if Descriptor::load(over).is_ok_and(|f| &f == d) {
         let _ = std::fs::remove_file(&path);
-        return Ok(Known { id, path: over.to_owned(), shared: true, descriptor: d.clone() });
+        let _ = std::fs::remove_file(&base);
+        return Ok(Known { id, path: over.to_owned(), shared: true, descriptor: d.clone(), folder_changed: false });
     }
     std::fs::create_dir_all(&dir).map_err(crate::error::io_err(&dir))?;
     std::fs::write(&path, d.to_toml()).map_err(crate::error::io_err(&path))?;
-    Ok(Known { id, path, shared: false, descriptor: d.clone() })
+    // the folder's file as it is now: a later change to it is said in the form (owner, Dec 3)
+    if let Some(h) = hash_of(over) {
+        std::fs::write(&base, h).map_err(crate::error::io_err(&base))?;
+    }
+    Ok(Known { id, path, shared: false, descriptor: d.clone(), folder_changed: false })
 }
 
 /// The slug of the name inside descriptor file `id` in `dir`.
@@ -1001,6 +1032,7 @@ pub fn share_as(
         let own = root.join("decoders").join(format!("{name}.toml"));
         if Descriptor::load(&own).is_ok_and(|o| &o == d) {
             let _ = std::fs::remove_file(own);
+            let _ = std::fs::remove_file(base_of(root, &name));
         }
     }
     Ok(path)
@@ -1103,6 +1135,17 @@ mod tests {
             [("bench", false), ("bench", true)]
         );
         assert!(matches!(k[0].descriptor.time, TimeSpec::Rate { .. }), "reopening the form shows the edit");
+        assert!(!k[0].folder_changed, "the folder's is as it was when yours was saved");
+        // a teammate changes the folder's: your copy still wins, and says so (owner, Dec 3)
+        let theirs = folders.replace("battery_v", "battery");
+        std::fs::write(local.join("bench.toml"), &theirs).unwrap();
+        let k = known(&data, &cache);
+        assert!(k[0].folder_changed && !k[0].shared && !k[1].folder_changed, "{k:?}");
+        assert_eq!(discover(&file, &cache), Some(own.path.clone()), "yours still opens the file");
+        // saving yours again takes the folder's as it is now
+        save_as(&edited, &local.join("bench.toml"), &cache).unwrap();
+        assert!(!known(&data, &cache)[0].folder_changed);
+        std::fs::write(local.join("bench.toml"), &folders).unwrap();
         // Share writes over the folder's file (not beside it) and your copy, now the same, goes
         let out = share_as(&edited, &data, Some("bench"), Some(&cache)).unwrap();
         assert_eq!(out, local.join("bench.toml"));
@@ -1154,8 +1197,14 @@ mod tests {
     #[test]
     fn parses_and_round_trips() {
         let d = Descriptor::parse(EXAMPLE).unwrap();
-        assert_eq!(d.time, TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false });
-        assert_eq!(d.channels().map(|(_, f)| f.name.as_str()).collect::<Vec<_>>(), ["battery_v"]);
+        assert_eq!(d.time, TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0, channel: true });
+        // the time field is also a channel unless the descriptor says `channel = false`
+        assert_eq!(d.channels().map(|(_, f)| f.name.as_str()).collect::<Vec<_>>(), ["t", "battery_v"]);
+        assert!(!d.to_toml().contains("channel"), "the default isn't written");
+        let off =
+            Descriptor::parse(&EXAMPLE.replace("field = \"t\"", "field = \"t\"\n        channel = false")).unwrap();
+        assert_eq!(off.channels().map(|(_, f)| f.name.as_str()).collect::<Vec<_>>(), ["battery_v"]);
+        assert_eq!(Descriptor::parse(&off.to_toml()).unwrap(), off);
         assert_eq!(Descriptor::parse(&d.to_toml()).unwrap(), d);
     }
 

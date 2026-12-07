@@ -400,8 +400,8 @@ plugin = "fake"
         let h = Held::default();
         let imu = FixedWidth::open_reference(&health[0].decoded[0]).unwrap();
         let names: Vec<_> = imu.info().channels.iter().map(|c| c.name.as_str()).collect();
-        assert_eq!(names, ["count", "half"]);
-        assert_eq!((imu.value_at(0, 77, &h), imu.value_at(1, 77, &h)), (77.0, 38_500.0));
+        assert_eq!(names, ["t", "count", "half"], "the time field is also a channel");
+        assert_eq!((imu.value_at(1, 77, &h), imu.value_at(2, 77, &h)), (77.0, 38_500.0));
         assert_eq!(imu.time_at(77), 77_000_000);
         let status = FixedWidth::open_reference(&health[1].decoded[0]).unwrap();
         assert_eq!(status.info().channels[0].name, "temp");

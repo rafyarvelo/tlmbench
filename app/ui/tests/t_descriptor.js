@@ -153,11 +153,12 @@ run(
     await p.selectOption('#dscTime', 'field');
     await p.selectOption('#dscTimeField', 'timestamp_us');
     check('back to the field', await until(() => { const t = window.__tlmFake.previewed.at(-1)?.time; return t?.source === 'field' && t.field === 'timestamp_us'; }));
-    // the time field is a channel too unless asked otherwise (owner, Dec 3)
-    check('"Also keep it as a channel" is off for a descriptor, and nothing is sent for it', !(await p.isChecked('#dscTimeChan')) && (await last()).time?.channel === undefined, (await last()).time);
-    await p.check('#dscTimeChan');
-    check('on, the descriptor says the field is a channel too', await until(() => window.__tlmFake.previewed.at(-1)?.time?.channel === true), (await last()).time);
+    // the time field is a channel too unless asked otherwise (owner, Dec 3; on by default for descriptors too, Dec 6)
+    check('"Also keep it as a channel" is on for a descriptor, and nothing is sent for it', (await p.isChecked('#dscTimeChan')) && (await last()).time?.channel === undefined, (await last()).time);
     await p.uncheck('#dscTimeChan');
+    check('off, the descriptor says the field is only the time', await until(() => window.__tlmFake.previewed.at(-1)?.time?.channel === false), (await last()).time);
+    await p.check('#dscTimeChan');
+    check('on again, nothing is sent for it', await until(() => window.__tlmFake.previewed.at(-1)?.time?.channel === undefined), (await last()).time);
 
     // the TOML the core writes
     await p.evaluate(() => { document.querySelector('#dscDlg details.dscview').open = true; });
@@ -233,6 +234,21 @@ run(
     check("Show the folder's shows it, and says yours still opens the files", await until(() => document.querySelector('#dscTime')?.value === 'field') && (await which()) === 'folder' && /Your copy opens/.test(await text('#dscWhich')));
     await p.click('#dscWhichGo');
     check('Show yours goes back', await until(() => document.querySelector('#dscTime')?.value === 'rate'));
+    // a teammate changes the folder's after you saved yours (owner, Dec 3): yours still wins, and the form says so
+    await p.click('#dscDlg .dclose').catch(() => {});
+    await until(() => !document.querySelector('#dscDlg'));
+    await fake((d) => { const t = window.__tlmFake.sharedDecoders[d]['esc-telemetry']; t.fields = t.fields.map((f, i) => (i === 1 ? { ...f, unit: 'mV' } : f)); }, DIR);
+    await p.click(row, { button: 'right' });
+    await p.click('.filemenu [data-fm="descriptor"]');
+    check("the folder's changed since you saved yours: the form says so, yours still shown", await until(() => document.querySelector('#dscWhich')?.dataset.which === 'changed') && /esc-telemetry\.toml changed since you saved yours/.test(await text('#dscWhich')) && (await p.inputValue('#dscTime')) === 'rate', await text('#dscWhich').catch(() => ''));
+    await p.click('#dscUseFolders');
+    check("Use the folder's drops your copy and shows the folder's", await until(() => document.querySelector('#dscWhich')?.dataset.which === 'folder' && document.querySelector('#dscTime')?.value === 'field') && !(await fake(() => window.__tlmFake.decoders['esc-telemetry'])), await fake(() => window.__tlmFake.decoders['esc-telemetry']));
+    // your edit again, saved over the folder's as it is now: no note of a change
+    await p.selectOption('#dscTime', 'rate');
+    await p.fill('#dscRate', '50');
+    await p.press('#dscRate', 'Tab');
+    await p.click('#dscSave');
+    check('saved again, yours is of the folder\'s as it is now', await until(() => document.querySelector('#dscWhich')?.dataset.which === 'yours'), await text('#dscWhich').catch(() => ''));
     await p.click('#dscDlg .dclose').catch(() => {});
     await until(() => !document.querySelector('#dscDlg'));
     await p.dblclick(row);

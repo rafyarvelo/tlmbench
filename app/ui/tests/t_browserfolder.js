@@ -116,7 +116,7 @@ try {
     check('a file in the sub-folder is listed', await until(() => !!document.querySelector('#explorer .row.file[data-path="local://runs/day 1/run a.csv"]')));
     await p.dblclick('#explorer .row.file[data-path="local://runs/day 1/run a.csv"]');
     check('and opens from its handle, in a tab named for the file', await until(() => /run a\.csv/.test(document.querySelector('#wsTabs .wstab')?.textContent ?? '')), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
-    check('with its channels', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 2));
+    check('with its channels, its time column too', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3));
     check('files the app cannot read are not listed unless asked', !(await p.$('#explorer [data-path="local://runs/notes.md"]')));
     check('nothing was written into the folder', await p.evaluate(async () => {
       const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('runs');

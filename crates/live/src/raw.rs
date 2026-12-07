@@ -842,7 +842,7 @@ fields = [
             same_samples(rec.as_ref(), &live);
         }
         let h = Held::default();
-        assert_eq!((opened[1].value_at(0, 3, &h), opened[1].time_at(3)), (21.0, 18_500_000));
+        assert_eq!((opened[1].value_at(1, 3, &h), opened[1].time_at(3)), (21.0, 18_500_000)); // t is channel 0
 
         drop(scratch);
         assert!(!health[0].decoded[0].exists(), "the decoded records go with the last holder");
@@ -893,7 +893,7 @@ fields = [
         assert_eq!(std::fs::read(&file).unwrap(), sent);
         let live = FixedWidth::open_reference(&health[0].decoded[0]).unwrap();
         let h = Held::default();
-        assert_eq!((live.value_at(0, 59, &h), live.time_at(59)), (59.0, 59_000_000));
+        assert_eq!((live.value_at(1, 59, &h), live.time_at(59)), (59.0, 59_000_000)); // t is channel 0
         drop(keep);
     }
 

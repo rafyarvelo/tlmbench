@@ -376,7 +376,7 @@ fn fixed_frames_without_a_length_field() {
     let h = Held::default();
     assert_eq!(f.info().t_first, Some(120_000_000_000));
     assert_eq!((f.value_at(0, 9, &h), f.value_at(0, 10, &h)), (9.0, 11.0)); // frame 10 is gone
-    assert!((f.value_at(1, 0, &h) - 24.0).abs() < 1e-9);
+    assert!((f.value_at(2, 0, &h) - 24.0).abs() < 1e-9); // seq, timestamp_us (kept as a channel), battery_v
 }
 
 const TYPES: &str = r#"
@@ -455,7 +455,7 @@ fn packet_types_open_one_recording_each() {
     let infos: Vec<_> = all.iter().map(|r| (r.info().part.clone().unwrap(), r.info().samples)).collect();
     assert_eq!(infos, [("gps".to_owned(), 50), ("imu".to_owned(), 100)]);
     let h = Held::default();
-    assert_eq!(all[0].value_at(0, 33, &h), 33.0);
+    assert_eq!(all[0].value_at(1, 33, &h), 33.0); // t is channel 0
     assert_eq!(all[0].time_at(33), 33_000_000_000);
     assert_eq!((all[1].value_at(0, 77, &h), all[1].value_at(1, 77, &h)), (77.0, -77.0));
     assert_eq!(all[1].info().channels.len(), 2);

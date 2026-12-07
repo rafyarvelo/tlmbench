@@ -141,7 +141,8 @@
         <label class="lvf"><span>Name</span><input class="sel" id="dscName" value={d.name} onchange={(e) => (d.name = e.currentTarget.value.trim())} autocomplete="off" spellcheck="false" /></label>
         <label class="lvf"><span>Use for files named</span><input class="sel" id="dscFiles" value={d.files.join(', ')} onchange={(e) => (d.files = e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean))} autocomplete="off" spellcheck="false" /><small>* matches any text; separate patterns with commas</small></label>
       </div>
-      {#if folders && picked && !picked.shared}<p class="lvnote" id="dscWhich" data-which="yours">Your copy: it opens these files. The folder's {folders.id}.toml is unchanged until you Share. <button class="linkbtn" id="dscWhichGo" onclick={() => actions.dscPick(folders.path)}>Show the folder's</button></p>
+      {#if folders && picked && !picked.shared && picked.folder_changed}<p class="lvnote warn" id="dscWhich" data-which="changed">The folder's {folders.id}.toml changed since you saved yours. Yours still opens these files. <button class="linkbtn" id="dscWhichGo" onclick={() => actions.dscPick(folders.path)}>Show the folder's</button> <button class="linkbtn" id="dscUseFolders" onclick={actions.dscUseFolders}>Use the folder's</button></p>
+      {:else if folders && picked && !picked.shared}<p class="lvnote" id="dscWhich" data-which="yours">Your copy: it opens these files. The folder's {folders.id}.toml is unchanged until you Share. <button class="linkbtn" id="dscWhichGo" onclick={() => actions.dscPick(folders.path)}>Show the folder's</button></p>
       {:else if folders && yours}<p class="lvnote" id="dscWhich" data-which="folder">The folder's version. Your copy opens these files; Save makes this your copy. <button class="linkbtn" id="dscWhichGo" onclick={() => actions.dscPick(yours.path)}>Show yours</button></p>
       {:else if folders}<p class="lvnote" id="dscWhich" data-which="folder">The folder's descriptor. Save keeps your own copy; the folder's is unchanged until you Share.</p>{/if}
       {#if typed}<p class="lvnote warn" id="dscTyped">This descriptor has packet types: each opens as its own recording. The form leaves them as they are; edit the TOML file to change them.</p>{/if}
@@ -203,7 +204,7 @@
             <label class="lvf"><span>Clock (Hz)</span><input class="sel" id="dscClock" type="number" min="0" step="any" value={t.clock_hz} onchange={(e) => (t.clock_hz = +e.currentTarget.value)} /><small>ticks a second</small></label>
             <label class="lvf"><span>Wraps at</span><input class="sel" id="dscWrap" type="number" min="2" step="1" value={t.wraps_at ?? ''} placeholder="its range" onchange={(e) => (t.wraps_at = e.currentTarget.value ? int(e.currentTarget.value, 2) : undefined)} /><small>the counter's range; blank for the field's own</small></label>
           {/if}
-          <label class="chk dscchan" data-tip="Its values as a channel too, for checks, expressions and Time channel alignment"><input type="checkbox" id="dscTimeChan" checked={t.channel === true} onchange={(e) => (e.currentTarget.checked ? (t.channel = true) : delete t.channel)} />Also keep it as a channel</label>
+          <label class="chk dscchan" data-tip="Its values as a channel too, for checks, expressions and Time channel alignment"><input type="checkbox" id="dscTimeChan" checked={t.channel !== false} onchange={(e) => (e.currentTarget.checked ? delete t.channel : (t.channel = false))} />Also keep it as a channel</label>
         {/if}
       </div>
 

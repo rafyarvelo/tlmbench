@@ -92,7 +92,7 @@ try {
   // a Zstandard packet file, by the descriptor whose pattern names it
   await choose(zfile);
   check('a packet file opens through the descriptor that names it', await until(() => /run 1\.zpk/.test(document.querySelector('#wsTabs')?.textContent ?? '')), await tabs());
-  check('its channel is listed, with its unit', await until(() => [...document.querySelectorAll('#explorer .tree .row.chan')].map((r) => r.textContent.trim()).join() === 'vV'), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())));
+  check('its channels are listed, the time field too (on by default, owner, Dec 6), v with its unit', await until(() => { const r = [...document.querySelectorAll('#explorer .tree .row.chan')].map((r) => r.textContent.trim()); return r.length === 2 && r[0].startsWith('t') && r[1].startsWith('v') && r[1].endsWith('V'); }), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())));
   check('read in the Worker', (await p.evaluate(() => window.__tlmParse)) === 'worker', await p.evaluate(() => window.__tlmParse));
   check('four records from two Zstandard payloads: the time span is 30 ms', await until(() => /30(\.0)? ms|0\.03/.test(document.querySelector('#rangeTxt')?.textContent ?? '')), await p.$eval('#rangeTxt', (e) => e.textContent));
 

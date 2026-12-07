@@ -99,14 +99,14 @@ fn a_descriptor_hands_a_packet_type_and_a_field_to_the_template_payload_plugin()
 
     // imu: its own field, then the plugin's
     assert_eq!(all[0].info().part.as_deref(), Some("imu"));
-    assert_eq!(names(0), ["count", "pos"]);
+    assert_eq!(names(0), ["t", "count", "pos"], "the time field is also a channel");
     assert_eq!(all[0].info().samples, PACKETS * PER);
     for i in [0, 7, 40, 79] {
-        assert_eq!(all[0].value_at(0, i, &h), i as f64, "count {i}");
-        assert_eq!(all[0].value_at(1, i, &h), (i as f64 - 40.0) * 0.5, "pos {i}");
+        assert_eq!(all[0].value_at(1, i, &h), i as f64, "count {i}");
+        assert_eq!(all[0].value_at(2, i, &h), (i as f64 - 40.0) * 0.5, "pos {i}");
     }
     assert_eq!(all[0].time_at(41), 41_000_000);
-    assert_eq!(all[0].info().channels[1].unit.as_deref(), Some("m"));
+    assert_eq!(all[0].info().channels[2].unit.as_deref(), Some("m"));
 
     // status: every channel from the plugin, with its times
     assert_eq!(all[1].info().part.as_deref(), Some("status"));
@@ -120,7 +120,7 @@ fn a_descriptor_hands_a_packet_type_and_a_field_to_the_template_payload_plugin()
 
     // opened again, both come from the cache entries the first open built
     let again = open_all(&file, &opts).unwrap();
-    assert_eq!((again[0].value_at(1, 79, &h), again[1].value_at(2, 6, &h)), (19.5, 53.0));
+    assert_eq!((again[0].value_at(2, 79, &h), again[1].value_at(2, 6, &h)), (19.5, 53.0));
     // without the plugin a file it decodes doesn't open, cached or not: its values are the plugin's (and its version's)
     set_payload_plugins(Vec::new());
     let Err(err) = open_all(&file, &opts) else { panic!("opened without the plugin") };
