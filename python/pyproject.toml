@@ -7,6 +7,9 @@ name = "tlmbench"
 version = "1.0.0-rc.5"
 description = "TelemetryBench: read telemetry recordings, query them as the app does, check, convert and export to HTML"
 requires-python = ">=3.10"
+license = "MIT OR Apache-2.0"
+# copies kept current by tools/third_party.py: the wheels hold the HDF5 C library, whose notice must ship with them
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_LICENSES.md"]
 dependencies = ["numpy>=2", "tomli>=2; python_version < '3.11'"]
 
 [project.optional-dependencies]

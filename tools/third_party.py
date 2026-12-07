@@ -7,6 +7,9 @@ materials (CycloneDX 1.6 JSON: package URLs, versions, SPDX licence expressions,
     python3 tools/third_party.py           write them
     python3 tools/third_party.py --check   fail if either is out of date (a dependency changed)
 
+It also keeps copies of the licences and the notices in python/, which the wheels and the sdist ship (PEP 639's
+license-files can't name a file outside the package's folder).
+
 Crates: what the workspace's members (the app, the CLI, the core crates) and the WASM crates (crates/web,
 crates/web-parquet: the viewer and browser-only mode) and the Python extension reach through normal dependencies, on any
 platform; build scripts' and tests' dependencies are not shipped. npm: the UI's `dependencies` (what Vite bundles into
@@ -168,11 +171,14 @@ def render(rust: dict, js: dict) -> str:
 
 def main() -> int:
     rust, js = shipped()
-    files = {OUT: render(rust, js), SBOM: sbom(rust, js)}
+    notices = render(rust, js)
+    files = {OUT: notices, SBOM: sbom(rust, js), ROOT / "python" / OUT.name: notices}
+    for name in ("LICENSE-MIT", "LICENSE-APACHE"):
+        files[ROOT / "python" / name] = (ROOT / name).read_bytes().decode("utf-8")
     if "--check" in sys.argv:
-        stale = [p.name for p, text in files.items() if not p.exists() or p.read_bytes().decode("utf-8") != text]
+        stale = [str(p.relative_to(ROOT)) for p, text in files.items() if not p.exists() or p.read_bytes().decode("utf-8") != text]
         if stale:
-            print(f"{' and '.join(stale)} out of date: python3 tools/third_party.py")
+            print(f"{', '.join(stale)} out of date: python3 tools/third_party.py")
             return 1
         return 0
     for p, text in files.items():

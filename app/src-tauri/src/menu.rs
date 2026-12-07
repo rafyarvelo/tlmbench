@@ -149,7 +149,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>, entries: &[Entry]) -> Result<(Menu<
 /// Where releases are published, and what About says of the licences (R7: the version, the licence, the notices).
 const RELEASES: &str = "https://github.com/rafyarvelo/tlmbench/releases";
 const NOTICE: &str = "Licensed under the MIT License or the Apache License 2.0, at your choice. The open-source software it is built with, and their \
-licences, are listed in THIRD_PARTY_LICENSES.md beside the app.";
+licences, are listed in THIRD_PARTY_LICENSES.md, installed with the app: Help › Third-party licences opens it.";
 
 /// About TelemetryBench: the system's own window, with the version, the licence and where the notices are.
 fn about<R: Runtime>(app: &AppHandle<R>) -> Result<PredefinedMenuItem<R>, String> {

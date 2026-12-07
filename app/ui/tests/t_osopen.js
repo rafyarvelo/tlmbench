@@ -1,7 +1,7 @@
 // What the installed app does for the system around it (R4): files the OS asks it to open (a double-click on a .tlm,
 // Open With, a second launch), those asked for while it started and those that come later; and Help › Install
 // command-line tool…, which says where the command went and, when its folder isn't on PATH, offers the line to add;
-// Help › User manual and Online manual.
+// Help › User manual and Online manual; Help › Third-party licences.
 import { run } from './lib.js';
 
 const files = { '/data/a.tlm': {}, '/data/b.tlm': {}, '/data/c.tlm': {} };
@@ -45,6 +45,9 @@ run(
     check('they ask the core to open the PDF, then the web copy', await until(() => JSON.stringify(window.__tlmFake.manualOpens) === '[false,true]'), await fake(() => window.__tlmFake.manualOpens));
     await fake(() => (window.__tlmFake.manualError = 'This build has no manual beside the app (a development build).'));
     await fake(() => window.__tlmFake.menuClick('manual'));
+    check('Help › Third-party licences opens the notices bundled with the app', table.some((c) => c.id === 'notices' && c.menu === 'Help' && c.label === 'Third-party licences'));
+    await fake(() => window.__tlmFake.menuClick('notices'));
+    check('...through the core', await until(() => window.__tlmFake.noticesOpens === 1));
     check('a build without the PDF says so', await until(() => /Couldn't open the manual: This build has no manual/.test(document.querySelector('#wsNote')?.textContent ?? '')));
   },
   { files, launch: '/data/a.tlm', setup: (f) => (f.osAsked = ['/data/b.tlm']) },

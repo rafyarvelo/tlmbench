@@ -65,6 +65,7 @@ export const COMMANDS: Command[] = [
 
   { id: 'manual', menu: 'Help', label: 'User manual' },
   { id: 'manualOnline', menu: 'Help', label: 'Online manual' },
+  { id: 'notices', menu: 'Help', label: 'Third-party licences' },
   { id: 'tipsAgain', menu: 'Help', label: 'Show the tips again', sep: true },
   { id: 'installCli', menu: 'Help', label: 'Install command-line tool…', sep: true },
 ];
