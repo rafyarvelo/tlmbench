@@ -539,9 +539,9 @@ Arguments:
   <PATHS>...  Recordings, or folders of them (the files in the folder, in name order)
 
 Options:
-      --set <SETS>                      The set to run, by name (repeat). Looked for in --sets, else the nearest `.tlmbench/checks` above the first path, else the app's own sets
+      --set <SETS>                      The set to run, by name (repeat). Looked for in --sets-from, else the nearest `.tlmbench/checks` above the first path, else the app's own sets
       --sets-from <SETS_FROM>           A folder of set files (TOML), or one (repeat)
-      --sets-from-profile               Also run the sets each CSV file's import profile names, so CI and the app agree
+      --sets-from-profile               Also run the sets each file's import profile names (CSV, HDF5 or MAT), so CI and the app agree
       --report <REPORT>                 Reports to write into --out [possible values: junit, csv, json, html]
       --out <OUT>                       Where the reports go (created if missing)
       --views                           With `--report html`: write an HTML export of each file with a failing check into `<out>/views/` (a Light export of the channels those checks read, with the violations marked) and link each failing cell in the report to its first violation there. The sets must be found by name in a `.tlmbench/checks` folder

@@ -33,14 +33,14 @@ pub struct Args {
     /// Recordings, or folders of them (the files in the folder, in name order)
     #[arg(required = true)]
     paths: Vec<PathBuf>,
-    /// The set to run, by name (repeat). Looked for in --sets, else the nearest `.tlmbench/checks` above the first
+    /// The set to run, by name (repeat). Looked for in --sets-from, else the nearest `.tlmbench/checks` above the first
     /// path, else the app's own sets
     #[arg(long = "set")]
     sets: Vec<String>,
     /// A folder of set files (TOML), or one (repeat)
     #[arg(long = "sets-from")]
     sets_from: Vec<PathBuf>,
-    /// Also run the sets each CSV file's import profile names, so CI and the app agree
+    /// Also run the sets each file's import profile names (CSV, HDF5 or MAT), so CI and the app agree
     #[arg(long)]
     sets_from_profile: bool,
     /// Reports to write into --out

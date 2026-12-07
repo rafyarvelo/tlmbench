@@ -1,9 +1,8 @@
-//! Raw capture (owner, Dec 1): a packet stream (a descriptor with `[packets]`) or a stream a decoder plugin decodes is
-//! recorded as it arrives, the bytes exactly as received, to the session's `source-N.<ext>`. There is no `.tlm` beside
-//! it: the file reopens like any file of its kind. For a packet stream the session keeps a copy of the descriptor
-//! naming the file (`.tlmbench/decoders/source-N.toml`), so it does without the one it was connected with; a plugin's
-//! recording is named so the plugin claims it (its own file pattern's extension). A fixed-width stream keeps its
-//! `.tlm`, which is already its raw records plus a header.
+//! Raw capture (owner, Dec 1): a stream is recorded as it arrives, the bytes exactly as received, to the session's
+//! `source-N.<ext>`. There is no `.tlm` beside it: the file reopens like any file of its kind. For a fixed-width or
+//! packet stream the session keeps a copy of the descriptor naming the file (`.tlmbench/decoders/source-N.toml`), so it
+//! does without the one it was connected with; a plugin's recording is named so the plugin claims it (its own file
+//! pattern's extension). The live view decodes into a scratch `.tlm` in the cache, dropped with the view.
 //!
 //! Three threads share the work:
 //!

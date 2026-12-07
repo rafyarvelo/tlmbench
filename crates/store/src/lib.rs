@@ -13,8 +13,8 @@
 //! gap index are made at the end, and `manifest.json`, written last, marks the entry complete. A lock file keeps two
 //! processes from building the same key; the second follows the first.
 //!
-//! The cache is capped: when it passes 20 GB, or free disk drops below 10 GB, the least recently opened entries go
-//! first. Entries in use by any process are kept.
+//! The cache is capped: when it passes its limit (20 GB by default, Settings › Cache, kept in `limits.json`), or free
+//! disk drops below 10 GB, the least recently opened entries go first. Entries in use by any process are kept.
 //!
 //! Channels not stored as contiguous arrays (fields of interleaved records, big-endian ones) are read through
 //! decoded chunks kept in memory ([`ChunkCache`], 25% of RAM): raw reductions fill the chunks they read for every

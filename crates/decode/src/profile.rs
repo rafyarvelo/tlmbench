@@ -1,9 +1,12 @@
-//! Import profiles: what the user decided about a CSV file's columns, time and rate, applied when it is decoded.
+//! Import profiles: what the user decided about a CSV file's columns (or an HDF5 or MAT file's arrays), time and rate,
+//! applied when it is decoded.
 //!
-//! A profile is keyed by the file's header (see [`header_key`]): the same sorted column names always find the same
-//! profile. It is applied by [`crate::csv::scan_with`] (names, units, types, the time column) and by the cache build
+//! A profile is keyed by the file's header, or its array names (see [`header_key`]): the same sorted names always find
+//! the same profile. It is applied by [`crate::csv::scan_with`] (names, units, types, the time column), by
+//! [`crate::arrays::pick_with`] for arrays, and by the cache build
 //! (the rate); its [`ImportProfile::key`] joins the cache key, so a different profile decodes into its own entry.
-//! The app keeps profiles as JSON files in its cache; `tlmbench` takes one with `--profile`.
+//! The app keeps profiles as JSON files in its cache, and a folder shares them as TOML in `.tlmbench/profiles/`;
+//! `tlmbench` takes one with `--profile`.
 
 use serde::{Deserialize, Serialize};
 
