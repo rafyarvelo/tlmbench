@@ -14,7 +14,7 @@ When the app starts it shows the start page. It is also what you see with no fil
 
 The page has three cards:
 
-- **Open folder…** A folder of runs: CSV, Parquet, `.tlm`, or binary logs with a descriptor.
+- **Open folder…** A folder of runs: CSV, Parquet, HDF5, MAT, `.tlm`, or binary logs with a descriptor.
 - **Open recording…** (⌘O / Ctrl+O) One file, in its own tab, with starter charts.
 - **Connect live source…** Serial, UDP, TCP, or a file being written. Live sources have their own chapter.
 
@@ -29,8 +29,8 @@ The switch **Show this page at launch** at the bottom turns the page off at star
 ## Open your first recording
 
 1. Press ⌘O / Ctrl+O, or click **Open recording…** on the start page.
-2. Choose a CSV, TSV, Parquet or `.tlm` file.
-3. For a CSV with a header the app has not seen before, the import dialog opens first. Check the time column and the channel names, then click **Open**. [Opening data](03-opening-data.md) explains each option. Later files with the same header open straight away with the same settings.
+2. Choose a CSV, TSV, Parquet, HDF5 (`.h5`), MAT (`.mat`) or `.tlm` file.
+3. For a CSV with a header the app has not seen before, or an HDF5 or MAT file with arrays it has not seen before, the import dialog opens first. Check the time column (or array) and the channel names, then click **Open**. [Opening data](03-opening-data.md) explains each option. Later files with the same header or arrays open straight away with the same settings.
 4. The file opens in a new tab with starter charts: a chart for each of the first three groups of channels, up to two channels of one unit each (channels with no shared prefix: a chart each for the first three). Starter charts never draw more than six channels, so a file of hundreds of channels opens as fast as a small one. From then on it opens with the panes you left it with. To start new files with every channel in one table instead, choose **One table, every channel** in Settings › **Files opened for the first time** (the table opens twice the usual height; drag its bottom edge to resize it).
 
 To work on a whole folder instead, click **Open folder…** (⇧⌘O / Ctrl+Shift+O). Explorer lists the folder's files, and a double-click opens one.
