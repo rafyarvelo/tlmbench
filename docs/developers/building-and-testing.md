@@ -62,7 +62,7 @@ The test recipes are described in [The test suites](tests.md), the gates in [Gat
 prints the page's address (`http://127.0.0.1:PORT/?token=…`); open it in a browser on the same computer. It uses the
 app's settings and cache. The desktop app serves the same with Settings › Browser access, or `--browser`. `t_browser`
 (`app/ui`, `node tests/t_browser.js`) runs the UI in Chromium against the real daemon and needs the app built first
-(`cargo build -p tlmbench-app`, and `npm run build` in `app/ui`); with `TLMBENCH_GUI=1` it starts the desktop app
+(`cargo build --workspace`, and `npm run build` in `app/ui`); with `TLMBENCH_GUI=1` it starts the desktop app
 instead (it opens its window). It keeps its settings and cache under a temporary `HOME`.
 
 ## Pinned versions
@@ -105,8 +105,8 @@ file in the folder, and a short UDP `record`. A new command that reads recording
 - **CI image**: builds `ci/Dockerfile` for amd64 and arm64 and pushes it to GHCR, tagged by a hash of its inputs, so
   it rebuilds only when a pinned version or the Dockerfile changes.
 - **linux**: `just ci-linux` inside that image: lint, the manual (its links and images checked), the viewer, tests, benchmarks run once,
-  the prototype suite, the app's UI tests, `ro-test` on a read-only mount, fuzz smoke (one build job, no sanitizer), and the app built
-  against WebKitGTK and its self-test.
+  the prototype suite, the app built against WebKitGTK, the app's UI tests (with `STRICT_SKIP`, so none passes by skipping),
+  `ro-test` on a read-only mount, fuzz smoke (one build job, no sanitizer), and the app's self-test.
 - **native** (macOS, Windows): `just ci-native`: lint, tests, and the app built against WKWebView and WebView2 and its self-test.
 
 When a Linux job fails and you need a shell in the same environment, open the repo in GitHub Codespaces: it builds

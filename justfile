@@ -39,7 +39,7 @@ pages out: viewer
     cargo build --release --bin tlmbench
     python3 tools/pages.py "{{out}}"
 
-# Browser-only mode as a static site in app/browser/dist (hosting: docs/browser-only.md)
+# Browser-only mode as a static site in app/browser/dist (hosting: docs/manual/18-browser-only.md)
 browser-site: viewer
     @echo "app/browser/dist is ready: serve it from any static host"
 
@@ -305,7 +305,9 @@ derived-bench:
 
 # Everything the Linux CI job runs (inside the CI image)
 # viewer before test: the CLI's tests of exports and check reports need the embedded viewer
-ci-linux: lint manual viewer test bench-smoke proto-test app-test ro-test fuzz-smoke app-build app-selftest
+# app-build before app-test: the tests that run the real app (t_browser, t_watchreal, t_sharero…) need its binary, and
+# CI sets STRICT_SKIP so none of them passes by skipping (owner, Dec 7)
+ci-linux: lint manual viewer test bench-smoke proto-test app-build app-test ro-test fuzz-smoke app-selftest
 
 # Everything the macOS and Windows CI jobs run
 ci-native: lint test app-build app-selftest

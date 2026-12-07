@@ -37,7 +37,7 @@ test's screenshot to `out/fail_<name>.png`. [`app/ui/tests/README.md`](../../app
   Top-level `const`s aren't reachable from Playwright, so add to a hook.
 - **Charting libraries are stubbed** where they'd draw; check visual changes with a screenshot.
 - A test that needs something not built (the CLI, the viewer, the release window) prints `SKIP` and passes;
-  `STRICT_SKIP=1` (`run.sh`) turns a skip into a failure, for a release gate run; CI doesn't set it.
+  `STRICT_SKIP=1` (`run.sh`) turns a skip into a failure, for a release gate run, and CI sets it (`ci-linux` builds the app first, so the tests that run the real app run there too).
 - **Load flakes.** The harness waits a fixed time for the page: under a cargo build every core is busy and tests fail at
   boot (`__tlmApp` undefined). Never run the UI suite while cargo builds, and rerun a failure alone. `t_browser`,
   `t_descriptor` and `t_windows` are known to fail under full-suite load and pass alone.

@@ -213,12 +213,14 @@ jobs:
               # a signed and notarised build passes Gatekeeper (an unsigned dry run is reported, not failed)
               spctl --assess --type execute -v /Applications/TelemetryBench.app || echo "::warning::Gatekeeper rejects the app (unsigned build?)"
               node tools/smoke.mjs --app /Applications/TelemetryBench.app/Contents/MacOS/tlmbench-app \
-                --cli /Applications/TelemetryBench.app/Contents/MacOS/tlmbench --version "$v"
+                --cli /Applications/TelemetryBench.app/Contents/MacOS/tlmbench --version "$v" \
+                --manual /Applications/TelemetryBench.app/Contents/Resources/manual/TelemetryBench-manual.pdf
               rm -rf /Applications/TelemetryBench.app ;;
             Windows)
               ./pkg/*-setup.exe //S
               dir="$LOCALAPPDATA/TelemetryBench"
-              node tools/smoke.mjs --app "$dir/tlmbench-app.exe" --cli "$dir/tlmbench.exe" --version "$v"
+              node tools/smoke.mjs --app "$dir/tlmbench-app.exe" --cli "$dir/tlmbench.exe" --version "$v" \
+                --manual "$dir/manual/TelemetryBench-manual.pdf"
               # the installer put the app's folder on the user's PATH: a new shell finds tlmbench
               userpath() { powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path','User')" | tr -d '\r'; }
               win=$(cygpath -w "$dir")
@@ -255,7 +257,8 @@ jobs:
                 exit 1
               }
               mdir=$(dirname "$exe")
-              node tools/smoke.mjs --app "$exe" --cli "$mdir/tlmbench.exe" --version "$v"
+              node tools/smoke.mjs --app "$exe" --cli "$mdir/tlmbench.exe" --version "$v" \
+                --manual "$mdir/manual/TelemetryBench-manual.pdf"
               mwin=$(cygpath -w "$mdir")
               syspath | tr ';' '\n' | sed 's/\\$//' | grep -Fxi "$mwin" || { echo "::error::the .msi didn't put $mwin on the system PATH"; syspath; exit 1; }
               msi_run /x
@@ -263,17 +266,21 @@ jobs:
               # the portable zip runs from where it is unpacked
               7z x -o"$RUNNER_TEMP/portable" pkg/*-portable.zip > /dev/null
               p=$(ls -d "$RUNNER_TEMP"/portable/*/)
-              node tools/smoke.mjs --app "$p/TelemetryBench.exe" --cli "$p/tlmbench.exe" --version "$v" ;;
+              node tools/smoke.mjs --app "$p/TelemetryBench.exe" --cli "$p/tlmbench.exe" --version "$v" \
+                --manual "$p/manual/TelemetryBench-manual.pdf" ;;
             Linux)
               sudo apt-get update
               sudo apt-get install -y ./pkg/*.deb xvfb
-              xvfb-run -a node tools/smoke.mjs --app /usr/bin/tlmbench-app --cli /usr/bin/tlmbench --version "$v"
+              # the bundle's resources go under /usr/lib/<product name>/: find the manual there
+              man=$( (find /usr/lib -path '*/manual/TelemetryBench-manual.pdf' 2>/dev/null || true) | head -1)
+              xvfb-run -a node tools/smoke.mjs --app /usr/bin/tlmbench-app --cli /usr/bin/tlmbench --version "$v" --manual "${man:-/usr/lib/missing/TelemetryBench-manual.pdf}"
               sudo apt-get remove -y "$(dpkg-deb -f pkg/*.deb Package)"
               # the AppImage carries the same app (it needs FUSE to mount itself; extract it instead)
               chmod +x pkg/*.AppImage
               (cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE"/pkg/*.AppImage --appimage-extract > /dev/null)
+              man=$( (find "$RUNNER_TEMP/squashfs-root" -path '*/manual/TelemetryBench-manual.pdf' 2>/dev/null || true) | head -1)
               xvfb-run -a node tools/smoke.mjs --app "$RUNNER_TEMP/squashfs-root/usr/bin/tlmbench-app" \
-                --cli "$RUNNER_TEMP/squashfs-root/usr/bin/tlmbench" --version "$v" ;;
+                --cli "$RUNNER_TEMP/squashfs-root/usr/bin/tlmbench" --version "$v" --manual "${man:-$RUNNER_TEMP/missing/TelemetryBench-manual.pdf}" ;;
           esac
 
   # The command-line tool alone, as an archive per platform (Linux arm64 too: no app there)
