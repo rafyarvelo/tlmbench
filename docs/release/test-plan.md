@@ -29,8 +29,9 @@ The agent fixes every F, ranked, and the next release candidate follows.
    If it says `pyarrow isn't installed`, item 2.6 has no Parquet file: run `python3 -m pip install pyarrow` (Windows:
    `py -m pip install pyarrow`) and `make.py big` again.
    It writes `tlmbench-testdata` in your home folder: `flights/` (four flight CSVs and a `.tlmbench/` with a check set, a layout,
-   widgets and events), `other/` (`bench.bin` with its descriptor, `modes.csv`), `browser/` (`bench.tlm`, Parquet files)
-   and `big/`. Running it again writes the same files.
+   widgets and events), `other/` (`bench.bin` with its descriptor, `modes.csv`), `browser/` (`bench.tlm`, Parquet files,
+   `flight.mat`), `wide/` (`wide-58M.bin`, 773 channels) and `big/`. Running it again writes the same files. A pass of
+   an earlier candidate: run it again, as rc.6 added `browser/flight.mat`.
 
 ## 1. Install and first open
 
@@ -58,7 +59,7 @@ Result:
 Result:
 
 **1.8** About TelemetryBench (macOS: the app menu; Windows and Linux: end of Help) shows the version, MIT OR Apache-2.0, and
-mentions THIRD_PARTY_LICENSES.md. Result:
+says THIRD_PARTY_LICENSES.md is installed with the app and that Help › Third-party licences opens it. Result:
 
 **1.9** Help › Install command-line tool…, then in a new terminal `tlmbench --version` prints the version. (If it says
 the folder isn't on PATH, use Copy the line, add it as it says, open a new terminal.) Result:
@@ -126,6 +127,14 @@ name (add, chart, table; × too if it's plotted). The chart icon opens it in a n
 so does Add pane, and the selection bar's Chart. Point at a category and at the open file: the same icons. (Added Nov
 25 for your 3.5 note.) Result:
 
+**3.9** Masks per tab: open `flight-1.csv`, then make a second tab on the same file (**+** at the end of the tab strip ›
+Empty layout…, name it, and add a Table pane of battery_v there). In tab 1's table, filter battery_v `> 15` and tick
+**Apply to charts**; tab 2's charts stay whole. Filter tab 2 differently: each tab keeps its own. Quit and reopen the
+app: each tab's filter is still there. Result:
+
+**3.10** Measure: a channel with small values (derive `battery_v / 1000000`, unit V) and two cursors: Δ, Min, Max,
+Mean show numbers (in e-notation if tiny), not 0. Result:
+
 ## 4. Panes and layout
 
 **4.1** Drag a channel from the Explorer onto a pane, onto a pane's left and right edges, and between panes. An outline
@@ -161,6 +170,13 @@ right-click another › Take out of this pane. Each leaves the pane. Result:
 pane's items. Right-click a gauge, a table's column header, an event in the Events list: each has its own menu. Nowhere
 does the system's menu with Reload show (a text field still offers Cut, Copy, Paste). Result:
 
+**4.12** Hover a pane's header: a grip appears at its left; drag it to move the pane (hold ⌥/Ctrl to copy). Right-click
+a layout tab › Pin; its button appears in the top bar. Each chart's y axis shows the unit (Settings › Show units on
+axes turns it off). Result:
+
+**4.13** Settings › Cache: set the size limit to 1 GB; the cache trims to it, keeping the newest file's cache (the
+setting under it). Clear cache empties it. Result:
+
 ## 5. Channels, events, checks
 
 **5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result:
@@ -194,6 +210,9 @@ counts, and stays folded after switching tabs and back. Result:
 
 **5.11** In Rules & checks, right-click a check › Move to set ▸ › another set: it moves there (and runs there); the
 note's Undo puts it back where it was. Result:
+
+**5.12** Explorer: pick three channels (⌘/Ctrl-click), right-click › Move to a category…, name one: all three move,
+not only the first. ⌘Z / Ctrl+Z puts them back. Result:
 
 ## 6. Two files in one tab
 
@@ -239,12 +258,35 @@ Result:
 or doubled stretches. Zoom in with the wheel, then End: it follows again at the new zoom, the line still whole.
 Result:
 
+**8.7** Live, recorded raw: run `make.py send`, Connect › TCP `127.0.0.1:5555` with the `bench.toml` descriptor, then
+Disconnect after a few seconds. In the recordings folder the session holds `source-1.bin` (the bytes as sent) and
+`.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result:
+
 ## 9. Big file
 
 **9.1** Open `big/big-100M.tlm`: hatching while it builds, then the full chart; zoom in to single samples smoothly.
 Result:
 
 **9.2** The spikes (every 0.25 s) stay visible at every zoom. Result:
+
+Items 9.3–9.7 use `wide/wide-58M.bin`: 773 f64 channels behind a 51,803-byte header, read through
+`wide/.tlmbench/decoders/wide.toml` (the shape that opened slowly in rc.4).
+
+**9.3** Settings › Files opened for the first time: **Starter charts** (the default). Open folder › `wide/` and open
+`wide-58M.bin`: a few charts (at most three panes) draw in under about a second, with "Opening…" on its tab until then.
+The window never stops responding. Result:
+
+**9.4** Settings › Files opened for the first time › **One table**, then open the file in a new tab: one table of every
+channel, twice a pane's usual height, in about a second. Scroll it fast down and across with the wheel and by dragging
+the scroll bar: the window never freezes. Rows not read yet are blank for a moment, then fill; a slow read says
+"Reading the table…" in the status line. Set the setting back to Starter charts. Result:
+
+**9.5** With four or five panes open on the wide file, close a pane (its ⋯ › Close, or ✕): it goes at once, not after
+seconds. ⌘Z / Ctrl+Z brings it back at once. Result:
+
+**9.6** *(optional, with `make.py wide10g`, needs 11 GB free)* Open `wide/wide-10G.bin`: the first pane draws within a
+few seconds, a progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at
+once. Result:
 
 ## 10. Sharing and exports
 
@@ -256,7 +298,9 @@ Result:
 Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result:
 
 **10.4** Make Gauges beside a chart, and a chart below both. Save image (PNG): the image looks like the panes on screen,
-the layout and every view (the Gauges too), each pane's header included. Result:
+the layout and every view (the Gauges too), each pane's header included. Then add panes until the stack scrolls, scroll
+halfway and save again (PNG, then SVG): the image holds every pane, the ones out of view too, with their traces; the
+stack stays where you scrolled it (new in rc.6). Result:
 
 **10.5 mac** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead
@@ -273,7 +317,8 @@ GitHub Pages); 11.3 and 11.4 here are its quick check.
 
 **11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result:
 
-**11.2** Two windows, quit, reopen: both come back where they were. Result:
+**11.2** Two windows, quit (macOS: ⌘Q; Windows and Linux: File › Exit or Ctrl+Q), reopen: both come back where they
+were. Result:
 
 **11.3** Browser-only: unpack `tlmbench-…-browser-site.zip`, serve it (`python3 -m http.server` in that folder), open
 `http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result:
@@ -289,6 +334,10 @@ Result:
 Result:
 
 **12.3** `tlmbench convert flights/flight-1.csv --to parquet --out out/`: writes the file. Result:
+
+**12.4** `tlmbench info browser/flight.mat`, then `tlmbench convert flights/flight-1.csv --to hdf5 --out out/` and
+`tlmbench info out/flight-1.h5`: both list their channels with the time. `tlmbench inspect browser/flight.mat` prints
+its arrays with their lengths (`gain` is 1 long) and `"format": "MAT"`. Result:
 
 ## 13. Look and feel, last
 
@@ -306,56 +355,124 @@ linked (`docs/manual/13-windows.md`, now two page shots joined). Take them with 
 
 **13.4 win** Last: uninstall (Settings › Apps › TelemetryBench). A new PowerShell says `tlmbench` isn't recognised. Result:
 
-## 14. New in rc.5: do these first
+## 14. New in rc.6: do these first
 
-rc.5 is the v1.0.0 candidate: if nothing here or in the sections above fails badly, its build becomes v1.0.0. A pass
-that stopped partway (Windows stopped at 6.3) goes on from there after this section. Items 14.1–14.4 are the rc.4
-show-stoppers. They use `wide/wide-58M.bin`: 773 f64 channels behind a 51,803-byte header, read through
-`wide/.tlmbench/decoders/wide.toml`. `make.py` writes it; `make.py wide10g` also writes `wide/wide-10G.bin` (needs
-11 GB free).
+rc.6 carries the fixes from testing rc.5 on Windows and the features added on Dec 3 and Dec 6. If nothing here or in the
+sections above fails badly, its build becomes v1.0.0. Do this section first, then the rest from 1.1. Most items say
+how to reach the new thing step by step; anything that doesn't match the words here is worth an F with a note.
 
-**14.1** Settings › Files opened for the first time: set it to **Starter charts** (rc.5's default; a profile from rc.4
-may still say One table). Close the app, open it, then Open folder › `wide/` and open `wide-58M.bin`: a few charts
-(at most three panes) draw in under about a second, with "Opening…" on its tab until then. The window never stops
-responding. Result:
+**A tab of several files keeps its derived channels** (rc.5's data loss)
 
-**14.2** Settings › Files opened for the first time › **One table**, then Reset to its first layout (or open the file
-in a new tab): one table of every channel, twice a pane's usual height, in about a second. Result:
+**14.1** Open folder › `flights`. Select `flight-1.csv` and `flight-2.csv` (⌘/Ctrl-click), right-click › Open
+together. Right-click `altitude` in Explorer › Derive…: expression `altitude * 3.28`, name `alt_ft`, Applies to
+**This file only**, **Add and plot**. Derive `kmh` = `speed·2 * 3.6` from `speed·2` the same way. Export to HTML (Light, one file) and close the window (or quit).
+Reopen the app: the tab of both files comes back with `alt_ft` and `kmh` plotted. Result:
 
-**14.3** In that table, scroll fast down and across with the wheel and by dragging the scroll bar: the window never
-freezes. Rows not read yet are blank for a moment, then fill; a slow read says "Reading the table…" in the status
-line. Result:
+**14.2** Close that tab, open `flight-1.csv` alone: `alt_ft` is there (a "this file" recipe follows the file). Open
+Explorer's folder ⋯ › Recipes and profiles…: with `flight-2.csv` in front, `kmh`'s row has **Add to this file**, which
+adds the channel to it. Result:
 
-**14.4** With four or five panes open on the wide file, close a pane (its ⋯ › Close, or ✕): it goes at once, not after
-seconds. ⌘Z / Ctrl+Z brings it back at once. Result:
+**14.3** Open both together again, Save the layout (Save as…), then Share… (the folder's ⋯ menu): the layout's row
+and the two recipes it plots are offered; Share them. Quit, rename `flight-2.csv` to `flight-2-x.csv`, open the app:
+a note says "flight-2.csv isn't where it was, so its tab of 2 files didn't open", with **Open flight-1.csv**, which opens
+it with `alt_ft`. Quit, rename the file back. Result:
 
-**14.5** *(optional, with `make.py wide10g`)* Open `wide/wide-10G.bin`: the first pane draws within a few seconds, a
-progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at once. Result:
+**CSVs, Open together, descriptors**
 
-**14.6** Masks per tab: open `flight-1.csv` in two tabs. In tab 1's table, filter battery_v `> 15` and tick **Apply to
-charts**; tab 2's charts stay whole. Filter tab 2 differently: each tab keeps its own. Close and reopen the app: each
-tab's filter is still there. Result:
+**14.4** Copy `flights/flight-gap.csv` to `flights/flight-t.csv`, open the copy in a text editor and change the first
+line's `time` to `t`; save. Open `flight-t.csv`: the import dialog's Time column has **Also keep it as a channel**,
+ticked. Open: `t` is in Explorer as a channel and can be
+plotted; untick it (right-click the file › Import settings…) and it goes. Result:
 
-**14.7** Explorer: pick three channels (⌘/Ctrl-click), right-click › Move to a category…, name one: all three move,
-not only the first. ⌘Z / Ctrl+Z puts them back. Result:
+**14.5** Right-click `other/bench.bin` › Format descriptor…: the time field's **Also keep it as a channel** is ticked;
+the file opens with the time as a channel too. Cancel without saving. Result:
 
-**14.8** Measure: a channel with small values (derive `battery_v / 1000000`, unit V) and two cursors: Δ, Min, Max,
-Mean show numbers (in e-notation if tiny), not 0. Result:
+**14.6** Make two more copies as in 14.4 with new headers: `flight-u.csv` (`temp` changed to `temp_c`) and
+`flight-v.csv` (`speed` changed to `spd`). Select `flight-1.csv`, `flight-2.csv`, `flight-bad.csv`, `flight-u.csv` and
+`flight-v.csv` (⌘/Ctrl-click) › Open together: the import dialog asks about each new header, one at a time, before the
+tab opens. The first layout has eight channels at most (a few panes), not a pane for every channel. Result:
 
-**14.9** Hover a pane's header: a grip appears at its left; drag it to move the pane (hold ⌥/Ctrl to copy). Right-click
-a layout tab › Pin; its button appears in the top bar. Each chart's y axis shows the unit (Settings › Show units on
-axes turns it off). Result:
+**14.7** In that tab, Explorer shows each file as a row that folds; inside each, its channels are grouped by category
+as for one file (Show categories on). Delete the three copies afterwards (`make.py` doesn't). Each category folds on its own; Collapse all and Expand all reach them; the
+filter box finds channels inside them. Result:
 
-**14.10** Settings › Cache: set the size limit to 1 GB; the cache trims to it, keeping the newest file's cache (the
-setting under it). Clear cache empties it. Result:
+**Panes**
 
-**14.11** Live, recorded raw: run `make.py send`, Connect › TCP `127.0.0.1:5555` with the `bench.toml` descriptor, then
-Disconnect after a few seconds. In the recordings folder the session holds `source-1.bin` (the bytes as sent) and
-`.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result:
+**14.8** Select six channels in Explorer, right-click › **One pane each, in a row**: two rows of three side by side.
+⌘Z / Ctrl+Z, then **One pane each, in a grid**: about √6 across, left to right then down. Undo, then **One pane each,
+stacked**: one under another. Each is one undo step. Result:
 
-**14.12** Retest the earlier failures: **3.5** (the Time column's filter), **5.3** (a derived channel on the same pane
-as its source fits the axis), **5.4** (the folder's events show), **10.4** (Save image), and **4.5** (layout undo):
-write the result on each item there. Result:
+**14.9** In a row of panes, point at the gap between two: a grip shows; drag it: the widths change (not below about
+200 px). Double-click the grip: equal widths again. Close a pane of the row: the others keep their proportions. Quit
+and reopen: the widths are kept. Result:
+
+**14.10** Open `wide/wide-58M.bin`, select every channel (click the first, ⇧-click the last), right-click › One pane
+each, stacked: a note asks first (over 16 panes). Go on: the panes appear in a few seconds at most, and scrolling the
+stack draws panes as they come near; the window never stops responding. Write how long it took in the note. Result:
+Note (seconds):
+
+**14.11** A Gauges pane and a Values pane each have a height grip under them, like a chart's: drag to resize, and the
+height is kept on reopen (rc.5's 7.5 F). Result:
+
+**14.12** Add panes until the stack scrolls, scroll halfway down, and drag a chip onto a pane that is partly above the
+top edge: the drop outline appears over the part you can see, and the drop lands where the outline was (above, beside,
+below or into the pane). Result:
+
+**14.13** A Table pane beside a chart: scroll the table; a blue band on the chart marks the rows in view. Point at the
+band: a small tag "Pane N · rows" appears and the table's pane is outlined; click the tag: that table is selected and
+scrolled into view. With two tables, only one band shows (the selected table's, else the last scrolled). Close the
+table, change it to a chart, switch tab: the band goes each time. Result:
+
+**Alignment and the folder's settings**
+
+**14.14** Open `flight-1.csv`, right-click `flight-2.csv` › Add to this tab. Select flight-2's row in Explorer: in its
+Alignment section pick **Same clock**, then click **Use for new files in this folder** (it then reads **Stop using for
+new files**). Add `flight-gap.csv` to the tab: its Alignment says "From your rule for new files in this folder" and uses
+Same clock, with no Keep or Undo to answer. Share… offers **Alignment of new files**; Share it: `flights/.tlmbench/
+alignment.toml` appears. Then click **Stop using for new files** and delete that file again. Result:
+
+**14.15** Channels shared by the folder. On `flight-1.csv`, battery_v's chip › Display: give it colour 5; Limits: warn
+at or below 14. Share… offers **Channel units, limits and looks**; Share it: `flights/.tlmbench/channels.toml` lists
+battery_v. Open that file in a text editor and change `warn_low = 14.0` to `warn_low = 15.0`; save. In the app, open
+the folder again (Open folder… › `flights`): battery_v's Limits tab shows 15, greyed, with "From the folder's
+channels.toml" and **Use mine instead**; the chart's warn line is at 15. Click **Use mine instead**: your 14 applies
+and the boxes can be edited; **Use the folder's** goes back to 15. On the Display tab, colour 5 is still yours. Last,
+delete `channels.toml` and open the folder again (later items expect no file there). Result:
+
+**14.16** Right-click `other/bench.bin` › Format descriptor…, change a field's unit, **Save** (your copy). In a text editor
+change something in `other/.tlmbench/decoders/bench.toml` (e.g. a field's unit) and save. Open the form again: it says
+"The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**; Use the
+folder's drops your copy and the folder's opens the file. Run `make.py` again afterwards to restore the file. Result:
+
+**New formats and the licences**
+
+**14.17** Open `browser/flight.mat`. The import dialog shows first (new in rc.6): "600 samples · 4 arrays · MAT file",
+**Time array** `log.time` in seconds, **As recorded 10 Hz**, and `gain` marked "Left out: 1 values, not 600". Choose
+**Type › Skip** for `log.altitude`, type `volts` as the Name of `log.battery_v`, and click **Open**: channels `log.time`
+and `volts`, timed by `log.time` (60 s). The status line notes "left out: pilot (text), gain (1 values, not 600)".
+Open `flight.mat` again from Explorer in a new window or after closing its tab: no dialog, the same channels. Right-click
+it in Explorer › **Import settings…**: the dialog again with your choices; set **Time array** to None and
+**No time: assume** 100 Hz, Open: the file reopens with 6 s of samples. Result:
+
+**14.18** Export data on `flight-1.csv` to **HDF5** and to **MAT**. Open each exported file in the app (Open recording…):
+the import dialog shows with the export's time as the **Time array**; click **Open**: the same channels and times as the CSV. (With MATLAB or Python's h5py at hand, the files also load there.) Result:
+
+**14.19** Help › Third-party licences opens `THIRD_PARTY_LICENSES.md` (in a text viewer or the file manager); it
+includes the HDF5 library's licence. Result:
+
+**14.20 win/linux** File › Exit (Ctrl+Q) closes every window at once; reopening brings them all back (rc.5's 11.2 F).
+Result:
+
+**Live**
+
+**14.21** Connect with nothing listening: with `make.py send` *not* running, Connect › TCP `127.0.0.1:5555`, descriptor
+`bench.toml`, **Reconnect automatically** ticked: the tab opens at once, RECONNECTING. Now start `python3 make.py send`:
+within a few seconds it goes LIVE and data draws. Stop the sender. Connect again with Reconnect unticked: within about
+3 s the dialog says "nothing is listening at 127.0.0.1:5555" and no tab opens. Result:
+
+**14.22** Retest rc.5's open items on Windows: **2.6** (the Parquet file: run `py -m pip install pyarrow`, then `make.py`
+again), **3.9** (masks per tab, with the second tab as written there), **10.4** (Save image). Write the result on each
+item there. Result:
 
 ---
 

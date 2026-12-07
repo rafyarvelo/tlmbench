@@ -5,13 +5,13 @@ HTML export viewer, and the copy on GitHub Pages. The main plan (`test-plan.md`)
 11.3 and 11.4 are the only browser items there, and this plan replaces them in depth.
 
 After `Result:` write **P** (pass) or **F** (fail); add a few words only for an F. Skip an item that doesn't apply by
-writing **–**. Items marked *(known on rc.2)* failed there and are fixed for the next candidate: on rc.2 an F is expected.
+writing **–**. Items marked failed there and are fixed for the next candidate: on rc.2 an F is expected.
 
 What the browser builds leave out on purpose is listed in the manual, `docs/manual/18-browser-only.md`, "What the browser
 builds don't do" (the one list): a control left out there is expected to be missing, not an F.
 
 **Browsers:** (which, and their versions)
-**Release:** (e.g. 1.0.0-rc.2)
+**Release:** (e.g. 1.0.0-rc.6)
 
 ## 0. Before you start
 
@@ -28,39 +28,43 @@ builds don't do" (the one list): a control left out there is expected to be miss
 ### A1. Opening files
 
 **A1.1** The start page shows **Open recording…**; in Chromium also **Open folder…**; in Safari and Firefox it says once
-that this browser can't open folders. No Live, Layouts or Rules & checks in the rail. Result: Works in Chrome, not in Safari or VSCode.
+that this browser can't open folders. No Live, Layouts or Rules & checks in the rail. Result:
 
 **A1.2** Open recording… › `flights/flight-1.csv`: it opens straight away (a tab has no import dialog or import
 profiles: it reads the header as it is, as the manual's list says). Charts appear, the tab is named after the file, and
-no pane stays at "Reading 0%". Result: FAIL. I didn't see an import dialog, and got an error with "reset_app is not available here" when I tried to reset. Also the first pane always shows Reading 0% on first open
+no pane stays at "Reading 0%". Result:
 
-**A1.3** Drop `browser/bench.tlm` on the page: it opens in a tab of its own. Result: Pass, but same "Reading 0%" bug as mentioned above.
+**A1.3** Drop `browser/bench.tlm` on the page: it opens in a tab of its own. Result:
 
-**A1.4** Open a Parquet file from `browser/`: it opens (the Parquet reader loads the first time). Result: Pass, but same "Reading 0%" bug as mentioned above.
+**A1.4** Open a Parquet file from `browser/`: it opens (the Parquet reader loads the first time). Result:
 
-**A1.5** Reload the page: the files that were open come back, without the import dialog. Result: Pass
+**A1.5** Reload the page: the files that were open come back, without the import dialog. Result:
 
 **A1.6** Settings › Clear cache, reload: the files have to be chosen again. Settings ends with this release's version.
 Result:
 
+**A1.7** *(new in rc.6)* Open recording… › `browser/flight.mat` (a MATLAB v7 file): channels `log.time`, `log.altitude`
+and `log.battery_v`, timed by `log.time` (60 s), as in the app; the status line notes "left out: pilot (text), gain…".
+Result:
+
+**A1.8** *(new in rc.6)* Open an HDF5 or MAT v7.3 file (the main plan's 14.18 writes both from the app): the page says
+they open in the app and it reads MAT v5 and v7 files; nothing else happens. Result:
+
 ### A2. Looking at data
 
-**A2.1** Chart: pan, zoom (wheel, trackpad, + −), Fit; cursors A and B with their readouts. Result: FAIL. Double click does not reset zoom, clicking and dragging panes noticeably has the as outline of the pane drawn incorrectly
+**A2.1** Chart: pan, zoom (wheel, trackpad, + −), Fit; cursors A and B with their readouts. Result:
 
 **A2.2** Table (a pane's view menu › Table): rows page smoothly; click a column to sort, again to reverse; a filter
-(`> 13` on `battery_v`) leaves only those rows, and ▲ ▼ step through the matches. *(known on rc.2: sort and filter do
-nothing)* Result:
+(`> 13` on `battery_v`) leaves only those rows, and ▲ ▼ step through the matches. Result:
 
-**A2.3** Gauges: each channel's widget shows its value at the end of the view, and follows when the view moves.
-*(known on rc.2: stays at "reading…")* Result:
+**A2.3** Gauges: each channel's widget shows its value at the end of the view, and follows when the view moves. Result:
 
-**A2.4** XY: a pane with two channels (e.g. altitude and speed) as XY draws the points; box zoom, double-click to fit.
-*(known on rc.2: empty axes)* Result:
+**A2.4** XY: a pane with two channels (e.g. altitude and speed) as XY draws the points; box zoom, double-click to fit. Result:
 
-**A2.5** Spectrum: names each channel's peak. *(known on rc.2: says to zoom out)* Result:
+**A2.5** Spectrum: names each channel's peak. Result:
 
 **A2.6** The time range at the top on the daily CSV: dates and times (`2023-01-03 00:00:00 → …`), not
-`00:00:00 → 00:00:00`. *(known on rc.2)* Result:
+`00:00:00 → 00:00:00`. Result:
 
 **A2.7** Light and dark (Settings): readable in both; the charts, gauges and XY follow at once. Result:
 
@@ -101,7 +105,7 @@ Full, a folder).
 
 **B2** Pan and zoom after Unlock; cursors work while Locked. Result:
 
-**B3** Table: sort and filter work, Locked or not. *(known on rc.2: they do nothing)* Result:
+**B3** Table: sort and filter work, Locked or not. Result:
 
 **B4** Gauges and XY show their values and points. Result:
 

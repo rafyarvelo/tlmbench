@@ -72,12 +72,6 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 
 ## Limits (owner, Nov 27, from the rc.3 test plan 5.2)
 
-- **Limits in a shared folder.** Limits go by channel name across every file (the design's value board). Files with the
-  same channel name but other hardware need other limits: a folder's `.tlmbench/limits.toml` would set limits for the
-  files in it and win over yours, as its other shared kinds do (read-only folders, Share writing only what changed). Per
-  import profile and per file were weighed: a profile doesn't tell identical loggers apart, and per file shares nothing.
-  Today: set them for the files in front, or derive a renamed copy of the channel for a second set.
-
 - **Whole-column stats and checks from a table (owner, Dec 3).** Today a summary check (`max(x) < 80`, `pct(cond) >= 95`)
   covers a whole channel, and the Stats panel gives one channel's exact stats at a time. Wanted:
   - a **summary row** under a table, off until turned on in the table's menu and kept per table. Min, max, mean and std
@@ -86,7 +80,3 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
 
-- **Read MAT v7.3 and HDF5 (owner, Dec 4).** Export writes them; nothing reads them back (v1 reads CSV/TSV, Parquet,
-  `.tlm`, descriptors and plugins). MAT v7.3 is HDF5 underneath, so one reader covers both, with an import step like
-  CSV's: which variable is time (or a rate), which are channels, their units, saved as a profile by the file's layout.
-  Today: round-trip through `.tlm` or Parquet; MATLAB users save CSV or Parquet; or a decoder plugin.

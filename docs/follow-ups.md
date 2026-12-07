@@ -372,6 +372,64 @@ deleted at the release tag (R8).
 - **Dec 5, the time column as a channel (owner, approved Dec 3).** A CSV's time column is also a channel, on by
   default: "Also keep it as a channel" under Time column in the import dialog, kept with the profile (`time_only: true`
   when off). Its numbers are as written (`time_ms` in ms, its unit said); ISO dates read as seconds since 1970. A
-  descriptor's time field (field or counter) is a channel too with `channel = true` in `[time]`, off by default (the form
-  has the same switch; owner to confirm the default). Every CSV gains a channel, so caches rebuild (manifest 3). For the design's Import
+  descriptor's time field (field or counter) is a channel too unless `channel = false` in `[time]` (on by default, owner,
+  Dec 6; the form has the same switch). Every CSV gains a channel, so caches rebuild (manifest 3). For the design's Import
   profiles and Format descriptors sections.
+- **Dec 6, Connect with nothing listening (owner F, Dec 3).** With Reconnect on, a TCP or serial source whose first
+  connection fails opens its tab at once, RECONNECTING, with no sample yet, and records when the device comes up (that
+  first late connection isn't counted as a reconnect). With it off, the dialog fails within about 3 s saying "nothing
+  is listening at host:port" (refused and timed out read the same on every OS). Each try to connect waits up to 1 s, so a
+  slow link's handshake fits. For the design's live section.
+- **Dec 6, drops on a pane partly scrolled out of view (owner F, Dec 3).** A pane's drop zones (beside, a row above or
+  below, merge) are fractions of the part of the pane in view, and the boxes are drawn there: a tall pane scrolled part
+  way out showed only its bottom zone, the boxes partly off screen, so drops landed off the box. For the design's pane
+  layout section.
+- **Dec 6, the folder's descriptor changed since you saved yours (owner, approved Dec 3).** Saving your copy of a
+  folder's descriptor keeps a hash of the folder's file beside it (`decoders/<id>.base` in the app cache). When the
+  folder's file differs later, the form says "The folder's <id>.toml changed since you saved yours", with Show the
+  folder's and Use the folder's (drops your copy). Saving yours again takes the folder's as it is then. For the design's
+  Format descriptors and shared-objects ("yours win a name") sections.
+- **Dec 6, a shared alignment rule (owner, Dec 3).** `.tlmbench/alignment.toml` names a method (`starts`, `clock`,
+  `timesrc`, `xcorr`, `events`, `plugin`) and what it needs (`channel`, `in_target`, `plugin`, `params`). A new pair from
+  the folder (no time map of its own) lines up by it at once, applied without Keep/Undo, the Alignment section saying
+  "From the folder's rule for new files". "Use for new files in this folder" makes a pair's alignment your rule for the
+  folder (kept in settings by folder; Share writes it as `alignment.toml`, Use the folder's takes theirs); yours win over
+  the folder's, a pair's own time map over both; a rule that doesn't fit says why and the default applies. Time maps now
+  keep `in_target` (the other file's own name for the time channel), which they left out. For the design's alignment
+  and shared-objects sections.
+- **Dec 6, channels shared through the folder (owner, Dec 3; covers post-v1's "Limits in a shared folder").**
+  `.tlmbench/channels.toml` holds an entry per channel name: unit, decimals, value labels, warn/alarm limits, colour,
+  width, dash, step. Precedence differs by what a value is: the folder's unit, decimals, labels and limits win over yours
+  (they describe the data; two rigs with the same names keep their own folders), unless you choose "Use mine instead"
+  for that channel in that folder (kept in settings by folder); your colour and line win over the folder's, its being the
+  default. This is the one shared kind where the folder wins over yours, unlike "yours win a name" elsewhere. The channel
+  editor says where values come from. Share writes the folder's meaning (or yours where chosen) with your looks; Use
+  the folder's drops your looks for its channels. The CLI's `check` and derived channels and Python's `check` and
+  `derive` read the labels and limits (`run_checks_with` per file, since one `check` run can span folders). For the
+  design's value board, channel display and shared-objects sections.
+- **Dec 6, HDF5 and MAT reading (owner, Dec 6: in rc.6, from post-v1).** `.h5`/`.hdf5` and `.mat` (v5, v7 and v7.3)
+  open directly, into the columnar cache (`hdf5/`, `mat/`). Numeric arrays of the most common length are the channels
+  (ties: the length with a time-named array); a matrix of up to 64 columns gives one per column (`name_1`…; MATLAB's
+  column-major layout read as MATLAB shows it); names are paths (`imu/ax`; `data.rpm` for a MATLAB struct's field). The
+  time is the first named like a time (the CSV and Parquet rule, unit from the name or a `unit`/`units` attribute,
+  seconds by default), an integer one read exactly; it stays a channel too, as a CSV's does. No time: samples numbered
+  (rather than asking, as Parquet does). Left out and listed: other lengths, text, cells, complex, sparse, 3-D. The
+  browser builds read MAT v5/v7 through the same pure-Rust reader (`crates/decode/src/arrays.rs`); v7.3 and HDF5 need
+  the HDF5 C library, so the page says to use the app. For the design's Formats and Ingest sections.
+- **Dec 6, an import step for HDF5 and MAT (owner, Dec 6: in rc.6, from post-v1).** The first open of an HDF5 or MAT
+  file whose arrays have no saved profile shows the CSV import dialog with arrays for columns: "N samples · N arrays ·
+  MAT file", a **Time array** (any array; its length is the length read, arrays of another length marked "Left out: N
+  values, not M"), its unit (no date unit), the four rates, and per array a name, unit, category, events and Number or
+  Skip (no Text). The profile is the CSV one (`ImportProfile`), keyed by the arrays' names (`header_key`), and joins the
+  cache key; Import settings…, Import all, `tlmbench inspect` and `--profile` take these files too. The browser builds
+  have no import dialog, so MAT opens there as before. For the design's Ingest (Import step) and Formats sections.
+- **Dec 6, Save image is the whole layout (owner, Dec 6; rc.5 Windows 10.4 note).** The image is every pane, those
+  scrolled out of view too: the elements are painted past the stack's box, and the charts copied a window at a time
+  while the stack scrolls over the layout, then put back. A PNG past 16384 px a side is saved smaller. For the design's
+  Export (images) section.
+- **Dec 6, licences with every download.** The installers already carried `THIRD_PARTY_LICENSES.md` as a resource (R7);
+  Help › Third-party licences now opens it (the browser builds open the repository's copy), About says where it is, and
+  the Python wheels and sdist carry the licences and the notices (`license-files`, copies in `python/` kept current by
+  `tools/third_party.py`). The HDF5 library's BSD-3-Clause notice must ship with binaries that contain it. For the
+  design's Distribution section.
+
