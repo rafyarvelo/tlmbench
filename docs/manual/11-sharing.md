@@ -12,7 +12,7 @@ Everything you define in TelemetryBench (layouts, rule and check sets, recipes, 
 | `checks/<set>.toml` | Rule and check sets, one `[[check]]` table per row | TOML |
 | `categories.toml` | Event categories: name, colour, shown on charts | TOML |
 | `recipes/<recipe>.toml` | Derived-channel recipes | TOML |
-| `profiles/<profile>.toml` | CSV import profiles | TOML |
+| `profiles/<profile>.toml` | Import profiles: what you chose for a CSV header or a set of HDF5 or MAT arrays | TOML |
 | `decoders/<format>.toml` | Format descriptors for binary files | TOML |
 | `events/<recording>.toml` | The events you added to a recording (markers, ranges) | TOML |
 | `widgets/<name>/` | A widget: `widget.toml` plus its SVG or code (`widget.js`) | TOML and SVG or JS |

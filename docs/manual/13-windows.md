@@ -27,7 +27,7 @@ Windows are independent by default: two windows on the same file can look at dif
 
 ## Restoring windows
 
-The app remembers where each window was and what it showed. When you quit with several windows open, the next start opens them again, each with its tabs, size and position. The first window's tabs come back with the folder's saved session (Settings › **Reset session** forgets it). If you close a window yourself, it is forgotten; quitting the app keeps every window for the next run.
+The app remembers where each window was and what it showed. When you quit with several windows open, the next start opens them again, each with its tabs, size and position. The first window's tabs come back with the folder's saved session (Settings › **Reset session** forgets it). If you close a window yourself, it is forgotten; quitting the app (**Quit** on a Mac, **File › Exit** or Ctrl+Q on Windows and Linux) keeps every window for the next run.
 
 ## Browser access
 

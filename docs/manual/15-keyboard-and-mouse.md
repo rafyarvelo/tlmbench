@@ -22,6 +22,8 @@ The same table, generated from the app's command list, is in [Menu bar commands 
 | **Focus mode** | `⌘.` | `Ctrl+.` |
 | Left sidebar, show or hide | `⌘B` | `Ctrl+B` |
 | Measure, show or hide | `⌥⌘B` | `Ctrl+Alt+B` |
+| Next or previous tab (add `⇧` to move the tab) | `Ctrl+PageDown`, `Ctrl+PageUp` | `Ctrl+PageDown`, `Ctrl+PageUp` |
+| **Exit** (quit, keeping every window) | `⌘Q` (**Quit**) | `Ctrl+Q` |
 
 In a text field, `Undo` and `Redo` act on the field, not on the layout. **Undo** takes back the change the note at the bottom offers (a removed event, closed files), otherwise the last layout change.
 
@@ -96,6 +98,7 @@ What a plain drag does depends on **Mouse mode**: **Box zoom**, **Pan** or **Cur
 | Double-click a y-axis | Back to fitting what is in view |
 | Double-click a pane's number or name | Rename the pane |
 | Double-click a divider between panes | Reset that pane's height |
+| Drag the grip between two panes in a row | Share the row's width between them; a double-click makes the row's panes equal |
 | Right-click a channel chip, or a channel in Explorer | The channel's menu |
 | Right-click a pane's title | The pane's menu |
 | Right-click a layout | Its menu (rename, share, delete) |

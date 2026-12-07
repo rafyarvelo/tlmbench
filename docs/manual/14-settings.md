@@ -104,7 +104,7 @@ Appears when you've given channels a display, limits or value labels of their ow
 
 ## Import profiles
 
-The import settings kept for each CSV header, listed by their columns. The trash button forgets one: the import dialog comes back for files with those columns.
+The import settings kept for each CSV header or set of HDF5 or MAT arrays, listed by their columns. The trash button forgets one: the import dialog comes back for files with those columns.
 
 ## Cache
 
