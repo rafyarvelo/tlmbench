@@ -28,7 +28,7 @@ Writes the panes as they look now (traces, axes, cursors and markers, in the cur
 - **What**: **Every pane** (one image of all of them) or **The selected pane** (the file is named `<name>-pane-<n>`).
 - **Size** (PNG only): **As on screen** or **Twice as sharp**. The default is twice as sharp.
 
-Press **Save…** and choose where. The picture is the panes as they are laid out on screen, every view included (charts, tables, gauges, XY and the others); a code widget is drawn as a note, since its frame can't be read. A layout taller than the window is pictured as far as the window shows it. In an HTML export's viewer and in browser-only mode, **Save…** saves the image as a download.
+Press **Save…** and choose where. The picture is the panes as they are laid out on screen, every view included (charts, tables, gauges, XY and the others); a code widget is drawn as a note, since its frame can't be read. A layout taller than the window is pictured whole, the panes scrolled out of view included. In an HTML export's viewer and in browser-only mode, **Save…** saves the image as a download.
 
 ## Export to HTML…
 

@@ -23,7 +23,7 @@ rec.samples        # the number of samples
 rec.t_first, rec.t_last   # nanoseconds
 ```
 
-`open(path, descriptor=None, cache=None, config=None)` opens CSV, Parquet, `.tlm` and descriptor-described binary files. The first open decodes into the app's cache, shared with the app and the command line; later opens are fast. `descriptor` names a format descriptor for a binary file. `config` is a list of `.tlmbench/` folders to read instead of the nearest one above the recording. `cache` overrides the cache folder.
+`open(path, descriptor=None, cache=None, config=None)` opens CSV, Parquet, HDF5, MAT, `.tlm` and descriptor-described binary files. The first open decodes into the app's cache, shared with the app and the command line; later opens are fast. `descriptor` names a format descriptor for a binary file. `config` is a list of `.tlmbench/` folders to read instead of the nearest one above the recording. `cache` overrides the cache folder.
 
 `open` also takes `plugins` and `native_plugins`, for files that need a plugin: see [Plugins](#plugins) below.
 

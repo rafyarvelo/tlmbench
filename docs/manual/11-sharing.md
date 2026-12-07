@@ -18,6 +18,8 @@ Everything you define in TelemetryBench (layouts, rule and check sets, recipes, 
 | `widgets/<name>/` | A widget: `widget.toml` plus its SVG or code (`widget.js`) | TOML and SVG or JS |
 | `icons/` | Icons for categories and pins | SVG |
 | `timemaps/<name>.toml` | How two files line up | TOML |
+| `alignment.toml` | How a new pair of the folder's files lines up: a method and its channels | TOML |
+| `channels.toml` | Units, decimals, value labels, limits, colours and line styles, by channel name | TOML |
 | `plugins/` | WASM and native plugins the folder shares | binary |
 
 TOML is for what people edit and review. JSON is for layouts, which nobody edits by hand. Every file is its own small object, so changing one rule is a one-file change. The app writes keys in a fixed order, with no timestamps, and refers to channels by name and to recordings by path relative to the folder, never an absolute path. Saving an unchanged object rewrites nothing.
@@ -30,7 +32,7 @@ The `examples/recordings/.tlmbench/` folder in the repository shows each kind of
 
 Open the folder in Explorer, then choose **Share…**: in the Explorer's folder menu, or in **Settings** under **Shared configuration**. It is greyed until a folder is open.
 
-The dialog lists everything you have, grouped by kind: **Layouts**, **Events you added**, **Rules & check sets**, **Event categories**, **Recipes**, **Import profiles**, **Decoders**, **Widgets**, **Icons** and **Time maps (alignment)**. Each row says how it stands against the folder:
+The dialog lists everything you have, grouped by kind: **Layouts**, **Events you added**, **Rules & check sets**, **Event categories**, **Recipes**, **Import profiles**, **Decoders**, **Widgets**, **Icons**, **Time maps (alignment)**, **Alignment of new files** and **Channel units, limits and looks**. Each row says how it stands against the folder:
 
 | Status | Meaning | Default choice |
 | --- | --- | --- |
@@ -76,3 +78,13 @@ A shared folder can carry things that run: code widgets and plugins. Both run in
 
 ![The Share dialog with rows in each status, the Share all and Clear links, and the Share N button.](../images/manual/share-dialog.png)
 ![The "Run code widgets from this folder?" question with Show the code open.](../images/manual/trust-widget.png)
+
+## Channels the folder describes
+
+A folder's `channels.toml` says what its channels mean and how they look, by channel name: unit, decimals, value labels, warn and alarm limits, colour and line. Two rigs whose files share channel names keep their own folders, each with its own limits.
+
+- **Unit, decimals, value labels and limits:** the folder's win over yours while that folder is open. The channel editor shows them greyed with "From the folder's channels.toml". **Use mine instead** makes yours apply to that channel in this folder; **Use the folder's** goes back.
+- **Colour and line:** yours win. Where you haven't set one, the folder's is the default, and the editor says it is shared in this folder.
+
+Share writes the file from what you see: the folder's meaning (or yours, where you chose yours) and your looks over the folder's, for the channels the folder lists and those of open files you set something for. It works from a read-only folder too: the folder's entries apply, and Share offers **Export file…**. The command line's `check` and derived channels and the Python package read the same labels and limits.
+

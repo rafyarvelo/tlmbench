@@ -71,6 +71,8 @@ Event matching, cross-correlation, Time channel, Sync points and plugins report 
 
 A pair of files you aligned before opens the way you left it, with your knots. **Share…** writes the alignment to the folder's `.tlmbench/timemaps/` so a colleague gets the same one.
 
+A new pair, one never aligned before, can line up by a rule instead of the default. Align one pair the way you want (for example **Time channel**, `gps_time` in file 1 and `GPS_TOW` in this file), then click **Use for new files in this folder** under the method. From then on, a file from that folder added to a tab lines up that way at once, and its Alignment section says **From your rule for new files in this folder**. **Share…** writes the rule to the folder's `.tlmbench/alignment.toml`, so everyone with the folder gets it; theirs says **From the folder's rule for new files**. Your rule wins over the folder's, and a pair's own saved alignment wins over both. When a rule doesn't fit a file (it has no such channel, say), the default applies and a note says why. **Stop using for new files** takes your rule away.
+
 ## Events, checks and rules across files
 
 Every file's events show on the tab's timeline through its alignment, labelled with the file, with file chips in the Events panel to filter by file. A new event goes to file 1, unless the selected pane holds only another file's channels; the event editor's **File** moves it. Each file's check sets run on that file, and the results are put on the tab's timeline through the map. The Rules & checks panel has **Results for** to pick a file.

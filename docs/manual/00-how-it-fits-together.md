@@ -19,9 +19,9 @@ The same core runs everywhere, so the same file gives the same answers in each p
 
 Most files open as they are. For the rest, you describe the format once and every file in that format opens the same way after that.
 
-![Which way a format gets in: CSV, TSV, Parquet and .tlm open as they are. Fixed-size records or framed packets need a descriptor, plus a payload plugin when a payload needs code. A layout the file describes itself can be turned into a descriptor by a script. Anything else needs a decoder plugin.](../images/manual/overview/which-way-in.svg)
+![Which way a format gets in: CSV, TSV, Parquet, HDF5, MAT and .tlm open as they are. Fixed-size records or framed packets need a descriptor, plus a payload plugin when a payload needs code. A layout the file describes itself can be turned into a descriptor by a script. Anything else needs a decoder plugin.](../images/manual/overview/which-way-in.svg)
 
-- **CSV, TSV, Parquet, `.tlm`**: open directly. A CSV goes through the import dialog the first time its header is seen ([chapter 3](03-opening-data.md)).
+- **CSV, TSV, Parquet, HDF5, MATLAB `.mat`, `.tlm`**: open directly. A CSV, an HDF5 or a MAT file goes through the import dialog the first time its header (or set of arrays) is seen ([chapter 3](03-opening-data.md)).
 - **A descriptor** is a small TOML file that says where each field sits in a record or a packet: its type, unit and scale. Write it by hand, or build it in the **Format descriptor** form, which shows the decoded rows as you go ([chapter 3](03-opening-data.md); every key is in the [formats guide](../developers/formats.md)).
 - **A payload plugin** handles one part a descriptor can't, such as a compressed or custom-encoded packet payload. The descriptor still does the framing and checksums, and names the plugin for that packet type or field.
 - **A decoder plugin** reads a whole format the descriptor can't express. It is a sandboxed `.wasm` file you drop in the plugins folder ([chapter 3](03-opening-data.md#plugins); writing one is in the [plugins guide](../developers/plugins.md)).

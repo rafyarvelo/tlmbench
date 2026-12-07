@@ -14,7 +14,7 @@ Usage: tlmbench <COMMAND>
 Commands:
   plugins   The plugins found in your plugins folder and the --config folders, with tier, version and whether they loaded
   info      Channels, units, types, sample count, time range, time source and gaps of each file
-  inspect   What a CSV file's import dialog would show: its columns as detected, the first rows, the time column and rate, and the saved import profile for its header (JSON)
+  inspect   What a CSV, HDF5 or MAT file's import dialog would show: its columns (or arrays) as detected, the first rows, the time and rate, and the saved import profile for its header (JSON)
   derive    Evaluate one expression over a recording, given as `--expr "sqrt(accel_x^2 + accel_y^2)"` (no name): a series as CSV (time_ns, value) on stdout, or one number
   cache     Build, list or clear the cache (pyramids, gap indexes and CSV columns)
   query     Read a view, values at a time, or exact stats from a recording
@@ -46,7 +46,7 @@ Options:
       --check <CHECK>                   Try one plugin (a `.wasm` file) instead of listing: what it says about itself and, with a file, what it decodes (schema, samples, time range) or why it can't. For writing a plugin
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -71,7 +71,7 @@ Options:
       --json                            One JSON object per file, one per line
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -85,7 +85,7 @@ Options:
 ### tlmbench inspect
 
 ```
-What a CSV file's import dialog would show: its columns as detected, the first rows, the time column and rate, and the saved import profile for its header (JSON)
+What a CSV, HDF5 or MAT file's import dialog would show: its columns (or arrays) as detected, the first rows, the time and rate, and the saved import profile for its header (JSON)
 
 Usage: tlmbench inspect [OPTIONS] <FILE>
 
@@ -95,7 +95,7 @@ Arguments:
 Options:
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -121,7 +121,7 @@ Options:
       --until <UNTIL>                   End, exclusive, as for --from (default: after the last sample)
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -148,7 +148,7 @@ Commands:
 Options:
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -173,7 +173,7 @@ Options:
       --quiet                           No progress on stderr
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -195,7 +195,7 @@ Options:
       --json                            
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -216,7 +216,7 @@ Usage: tlmbench cache clear [OPTIONS]
 Options:
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -244,7 +244,7 @@ Commands:
 Options:
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -274,7 +274,7 @@ Options:
       --gap-factor <GAP_FACTOR>         A time jump over this many median intervals breaks the line [default: 4]
       --coarse                          From the pyramid alone, as charts first draw on a cold file (every extreme kept, edges within a quarter pixel)
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --raw-max <RAW_MAX>               Draw every sample: up to this many in the span come back raw, not reduced (0: only up to four per pixel column) [default: 0]
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --connect-gaps                    Connect the line across gaps (time jumps, missing values) instead of breaking it; adds a `dashed` column (1: the segment ending at this point is a connected gap)
@@ -302,7 +302,7 @@ Options:
       --at <AT>                         The time, as for --from of `query view`
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -333,7 +333,7 @@ Options:
       --offset <OFFSET>                 Rows to skip, after sorting [default: 0]
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
       --limit <LIMIT>                   Rows to print at most [default: 1000]
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -360,7 +360,7 @@ Options:
       --until <UNTIL>                   End, exclusive, as for --from (default: after the last sample)
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -446,7 +446,7 @@ Options:
           The packet type to read, for a packet file with several (default: all in `info` and `convert`)
 
       --profile <PROFILE>
-          Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+          Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
 
       --cache <CACHE>
           Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
@@ -517,7 +517,7 @@ Options:
       --json                            The result as one JSON object
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -553,7 +553,7 @@ Options:
       --stop-after <STOP_AFTER>         With --watch: stop after this many seconds (for scripts)
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -578,7 +578,7 @@ Options:
       --sample <FILE>                   A recording to try the folder's configuration on
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -603,7 +603,7 @@ Commands:
 Options:
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
@@ -625,7 +625,7 @@ Options:
       --out <OUT>                       The folder to write (it becomes a `.tlmbench/`; created if missing)
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
-      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types, the time column and the rate
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
       --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
       --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
       --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording

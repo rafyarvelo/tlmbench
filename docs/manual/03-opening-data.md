@@ -8,6 +8,7 @@ This chapter covers the file formats the app reads, how each one opens, and the 
 | --- | --- |
 | CSV, TSV, `.txt` | The import dialog the first time a header is seen; then straight away |
 | Parquet | Directly |
+| HDF5 (`.h5`, `.hdf5`) and MATLAB (`.mat`, v5, v7 and v7.3) | The import dialog the first time a set of arrays is seen; then straight away |
 | `.tlm` | Directly: TelemetryBench's own self-describing format |
 | Fixed-width binary and packet files | Through a descriptor (TOML) |
 | Anything else a plugin decodes | Through a decoder plugin you added |
@@ -47,13 +48,17 @@ Click **Open** (or **Add to Explorer**). The choices are saved against the heade
 
 To change the settings later, right-click the file in Explorer and choose **Import settings…**; the file reopens with the new ones. **Import all N files…** in the folder menu reads the settings for a whole folder in one go.
 
-## Parquet and `.tlm`
+## Parquet, HDF5, MAT and `.tlm`
 
 These open directly. A `.tlm` file describes its own channels, units and time, so there is nothing to ask. Parquet columns become channels.
 
+An HDF5 or MATLAB file holds named arrays. The first time you open one, the import dialog shows (see below). Unless you choose otherwise there, the numeric arrays of the most common length become the channels, named by their path (`imu/ax` in HDF5, `data.rpm` for a MATLAB struct's field). A matrix of up to 64 columns gives a channel per column (`acc_1`, `acc_2`…). The time is the first of them named like a time (`time`, `t`, `timestamp`, `time_ms`…), in seconds unless its name or a `unit` attribute says otherwise; it is also a channel. Without one, samples are numbered. Units come from a `unit` or `units` attribute on an HDF5 dataset. Arrays of another length, text, cells and complex numbers are left out; a note says which when the file opens.
+
+**The import dialog for HDF5 and MAT.** It is the CSV dialog with arrays in place of columns. The top line says how many samples and arrays it found. **Time array** picks the array that holds time, with its unit (or **None**); the arrays as long as it are read, and an array of another length says **Left out: N values, not M**, so choose another time array to read a different set. A file with no time-named array opens with **No time: use sample numbers** until you pick one, or choose **No time: assume** a rate. Each array can be renamed, given a unit or category, or skipped (**Type** is **Number** or **Skip**). The choices are saved against the file's array names, so later files with the same arrays open without the dialog; **Import settings…** in Explorer changes them. The browser-only page doesn't have this dialog: it reads a MAT file as described above.
+
 ## Fixed-width binary and packet files
 
-A binary log has no header the app can read, so you tell it the layout once, in a **descriptor**. When you open a binary file that no descriptor claims, the **Format descriptor** form opens by itself. You can also open it from Explorer: right-click the file and choose **Format descriptor…** (it is greyed out for CSV, TSV, Parquet and `.tlm`).
+A binary log has no header the app can read, so you tell it the layout once, in a **descriptor**. When you open a binary file that no descriptor claims, the **Format descriptor** form opens by itself. You can also open it from Explorer: right-click the file and choose **Format descriptor…** (it is greyed out for CSV, TSV, Parquet, HDF5, MAT and `.tlm`).
 
 ![The descriptor form with framing, time, a field list, the hex of the first bytes and the decoded rows.](../images/manual/descriptor-form.png)
 
@@ -62,7 +67,7 @@ To describe a file:
 1. Choose **New descriptor**, or pick one you already have from the **Descriptor** list.
 2. Give it a **Name**, and in **Use for files named** the file names it covers. `*` matches any text; separate patterns with commas. Any file with a matching name then opens through this descriptor.
 3. Under **Framing** choose **Fixed-width records** or **Packets**, the **Byte order**, the **File header** (bytes before the first record or packet) and the **Record size**. For packets, also give the **Sync word** (hex, like `A55A`), the **Packet header** size, a **Length field** (none, counting the payload, or counting the whole packet), the **Checksum** and the **Compression**. **Find frames** looks for a repeating sync word in the first bytes and fills in what it finds.
-4. Under **Time** choose where time comes from: **A fixed sample rate**, **A field (a clock)** with its unit, **A counter that wraps** with its clock rate, or **Nothing: use sample numbers**.
+4. Under **Time** choose where time comes from: **A fixed sample rate**, **A field (a clock)** with its unit, **A counter that wraps** with its clock rate, or **Nothing: use sample numbers**. A field or counter used as the time stays a channel too unless you clear **Also keep it as a channel**.
 5. Under **Fields**, add one row per value: **Name**, **Type**, byte **Offset**, **Bits** (a range, like `4-6`, for part of a byte), **Unit**, **Scale**, and a value **Offset**. The value shown is raw × scale + offset. Tick **Events** for one event at each change.
 6. Watch the **Preview**: the first bytes in hex, coloured by field, and the first decoded rows. The form words each problem it finds in plain language, and for packets shows how many checksums are bad. The **TOML** block at the bottom is exactly what will be saved.
 7. Click **Open** to save the descriptor and open the file through it. **Save** keeps it without opening. **Cancel** drops it, after asking when there are changes not saved.
@@ -88,9 +93,9 @@ How to write a plugin is in the [developers guide](../developers/plugins.md).
 
 ## Opening from your computer
 
-**Open recording…** (⌘O / Ctrl+O, **File** menu) shows a file picker for CSV, TSV, TXT, `.tlm` and Parquet files, and you can pick several. **Open folder…** (⇧⌘O / Ctrl+Shift+O) picks a folder and shows it in Explorer. Both are also on the start page.
+**Open recording…** (⌘O / Ctrl+O, **File** menu) shows a file picker for CSV, TSV, TXT, `.tlm`, Parquet, HDF5 and MAT files, and you can pick several. **Open folder…** (⇧⌘O / Ctrl+Shift+O) picks a folder and shows it in Explorer. Both are also on the start page.
 
-**From the OS.** After installing, double-clicking a `.tlm` file opens it in TelemetryBench. CSV, TSV and Parquet files list TelemetryBench under **Open With** (it is an alternative, not the default). If the app is already running, the file opens in that window, on every system.
+**From the OS.** After installing, double-clicking a `.tlm` file opens it in TelemetryBench. CSV, TSV, Parquet, HDF5 (`.h5`, `.hdf5`) and MAT files list TelemetryBench under **Open With** (it is an alternative, not the default). If the app is already running, the file opens in that window, on every system.
 
 **Drop on the window.** Drag files or a folder from your file manager onto the window. A dropped folder does what **Open folder…** does (if you drop several folders, only the first opens, and a note says so). Dropped files open as **Open recording…** does, including the import dialog for a new CSV header.
 

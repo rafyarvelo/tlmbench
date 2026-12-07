@@ -39,7 +39,7 @@ record_size = 12
 source = "field"        # rate | field | counter | index
 field = "t"             # an integer, or f32/f64 rounded to the nanosecond
 unit = "us"             # ns | us | ms | s
-# channel = true        # the field is a channel too, not only the time (field and counter; off by default)
+# channel = false       # the field is only the time, not a channel too (field and counter; a channel by default)
 # source = "rate": rate_hz = 1000.0, t0_ns = ...
 # source = "counter": field = "ticks", clock_hz = 1000000.0, wraps_at = 65536
 
@@ -67,7 +67,7 @@ connection is a file of its own, and a record cut short at its end is left out b
 
 Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), never beside the data:
 
-- `csv/<key>/`: a decoded CSV (or Parquet): `manifest.json`, one plain little-endian file per column (`t.i64` for times,
+- `csv/<key>/`, `parquet/`, `hdf5/`, `mat/`: a decoded CSV, Parquet, HDF5 (or MAT v7.3) or MAT v5/v7 file: `manifest.json`, one plain little-endian file per column (`t.i64` for times,
   `c<k>.f64` per numeric column), memory-mapped on reopen. Written to a temporary folder and renamed into place, so a
   failed build leaves nothing.
 - `pyr/v3/<key>/`: the pyramid: `manifest.json`, `levels.pyr` (every channel in one file, channel after channel; each
@@ -102,6 +102,9 @@ is a worked example.
 | `widgets/<id>/` | a widget: `widget.toml` (manifest) and its SVG or `widget.js` (code; runs only after the trust prompt) |
 | `decoders/*.toml` | format descriptors |
 | `events/*.toml` | events added to a file, by file |
+| `timemaps/*.toml` | how a pair of files lines up: the method, its channels (`channel`, and `in_target` when the other file names it otherwise) and the knots |
+| `alignment.toml` | how a new pair of the folder's files lines up: `method` (`starts`, `clock`, `timesrc`, `xcorr`, `events`, `plugin`) and what it needs (`channel`, `in_target`, `plugin`, `params`) |
+| `channels.toml` | by channel name, `[channels.<name>]`: `unit`, `decimals`, `labels` (stored value as text = label), `alarm_low`, `warn_low`, `warn_high`, `alarm_high`, `color` (palette slot 1–8 or `"#rrggbb"`), `width` (1 thin, 2 thick, 3 heavy), `dash`, `step`. Unknown keys are refused. The folder's unit, decimals, labels and limits win over a person's own; their colour and line win over the folder's. The CLI's `check` and derived channels and Python read its labels and limits |
 | `plugins/*.wasm` | sandboxed plugins (never native ones) |
 
 `tlmbench validate` lints a `.tlmbench/` folder.

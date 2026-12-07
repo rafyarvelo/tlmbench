@@ -34,7 +34,7 @@ Open the **Limits** tab (or click a value tile on a values pane) and type up to 
 
 Leave a box empty for no limit on that side. Charts draw each limit as a dashed line with shading beyond it: yellow past a warn limit, red past an alarm limit. Value tiles and gauges turn green, yellow or red. **No limits** clears all four.
 
-Limits go by the channel's own name, so `temp`, `temp·2` and every file's copy share them. When a tab holds several files the tab says "Applies to every file with …". Checks can use the same limits (`past_warn(temp)`, `past_alarm(temp)`; see chapter 8).
+Limits go by the channel's own name, so `temp`, `temp·2` and every file's copy share them. When a tab holds several files the tab says "Applies to every file with …". Checks can use the same limits (`past_warn(temp)`, `past_alarm(temp)`; see chapter 8). A shared folder can set limits, units and labels for its own files in `channels.toml`, and those win while the folder is open (see [Sharing](11-sharing.md#channels-the-folder-describes)).
 
 ## Missing values and gaps
 

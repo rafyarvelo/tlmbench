@@ -27,7 +27,7 @@ These work on every command except `validate` and `record` (which has its own `-
 | --- | --- |
 | `--descriptor <file>` | Format descriptor (TOML) for a fixed-width or packet file that has none |
 | `--type <name>` | The packet type to read, for a packet file with several (default: all, in `info` and `convert`) |
-| `--profile <file>` | Import profile for CSV files (JSON from the app cache, or TOML from `.tlmbench/profiles/`): names, units, types, the time column, the rate |
+| `--profile <file>` | Import profile for CSV, HDF5 and MAT files (JSON from the app cache, or TOML from `.tlmbench/profiles/`): names, units, types, the time column (or array), the rate |
 | `--cache <dir>` | Cache folder (default: `$TLMBENCH_CACHE`, else the system cache folder, shared with the app) |
 | `--config <dir>` | A `.tlmbench/` folder to read shared configuration from, instead of the nearest one above each input. Repeat it; later ones win |
 | `--derived` | Add the derived channels of the recipes marked automatic (from `--recipes`, else the nearest `.tlmbench/recipes`) |
@@ -51,7 +51,7 @@ tlmbench info --json runs/*.csv
 
 ### `tlmbench inspect <file>`
 
-What a CSV file's import dialog would show, as JSON: its columns as detected, the first rows, the time column and rate, and the saved import profile for its header.
+What a CSV, HDF5 or MAT file's import dialog would show, as JSON: its columns (or arrays, with their lengths) as detected, the first rows, the time and rate, and the saved import profile for its header.
 
 ### `tlmbench query`
 

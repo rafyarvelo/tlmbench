@@ -62,5 +62,6 @@ The desktop app's menu bar, from the command table in `app/ui/src/commands.ts`. 
 | --- | --- |
 | User manual | — |
 | Online manual | — |
+| Third-party licences | — |
 | Show the tips again | — |
 | Install command-line tool… | — |

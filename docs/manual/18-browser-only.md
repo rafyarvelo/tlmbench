@@ -9,6 +9,7 @@ Browser-only mode is TelemetryBench in a browser tab, with nothing to install. I
 - **CSV**, by the decoder's own reader, so units in the header, the time column and time that goes backwards read as in the app.
 - **Reference files** (`.tlm`), with their own header, descriptor and time code.
 - **Parquet**: snappy, LZ4, gzip, brotli and Zstandard, with the app's rules for the time column, units and nulls. The reader is a separate module of about 1 MB that the page fetches only when a Parquet file opens.
+- **MATLAB files** (`.mat`) saved as v5 or v7 (MATLAB's default), read as the app reads them. A v7.3 file, and any HDF5 file, needs the app: the HDF5 library doesn't run in the page.
 - **Fixed-width and packet files through descriptors**. A descriptor is kept in the browser and found by file name.
 - **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*.
 

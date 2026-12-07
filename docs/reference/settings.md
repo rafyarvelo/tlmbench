@@ -65,6 +65,8 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `eventsOn` | `boolean` | `true` | Event markers show on charts and the overview (E); the Events panel's chips decide too unless unlinked. |
 | `evChartsFollow` | `boolean` | `true` |  |
 | `eventCats` | `EventCategory[]` | `structuredClone(DEFAULT_CATEGORIES)` | Event categories (name, colour, whether charts mark them); events point at them by id. |
+| `alignRules` | `Record<string, AlignRule>` | `{}` | Your alignment rule for new pairs of files, by folder ("Use for new files in this folder"; owner, Dec 3). |
+| `chMine` | `Record<string, string[]>` | `{}` |  |
 | `checkAttach` | `{ files: Record<string, string[]>` | `{ files: {}, layouts: {} }` | Which check sets run where besides "every file": by file path and by layout name. |
 | `valueMaps` | `Record<string, Record<string, string>>` | `{}` | Value labels (enums) by channel name: the stored number as text → what it is called. |
 | `exCategories` | `boolean` | `true` | Explorer groups channels into categories (by name prefix), and the categories folded shut. |

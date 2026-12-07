@@ -91,7 +91,7 @@ and draws its first chart in 0.2 s from a local static host (`just gate5`).
   open file, a stack of panes in rows and columns (split, duplicate, close with Undo, drag), an overview strip, Box zoom,
   Pan and Cursors with Back and Fit, values at the pointer, cursors A and B with Measure (Δt, Δy, exact min, max, mean and
   standard deviation), Play (a playhead, speed, an A–B loop), a native menu bar, ⌘Z undo, and settings that are all kept.
-- **Formats:** CSV (delimiter, units and time column detected), Parquet, fixed-width binary records and packet files
+- **Formats:** CSV (delimiter, units and time column detected), Parquet, HDF5, MATLAB `.mat` (v5, v7, v7.3), fixed-width binary records and packet files
   (sync word, length, checksum, zstd, LZ4 or gzip payloads) described by a TOML descriptor (with a form for a file nothing
   reads yet), the self-describing `.tlm` reference format, and decoder plugins. Each is read once into the app's cache.
 - **Analysis:** tables with sort and filter, XY plots, Gauges and widgets of your own, derived channels (expressions and
@@ -113,8 +113,8 @@ and draws its first chart in 0.2 s from a local static host (`just gate5`).
 - **Export to HTML:** a folder (any size, from any static host) or one HTML file (opens from anywhere), with raw samples
   when they fit and exact summaries when they don't. The viewer is the app's own UI over the core compiled to WASM; it opens
   Locked, and Unlock lets a reader rearrange it without changing the export.
-- **In a browser, no install:** `app/browser/dist` is the same UI with the core in WASM. Open CSV, Parquet or `.tlm` files in
-  the tab; nothing leaves the machine and the files come back after a reload.
+- **In a browser, no install:** `app/browser/dist` is the same UI with the core in WASM. Open CSV, Parquet, MAT (v5/v7)
+  or `.tlm` files in the tab; nothing leaves the machine and the files come back after a reload.
 - **The CLI and Python** over the same core and cache:
 
   ```
@@ -143,7 +143,7 @@ and draws its first chart in 0.2 s from a local static host (`just gate5`).
 app/            the desktop app: Tauri shell (src-tauri), the Svelte + WebGL2 UI (ui), the HTML export's viewer
                 (viewer) and browser-only mode (browser)
 crates/core     time base, M4, the pyramid (build, exact queries, stats), gap index, wire format
-crates/decode   CSV and Parquet column caches, format descriptors, packets, the .tlm reference format (fuzzed)
+crates/decode   CSV, Parquet, HDF5 and MAT column caches, format descriptors, packets, the .tlm reference format (fuzzed)
 crates/store    the cache: pyramid files, resumable builds, eviction, views; derived channels, checks, events,
                 widgets, several files and alignment, shared configuration, live files and triggers
 crates/expr     expressions: parser, evaluator, recipes, filters, the FFT
