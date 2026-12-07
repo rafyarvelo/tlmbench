@@ -1,6 +1,7 @@
 # TelemetryBench User Manual
 
 The manual in chapters. `just manual` builds them into one PDF, the one bundled with the app (Help › User manual).
+The web copy is at https://rafyarvelo.github.io/tlmbench/manual/ (Help › Online manual).
 
 0. [How it fits together](00-how-it-fits-together.md): the core, getting formats in and data out, live recording, recipes
 1. [Getting started](01-getting-started.md)

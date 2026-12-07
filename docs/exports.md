@@ -18,7 +18,7 @@ So a folder export opened by double-click shows a short note saying so. Either:
 Export to HTML… offers **Folder** (any size; needs a web server or a host) and **One file** (opens from anywhere), each
 with its size. `--single-file` is the same on the command line. One file puts the page, the core and the data in one
 file: email, a file share, your disk. It is still a static page that fetches nothing. The price is size: the data is
-stored as text, a third bigger, so the file has a limit, **25 MB** to start; change it in the dialog (Size limit) or with
+stored as text, a third bigger, so the file has a limit, **25 MB** to start; change it in the dialog (Size limit (MB)) or with
 `--single-limit 100MB`.
 
 Within the limit the file carries **every raw sample**. When they don't fit it is a Light export with its finest pyramid

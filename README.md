@@ -102,14 +102,15 @@ and draws its first chart in 0.2 s from a local static host (`just gate5`).
   alignment plugin. Nothing is rewritten: a time map is applied when a view is asked for.
 - **Live:** a serial port, TCP, UDP, a growing CSV or `.tlm`, or a recording replayed as if it were arriving now. Triggers
   on any channel or expression, rules and checks on the live file, several sources in one tab, recording to a folder you
-  choose (never beside the data).
+  choose (never beside the data), always raw: the bytes as received.
 - **Windows:** several windows on one core; drag a tab out to its own window; link the time view across windows. Browser
   access serves the same UI to browser tabs on this computer.
-- **Sharing:** a folder's `.tlmbench/` holds layouts, check sets, recipes, events, widgets and decoders as small files ready
-  for git; Share… writes only what changed, and a read-only folder offers Export… instead.
+- **Sharing:** a folder's `.tlmbench/` holds layouts, check sets, recipes, import profiles, events, widgets, decoders, channel
+  settings (`channels.toml`) and how new pairs line up (`alignment.toml`) as small files ready for git; Share… writes
+  only what changed, and a read-only folder offers Export… instead.
 - **Plugins:** WASM components in a sandbox (no files, network or clock; a time and memory limit per call), or native
-  libraries that stay off until you turn them on. `plugins/template-decoder` and `plugins/template-estimator` are crates to
-  start from.
+  libraries that stay off until you turn them on. `plugins/template-decoder`, `plugins/template-estimator` and
+  `plugins/template-payload` are crates to start from.
 - **Export to HTML:** a folder (any size, from any static host) or one HTML file (opens from anywhere), with raw samples
   when they fit and exact summaries when they don't. The viewer is the app's own UI over the core compiled to WASM; it opens
   Locked, and Unlock lets a reader rearrange it without changing the export.
@@ -122,7 +123,7 @@ and draws its first chart in 0.2 s from a local static host (`just gate5`).
   tlmbench query view flight.tlm -c volts --width 1500 --from 250 --until 460
   tlmbench query stats flight.tlm -c amps          # exact stats over a span
   tlmbench record tcp://10.0.0.2:9000 --descriptor frames.toml   # record a live source
-  tlmbench check runs/ --set acceptance.toml       # exit 0 all pass, 1 a check failed, 2 couldn't run, 3 configuration
+  tlmbench check runs/ --set "Flight acceptance"   # exit 0 all pass, 1 a check failed, 2 couldn't run, 3 configuration
   tlmbench convert flight.tlm --to parquet --out out/ -c "motor_*,battery_v"   # also csv, arrow, hdf5, mat
   tlmbench export html flight.tlm --layout "Flight review" --checks "Flight acceptance" --out site/
   ```
@@ -154,7 +155,8 @@ crates/web      the core compiled to WASM for the viewer and browser-only mode (
 cli/            the tlmbench command line
 python/         the tlmbench Python package (pyo3, maturin)
 plugins/        plugin templates and test plugins
-tools/          gen (synthetic recordings), testdata (the owner's test files), icons, winid (screenshots)
+tools/          gen (synthetic recordings), testdata (the owner's test files), manual (the manual's builds), icons,
+                winid (screenshots), and the release, reference and web-copy scripts
 prototype/      the UI prototype and its Playwright suite
 docs/           design, development guide, release plan and ledger (docs/README.md lists them)
 examples/       shared configuration in the formats the app writes (.tlmbench/)

@@ -26,7 +26,7 @@ Help › Install command-line tool… does.
 | **Linux** | x86_64 with glibc 2.35 or later and WebKitGTK 4.1 with libsoup 3: Ubuntu 22.04 or Debian 12 or later. The `.deb` installs what it needs. |
 | **Command line only** | The same systems, plus Linux arm64 (glibc 2.35 or later). No other libraries. |
 | **Python** | Python 3.10 or later and numpy 2; pyarrow 20 for `to_arrow()` (`pip install tlmbench[arrow]`). Wheels for macOS (universal2), Windows x64 and Linux (manylinux 2_28, x86_64). |
-| **Browser-only mode and HTML exports** | A current Chrome, Edge, Firefox or Safari, served from a web address (not `file://`). Open folder… needs a Chromium browser. |
+| **Browser-only mode and HTML exports** | A current Chrome, Edge, Firefox or Safari. Browser-only mode and a folder export are served from a web address (not `file://`); a one-file export opens from anywhere. Open folder… needs a Chromium browser. |
 | **Graphics** | WebGL 2 where there is one; without it (old drivers, remote desktops) charts draw with Canvas 2D, slower but the same. |
 | **Memory and disk** | Measured on an 8 GB MacBook Air. Recordings aren't loaded into memory: the app maps them and keeps summaries in its cache, about 11% of a recording's size, capped at 20 GB by default (Settings › Cache). |
 
@@ -42,7 +42,7 @@ files by `tools/third_party.py`, and CI fails if either falls behind a dependenc
 
 1. Open the `.dmg` and drag **TelemetryBench** to **Applications**.
 2. Open it from Applications. The first time, macOS says it can't check the app for malicious software, because v1 is
-   signed by the project and not notarised by Apple (that costs a yearly fee). Click **Done** (or **Cancel**), then:
+   ad-hoc signed and not notarised by Apple (that costs a yearly fee). Click **Done** (or **Cancel**), then:
    - **macOS 15 (Sequoia) and later:** System Settings › Privacy & Security, scroll down to "TelemetryBench was
      blocked", click **Open Anyway**, and confirm with your password.
    - **macOS 14 (Sonoma) and earlier:** right-click (or Control-click) TelemetryBench in Applications › **Open**, then
@@ -57,7 +57,8 @@ files by `tools/third_party.py`, and CI fails if either falls behind a dependenc
 3. To use `tlmbench` in Terminal: Help › Install command-line tool…. It goes to `~/.local/bin`; if that folder isn't on
    your PATH, the dialog shows the line to add to `~/.zprofile` (Copy the line).
 
-`.tlm` files open in TelemetryBench when double-clicked; CSV, TSV and Parquet files offer it under right-click › Open With.
+`.tlm` files open in TelemetryBench when double-clicked; CSV, TSV, Parquet, HDF5 (`.h5`, `.hdf5`) and MAT files offer it
+under right-click › Open With.
 
 **The command line alone:** unpack the archive, then remove the download flag macOS puts on it and move it onto your
 PATH:

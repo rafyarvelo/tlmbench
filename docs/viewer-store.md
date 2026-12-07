@@ -8,7 +8,7 @@ may be above level 4.
 
 Every value the viewer shows is **a raw sample, or an exact aggregate** (a summary's min, max, first or last, at its
 true time, or stats merged from whole summaries and raw edges). A view that lacks the raw samples it would need says
-so (`coarse: true`, which the UI labels "finer detail not in this export"); it never draws a value that was
+so (`coarse: true`, which the UI labels *coarse*); it never draws a value that was
 interpolated, snapped or invented, and a sample that is not in the export is never read as a number (a missing
 sample in the store reads as absent, not as 0 or as NaN data).
 
@@ -41,8 +41,7 @@ For channel `c` and a viewport over samples `lo..hi` (edges widened by one sampl
    contributing its min and max at their true times in order, a gap line where times jump over four median
    intervals. (A view that is only partly inside a window is drawn from the summaries
    throughout; zooming into the window makes it exact.) Always `coarse: true`.
-3. **Neither:** an empty trace, `coarse: false` (nothing to say it is coarse about) and the page shows the empty
-   state "not in this export".
+3. **Neither:** an empty trace, `coarse: false` (nothing to say it is coarse about).
 4. **`values_at`** answers only from raw (the nearest sample, which must be held); none otherwise. Never from a summary.
 5. **`stats`** is exact only when the span's two ragged edges are covered by raw (the middle comes from whole
    summaries); otherwise the channel is left out of the reply, as now.
@@ -73,5 +72,5 @@ for any first level) are in `crates/web/src/ops.rs`; the writer's `Window` (cent
   summary; stats exact or absent.
 - Export (`crates/export`): Light windows around events (30 s or 3x the duration, capped at 10 min, merged), the
   manifest, trimmed levels.
-- `t_viewer` (page): a Light export draws, labels "finer detail not in this export" outside its windows, is exact
-  inside; a corrupted chunk shows an error.
+- `t_viewer` (page): a Light export draws, labelled coarse outside its windows, is exact inside; a trimmed export
+  draws, labelled coarse; a corrupted chunk shows an error.
