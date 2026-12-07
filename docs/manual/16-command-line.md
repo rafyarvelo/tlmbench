@@ -136,7 +136,7 @@ Runs check sets (and the rules in them) on recordings, or on the recordings in f
 | --- | --- |
 | `--set <name>` | The set to run, by name (repeat). Found in `--sets-from`, else the nearest `.tlmbench/checks` above the first path, else the app's own sets |
 | `--sets-from <file or folder>` | A set file (TOML) or a folder of them. Repeat |
-| `--sets-from-profile` | Also run the sets each CSV file's import profile names, so CI and the app agree |
+| `--sets-from-profile` | Also run the sets each file's import profile (CSV, HDF5 or MAT) names, so CI and the app agree |
 | `--report <kinds>` | Reports to write into `--out`: `junit` (`junit.xml`), `csv` (`results.csv`), `json` (`results.json`), `html` (`report.html`). Comma-separated or repeated. Needs `--out` |
 | `--out <dir>` | Where the reports go (created if missing) |
 | `--views` | With `--report html`: write a Light HTML export of each failing file into `<out>/views/` and link each failing cell to its first violation. The sets must be found by name in a `.tlmbench/checks` folder |

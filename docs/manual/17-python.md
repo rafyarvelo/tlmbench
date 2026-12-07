@@ -56,7 +56,7 @@ d = rec.read(["motor_rpm", "battery_v"], start="10 s", until="20 s")
 d["time_ns"], d["motor_rpm"]      # NumPy arrays
 ```
 
-`read` returns a dictionary of arrays: `time_ns` as `int64`, and each channel as `float64` with the app's scale and offset applied, `NaN` where a sample is missing. With no channels it reads all; with no `start` or `until` it reads everything.
+`read` returns a dictionary of arrays: `time_ns` as `int64`, and each channel as `float64` with the app's scale and offset applied, `NaN` where a sample is missing. With no channels it reads all; with no `start` or `until` it reads everything. A CSV's time column is a channel too (unless its import settings say otherwise), so reading every channel gives it as written beside `time_ns`, as in the app.
 
 For Arrow:
 

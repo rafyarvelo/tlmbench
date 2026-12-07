@@ -19,7 +19,7 @@ Some files have a time column that steps back: a restarted logger, or a counter 
 ## The core can't read my file
 
 - A binary file the app doesn't know opens the **descriptor form** on its first bytes. Describe the framing, byte order, header, time and fields, check the preview, and press **Open**. **Find frames** proposes a sync word.
-- A CSV opens the import dialog the first time: check the time column and the rate.
+- A CSV, HDF5 or MAT file opens the import dialog the first time: check the time column (or array) and the rate. An HDF5 or MAT array of another length than the time array is left out; the dialog says so beside it.
 - A file in a format with a plugin needs the plugin in your plugins folder (**Settings › Plugins** lists them and says why one didn't load).
 - On the command line, exit code 2 means a file couldn't be read, and 3 a bad descriptor or argument.
 
