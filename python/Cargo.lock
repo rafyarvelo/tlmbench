@@ -2070,7 +2070,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-core"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "bytemuck",
  "rayon",
@@ -2079,7 +2079,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-decode"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -2109,7 +2109,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-export"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "arrow-array",
  "arrow-ipc",
@@ -2126,7 +2126,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-expr"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "blake3",
  "serde",
@@ -2136,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-plugin"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "dirs",
  "libloading",
@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-python"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -2166,7 +2166,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-store"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "blake3",
  "bytemuck",

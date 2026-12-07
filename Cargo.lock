@@ -5316,7 +5316,7 @@ checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tlmbench"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "blake3",
  "clap",
@@ -5334,7 +5334,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-app"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "getrandom 0.3.4",
  "notify",
@@ -5360,7 +5360,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-core"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "bytemuck",
  "criterion",
@@ -5371,7 +5371,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-decode"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -5403,7 +5403,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-export"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "arrow-array",
  "arrow-ipc",
@@ -5422,7 +5422,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-expr"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "blake3",
  "serde",
@@ -5432,7 +5432,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-gen"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "clap",
  "serde_json",
@@ -5444,7 +5444,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-live"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "dirs",
  "libc",
@@ -5462,7 +5462,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-plugin"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "dirs",
  "libloading 0.8.9",
@@ -5477,7 +5477,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-store"
-version = "1.0.0-rc.5"
+version = "1.0.0-rc.6"
 dependencies = [
  "blake3",
  "bytemuck",

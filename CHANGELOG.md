@@ -2,11 +2,29 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased (1.0.0-rc.6)
+## 1.0.0-rc.6
 
 - A CSV's time column is also a channel, on by default ("Also keep it as a channel" in the import dialog), so a GPS
   time can be used for Time channel alignment, a check or an expression; ISO dates read as seconds since 1970. A
-  descriptor's time field can be one too (`channel = true`). Caches rebuild once.
+  descriptor's time field is one too, unless the descriptor says `channel = false`. Caches rebuild once.
+- HDF5 and MATLAB files open: `.h5`/`.hdf5`, and `.mat` from v5 to v7.3. The numeric arrays of the most common length
+  become channels (a matrix gives one per column), a time-named one is the time, units come from a `unit` attribute.
+  The browser builds read MAT v5 and v7. The app, the command line and Python alike.
+- The first time an HDF5 or MAT file opens, the import dialog asks as it does for a CSV: which array is the time (and its
+  unit) or what rate to assume, and each array's name, unit and whether to read it. The choices are saved for files
+  with the same arrays; Import settings… changes them.
+- Save the view as an image saves the whole layout, the panes scrolled out of view too.
+- A folder can share what its channels mean and how they look: `.tlmbench/channels.toml` gives units, decimals, value
+  labels, warn and alarm limits, colours and line styles by channel name. The folder's limits, labels, units and
+  decimals win while it is open (Use mine instead in the channel editor); your colours and lines win over its. The
+  command line's `check` and Python read its labels and limits.
+- A folder can share how new pairs of its files line up: `.tlmbench/alignment.toml` (Use for new files in this folder
+  in the Alignment section).
+- The descriptor form says when the folder's copy of a descriptor changed after you saved yours, with Use the folder's.
+- Connect with nothing listening: with Reconnect on, the tab opens at once and waits; with it off, the dialog says
+  "nothing is listening" within about 3 s.
+- Dropping a pane on a pane partly scrolled out of view lands where the box shows.
+- Help › Third-party licences opens the notices installed with the app; the Python wheels carry the licences too.
 - A tab of several files with derived channels comes back whole: a recipe made from one file's channels is that file's
   own (it applies when the file opens alone too), a tab saved as a layout keeps its files, and Share… carries the
   recipes a view plots. The Recipes list has Add to this file.
