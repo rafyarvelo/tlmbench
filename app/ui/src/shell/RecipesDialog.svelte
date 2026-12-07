@@ -34,7 +34,7 @@
         {#if manager.error}<p class="bad" id="recErr">{manager.error}</p>{/if}
       {:else if manager.tab === 'profiles'}
         <div class="bar"><span class="seg sm" role="tablist"><button role="tab" data-mtab="recipes" aria-selected="false" onclick={() => (manager.tab = 'recipes')}>Recipes</button><button role="tab" data-mtab="profiles" aria-selected="true">Import profiles</button></span></div>
-        <p class="hint">A profile is what you decided for a CSV header: its columns, time and rate. It also holds the recipes its files get, a starter layout, how its files open and the channel prefix. Files with the header open with it, without asking.</p>
+        <p class="hint">A profile is what you decided for a CSV header, or an HDF5 or MAT file's arrays: its columns, time and rate. It also holds the recipes its files get, a starter layout, how its files open and the channel prefix. Files with the header open with it, without asking.</p>
         {#if manager.error}<p class="bad" id="profErr">{manager.error}</p>{/if}
         <div class="list" id="profList">
           {#each manager.profiles as sp (sp.header.join('\u0000'))}
@@ -63,7 +63,7 @@
               {#if sp.profile.prefix}<span class="muted prow">Channel prefix: {prefixFor(sp.profile.prefix, 'example_1.csv')} for example_1.csv</span>{/if}
             </div>
           {:else}
-            <p class="hint" id="profNone">None yet. A CSV's import settings are kept by its columns the first time it opens.</p>
+            <p class="hint" id="profNone">None yet. A CSV's import settings are kept by its columns (an HDF5 or MAT file's by its arrays) the first time it opens.</p>
           {/each}
         </div>
       {:else}

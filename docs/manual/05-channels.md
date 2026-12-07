@@ -101,7 +101,7 @@ A derived channel is computed from other channels by an expression. It behaves l
 **Where it applies:**
 
 - **This file only**.
-- **Files with this import profile** (CSV files only): every file with the same header.
+- **Files with this import profile** (CSV, HDF5 and MAT files): every file with the same header or arrays.
 - **Any file that has these channels**: the recipe is applied automatically to every file that has all the channels it needs.
 
 Everything you make is kept as a *recipe*: a name, an expression, a unit, a category and decimals. Recipes live in one library in the app cache. A recipe applies to a file when it is marked for any file with its channels, when the file's import profile picks it, or when you added it to that file, and only if every channel it needs exists. A recipe can use other recipes.

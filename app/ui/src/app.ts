@@ -5390,8 +5390,8 @@ async function reapplyAll(): Promise<void> {
   for (const f of files) await reapply(f);
 }
 
-/** Adds a recipe to the import profile of a CSV's header: every file with that header gets it (S5.1-10), the open ones
- *  at once (owner, rc.3 test plan 5.3: they got it only when opened again). The paths of the open files it reaches. */
+/** Adds a recipe to the import profile of a CSV header (or an HDF5 or MAT file's arrays): every file with that header
+ *  gets it (S5.1-10), the open ones at once (owner, rc.3 test plan 5.3: they got it only when opened again). The paths of the open files it reaches. */
 async function recipeToProfile(path: string, name: string): Promise<string[]> {
   const f = (await invoke<Inspected[]>('import_inspect', { paths: [path] }))[0];
   if (!f?.inspection) return [path];

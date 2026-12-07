@@ -2,6 +2,11 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Derive…'s **Files with this import profile** is offered for HDF5 and MAT files too, as for a CSV.
+- The import profiles' notes name HDF5 and MAT arrays as well as CSV headers.
+
 ## 1.0.0-rc.6
 
 - A CSV's time column is also a channel, on by default ("Also keep it as a channel" in the import dialog), so a GPS

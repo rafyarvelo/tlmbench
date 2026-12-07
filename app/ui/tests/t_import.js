@@ -266,6 +266,12 @@ run(
     await p.click('#explorer .row.file[data-path$="bench.mat"]', { button: 'right' });
     check('Import settings… is on for it', !(await p.isDisabled('.filemenu [data-fm="import"]')));
     await p.keyboard.press('Escape');
+    // Derive… on a MAT file offers "Files with this import profile" as it does for a CSV (owner, Dec 7)
+    await p.click('#explorer .row.chan[data-ch="0"] .nm');
+    await p.click('#selBar [data-sel="derive"]');
+    await until(() => !!document.querySelector('#deriveDlg'));
+    check('Derive… on a MAT file offers its import profile', !!(await p.$('#deriveDlg input[name="rsc"][value="profile"]')));
+    await p.keyboard.press('Escape');
   },
   { files: { '/data/run_a.csv': {}, '/data/run_b.csv': {}, '/data/other.csv': {}, '/data/run_c.csv': {}, '/data/flight.tlm': {} }, launch: null },
 );

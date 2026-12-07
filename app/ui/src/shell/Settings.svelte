@@ -353,7 +353,7 @@
     {#each profiles as pr (pr.header.join('\u0000'))}
       <div class="urow" data-profile={pr.header.join(',')}><span class="prof">{pr.header.join(', ')}</span><button class="tbtn" data-profdel aria-label="Forget the profile for {pr.header.join(', ')}" data-tip="Forget it: the import dialog comes back for files with these columns" onclick={() => forgetProfile(pr.header)}>{@html ICON.trash}</button></div>
     {:else}
-      <div class="urow"><span class="muted">None yet. A CSV's import settings are kept by its columns the first time it opens.</span></div>
+      <div class="urow"><span class="muted">None yet. A CSV's import settings are kept by its columns (an HDF5 or MAT file's by its arrays) the first time it opens.</span></div>
     {/each}
   </section>
   <section class="cache"><h3>Cache</h3>
