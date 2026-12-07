@@ -42,8 +42,9 @@ checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: age
    - A folder with `.tlmbench/channels.toml` (`examples/recordings`): its limits and labels show, Use mine instead.
 3. Time **One pane each on `wide/wide-58M.bin`** (773 panes) on the release build (not done Dec 6): far panes ask no
    views (`t_farpanes`), but their DOM is still built; add placeholders only if it is slow (over ~1 s).
-4. **Owner to decide:** D-live-10 (display latency p95 under 50 ms) before v1.0.0, or accept the measured figures; and
-   whether the soak's hour waits for a faster drive or the 14 clean minutes stand for rc.6.
+4. **Owner, Dec 6 night:** D-live-10 accepted for now (stays Partial with the measured figures); the soak's hour is
+   to run, but the external drive (Rafy_128) is a microSD card on a USB 2.0 hub, ~14 MB/s even empty: it needs a
+   USB 3 SSD with ~120 GB (`TMPDIR` and `TLMBENCH_CACHE` on it). Its rebuildable build folders were cleared.
 5. The owner's results as they come: commit them as theirs; fix Fs with tests that fail without the fix.
 5. Owner pass rows (21) close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
