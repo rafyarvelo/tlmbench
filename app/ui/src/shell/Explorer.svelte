@@ -408,10 +408,10 @@
   }
   const elsewhere = (ch: number) => (inSel(ch) ? [] : (paneMap.get(ch) ?? []));
   const listedPath = (path: string) => !unopenable.has(path);
-  /** The folder's CSV, TSV and TXT files (what Import all sets up). */
+  /** The folder's CSV, TSV, TXT, HDF5 and MAT files (what Import all sets up). */
   const csvFiles = $derived.by(() => {
     const out: string[] = [];
-    const walk = (d: FolderEntry | null) => d?.children.forEach((c) => (c.dir ? walk(c) : /\.(csv|tsv|txt)$/i.test(c.name) && c.openable !== false && out.push(c.path)));
+    const walk = (d: FolderEntry | null) => d?.children.forEach((c) => (c.dir ? walk(c) : /\.(csv|tsv|txt|h5|hdf5|hdf|he5|mat)$/i.test(c.name) && c.openable !== false && out.push(c.path)));
     walk(ui.folder);
     return out;
   });
@@ -485,8 +485,8 @@
     { label: 'Open', data: { fm: 'open' }, disabled: isOpen(path), run: () => actions.openPath(path) },
     { label: 'Open with layout ▸', data: { fm: 'withlayout' }, disabled: !listedPath(path) || !(settings.workspaces.length || ui.shared.some((v) => v.ws)), keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) },
     { label: 'Open only this', data: { fm: 'only' }, disabled: !listedPath(path), run: () => actions.openOnly(path) },
-    { label: 'Import settings…', data: { fm: 'import' }, disabled: !/\.(csv|tsv|txt)$/i.test(path), run: () => actions.importAgain(path) },
-    { label: 'Format descriptor…', data: { fm: 'descriptor' }, disabled: /\.(csv|tsv|txt|tlm|parquet)$/i.test(path), run: () => actions.descriptorForm(path) },
+    { label: 'Import settings…', data: { fm: 'import' }, disabled: !/\.(csv|tsv|txt|h5|hdf5|hdf|he5|mat)$/i.test(path), run: () => actions.importAgain(path) },
+    { label: 'Format descriptor…', data: { fm: 'descriptor' }, disabled: /\.(csv|tsv|txt|tlm|parquet|h5|hdf5|hdf|he5|mat)$/i.test(path), run: () => actions.descriptorForm(path) },
     { label: ui.file && ui.path !== path ? `Compare with ${ui.file}` : 'Compare runs', data: { fm: 'compare' }, disabled: !ui.file || ui.path === path || !listedPath(path) || ui.slots.length > 1, run: () => actions.compare(ui.path, path) },
     { label: 'Add to this tab', data: { fm: 'add' }, disabled: !ui.file || inTab(path) || !listedPath(path), run: () => actions.addToTab(path) },
     { label: 'Make primary', data: { fm: 'primary' }, disabled: !slotOf(path) || slotOf(path)!.slot === 1, run: () => actions.makePrimary(slotOf(path)!.slot) },

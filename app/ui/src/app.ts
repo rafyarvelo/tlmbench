@@ -3711,7 +3711,7 @@ async function importAgain(path: string): Promise<void> {
   } catch {
     f = undefined;
   }
-  if (!f?.inspection) return note(`${nameOf(path)} isn't a CSV: it has no import settings.`);
+  if (!f?.inspection) return note(`${nameOf(path)} has no import settings: they are for CSV, HDF5 and MAT files.`);
   const job = makeJob([path], f.inspection, f.found.near);
   if (f.found.exact) applyProfile(job, f.found.exact, 'its saved settings');
   importDirect = [];

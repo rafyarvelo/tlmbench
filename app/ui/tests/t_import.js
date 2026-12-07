@@ -1,4 +1,4 @@
-// The CSV import dialog: shown on the first open of a CSV whose header has no saved profile (a drop, Open…, Explorer),
+// The import dialog: shown on the first open of a CSV whose header has no saved profile (and of an HDF5 or MAT file) (a drop, Open…, Explorer),
 // the choices it saves as the header's profile (what the core applies at decode), a profile for a nearly equal header
 // offered but not applied, several files grouped by header, Explorer only, and Import settings… on a file again.
 import { run } from './lib.js';
@@ -229,6 +229,42 @@ run(
     // a file that isn't a CSV has no import settings
     await p.click('#explorer .row.file[data-path$="flight.tlm"]', { button: 'right' });
     check('Import settings… is off for it', await p.isDisabled('.filemenu [data-fm="import"]'));
+    await p.keyboard.press('Escape');
+
+    // an HDF5 or MAT file has an import step too (owner, Dec 6): its arrays are the columns, and the time array, with
+    // its unit, sets which length is read; arrays of another length say they are left out
+    await fake(() => {
+      const f = window.__tlmFake;
+      f.arrays('/data/bench.mat', [['clock', 500], ['a', 500], ['b', 500, 'V'], ['short_t', 20], ['short_v', 20], ['gain', 1]]);
+      f.files['/data/bench.mat'] = {};
+      f.drop(['/data/bench.mat']);
+    });
+    check('a first MAT file asks', await until(() => !!document.querySelector('#importDlg')));
+    check('its arrays, samples and format', /500 samples · 6 arrays · MAT file/.test(await text('#impInfo')), await text('#impInfo'));
+    check('no time array found: none, sample numbers', (await p.inputValue('#impTime')) === '' && (await p.isChecked('.imprate input[value=samples]')));
+    check('the time is called an array', /Time array/.test(await text('.improw')));
+    check('arrays are numbers or skipped, never text', (await p.$$eval('[data-h=a] .imptype option', (o) => o.map((x) => x.value))).join() === 'number,skip');
+    check('arrays of another length say they are left out', /Left out: 20 values, not 500/.test(await text('[data-h=short_v]')) && (await p.isDisabled('[data-h=short_v] .imptype')));
+    check('the counts', /3 read · 3 left out/.test(await text('.impmain h4:nth-of-type(2)')), await text('.impmain h4:nth-of-type(2)'));
+    await p.selectOption('#impTime', 'clock');
+    check('a time array: as recorded', await p.isChecked('.imprate input[value=recorded]'));
+    check('no dates among the time units', !(await p.$$eval('#impUnit option', (o) => o.map((x) => x.value))).includes('iso'));
+    await p.selectOption('#impUnit', 'ms');
+    await p.fill('[data-h=b] .impnm', 'volts');
+    await p.selectOption('[data-h=a] .imptype', 'skip');
+    // choosing the short time array reads the short arrays instead
+    await p.selectOption('#impTime', 'short_t');
+    check('the short time array reads its length', /20 samples/.test(await text('#impInfo')) && /Left out: 500 values, not 20/.test(await text('[data-h=b]')));
+    await p.selectOption('#impTime', 'clock');
+    await p.selectOption('#impUnit', 'ms');
+    await p.click('#impGo');
+    check('Open opens the MAT file', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => n.textContent === 'bench.mat')));
+    const mat = await fake(() => window.__tlmFake.saved.at(-1));
+    check('its profile is saved under its arrays', mat.header.join() === 'clock,a,b,short_t,short_v,gain', mat.header);
+    check('the time array and unit', mat.profile.time.type === 'column' && mat.profile.time.name === 'clock' && mat.profile.time.unit === 'ms', mat.profile.time);
+    check('a rename and a skip', mat.profile.columns.some((c) => c.source === 'b' && c.name === 'volts') && mat.profile.columns.some((c) => c.source === 'a' && c.kind === 'skip'), mat.profile.columns);
+    await p.click('#explorer .row.file[data-path$="bench.mat"]', { button: 'right' });
+    check('Import settings… is on for it', !(await p.isDisabled('.filemenu [data-fm="import"]')));
     await p.keyboard.press('Escape');
   },
   { files: { '/data/run_a.csv': {}, '/data/run_b.csv': {}, '/data/other.csv': {}, '/data/run_c.csv': {}, '/data/flight.tlm': {} }, launch: null },

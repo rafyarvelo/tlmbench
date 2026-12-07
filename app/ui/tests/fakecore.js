@@ -419,6 +419,16 @@
       const columns = names.map((n, i) => ({ source: n, name: n, unit: o.units?.[n] ?? null, kind: i === time ? 'time' : (o.text ?? []).includes(n) ? 'text' : 'number', texts: (o.text ?? []).includes(n) ? (o.texts?.[n] ?? 4) : undefined }));
       fake.csvs[path] = { header_key: [...names].sort().join('\u0000'), delimiter: o.delimiter ?? ',', columns, time, time_unit: time == null ? null : (o.unit ?? 's'), preview: [], rows: o.rows ?? 1000, rows_exact: true, rate_hz: time == null ? null : (o.rate ?? 10) };
     },
+    /** An HDF5 or MAT file the import dialog sees, by path: `fake.arrays(path, [[name, len, unit?], …], o)`; the
+     * time is `o.time` (an index, or null), the format `o.format` ('MAT' unless said). */
+    arrays(path, list, o = {}) {
+      const time = o.time === undefined ? null : o.time;
+      const columns = list.map(([n, len, unit], i) => ({ source: n, name: n, unit: unit ?? null, kind: i === time ? 'time' : 'number', len }));
+      const names = list.map(([n]) => n);
+      const lens = list.map(([, l]) => l);
+      const rows = time == null ? lens.sort((a, b) => lens.filter((x) => x === b).length - lens.filter((x) => x === a).length)[0] : list[time][1];
+      fake.csvs[path] = { header_key: [...names].sort().join('\u0000'), delimiter: ',', columns, time, time_unit: time == null ? null : (o.unit ?? 's'), preview: [], rows, rows_exact: true, rate_hz: time == null ? null : (o.rate ?? 10), format: o.format ?? 'MAT' };
+    },
     /** Binary files for the descriptor form, by path: `fake.bin(path)` is a logger's 24-byte frames (sync A55A, a
      * counter, a µs clock, three readings, CRC-16); descriptors saved to the cache and shared to folders; every
      * descriptor_preview and descriptor_save the page sent. The fake decodes a little (fixed frames, integers) so the
@@ -536,7 +546,8 @@
     const out = [];
     for (const [id, descriptor] of Object.entries(fake.sharedDecoders[dirOf(path)] ?? {})) {
       const i = own.findIndex((o) => o.id === id);
-      if (i >= 0) out.push(...own.splice(i, 1));
+      // your copy says when the folder's changed since you saved it (the core keeps a hash of it beside the copy)
+      if (i >= 0) out.push(...own.splice(i, 1).map((o) => ({ ...o, ...(fake.decoderBases?.[id] != null && fake.decoderBases[id] !== JSON.stringify(descriptor) ? { folder_changed: true } : {}) })));
       out.push({ id, path: `${dirOf(path)}/.tlmbench/decoders/${id}.toml`, shared: true, descriptor });
     }
     return [...out, ...own].map((k) => ({ ...k, claims: (k.descriptor.files ?? []).some((g) => globOk(g, nameOf(path))) }));
@@ -647,8 +658,10 @@
         const theirs = fake.sharedDecoders[dirOf(dirOf(dirOf(shadow)))]?.[id];
         if (JSON.stringify(theirs) === JSON.stringify(descriptor)) {
           delete fake.decoders[id];
+          delete fake.decoderBases?.[id];
           return { id, path: shadow, shared: true, descriptor, claims: false };
         }
+        (fake.decoderBases ??= {})[id] = JSON.stringify(theirs);
       } else if (replace && fake.decoders[replace]) {
         if (slug(fake.decoders[replace].name) === id) id = replace;
         else delete fake.decoders[replace];
@@ -667,7 +680,7 @@
     import_inspect({ paths }) {
       return paths.map((path) => {
         const insp = fake.csvs[path];
-        if (!insp) return { path, inspection: null, error: 'not a CSV, TSV or TXT file', found: { exact: null, near: null } };
+        if (!insp) return { path, inspection: null, error: 'not a CSV, TSV, TXT, HDF5 or MAT file', found: { exact: null, near: null } };
         const names = insp.columns.map((c) => c.source);
         const exact = fake.profiles[insp.header_key]?.profile ?? null;
         let near = null;
@@ -1409,6 +1422,11 @@
     manual_open({ online }) {
       (fake.manualOpens ??= []).push(online);
       if (fake.manualError) throw fake.manualError;
+      return null;
+    },
+    // Help › Third-party licences (rc.6)
+    notices_open() {
+      fake.noticesOpens = (fake.noticesOpens ?? 0) + 1;
       return null;
     },
     cli_install() {

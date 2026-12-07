@@ -65,7 +65,7 @@ pub(crate) fn mark_opened(dir: &Path, fp: &str) {
     let _ = fs::write(dir.join("opened"), fp.as_bytes());
 }
 
-fn profiled_key(fp: String, profile: Option<&ImportProfile>) -> String {
+pub(crate) fn profiled_key(fp: String, profile: Option<&ImportProfile>) -> String {
     match profile.filter(|p| !p.is_default()) {
         Some(p) => blake3::hash(format!("{fp}\n{}", p.key()).as_bytes()).to_hex()[..32].to_owned(),
         None => fp,
@@ -291,7 +291,7 @@ fn build(source: &Source, tmp: &Path, profile: Option<&ImportProfile>) -> Result
 
 /// Rewrites the columns on an even grid at `hz` from the first time, by linear interpolation (a gap, a missing
 /// value on either side of a point, or a point outside the data is missing), and drops the time column.
-fn resample(mut m: Manifest, hz: f64, dir: &Path, path: &Path) -> Result<Manifest> {
+pub(crate) fn resample(mut m: Manifest, hz: f64, dir: &Path, path: &Path) -> Result<Manifest> {
     let (Some(t0), Some(t1)) = (m.t_first, m.t_last) else {
         return Err(format_err(path, "can't resample: the file has no time column"));
     };

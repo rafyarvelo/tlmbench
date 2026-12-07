@@ -410,11 +410,7 @@ fn find_profile(root: &Path, header: &[String]) -> tlmbench_decode::profile::Fou
 }
 
 fn saved_profile(root: &Path, path: &Path) -> Option<ImportProfile> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    if !matches!(ext.as_str(), "csv" | "tsv" | "txt") {
-        return None;
-    }
-    let i = tlmbench_decode::csv::inspect_file(path).ok()?;
+    let i = tlmbench_decode::inspect_for_import(path)?.ok()?;
     let header: Vec<String> = i.columns.into_iter().map(|c| c.source).collect();
     find_profile(root, &header).exact
 }
@@ -436,13 +432,11 @@ async fn import_inspect(paths: Vec<String>, files: State<'_, Files>) -> Result<V
         paths
             .into_iter()
             .map(|path| {
-                let p = Path::new(&path);
-                let ext = p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-                if !matches!(ext.as_deref(), Some("csv" | "tsv" | "txt")) {
-                    let error = Some("not a CSV, TSV or TXT file".to_owned());
+                let Some(inspected) = tlmbench_decode::inspect_for_import(Path::new(&path)) else {
+                    let error = Some("not a CSV, TSV, TXT, HDF5 or MAT file".to_owned());
                     return Inspected { path, inspection: None, error, found: Default::default() };
-                }
-                match tlmbench_decode::csv::inspect_file(p) {
+                };
+                match inspected {
                     Ok(i) => {
                         let header: Vec<String> = i.columns.iter().map(|c| c.source.clone()).collect();
                         let found = find_profile(&root, &header);
@@ -3092,6 +3086,12 @@ async fn config_pull(
         if !has(tlmbench_store::config::Kind::Categories, &|_| true) {
             from.categories.clear();
         }
+        if !has(tlmbench_store::config::Kind::Alignment, &|_| true) {
+            from.alignment = None;
+        }
+        if !has(tlmbench_store::config::Kind::Channels, &|_| true) {
+            from.channels.clear();
+        }
         from.widgets
             .retain(|w| has(tlmbench_store::config::Kind::Widgets, &|k| k.rsplit('/').next() == Some(w.id.as_str())));
         from.icons.retain(|i| has(tlmbench_store::config::Kind::Icons, &|k| k == format!("icons/{}.svg", i.name)));
@@ -3165,6 +3165,8 @@ struct TimeMapIn {
     #[serde(default)]
     channel: String,
     #[serde(default)]
+    in_target: String,
+    #[serde(default)]
     plugin: String,
     #[serde(default)]
     params: String,
@@ -3208,6 +3210,7 @@ async fn timemap_save(map: TimeMapIn, files: State<'_, Files>) -> Result<(), Str
             method: map.method,
             seconds: map.seconds,
             channel: map.channel,
+            in_target: map.in_target,
             plugin: map.plugin,
             params: map.params,
             locked: map.locked,
@@ -3233,6 +3236,7 @@ struct SavedMap {
     method: String,
     seconds: f64,
     channel: String,
+    in_target: String,
     plugin: String,
     params: String,
     locked: bool,
@@ -3272,6 +3276,7 @@ async fn timemap_find(
                     method: m.method,
                     seconds: m.seconds,
                     channel: m.channel,
+                    in_target: m.in_target,
                     plugin: m.plugin,
                     params: m.params,
                     locked: m.locked,
@@ -3776,7 +3781,10 @@ fn list_tree(top: &Path, root: &Path, progress: &mut dyn FnMut(u64)) -> Option<F
         w.files += 1;
         (w.progress)(w.files);
         let ext = p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase);
-        let own = matches!(ext.as_deref(), Some("csv" | "tsv" | "txt" | "tlm" | "parquet"));
+        let own = matches!(
+            ext.as_deref(),
+            Some("csv" | "tsv" | "txt" | "tlm" | "parquet" | "h5" | "hdf5" | "hdf" | "he5" | "mat")
+        );
         let claimed = !own && claims.iter().any(|ps| ps.iter().any(|g| name_matches(g, &name)));
         // a likely binary file nothing names: what it holds is read later (the descriptor form, or a text file hidden)
         let sniff = !own && !claimed && binary_ext(ext.as_deref());
@@ -4154,6 +4162,22 @@ async fn manual_open<R: tauri::Runtime>(app: AppHandle<R>, online: bool) -> Resu
     tauri_plugin_opener::open_path(pdf, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Help › Third-party licences: THIRD_PARTY_LICENSES.md, bundled with the app, in the system's viewer; with no app for
+/// Markdown, the file manager shows it. The licences of the HDF5 library and the others need to reach the person.
+#[tauri::command]
+async fn notices_open<R: tauri::Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    let file = app
+        .path()
+        .resource_dir()
+        .map(|d| d.join("THIRD_PARTY_LICENSES.md"))
+        .ok()
+        .filter(|p| p.is_file())
+        .ok_or("This build has no notices beside the app (a development build): see THIRD_PARTY_LICENSES.md in the source.")?;
+    tauri_plugin_opener::open_path(&file, None::<&str>)
+        .or_else(|_| tauri_plugin_opener::reveal_item_in_dir(&file))
+        .map_err(|e| e.to_string())
+}
+
 /// Settings → Cache → Open folder: the OS file manager shows the cache folder (reveal only; the app runs no program).
 #[tauri::command]
 async fn cache_reveal(files: State<'_, Files>) -> Result<(), String> {
@@ -4397,6 +4421,7 @@ macro_rules! commands {
             descriptor_list,
             open_with_system,
             manual_open,
+            notices_open,
             descriptor_preview,
             descriptor_find_frames,
             descriptor_save,

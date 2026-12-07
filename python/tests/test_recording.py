@@ -90,6 +90,28 @@ def test_check_runs_a_set(rec: tlmbench.Recording):
         rec.check("No such set")
 
 
+def test_check_reads_the_folders_limits(csv: Path, tmp_path: Path):
+    # a folder's channels.toml gives rpm a warn limit, which past_warn() in a check needs (rc.6)
+    cfg = tmp_path / ".tlmbench"
+    cfg.mkdir()
+    (cfg / "channels.toml").write_text('schema = 1\n\n[channels.rpm]\nwarn_high = 0.5\n')
+    r = tlmbench.open(csv, cache=str(tmp_path / "cache"), config=[str(cfg)])
+    toml = (
+        'schema = 1\nname = "W"\nruns_on_any_file = false\n\n[[check]]\nname = "rpm under warn"\nkind = "check"\n'
+        'group = "Limits"\nexpect = "past_warn(rpm) == 0"\nseverity = "fail"\ngrace = 0\nsettle = 0\nenabled = true\n'
+    )
+    assert r.check(toml)["rollup"]["verdict"] == "fail"
+
+
+@pytest.mark.parametrize("fmt,ext", [("hdf5", "h5"), ("mat", "mat")])
+def test_hdf5_and_mat_files_open(rec: tlmbench.Recording, tmp_path: Path, fmt: str, ext: str):
+    out, rows = rec.convert(str(tmp_path / f"o.{ext}"), fmt, ["rpm"])
+    back = tlmbench.open(out, cache=str(tmp_path / "cache"), config=[])
+    data = back.read(["rpm"])
+    assert len(data["rpm"]) == rows == 20000
+    assert abs(data["rpm"][123] - math.sin(123 / 50)) < 1e-12
+
+
 def test_convert_writes_the_file(rec: tlmbench.Recording, tmp_path: Path):
     out, rows = rec.convert(str(tmp_path / "o.csv"), "csv", ["rpm"], until=1)
     assert rows == 100

@@ -14,6 +14,10 @@ mod ops;
 mod table;
 
 // The CSV reader is the decoder's own source, so a file opened in the page reads exactly as it does in the app.
+// MAT v5/v7 files, read by the decoder's own pure-Rust reader (v7.3 is HDF5: the app only)
+#[path = "../../decode/src/arrays.rs"]
+#[allow(dead_code)]
+mod arrays;
 #[path = "../../decode/src/backwards.rs"]
 #[allow(dead_code)]
 mod backwards;

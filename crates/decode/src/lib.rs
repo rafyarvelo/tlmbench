@@ -12,6 +12,7 @@
 //!
 //! Nothing here writes next to the data: the only writes are cache files under the cache root.
 
+pub mod arrays;
 mod backwards;
 mod bytes;
 pub mod cache;
@@ -19,6 +20,7 @@ pub mod csv;
 pub mod descriptor;
 mod error;
 pub mod fixed;
+pub mod hdf;
 pub mod packets;
 mod packets_core;
 pub mod parquet;
@@ -40,6 +42,17 @@ pub fn read_head(path: &Path, n: usize) -> Result<Vec<u8>> {
     bytes::read_head(path, n)
 }
 pub use error::{Error, Result};
+
+/// What the import step reads of a file (its profile is keyed by the names it finds): a CSV's header and first rows,
+/// an HDF5 or MAT file's arrays and first values. None: a format with no import settings (by the extension).
+pub fn inspect_for_import(path: &Path) -> Option<Result<csv::Inspection>> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "csv" | "tsv" | "txt" => Some(csv::inspect_file(path)),
+        "h5" | "hdf5" | "hdf" | "he5" | "mat" => Some(hdf::inspect_file(path)),
+        _ => None,
+    }
+}
 use tlmbench_core::adjust::{Adjusted, ChannelAdjust};
 use tlmbench_core::{Channels, Recording};
 
@@ -49,7 +62,7 @@ pub struct OpenOptions {
     pub descriptor: Option<PathBuf>,
     /// The packet type to open, for a descriptor with `[[packet_types]]` (see [`open_all`]).
     pub part: Option<String>,
-    /// An import profile for a CSV file (ignored by other formats).
+    /// An import profile for a CSV, HDF5 or MAT file (ignored by other formats).
     pub profile: Option<profile::ImportProfile>,
     /// Cache root; defaults to [`cache::cache_root`].
     pub cache_dir: Option<PathBuf>,
@@ -146,6 +159,18 @@ pub fn open_all(path: &Path, opts: &OpenOptions) -> Result<Vec<Box<dyn Recording
     if parquet::looks_like_parquet(&head) {
         let root = cache::cache_root(opts.cache_dir.as_deref());
         return Ok(vec![boxed(parquet::open_parquet(path, &root)?, opts)]);
+    }
+    // HDF5, and MATLAB's files: v7.3 is HDF5 under a 512-byte header, v5/v7 its own format
+    if arrays::looks_like_mat5(&head) {
+        let root = cache::cache_root(opts.cache_dir.as_deref());
+        return Ok(vec![boxed(hdf::open_mat5(path, &root, opts.profile.as_ref())?, opts)]);
+    }
+    if arrays::looks_like_hdf5(&head) {
+        let root = cache::cache_root(opts.cache_dir.as_deref());
+        return Ok(vec![boxed(
+            hdf::open_hdf5(path, &root, arrays::looks_like_mat73(&head), opts.profile.as_ref())?,
+            opts,
+        )]);
     }
     if csv::looks_like_csv(path, &head) {
         let root = cache::cache_root(opts.cache_dir.as_deref());

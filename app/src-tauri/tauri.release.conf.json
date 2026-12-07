@@ -23,7 +23,9 @@
     "fileAssociations": [
       { "ext": ["tlm"], "name": "TelemetryBench recording", "description": "TelemetryBench recording", "role": "Editor", "mimeType": "application/x-tlmbench" },
       { "ext": ["csv", "tsv"], "name": "Delimited text", "role": "Viewer", "rank": "Alternate" },
-      { "ext": ["parquet"], "name": "Parquet", "role": "Viewer", "rank": "Alternate" }
+      { "ext": ["parquet"], "name": "Parquet", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["h5", "hdf5"], "name": "HDF5", "role": "Viewer", "rank": "Alternate" },
+      { "ext": ["mat"], "name": "MATLAB data", "role": "Viewer", "rank": "Alternate" }
     ],
     "macOS": {
       "minimumSystemVersion": "12.0",

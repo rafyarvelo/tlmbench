@@ -1,4 +1,5 @@
-//! `tlmbench convert` end to end: a fixture CSV to each format and back through `info` and `query values`.
+//! `tlmbench convert` end to end: a fixture CSV to each format and back through `info` and `query values` (HDF5 and MAT
+//! read back since rc.6).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -29,16 +30,17 @@ fn to_each_format_and_back() {
     let before = ok(&run(&cache, "query", &["values", "--at", "100000", src]));
     assert!(before.lines().any(|l| l.starts_with("Date,")), "{before}");
     let before = without_time(&before, "Date");
-    for to in ["csv", "parquet"] {
+    for (to, ext) in [("csv", "csv"), ("parquet", "parquet"), ("hdf5", "h5"), ("mat", "mat")] {
         let out = tmp.path().join(to);
         let line = ok(&run(&cache, "convert", &["--to", to, "--out", out.to_str().unwrap(), "--json", src]));
         let j: serde_json::Value = serde_json::from_str(line.trim()).unwrap();
         assert_eq!(j["rows"], 521, "{to}");
-        let file = out.join(format!("AAPL.{to}"));
+        let file = out.join(format!("AAPL.{ext}"));
         assert!(out.join("AAPL.channels.csv").exists());
         let again = ok(&run(&cache, "query", &["values", "--at", "100000", file.to_str().unwrap()]));
-        // read back from a CSV the time is a channel again (named "time"); from Parquet it is only the time
-        let again = without_time(&again, "time");
+        // read back from a CSV, HDF5 or MAT the time is a channel again ("time", or "time_ns" for dates in nanoseconds);
+        // from Parquet it is only the time
+        let again = without_time(&without_time(&again, "time"), "time_ns");
         assert_eq!(again, before, "{to}");
     }
     // nothing was written beside the input

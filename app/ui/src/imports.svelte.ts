@@ -1,4 +1,4 @@
-// The CSV import dialog's state: what the core found in each file (`import_inspect`), the choices made about its
+// The import dialog's state (CSV files, and HDF5 and MAT files, whose arrays are its columns): what the core found in each file (`import_inspect`), the choices made about its
 // time, rate and columns, and the profile those choices make (`profile_save`). The profile is applied by the core
 // when the file is decoded; the UI never reads the file's rows itself.
 
@@ -12,6 +12,8 @@ export interface InspectedColumn {
   kind: 'number' | 'text' | 'time';
   /** A text column: its different texts in the rows read (over 256: it is left out; D-ingest-12). */
   texts?: number;
+  /** An array's length (HDF5 and MAT files): one of another length than the time's is left out. */
+  len?: number;
 }
 
 export interface Inspection {
@@ -24,6 +26,8 @@ export interface Inspection {
   rows: number;
   rows_exact: boolean;
   rate_hz: number | null;
+  /** A file of arrays, not a CSV (the import step for HDF5 and MAT: owner, Dec 6). */
+  format?: 'HDF5' | 'MAT';
 }
 
 /** An import profile as the core takes it (tlmbench_decode::profile::ImportProfile). */
@@ -103,6 +107,8 @@ export interface Col {
   events: boolean;
   /** A text column's different texts in the rows read. */
   texts?: number;
+  /** An array's length (HDF5 and MAT files). */
+  len?: number;
   /** What the core detected: the name, unit and kind the choices are measured against. */
   det: { name: string; unit: string; kind: Kind };
 }
@@ -184,7 +190,7 @@ export function makeJob(paths: string[], insp: Inspection, near: Found['near']):
   const t = insp.time == null ? null : insp.columns[insp.time].source;
   const cols = insp.columns.map((c) => {
     const kind = toKind(c.kind);
-    return { source: c.source, name: c.name, unit: c.unit ?? '', kind, category: '', events: false, texts: c.texts, det: { name: c.name, unit: c.unit ?? '', kind } };
+    return { source: c.source, name: c.name, unit: c.unit ?? '', kind, category: '', events: false, texts: c.texts, len: c.len, det: { name: c.name, unit: c.unit ?? '', kind } };
   });
   return {
     paths,
@@ -205,6 +211,14 @@ export function makeJob(paths: string[], insp: Inspection, near: Found['near']):
     prefix: null,
     timeChannel: true,
   };
+}
+
+/** The length of the arrays a file of arrays opens with: the time array's, else the most common (the core's rule);
+ *  arrays of another length are left out. A CSV: null. */
+export function groupLen(job: Job): number | null {
+  if (!job.insp.format) return null;
+  const t = job.cols.find((c) => c.source === job.timeCol);
+  return t?.len ?? job.insp.rows;
 }
 
 /** The profile a job's choices make. */

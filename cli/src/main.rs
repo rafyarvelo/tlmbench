@@ -37,8 +37,8 @@ struct Common {
     /// The packet type to read, for a packet file with several (default: all in `info` and `convert`)
     #[arg(long = "type", global = true)]
     part: Option<String>,
-    /// Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV files: names, units, types,
-    /// the time column and the rate
+    /// Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files:
+    /// names, units, types, the time column (or array) and the rate
     #[arg(long, global = true)]
     profile: Option<PathBuf>,
     /// Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
@@ -94,8 +94,8 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
-    /// What a CSV file's import dialog would show: its columns as detected, the first rows, the time column and
-    /// rate, and the saved import profile for its header (JSON)
+    /// What a CSV, HDF5 or MAT file's import dialog would show: its columns (or arrays) as detected, the first rows,
+    /// the time and rate, and the saved import profile for its header (JSON)
     Inspect {
         file: PathBuf,
         #[command(flatten)]
@@ -570,6 +570,7 @@ fn try_sample(folder: &std::path::Path, file: &std::path::Path, common: &Common)
         Err(Fail(_, m)) => return vec![m],
     };
     let mut usable = recipes.clone();
+    store.set_expr_env(tlmbench_store::config::expr_env(&tlmbench_store::config::dirs_for(file, &common.config)));
     match store.open_derived(&base, &recipes) {
         Ok(d) => {
             for (name, e) in &d.skipped {
@@ -799,7 +800,10 @@ fn plugins(json: bool, common: &Common) -> Result<(), Fail> {
 }
 
 fn inspect(file: &std::path::Path, common: &Common) -> Result<(), Fail> {
-    let i = tlmbench_decode::csv::inspect_file(file).map_err(tlmbench_store::Error::from)?;
+    let i = match tlmbench_decode::inspect_for_import(file) {
+        Some(i) => i.map_err(tlmbench_store::Error::from)?,
+        None => return Err(Fail(2, format!("{}: import settings are for CSV, HDF5 and MAT files", file.display()))),
+    };
     let root = tlmbench_decode::cache::cache_root(common.cache.as_deref());
     let header: Vec<String> = i.columns.iter().map(|c| c.source.clone()).collect();
     let mut found = tlmbench_decode::profile::find(&root, &header);
@@ -1616,7 +1620,10 @@ fn derived_of(store: &Store, base: &Opened, common: &Common) -> Result<Option<tl
     if !common.derived && common.exprs.is_empty() {
         return Ok(None);
     }
-    let (recipes, library) = recipes_for(&base.recording().info().path, common)?;
+    let path = base.recording().info().path.clone();
+    let (recipes, library) = recipes_for(&path, common)?;
+    // the folder's value labels and limits, for recipes that name them
+    store.set_expr_env(tlmbench_store::config::expr_env(&tlmbench_store::config::dirs_for(&path, &common.config)));
     let d = store.open_derived(base, &recipes)?;
     for (name, e) in &d.skipped {
         if recipes.iter().position(|r| &r.name == name).is_some_and(|k| k >= library) {

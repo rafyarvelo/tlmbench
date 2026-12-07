@@ -1,6 +1,6 @@
 [package]
 name = "tlmbench-decode"
-description = "TelemetryBench decoders: CSV and Parquet into the columnar cache, fixed-width records through format descriptors"
+description = "TelemetryBench decoders: CSV, Parquet, HDF5 and MAT into the columnar cache, fixed-width records through format descriptors"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -27,6 +27,8 @@ lz4_flex.workspace = true
 flate2.workspace = true
 crc32fast.workspace = true
 parquet.workspace = true
+hdf5.workspace = true
+ndarray.workspace = true
 arrow-array.workspace = true
 arrow-schema.workspace = true
 

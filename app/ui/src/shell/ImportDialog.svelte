@@ -1,5 +1,5 @@
-<!-- The CSV import dialog (the prototype's): shown on the first open of a CSV whose header has no saved profile (Open…,
-     Explorer, a drop). Time column and unit, the data rate, every column's name, unit, type and category, and where the
+<!-- The import dialog (the prototype's): shown on the first open of a CSV whose header has no saved profile (Open…,
+     Explorer, a drop), and of an HDF5 or MAT file whose arrays have none (their arrays are its columns; owner, Dec 6). Time column and unit, the data rate, every column's name, unit, type and category, and where the
      files go. Files with the same header share one job. The choices are saved as the header's import profile, and the
      core applies it every time the file is decoded. -->
 <script lang="ts">
@@ -9,7 +9,7 @@
   import { settings } from '../settings.svelte';
   import { checks } from '../checks.svelte';
   import { recipes } from '../derive.svelte';
-  import { applyProfile, prefixFor, rateWords, imp, type Job, type Kind, problem, rateFactor, RATE_UNITS, type RateMode, TIME_UNITS, type Where } from '../imports.svelte';
+  import { applyProfile, groupLen, prefixFor, rateWords, imp, type Job, type Kind, problem, rateFactor, RATE_UNITS, type RateMode, TIME_UNITS, type Where } from '../imports.svelte';
 
   const job = $derived<Job>(imp.jobs[imp.sel]);
   $effect(() => {
@@ -29,6 +29,11 @@
   const nameOf = (p: string) => p.split(/[\\/]/).pop() ?? p;
   const delim = (d: string) => ({ ',': 'comma', ';': 'semicolon', '\t': 'tab' })[d] ?? 'comma';
   const hasTime = $derived(job.timeCol != null);
+  /** A file of arrays (HDF5, MAT): the length its recording takes, and the words that differ from a CSV's. */
+  const arr = $derived(!!job.insp.format);
+  const glen = $derived(groupLen(job));
+  const outOf = (c: { len?: number }) => glen != null && c.len != null && c.len !== glen;
+  const units = $derived(arr ? TIME_UNITS.filter(([v]) => v !== 'iso') : TIME_UNITS);
   const fixedRate = $derived(job.rateMode === 'assume' || job.rateMode === 'samples');
   const rateUnit = $derived(job.rateUnit);
   const cols = $derived(job.cols.filter((c) => c.source !== job.timeCol));
@@ -103,7 +108,7 @@
       <div class="impmain">
         <p class="lvnote" id="impInfo">
           {#if job.paths.length > 1}<b>Applies to {job.paths.length} files with this header.</b>{/if}
-          {job.insp.rows.toLocaleString('en-US')}{job.insp.rows_exact ? '' : '+'} rows · {job.cols.length} columns · {delim(job.insp.delimiter)}-separated
+          {#if arr}{(glen ?? 0).toLocaleString('en-US')} samples · {job.cols.length} arrays · {job.insp.format} file{:else}{job.insp.rows.toLocaleString('en-US')}{job.insp.rows_exact ? '' : '+'} rows · {job.cols.length} columns · {delim(job.insp.delimiter)}-separated{/if}
         </p>
         {#if again.length}
           <div class="impprof" id="impAgain">Already open: {again.map(nameOf).join(', ')}. Importing again opens {again.length > 1 ? 'them' : 'it'} again with these settings.</div>
@@ -119,7 +124,7 @@
 
         <h4>Time and data rate</h4>
         <div class="improw">
-          <label class="lvf"><span>Time column</span>
+          <label class="lvf"><span>{arr ? 'Time array' : 'Time column'}</span>
             <select class="sel" id="impTime" value={job.timeCol ?? ''} onchange={(e) => setTime(e.currentTarget.value)}>
               <option value="">None</option>
               {#each job.cols as c (c.source)}<option value={c.source}>{c.source}</option>{/each}
@@ -127,7 +132,7 @@
           {#if hasTime}
             <label class="lvf" class:dis={fixedRate} data-tip={fixedRate ? 'Not used: the data rate below ignores the time column' : ''}><span>Time unit</span>
               <select class="sel" id="impUnit" disabled={fixedRate} bind:value={job.unit}>
-                {#each TIME_UNITS as [v, t] (v)}<option value={v}>{t}</option>{/each}
+                {#each units as [v, t] (v)}<option value={v}>{t}</option>{/each}
               </select></label>
             <label class="chk impchan" class:dis={fixedRate} data-tip="Its values as a channel too, for checks, expressions and Time channel alignment. Dates read as seconds since 1970."><input type="checkbox" id="impTimeChan" disabled={fixedRate} bind:checked={job.timeChannel} />Also keep it as a channel</label>
           {/if}
@@ -160,28 +165,37 @@
           </label>
         </div>
 
-        <h4>Columns <small>{count('number')} number · {count('text')} text · {count('skip')} skipped</small></h4>
-        <div class="impbar"><input type="search" class="sel" id="impFilter" placeholder="Filter columns" aria-label="Filter columns" bind:value={job.q} /></div>
+        {#if arr}
+          <h4>Arrays <small>{cols.filter((c) => c.kind !== 'skip' && !outOf(c)).length} read · {cols.filter((c) => c.kind === 'skip' || outOf(c)).length} left out</small></h4>
+        {:else}
+          <h4>Columns <small>{count('number')} number · {count('text')} text · {count('skip')} skipped</small></h4>
+        {/if}
+        <div class="impbar"><input type="search" class="sel" id="impFilter" placeholder={arr ? 'Filter arrays' : 'Filter columns'} aria-label={arr ? 'Filter arrays' : 'Filter columns'} bind:value={job.q} /></div>
         <div class="implist" id="impCols">
           <div class="impcol head"><span></span><span>In the file</span><span>Name</span><span>Unit</span><span>Type</span><span>Category</span><span data-tip="One event at each change of this column's value">Events</span></div>
           {#each vis as c (c.source)}
-            <div class="impcol" class:skip={c.kind === 'skip'} data-h={c.source}>
+            <div class="impcol" class:skip={c.kind === 'skip' || outOf(c)} data-h={c.source}>
               <span class="sw" aria-hidden="true"></span>
               <span class="imph" title="Column header in the file: {c.source}">{c.source}</span>
-              <input class="impnm" bind:value={c.name} placeholder="keep name" aria-label="Name for {c.source}" spellcheck="false" />
-              <input class="impun" bind:value={c.unit} placeholder="unit" aria-label="Unit for {c.source}" spellcheck="false" />
-              <select class="sel imptype" bind:value={c.kind} aria-label="Type of {c.source}">
-                <option value="number">Number</option><option value="text">Text</option><option value="skip">Skip</option>
+              <input class="impnm" bind:value={c.name} placeholder="keep name" aria-label="Name for {c.source}" spellcheck="false" disabled={outOf(c)} />
+              <input class="impun" bind:value={c.unit} placeholder="unit" aria-label="Unit for {c.source}" spellcheck="false" disabled={outOf(c)} />
+              <select class="sel imptype" bind:value={c.kind} aria-label="Type of {c.source}" disabled={outOf(c)}>
+                <option value="number">Number</option>{#if !arr}<option value="text">Text</option>{/if}<option value="skip">Skip</option>
               </select>
-              <input class="impcatin" bind:value={c.category} placeholder="by name" aria-label="Category of {c.source}" spellcheck="false" disabled={c.kind !== 'number'} />
-              <input class="impevt" type="checkbox" data-evcol bind:checked={c.events} aria-label="Changes of {c.source} are events" disabled={c.kind === 'skip'} />
+              <input class="impcatin" bind:value={c.category} placeholder="by name" aria-label="Category of {c.source}" spellcheck="false" disabled={c.kind !== 'number' || outOf(c)} />
+              <input class="impevt" type="checkbox" data-evcol bind:checked={c.events} aria-label="Changes of {c.source} are events" disabled={c.kind === 'skip' || outOf(c)} />
               {#if c.kind === 'text' && (c.texts ?? 0) > 256}<small class="imptoo" data-toomany>Left out: more than 256 different texts</small>{/if}
+              {#if outOf(c)}<small class="imptoo" data-otherlen>Left out: {c.len?.toLocaleString('en-US')} values, not {glen?.toLocaleString('en-US')}</small>{/if}
             </div>
           {:else}
             <div class="impempty">No columns match.</div>
           {/each}
         </div>
+        {#if arr}
+        <p class="lvnote">Names are kept as in the file; type a name to rename an array. Only arrays as long as the time array are read; choose another time array to read the others. Your choices are saved for every file with these arrays.</p>
+        {:else}
         <p class="lvnote">Names are kept as in the file; type a name to rename a column. A unit in brackets after a space, like <code>[m/s]</code>, is the unit. A text column opens as a channel that shows its texts, when it has 256 different texts or fewer. Your choices are saved for every file with this header.</p>
+        {/if}
 
         <details class="impmore" id="impMore" open={!!(job.checkSets.length || job.recipes.length || job.layout || job.prefix)}>
           <summary>Also for files with this header <small>checks, derived channels, layout, channel prefix</small></summary>

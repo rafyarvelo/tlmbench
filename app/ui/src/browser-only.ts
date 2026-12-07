@@ -122,7 +122,7 @@ function register(files: Map<string, File>, list: File[]): string[] {
 
 const DESCRIPTORS = 'tlmbench.descriptors';
 /** The formats the page reads with no descriptor. */
-const OWN_FORMAT = /\.(csv|tsv|txt|tlm|parquet)$/i;
+const OWN_FORMAT = /\.(csv|tsv|txt|tlm|parquet|mat)$/i;
 
 /** A descriptor kept in this browser (the app keeps them in its cache's decoders/): its id and the form's JSON. */
 interface Kept {
@@ -299,7 +299,7 @@ export async function installBrowserOnly(): Promise<void> {
     const plugin = claim || /\.tlm$/i.test(f.name) ? null : await plugins.claim(f, trustedFolders());
     const waiting = !OWN_FORMAT.test(f.name) && !claim && !plugin ? plugins.folderPluginNaming(f.name) : null;
     if (waiting) throw new Error(`${f.name} opens with this folder's plugin ${waiting}, which waits for your OK: trust the folder's plugins in Settings › Plugins.`);
-    if (!OWN_FORMAT.test(f.name) && !claim && !plugin) throw new Error(`No descriptor or plugin reads ${f.name}: browser-only mode reads CSV, Parquet and .tlm files, binary files a descriptor describes, and files a WASM plugin decodes.`);
+    if (!OWN_FORMAT.test(f.name) && !claim && !plugin) throw new Error(`No descriptor or plugin reads ${f.name}: browser-only mode reads CSV, Parquet, MAT (v5 and v7) and .tlm files, binary files a descriptor describes, and files a WASM plugin decodes.`);
     if (claim && part == null) {
       const parts = core('described_parts', { descriptor: claim.descriptor }) as string[];
       if (parts.length > 1) throw new Error(`${f.name} has ${parts.length} packet types: each opens in a tab of its own.`);

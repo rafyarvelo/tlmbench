@@ -363,6 +363,7 @@ impl Rec {
         };
         let base = self.opened.clone();
         let store = base.store().clone();
+        store.set_expr_env(tlmbench_store::config::expr_env(&self.config));
         let (joined, skipped) = py
             .detach(move || -> Result<_, tlmbench_store::Error> {
                 let d = store.open_derived(&base, &list)?;
@@ -448,7 +449,8 @@ impl Rec {
         let o = self.opened.clone();
         let store = o.store().clone();
         let recipes = tlmbench_store::config::shared_recipes(&self.config);
-        let res = py.detach(move || store.run_checks(&o, &set, &recipes)).map_err(err)?;
+        let env = tlmbench_store::config::expr_env(&self.config);
+        let res = py.detach(move || store.run_checks_with(&o, &set, &recipes, env)).map_err(err)?;
         serde_json::to_string(&res).map_err(err)
     }
 

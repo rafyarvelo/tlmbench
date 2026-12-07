@@ -100,7 +100,9 @@ fn discover(paths: &[PathBuf], common: &Common) -> Result<Vec<PathBuf>, Fail> {
                     let ext = f.extension().and_then(|e| e.to_str()).map(str::to_lowercase);
                     !name.starts_with('.')
                         && match ext.as_deref() {
-                            Some("csv" | "tsv" | "txt" | "tlm" | "parquet") => true,
+                            Some("csv" | "tsv" | "txt" | "tlm" | "parquet" | "h5" | "hdf5" | "hdf" | "he5" | "mat") => {
+                                true
+                            }
                             Some("bin" | "dat") => common.descriptor.is_some(),
                             _ => false,
                         }
@@ -160,10 +162,7 @@ fn profile_sets(path: &Path, common: &Common) -> Vec<String> {
             .map(|p| p.check_sets)
             .unwrap_or_default();
     }
-    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("csv") || e.eq_ignore_ascii_case("tsv")) {
-        return Vec::new();
-    }
-    let Ok(i) = tlmbench_decode::csv::inspect_file(path) else { return Vec::new() };
+    let Some(Ok(i)) = tlmbench_decode::inspect_for_import(path) else { return Vec::new() };
     let header: Vec<String> = i.columns.iter().map(|c| c.source.clone()).collect();
     let root = tlmbench_decode::cache::cache_root(common.cache.as_deref());
     let found = tlmbench_decode::profile::find(&root, &header).exact;
@@ -245,7 +244,11 @@ fn check_files(
                                                 .get_or_insert(format!("no check set called {n:?}"));
                                             continue;
                                         };
-                                        match store.run_checks(&base, &set, &recipes) {
+                                        let env = tlmbench_store::config::expr_env(&tlmbench_store::config::dirs_for(
+                                            path,
+                                            &args.common.config,
+                                        ));
+                                        match store.run_checks_with(&base, &set, &recipes, env) {
                                             Ok(r) => res.sets.push((set, r)),
                                             Err(e) => res.error = Some(e.to_string()),
                                         }

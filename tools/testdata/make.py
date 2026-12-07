@@ -16,6 +16,8 @@ Writes (nothing next to your own data):
     flights/flight-gap.csv  a 30 s hole in the times (gap breaks, "connect gaps")
     browser/bench.tlm       a small tlmbench reference file (4 channels, 200,000 samples) for browser-only mode
     browser/codecs-*.parquet  the same small table in Parquet, snappy and Zstandard (written when pyarrow is installed)
+    browser/flight.mat      a MATLAB v7 file (compressed, as MATLAB saves by default): a struct `log` with time (s),
+                            altitude and battery_v at 10 Hz for 60 s, plus a text `pilot` and a scalar `gain` (left out)
     flights/.tlmbench/      shared config: a check set, a layout, two widgets (SVG and code), events for flight-1
     other/bench.bin         60 s of 12-byte binary records at 1 kHz, read through other/.tlmbench/decoders/bench.toml
                             (also the descriptor for `send`)
@@ -147,6 +149,42 @@ def write_modes(path, seconds=120, hz=10):
     path.write_bytes(("".join(lines)).encode("utf-8"))
 
 
+def write_mat(path, seconds=60, hz=10):
+    """A MAT v7 file as MATLAB writes it by default: each variable a zlib-compressed miMATRIX element."""
+    import zlib
+
+    def el(t, data):
+        return struct.pack("<II", t, len(data)) + data + b"\0" * (-len(data) % 8)
+
+    def matrix(cls, dims, name, body):
+        m = el(6, struct.pack("<II", cls, 0)) + el(5, struct.pack(f"<{len(dims)}i", *dims)) + el(1, name.encode())
+        return el(14, m + body)
+
+    def doubles(name, vals):
+        return matrix(6, (len(vals), 1), name, el(9, struct.pack(f"<{len(vals)}d", *vals)))
+
+    n = seconds * hz
+    t = [i / hz for i in range(n)]
+    fields = {
+        "time": t,
+        "altitude": [120 + 80 * math.sin(x / 9) for x in t],
+        "battery_v": [16.8 - 0.05 * x for x in t],
+    }
+    names = b"".join(k.encode().ljust(32, b"\0") for k in fields)
+    body = struct.pack("<HHi", 5, 4, 32) + el(1, names) + b"".join(doubles("", v) for v in fields.values())
+    variables = [
+        matrix(2, (1, 1), "log", body),
+        matrix(4, (1, 4), "pilot", el(4, struct.pack("<4H", *map(ord, "test")))),
+        doubles("gain", [2.5]),
+    ]
+    head = b"MATLAB 5.0 MAT-file, Platform: tlmbench make.py".ljust(116, b" ") + b"\0" * 8 + struct.pack("<H", 0x0100) + b"IM"
+    out = [head]
+    for v in variables:
+        z = zlib.compress(v)
+        out.append(struct.pack("<II", 15, len(z)) + z)
+    path.write_bytes(b"".join(out))
+
+
 def write_big(path, samples=100_000_000, hz=1_000_000):
     """One f32 channel at a fixed rate: a block of a million samples written again and again (fast in plain Python)."""
     desc = (f'schema = 1\nname = "Big"\nrecord_size = 4\n[time]\nsource = "rate"\nrate_hz = {hz}\n'
@@ -247,6 +285,7 @@ def make(root):
     browser.mkdir(parents=True, exist_ok=True)
     write_tlm(browser / "bench.tlm")
     write_parquet(browser)
+    write_mat(browser / "flight.mat")
     flights = root / "flights"
     cfg = flights / ".tlmbench"
     for d in (cfg / "checks", cfg / "views", cfg / "events", cfg / "widgets" / "dial", cfg / "widgets" / "bar-code"):

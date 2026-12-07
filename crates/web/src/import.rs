@@ -18,6 +18,10 @@ use tlmbench_core::Times;
 pub fn import_file(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8]) -> Result<Reply, String> {
     if bytes.starts_with(crate::reference::MAGIC) {
         import_tlm(st, k, path, bytes)
+    } else if crate::arrays::looks_like_mat5(bytes) {
+        import_mat(st, k, path, bytes)
+    } else if crate::arrays::looks_like_mat73(bytes) || crate::arrays::looks_like_hdf5(bytes) {
+        Err(format!("{path}: MAT v7.3 and HDF5 files open in the app; the page reads MAT v5 and v7 files"))
     } else {
         import_csv(st, k, path, bytes)
     }
@@ -512,10 +516,43 @@ pub fn import_columns(
             bin[i * 8..i * 8 + 8].copy_from_slice(&v.to_le_bytes());
         }
         if let Some(note) = found.note() {
-            meta["notes"] = json!([note]);
+            let mut notes = meta["notes"].as_array().cloned().unwrap_or_default();
+            notes.insert(0, json!(note));
+            meta["notes"] = json!(notes);
         }
     }
     load(st, k, path, &meta, &bin)
+}
+
+/// Reads a MAT v5/v7 file into file `k`, as the app reads it (see the decoder's `arrays.rs`).
+pub fn import_mat(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8]) -> Result<Reply, String> {
+    use crate::arrays;
+    let (vars, mut skipped) = arrays::read_mat5(bytes).map_err(|e| format!("{path}: MAT: {e}"))?;
+    let cols = arrays::columns_of(vars, &mut skipped);
+    let list: Vec<arrays::Array> = cols.iter().map(|c| c.0.clone()).collect();
+    let pick = arrays::pick(&list);
+    skipped.extend(pick.skipped.iter().cloned());
+    let mut bin: Vec<u8> = Vec::new();
+    let time = match pick.time {
+        Some((i, unit_ns)) => {
+            bin.extend(arrays::times(&cols[i].1, unit_ns).iter().flat_map(|t| t.to_le_bytes()));
+            json!({ "kind": "column", "name": list[i].name })
+        }
+        None => json!({ "kind": "rate", "t0": "0", "hz": 1.0 }),
+    };
+    for &i in &pick.channels {
+        bin.extend(cols[i].1.iter().flat_map(|v| v.to_le_bytes()));
+    }
+    let meta = json!({
+        "samples": pick.len,
+        "format": "MAT",
+        "index": pick.time.is_none(),
+        "time": time,
+        "channels": pick.channels.iter().map(|&i| json!({ "name": list[i].name, "unit": list[i].unit })).collect::<Vec<_>>(),
+        "notes": arrays::left_out_note(&skipped).into_iter().collect::<Vec<_>>(),
+        "skipped": skipped,
+    });
+    import_columns(st, k, path, &meta, &bin)
 }
 
 /// The inverse of [`dump`].
@@ -641,12 +678,16 @@ offset = 6
         let d = st.files[0].as_ref().unwrap();
         assert_eq!(d.len, 3);
         assert_eq!(d.info.format, "tlmbench reference");
-        assert_eq!(d.info.channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["v", "flag"]);
-        assert_eq!(d.info.channels[0].unit.as_deref(), Some("V"));
+        assert_eq!(
+            d.info.channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            ["t", "v", "flag"],
+            "the time field is a channel too"
+        );
+        assert_eq!(d.info.channels[1].unit.as_deref(), Some("V"));
         let Tm::Col(t) = &d.tm else { panic!("a time field gives a time column") };
         assert_eq!(t, &[0, 500_000, 1_000_000]);
-        assert_eq!(d.cols[0].raw.slice(3).unwrap(), [2.0, -1.0, 1.0]);
-        assert_eq!(d.cols[1].raw.slice(3).unwrap(), [1.0, 0.0, 1.0]);
+        assert_eq!(d.cols[1].raw.slice(3).unwrap(), [2.0, -1.0, 1.0]);
+        assert_eq!(d.cols[2].raw.slice(3).unwrap(), [1.0, 0.0, 1.0]);
     }
 
     #[test]
@@ -679,6 +720,25 @@ offset = 6
         let d = st.files[0].as_ref().unwrap();
         assert!(matches!(d.info.time, TimeSource::Rate { hz } if hz == 100.0));
         assert_eq!(d.info.channels.len(), 3, "with no time field every field is a channel");
+    }
+
+    /// A MAT v5/v7 file opens in the page as in the app (the decoder's reader): its time, channels and what was left
+    /// out; v7.3 (HDF5) says it opens in the app.
+    #[test]
+    fn a_mat_file_reads_in_the_page_and_v73_says_where_it_opens() {
+        let t: Vec<f64> = (0..4).map(f64::from).collect();
+        let v = [1.5, 2.5, 3.5, 4.5];
+        let bytes =
+            crate::arrays::tests::mat5(&[("time", 4, 1, &t), ("volts", 4, 1, &v), ("gain", 1, 1, &[2.0])], true);
+        let mut st = State::default();
+        import_file(&mut st, 0, "run.mat", &bytes).unwrap();
+        let d = st.files[0].as_ref().unwrap();
+        let names: Vec<_> = d.info.channels.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["time", "volts"]);
+        assert_eq!((d.info.format.as_str(), d.info.skipped.len()), ("MAT", 1));
+        assert_eq!(d.info.notes, ["left out: gain (1 values, not 4)"]);
+        let err = import_file(&mut st, 1, "new.mat", b"MATLAB 7.3 MAT-file, Platform: x").err().unwrap();
+        assert!(err.contains("open in the app"), "{err}");
     }
 
     #[test]
@@ -751,7 +811,7 @@ unit = "V"
         assert_eq!(d.info.format, "Descriptor");
         let Tm::Col(t) = &d.tm else { panic!("a time field") };
         assert_eq!(t, &[0, 10_000_000, 20_000_000, 30_000_000]);
-        assert_eq!(d.cols[0].raw.slice(4).unwrap(), [10.0, 20.0, 30.0, 40.0]);
+        assert_eq!(d.cols[1].raw.slice(4).unwrap(), [10.0, 20.0, 30.0, 40.0]);
         assert_eq!(d.info.notes, ["1 damaged packet skipped"]);
     }
 
@@ -817,7 +877,7 @@ unit = "V"
             let mut st = State::default();
             import_described(&mut st, 0, "x.bin", &packet(0, &payload), &json!(toml), None, None).unwrap();
             let d = st.files[0].as_ref().unwrap();
-            assert_eq!(d.cols[0].raw.slice(3).unwrap(), [10.0, 20.0, 30.0], "{kind}");
+            assert_eq!(d.cols[1].raw.slice(3).unwrap(), [10.0, 20.0, 30.0], "{kind}");
             assert!(d.info.notes.is_empty(), "{kind}: {:?}", d.info.notes);
         }
     }
@@ -860,7 +920,7 @@ fields = [ { name = "ax", type = "i16", offset = 6 } ]
         import_described(&mut st, 0, "x.bin", &bytes, types, Some("gps"), None).unwrap();
         import_described(&mut st, 1, "x.bin", &bytes, types, Some("imu"), None).unwrap();
         let (gps, imu) = (st.files[0].as_ref().unwrap(), st.files[1].as_ref().unwrap());
-        assert_eq!(gps.cols[0].raw.slice(2).unwrap(), [5.0, 6.0]);
+        assert_eq!(gps.cols[1].raw.slice(2).unwrap(), [5.0, 6.0]);
         assert_eq!(imu.cols[0].raw.slice(2).unwrap(), [7.0, 8.0]);
         assert_eq!(gps.info.part.as_deref(), Some("gps"));
         let (meta, bin) = dump(&st, 1).unwrap();
@@ -885,7 +945,7 @@ fields = [ { name = "ax", type = "i16", offset = 6 } ]
         // the form's JSON works as well as TOML
         let as_json = serde_json::to_value(Descriptor::parse(&fixed).unwrap()).unwrap();
         import_described(&mut st, 3, "plain.bin", &raw, &as_json, None, None).unwrap();
-        assert_eq!(st.files[3].as_ref().unwrap().cols[0].raw.slice(2).unwrap(), [2.0, 3.0]);
+        assert_eq!(st.files[3].as_ref().unwrap().cols[1].raw.slice(2).unwrap(), [2.0, 3.0]);
     }
 
     /// Payload plugins in the page (D-ingest-09): the core lists what the plugin must decode, a packet type's packets

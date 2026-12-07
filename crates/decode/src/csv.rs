@@ -987,6 +987,10 @@ pub struct Inspection {
     pub rows_exact: bool,
     /// The recorded rate from the median step of the first times, when there is a time column.
     pub rate_hz: Option<f64>,
+    /// A file of arrays (`HDF5` or `MAT`), not a CSV: its columns are arrays, and `rows` the length of the most
+    /// common ones (see [`crate::arrays::inspect`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
@@ -999,6 +1003,9 @@ pub struct InspectedColumn {
     /// A text column: the different texts in the rows read (more than [`MAX_LABELS`]: it will be left out).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub texts: Option<usize>,
+    /// An array's length (files of arrays only): one of another length than the time's is left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub len: Option<usize>,
 }
 
 /// Inspects the start of a CSV file (`head`: its first bytes, cut at a line end; `file_len`: the whole file's size).
@@ -1067,6 +1074,7 @@ pub fn inspect(head: &[u8], file_len: u64) -> Result<Inspection> {
             .enumerate()
             .map(|(i, c)| InspectedColumn {
                 texts: text_cols.iter().position(|&k| k == i).map(|k| seen[k].len()),
+                len: None,
                 source: c.source.clone(),
                 name: c.name.clone(),
                 unit: c.unit.clone(),
@@ -1083,6 +1091,7 @@ pub fn inspect(head: &[u8], file_len: u64) -> Result<Inspection> {
         rows,
         rows_exact: exact,
         rate_hz: if time.is_some() { rate_hz } else { None },
+        format: None,
     })
 }
 

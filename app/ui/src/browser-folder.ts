@@ -72,7 +72,7 @@ export async function pickFolder(): Promise<string | null> {
   }
 }
 
-const OPENABLE = /\.(csv|tsv|txt|tlm|parquet)$/i;
+const OPENABLE = /\.(csv|tsv|txt|tlm|parquet|mat)$/i;
 
 /** What the page knows about files it has no reader of its own for: a descriptor that names the file, and whether its
  *  first bytes are binary (then the descriptor form opens for it, as in the app). */
