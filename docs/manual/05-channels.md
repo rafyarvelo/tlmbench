@@ -72,7 +72,7 @@ Tiles, tables and Measure show the text; a value with no label shows as a number
 
 ## Categories in Explorer
 
-Explorer groups a file's channels into categories. The button **Show categories** in Explorer's header switches between the grouped tree and a flat list. A category row has **Add**, **Chart** and **Table** (on hover) to plot the whole group, and a count of channels plotted anywhere out of the total. Click a category to select it: the selection bar at the foot of Explorer offers **Add to pane N**, a new chart or table and **Remove** (from pane N) for its channels; right-click it for these and **One pane each** (a chart per channel). Ctrl/⌘-click selects several categories.
+Explorer groups a file's channels into categories. The button **Show categories** in Explorer's header switches between the grouped tree and a flat list. A category row has **Add**, **Chart** and **Table** (on hover) to plot the whole group, and a count of channels plotted anywhere out of the total. Click a category to select it: the selection bar at the foot of Explorer offers **Add to pane N**, a new chart or table and **Remove** (from pane N) for its channels; right-click it for these and **One pane each**, stacked, in a row or in a grid (a chart per channel). Ctrl/⌘-click selects several categories.
 
 A channel's category is, in order of priority:
 
@@ -112,7 +112,7 @@ Right-click a derived channel for **Edit recipe…**, **Duplicate recipe…**, *
 
 ### The recipe library
 
-Open **Recipes and profiles…** from Explorer's folder menu or its ⋯ menu. The **Recipes** tab lists each recipe with its unit, category and expression, and a checkbox **Any file with these channels**. Each row has **Edit**, **Pin**, **Duplicate** and **Delete**. **Export…** shows the library as TOML text to copy; **Import…** takes pasted text back, and a recipe with the same name is replaced. **Import profiles** lists what you decided for each CSV header, including the recipes its files get.
+Open **Recipes and profiles…** from Explorer's folder menu or its ⋯ menu. The **Recipes** tab lists each recipe with its unit, category and expression, and a checkbox **Any file with these channels**. Each row has **Edit**, **Pin**, **Duplicate** and **Delete**. **Export…** shows the library as TOML text to copy; **Import…** takes pasted text back, and a recipe with the same name is replaced. **Import profiles** lists what you decided for each CSV header (and each set of HDF5 or MAT arrays), including the recipes its files get.
 
 **Share…** in the folder menu writes each recipe to the folder's `.tlmbench/recipes/` so colleagues get them.
 

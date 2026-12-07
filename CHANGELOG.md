@@ -30,6 +30,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   recipes a view plots. The Recipes list has Add to this file.
 - Open together asks about CSVs it hasn't seen before, and its first layout is a starter's (eight channels at most).
 - Gauges and Values panes resize with a height grip.
+- One pane each: stacked, in a row (side by side, four at most a row) or in a grid; over 16 panes a note asks first.
+  A grip between two panes of a row shares the row's width (double-click: equal widths).
+- Tables: the band on the charts that marks a table's rows is one table's (the selected one), moves with its table, and
+  pointing at it says whose rows it is; a click selects that table.
+- Gauges, Values panes and tables show small numbers with at least three significant digits.
 - Windows and Linux: File › Exit (Ctrl+Q) quits with every window kept for the next run.
 - An HTML export's viewer offers no Close.
 - `THIRD_PARTY_LICENSES.md` includes the HDF5 library's licence (built in for MAT and HDF5 export).

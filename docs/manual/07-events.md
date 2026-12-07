@@ -44,7 +44,7 @@ The line under the filter counts events: "12 events", or "5 of 12 events", with 
 
 ## Events from the file
 
-A file can make events too. In the import dialog for a CSV, tick **Changes of … are events** on a column, and an event is made at each change of that column's value. A format descriptor can name event fields as well. These events are tagged **File** and are read-only, because they change when the file does.
+A file can make events too. In the import dialog (for a CSV, or the arrays of an HDF5 or MAT file), tick **Events** on a column, and an event is made at each change of that column's value. A format descriptor can name event fields as well. These events are tagged **File** and are read-only, because they change when the file does.
 
 ## Events from rules and checks
 

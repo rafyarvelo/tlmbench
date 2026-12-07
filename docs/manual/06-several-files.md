@@ -14,7 +14,7 @@ In Explorer the channel tree gains a file level. Each file's row shows its slot 
 
 ## Put files in one tab
 
-**Open together.** Select two or more files in Explorer (⌘-click or Shift-click on a Mac; Ctrl-click or Shift-click on Windows and Linux), then press **Open together** in the selection bar. The first file is the primary; the others go on its timeline. The new tab is named after its files ("flight-1 + flight-2"). It starts with a pane for each channel the files share, holding every file's copy, then charts for the channels only one file has.
+**Open together.** Select two or more files in Explorer (⌘-click or Shift-click on a Mac; Ctrl-click or Shift-click on Windows and Linux), then press **Open together** in the selection bar. The first file is the primary; the others go on its timeline. The new tab is named after its files ("flight-1 + flight-2"). If any of them is a CSV, HDF5 or MAT file the app hasn't seen before, the import dialog asks about it first. The tab starts light, like a starter layout: at most eight channels in four panes, the channels the files share first (each pane holding every file's copy), then channels only one file has.
 
 **Add to this tab.** With a file already open, right-click another file in Explorer and choose **Add to this tab**. If the files were logged in one session (their recording clocks overlap) they start on **Same clock**; otherwise they start on **Align starts**.
 
@@ -75,7 +75,7 @@ A new pair, one never aligned before, can line up by a rule instead of the defau
 
 ## Events, checks and rules across files
 
-Every file's events show on the tab's timeline through its alignment, labelled with the file, with file chips in the Events panel to filter by file. A new event goes to file 1, unless the selected pane holds only another file's channels; the event editor's **File** moves it. Each file's check sets run on that file, and the results are put on the tab's timeline through the map. The Rules & checks panel has **Results for** to pick a file.
+Every file's events show on the tab's timeline through its alignment, labelled with the file, with file chips in the Events panel to filter by file. A new event goes to file 1, unless the selected pane holds only another file's channels; the event editor's **File** moves it. Each file's check sets run on that file, and the results are put on the tab's timeline through the map. The Rules & checks panel lists each file of the tab as a section of its own, with its slot number, name and a count of failures or passes; open one to see that file's results.
 
 ## Tables and XY across files
 
