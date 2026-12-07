@@ -154,15 +154,17 @@ fuzz-smoke secs="30":
     #!/usr/bin/env bash
     set -euo pipefail
     shopt -s nullglob
-    # CI's Linux runner killed the fuzz build for memory (exit 137; again on 47822283727, rustc on tlmbench-decode once
-    # it linked HDF5): one job and opt-level 1 there, which a 30 s smoke run doesn't miss
-    if [ -n "${CI:-}" ]; then export CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_OPT_LEVEL=1 CARGO_PROFILE_RELEASE_DEBUG=0; fi
+    # CI's Linux runner killed the fuzz build for memory (exit 137; again on 47822283727 and 47833296986: rustc on
+    # tlmbench-decode, one codegen unit with AddressSanitizer, once it took in HDF5 and ndarray). There: one job and no
+    # sanitizer (the decoders are safe Rust, where a panic is what a 30 s run finds); `just fuzz` keeps ASan
+    san=""
+    if [ -n "${CI:-}" ]; then export CARGO_BUILD_JOBS=1; san="--sanitizer=none"; fi
     dirs=(crates/*/fuzz)
     [ ${#dirs[@]} -gt 0 ] || { echo "fuzz-smoke: no fuzz targets yet, skipping"; exit 0; }
     for d in "${dirs[@]}"; do
       for t in $(cd "$d/.." && cargo +"$RUST_NIGHTLY" fuzz list); do
         mkdir -p "$d/corpus/$t" "$d/seeds/$t"   # seeds/<target>: committed starting inputs
-        (cd "$d/.." && cargo +"$RUST_NIGHTLY" fuzz run "$t" "fuzz/corpus/$t" "fuzz/seeds/$t" -- -max_total_time={{secs}})
+        (cd "$d/.." && cargo +"$RUST_NIGHTLY" fuzz run $san "$t" "fuzz/corpus/$t" "fuzz/seeds/$t" -- -max_total_time={{secs}})
       done
     done
 
