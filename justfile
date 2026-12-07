@@ -154,8 +154,9 @@ fuzz-smoke secs="30":
     #!/usr/bin/env bash
     set -euo pipefail
     shopt -s nullglob
-    # two build jobs in CI: the fuzz build was killed for memory (exit 137) on the Linux runner
-    if [ -n "${CI:-}" ]; then export CARGO_BUILD_JOBS=2; fi
+    # CI's Linux runner killed the fuzz build for memory (exit 137; again on 47822283727, rustc on tlmbench-decode once
+    # it linked HDF5): one job and opt-level 1 there, which a 30 s smoke run doesn't miss
+    if [ -n "${CI:-}" ]; then export CARGO_BUILD_JOBS=1 CARGO_PROFILE_RELEASE_OPT_LEVEL=1 CARGO_PROFILE_RELEASE_DEBUG=0; fi
     dirs=(crates/*/fuzz)
     [ ${#dirs[@]} -gt 0 ] || { echo "fuzz-smoke: no fuzz targets yet, skipping"; exit 0; }
     for d in "${dirs[@]}"; do
