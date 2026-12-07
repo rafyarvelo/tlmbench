@@ -6,19 +6,23 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
 - **version**: `tools/check_versions.py` (also `just versions`): the workspace version in `Cargo.toml` is the one
   version; `tauri.conf.json`, `python/pyproject.toml`, `python/Cargo.toml` and the WASM crates must say the same, and
   the tag must name it.
-- **app** (macOS universal, Windows, Linux): `just viewer`, the CLI built for the target and put in
+- **app** (macOS universal `.dmg`; Windows NSIS and MSI installers and a portable zip; Linux AppImage and `.deb`):
+  `just viewer`, `just manual` (the bundle carries the PDF), the CLI built for the target and put in
   `app/src-tauri/binaries/tlmbench-<target>` (the bundle ships it beside the app), then `cargo tauri build` with
-  `tauri.release.conf.json` merged over `tauri.conf.json`: bundles on, the CLI, the plugin templates and the example
-  `.tlmbench/` as resources, `.tlm` registered (CSV, TSV and Parquet offered in Open With), the hardened runtime with
+  `tauri.release.conf.json` merged over `tauri.conf.json`: bundles on, the CLI, the plugin templates, the example
+  `.tlmbench/`, the manual and the licence files as resources, `.tlm` registered (CSV, TSV, Parquet, HDF5 and MAT
+  offered in Open With), the hardened runtime with
   `entitlements.plist` (the WASM runtime's JIT, native plugins). The base config keeps bundling off, so a development
   build and CI need none of this. `just bundle-mac` builds the same `.app` and `.dmg` on a Mac.
 - **smoke**: each installer installed on a clean runner of its OS, then `tools/smoke.mjs` (also `just smoke`) from the
   installed files: `tlmbench --version`, a recording opened in a read-only folder through the app's daemon and read
   back, nothing written next to it. Then it is uninstalled.
-- **cli** (macOS arm64 and x86_64, Windows, Linux x86_64 and arm64): an archive each; **docker**: the Linux binaries as
-  `ghcr.io/<owner>/tlmbench` (`cli/Dockerfile`); **site**: browser-only mode as a zip; **wheels**: `python.yml`,
-  published to PyPI for a final tag.
-- **release** (tags only): every file, `SHA256SUMS`, a build-provenance attestation for each, and a draft GitHub
+- **cli** (macOS arm64 and x86_64, Windows, Linux x86_64 and arm64): an archive each, with `LICENSE-MIT`,
+  `LICENSE-APACHE` and `THIRD_PARTY_LICENSES.md`; **docker**: the Linux binaries as
+  `ghcr.io/<owner>/tlmbench` (`cli/Dockerfile`); **site**: browser-only mode as a zip; **wheels**: `python.yml`
+  (each wheel carries the same three licence files, copied into `python/`), published to PyPI for a final tag.
+- **release** (tags only): every file, the software bill of materials (`sbom.cdx.json`, which must name the version),
+  `SHA256SUMS`, a build-provenance attestation for each, and a draft GitHub
   Release with the CHANGELOG's entry. The owner reads it and publishes it.
 
 Signing (nothing is paid for in v1): macOS builds are ad-hoc signed (`signingIdentity: "-"` in
@@ -36,7 +40,9 @@ Gatekeeper's verdict). PyPI's trusted publisher must name `release.yml` (the wor
 
 1. `main` is green on all three CI jobs and the version in `Cargo.toml` is the one you mean to release
    (`just versions` checks that every manifest agrees).
-2. `CHANGELOG.md` has the entry for the version, by user-facing area.
+2. `CHANGELOG.md` has the entry for the version, by user-facing area. `THIRD_PARTY_LICENSES.md`, `sbom.cdx.json` and
+   their copies in `python/` are current (`python3 tools/third_party.py` writes them; `just lint` checks them), and
+   `sbom.cdx.json` names the version.
 3. Run the release candidate's gates ([Gates](gates.md#the-release-candidates-pass)) on a build of this commit.
 4. Tag `v<version>-rc.N` and push it: the workflow builds, smoke-tests and drafts a pre-release. Download every
    installer on each OS and follow the owner's test plan (`docs/release/test-plan.md`).

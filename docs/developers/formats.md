@@ -40,6 +40,7 @@ source = "field"        # rate | field | counter | index
 field = "t"             # an integer, or f32/f64 rounded to the nanosecond
 unit = "us"             # ns | us | ms | s
 # channel = false       # the field is only the time, not a channel too (field and counter; a channel by default)
+# t0_ns = 0             # added to every time (rate, field and counter)
 # source = "rate": rate_hz = 1000.0, t0_ns = ...
 # source = "counter": field = "ticks", clock_hz = 1000000.0, wraps_at = 65536
 
@@ -54,7 +55,8 @@ scale = 0.001           # value = raw * scale + value_offset (`offset` above is 
 Also: `bits = { shift = 4, width = 3 }` on a field takes a run of bits; `sequence = "seq"` names an integer field counting
 frames (a live source counts the lost ones); `[packets]` frames records in packets (`sync`, `header_size`, a length field,
 `checksum`, `compression`), and `[[packet_types]]` give each type its own layout; `plugin = "name"` hands a field or a
-packet type to a payload plugin. `crates/decode/src/descriptor.rs` has the full schema (unknown keys are rejected).
+packet type to a payload plugin; `events = ["mode"]` names fields whose changes are events; a field's `category`
+groups it in the channel list. `crates/decode/src/descriptor.rs` has the full schema (unknown keys are rejected).
 A folder's `.tlmbench/decoders/` holds the descriptors it shares; the ones you save yourself stay with the app.
 
 The same descriptor decodes the live stream from the logger, which is recorded raw, the bytes as received (Dec 1): a
@@ -68,7 +70,8 @@ connection is a file of its own, and a record cut short at its end is left out b
 Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), never beside the data:
 
 - `csv/<key>/`, `parquet/`, `hdf5/`, `mat/`: a decoded CSV, Parquet, HDF5 (or MAT v7.3) or MAT v5/v7 file: `manifest.json`, one plain little-endian file per column (`t.i64` for times,
-  `c<k>.f64` per numeric column), memory-mapped on reopen. Written to a temporary folder and renamed into place, so a
+  `c<k>.f64` per numeric column, `x<k>.f64` a text column's codes), memory-mapped on reopen. The key joins the
+  file's fingerprint with its import profile, so another profile decodes into its own entry. Written to a temporary folder and renamed into place, so a
   failed build leaves nothing.
 - `pyr/v3/<key>/`: the pyramid: `manifest.json`, `levels.pyr` (every channel in one file, channel after channel; each
   channel's levels back to back, level 4 first, 88-byte little-endian summaries: first and last times, min and max with
@@ -78,6 +81,10 @@ Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), nev
   (`progress.json`), and `manifest.json` is written last. The cache is held to its limits (`limits.json`, below): the
   least recently opened entries go first, and entries in use are kept.
 - `derived/<key>/`, `events/<fingerprint>.json`: derived channels and the events you added.
+- `packets/`, `plugin/`, `payload/`: a packet file's index, and what a decoder or payload plugin decoded.
+- `live/`: a live view's decoded records (a scratch `.tlm` per source), dropped with the view; the recording itself is
+  the raw file in the session folder (where Settings records live sessions, or `$TLMBENCH_RECORDINGS`), never in the cache.
+- `use/`: a lock file per source in use, so a trim never removes what a process has open.
 - `limits.json`: the cache's size limit, written by the app from Settings › Cache, for example
   `{ "cap_gb": 20.0, "keep_newest": true }`. Every `Store` that opens the cache root reads it (the app, the CLI, the
   Python bindings), so they all trim by the same rules; a missing or unreadable file means the defaults (20 GB, keep
@@ -96,15 +103,17 @@ is a worked example.
 | Path | What |
 | --- | --- |
 | `checks/*.toml` | rule-and-check sets: `[[check]]` tables (`kind` = `check` or `rule`) |
-| `categories.toml` | event categories: id, name, colour, whether shown on charts |
+| `categories.toml` | event categories, `[[category]]`: `id`, `name`, `color`, `show_on_charts` (default true), `icon` (a name in `icons/`) |
 | `recipes/*.toml` | derived-channel recipes |
 | `views/*.tlmview.json` | shared layouts |
 | `widgets/<id>/` | a widget: `widget.toml` (manifest) and its SVG or `widget.js` (code; runs only after the trust prompt) |
 | `decoders/*.toml` | format descriptors |
+| `profiles/*.toml` | import profiles: `schema`, `header` (a CSV's column names, or an HDF5 or MAT file's array names) and `[profile]` (the time, the rate, each column's name, unit, kind and category, and the check sets, recipes, layout, panes, event columns and prefix its files open with); `crates/decode/src/profile.rs` has the full schema |
+| `icons/*.svg` | icons that categories and widgets name |
 | `events/*.toml` | events added to a file, by file |
 | `timemaps/*.toml` | how a pair of files lines up: the method, its channels (`channel`, and `in_target` when the other file names it otherwise) and the knots |
-| `alignment.toml` | how a new pair of the folder's files lines up: `method` (`starts`, `clock`, `timesrc`, `xcorr`, `events`, `plugin`) and what it needs (`channel`, `in_target`, `plugin`, `params`) |
-| `channels.toml` | by channel name, `[channels.<name>]`: `unit`, `decimals`, `labels` (stored value as text = label), `alarm_low`, `warn_low`, `warn_high`, `alarm_high`, `color` (palette slot 1–8 or `"#rrggbb"`), `width` (1 thin, 2 thick, 3 heavy), `dash`, `step`. Unknown keys are refused. The folder's unit, decimals, labels and limits win over a person's own; their colour and line win over the folder's. The CLI's `check` and derived channels and Python read its labels and limits |
+| `alignment.toml` | `schema = 1`; how a new pair of the folder's files lines up: `method` (`starts`, `clock`, `timesrc`, `xcorr`, `events`, `plugin`) and what it needs (`channel`, `in_target`, `plugin`, `params`) |
+| `channels.toml` | `schema = 1`; by channel name, `[channels.<name>]`: `unit`, `decimals`, `labels` (stored value as text = label), `alarm_low`, `warn_low`, `warn_high`, `alarm_high`, `color` (palette slot 1–8 or `"#rrggbb"`), `width` (1 thin, 2 thick, 3 heavy), `dash`, `step`. Unknown keys are refused. The folder's unit, decimals, labels and limits win over a person's own; their colour and line win over the folder's. The CLI's `check` and derived channels and Python read its labels and limits |
 | `plugins/*.wasm` | sandboxed plugins (never native ones) |
 
 `tlmbench validate` lints a `.tlmbench/` folder.
@@ -138,7 +147,9 @@ raw channel message (payload `[index u32 LE]` then the message), 5 an event. `ap
 ## HTML exports
 
 A folder: `index.html`, the viewer's script, the core as WebAssembly, `export.json` (the manifest) and the data in chunks
-with a BLAKE3 checksum each (`c<n>.<j>.bin` raw samples as f64 little-endian, pyramid levels per channel). A single-file
+with a BLAKE3 checksum each, under `data/f<k>/` per file: `t.<j>.bin` times (i64 ns, none for a fixed rate),
+`c<n>.<j>.bin` shown values (f64 little-endian, NaN for missing) and `c<n>.pyr.bin` pyramid levels.
+`crates/export/src/html.rs` is the reference. A single-file
 export holds the same in one page. [`docs/exports.md`](../exports.md) says what a user sees,
 [`docs/viewer-store.md`](../viewer-store.md) what the manifest lists (pyramid levels, raw windows, checksums) and the rule
 the viewer keeps: every value shown is a raw sample or an exact aggregate, and a view without the samples it needs says

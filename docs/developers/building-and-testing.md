@@ -5,17 +5,20 @@ Development is native on the Mac; Linux runs in CI, in an image built from `ci/D
 ## Setup (Mac)
 
 ```
-brew bundle          # coreutils (GNU timeout), Python 3.12
+brew bundle          # cmake (builds the HDF5 C library), coreutils (GNU timeout), Python 3.12
                      # Node LTS: the macOS installer from nodejs.org, version NODE_VERSION in ci/versions.env
 ci/setup.sh          # rustup + Rust from rust-toolchain.toml, the fuzzing nightly, just and the cargo tools,
-                     # wasmtime and wasm-tools, Playwright's headless Chromium, and the Python venv in .venv
+                     # wasmtime and wasm-tools, Playwright's headless Chromium, the Python venv in .venv,
+                     # and the UI's packages (npm ci in app/ui)
 ```
 
 The first run installs rustup from sh.rustup.rs, which adds `~/.cargo/bin` to your shell profile; open a new shell
 afterwards. From then on `just setup` reruns it, and `just setup <step>` runs one step: `rust`, `cargo-tools`,
-`wasm`, `playwright` or `python`. `just` itself is pinned (`ci/versions.env`), installed by the `cargo-tools` step.
+`wasm`, `playwright`, `python` or `app`. `just` itself is pinned (`ci/versions.env`), installed by the `cargo-tools` step.
 
 About 9–10 GB at first: toolchains ~3–4 GB, `target/` ~5 GB (it grows; `just clean` resets it), cargo registry ~1 GB.
+The HDF5 C library is built from source and linked into every binary that reads or writes HDF5 or MAT, so test
+binaries are large and `target/` grows fast.
 
 ## Recipes
 
@@ -23,8 +26,8 @@ The test recipes are described in [The test suites](tests.md), the gates in [Gat
 
 | Recipe | What it does |
 | --- | --- |
-| `just lint` | rustfmt check and clippy, warnings are errors |
-| `just test` | Rust unit, property and doc tests (nextest), then the Python binding tests |
+| `just lint` | rustfmt check and clippy (warnings are errors) for the workspace, `crates/web`, `crates/web-parquet` and `python`; the UI's type check; `THIRD_PARTY_LICENSES.md` and the reference pages up to date |
+| `just test` | Rust unit, property and doc tests (nextest), the WASM crates' tests natively, then the Python binding tests and the Python API reference check |
 | `just bench` | criterion benchmarks; run them on the Mac, since CI runners are too noisy for timing |
 | `just bench-record`, `just bench-compare` | after `just bench`: save the medians with the commit (`bench/history.json`); compare with the last saved run, failing on anything over 10% slower |
 | `just proto-test [t_name …]` | syntax-check the prototype, then its Playwright suite |
@@ -38,10 +41,15 @@ The test recipes are described in [The test suites](tests.md), the gates in [Gat
 | `just gate [file]` | the Phase 1 gate in the release app (below) |
 | `just gen-gate2`, `just gate2 [file] [keep]` | write the 10 GB Gate 2 recording; run the Phase 2 gate over it (below) |
 | `just gate3 [core\|app] [seconds]` | the Phase 3 gate: 4M samples/s streamed to the recorder, or to a live tab in the app, and checked (below) |
-| `just viewer` | the viewer an HTML export ships and browser-only mode: builds the core and the Parquet reader for WASM (`crates/web`, `crates/web-parquet`, their own target folders) and the UI for each; packs the viewer into `app/viewer/viewer.pack`, which the CLI and the app embed (run it before building them); browser-only mode is the static site in `app/browser/dist` |
+| `just gate4 [matrix\|packets\|app]`, `just derived-bench` | the formats gate; derived channels over 100M samples against the pyramid build ([Gates](gates.md)) |
+| `just viewer` | the viewer an HTML export ships and browser-only mode: builds the core and the Parquet reader for WASM (`crates/web`, `crates/web-parquet`, their own target folders) and the UI for each; packs the viewer into `app/viewer/viewer.pack` and the one-file viewer into `app/viewer/single.pack`, which the CLI and the app embed (run it before building them); browser-only mode is the static site in `app/browser/dist` |
 | `just gate5` | the v1 gate: a folder check, and an HTML export of a 2 h, 20-channel flight within 250 MB that opens in under 2 s from a static host (below) |
+| `just app-selftest [app]` | after `just app-build`: the app's self-test in its real window (`tools/selftest.py`) |
+| `just testdata [big]` | the release test plan's data into `~/tlmbench-testdata` (`tools/testdata/make.py`) |
+| `just plugin-template` | build the plugin templates for `wasm32-wasip2` and check each keeps the app's copy of the WIT file |
+| `just browser-site` | `just viewer`, then says `app/browser/dist` is ready to serve |
+| `just versions [--tag vX]`, `just smoke DIR VERSION`, `just bundle-mac` | the release's version check, smoke test and macOS bundles ([Releasing](releasing.md)) |
 | `just ci-linux`, `just ci-native` | everything a CI job runs |
-
 | `just unused` | `cargo machete` and `knip` (in `app/ui`): unused dependencies and files, before a release |
 | `just pages OUT` | the web copy in `OUT`: a landing page, the manual as HTML, browser-only mode, a sample export |
 | `just manual [--html]` | the User Manual as one PDF (and the HTML page) from `docs/manual`; fails on a broken link or a missing image |
@@ -87,7 +95,8 @@ instead of quietly succeeding.
 - CI mounts the folder read-only (`-v …:/data/ro:ro`) and passes `--require-ro`.
 
 `ro_commands` runs `ci/ro_cli.sh`: every CLI command that reads recordings (`info`, `cache build`, `query view`,
-`values`, `stats`, `cache list`, `clear`) over each CSV in the folder. Each roadmap phase adds its commands there.
+`values`, `stats`, `record` of a tailed file, `convert` to every format, `cache list`, `cache clear`) over each CSV and Parquet
+file in the folder, and a short UDP `record`. A new command that reads recordings is added there.
 
 ## CI (GitHub Actions)
 
@@ -95,9 +104,10 @@ instead of quietly succeeding.
 
 - **CI image**: builds `ci/Dockerfile` for amd64 and arm64 and pushes it to GHCR, tagged by a hash of its inputs, so
   it rebuilds only when a pinned version or the Dockerfile changes.
-- **linux**: `just ci-linux` inside that image: lint, the manual (its links and images checked), tests, benchmarks run once, the prototype suite, `ro-test`
-  on a read-only mount, fuzz smoke, and the app built against WebKitGTK.
-- **native** (macOS, Windows): `just ci-native`: lint, tests, and the app built against WKWebView and WebView2.
+- **linux**: `just ci-linux` inside that image: lint, the manual (its links and images checked), the viewer, tests, benchmarks run once,
+  the prototype suite, the app's UI tests, `ro-test` on a read-only mount, fuzz smoke (one build job, no sanitizer), and the app built
+  against WebKitGTK and its self-test.
+- **native** (macOS, Windows): `just ci-native`: lint, tests, and the app built against WKWebView and WebView2 and its self-test.
 
 When a Linux job fails and you need a shell in the same environment, open the repo in GitHub Codespaces: it builds
 `.devcontainer/` from the same Dockerfile, with the fixture folder mounted read-only at `/data/ro`. Or build it locally
@@ -112,10 +122,11 @@ excluded from watching). basedpyright stands in for Pylance, which is VS Code on
 ## The viewer, browser-only mode and Python
 
 `crates/web` (`tlmbench-web`) is the core compiled to WASM: `tlmbench-core` plus a small store of columns in memory, one `call`
-entry (no wasm-bindgen), and the decoder's CSV reader, descriptor and `.tlm` header code included as source (`#[path]` modules). Browser-only mode's Parquet reader is a second crate, `crates/web-parquet` (same layout, its own target): it includes the decoder's `parquet_core.rs` (the rules the app's reader uses too), reads with pure-Rust codecs (a shim crate stands in for `zstd`, which binds to C, and decodes with `ruzstd`), and the page fetches its WASM only when a Parquet file is opened. `just viewer` builds both; `just test` runs both crates' tests natively. It is outside the workspace (its own
+entry (no wasm-bindgen), and the decoder's CSV reader, descriptor, packet framing, `.tlm` header code, import profiles and MAT v5/v7
+reader (`arrays.rs`), and the store's `config_core.rs`, included as source (`#[path]` modules). Browser-only mode's Parquet reader is a second crate, `crates/web-parquet` (same layout, its own target): it includes the decoder's `parquet_core.rs` (the rules the app's reader uses too), reads with pure-Rust codecs (a shim crate stands in for `zstd`, which binds to C, and decodes with `ruzstd`), and the page fetches its WASM only when a Parquet file is opened. `just viewer` builds both; `just test` runs both crates' tests natively. It is outside the workspace (its own
 `Cargo.lock` and `target/`; it needs the `wasm32-unknown-unknown` target that `rust-toolchain.toml` lists). `just viewer` builds it,
-then the UI twice with Vite (`app/ui/vite.viewer.config.ts` and `vite.browser.config.ts`: relative paths, so a folder of either
-opens from any place on a static host). `t_viewer` and `t_browseronly` (`app/ui`) test them from a plain file server and skip when
+then the UI three times with Vite (`app/ui/vite.viewer.config.ts`, `vite.single.config.ts` for the one-file viewer and
+`vite.browser.config.ts`: relative paths, so a folder of either opens from any place on a static host). `t_viewer` and `t_browseronly` (`app/ui`) test them from a plain file server and skip when
 the build isn't there.
 
 `python/` is the `tlmbench` package (pyo3, abi3, built by maturin; its own workspace and target folder too). `just test` runs

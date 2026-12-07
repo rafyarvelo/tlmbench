@@ -4,10 +4,10 @@
 Cargo.toml, rust-toolchain.toml   one workspace, one pinned Rust
 crates/
   core/         time base, columns, M4, pyramid, wire format          (tlmbench-core)
-  decode/       CSV, Parquet, records, packets, plugin hook           (tlmbench-decode)
-  store/        cache, pyramid builds, checks, events, alignment      (tlmbench-store)
+  decode/       CSV, Parquet, HDF5, MAT, records, packets, import profiles, plugin hook (tlmbench-decode)
+  store/        cache, pyramid builds, checks, events, alignment, shared config (tlmbench-store)
   expr/         expression parser and evaluator                       (tlmbench-expr)
-  live/         sockets, tailed files, ring buffer, recorder          (tlmbench-live)
+  live/         sockets, tailed files, ring buffer, raw recorder      (tlmbench-live)
   export/       CSV, Parquet, Arrow, HDF5, MAT, HTML export           (tlmbench-export)
   plugin/       WASM and native plugin host, the WIT package, the C header (tlmbench-plugin)
   web/          the core as WASM for the viewer and browser-only mode (own target, not in the workspace)
@@ -19,13 +19,14 @@ app/
   ui/           the web UI (Svelte, TypeScript, Vite) and its tests
   viewer/       the packed viewer an export ships; browser/ the browser-only site (both built by `just viewer`)
 plugins/        plugin templates and the plugins the tests use (standalone crates)
-tools/          gen (synthetic recordings), testdata (the release test data), manual (PDF/HTML build), icons, scripts
+tools/          gen (synthetic recordings), testdata (the release test data), manual (PDF/HTML build), icons, smoke.mjs
+                (the release smoke test), third_party.py (THIRD_PARTY_LICENSES.md, sbom.cdx.json), scripts
 ci/             the CI image and setup, gates, the read-only check, the ledger check, versions
-docs/           manual/, developers/ (this guide), reference/ (generated), design, install, release/, images/
+docs/           manual/, developers/ (this guide), reference/ (generated), design, install, release/, images/, web/
 examples/       an example `.tlmbench/` folder
 prototype/      the single-file UI prototype and its tests (the design reference)
 justfile        the same recipes on the Mac and in CI
-.github/        workflows: ci, python, release (and the web copy's)
+.github/        workflows: ci, python, release, pages (the web copy)
 ```
 
 ## Documents

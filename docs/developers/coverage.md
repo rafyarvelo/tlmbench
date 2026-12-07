@@ -68,7 +68,10 @@ pages, several pages to a chunk; page headers written by hand; files cut or bit-
 
 ## What stays uncovered, and why
 
-Only these may stay unreached; each is a range with its reason. Anything not listed is a gap to close.
+Only these may stay unreached; each is a range with its reason. Anything not listed is a gap to close. The line
+numbers here and below are as measured (the last run is `89f821a`, Nov 29). rc.6 has moved them (`crates/live` records
+raw through `raw.rs`; `crates/decode` reads HDF5 and MAT in `hdf.rs` and `arrays.rs`; the store reads `channels.toml` and
+`alignment.toml`), and none of that new code has been measured yet: the next run lists the ranges again.
 
 | File | Lines | Why |
 | --- | --- | --- |

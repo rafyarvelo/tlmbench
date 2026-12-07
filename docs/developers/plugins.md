@@ -23,7 +23,7 @@ The WIT file is the reference: read it for the exact records and what each funct
 | --- | --- |
 | `template-decoder/` | A decoder. Copy the folder, rename the crate, replace the format code. |
 | `template-estimator/` | An alignment method. Same way. |
-| `template-payload/` | A payload decoder. Check it with `tlmbench plugins --check my_payload.wasm FILE --descriptor DESCRIPTOR.toml`. Browser-only mode doesn't run payload plugins: such a file opens in the app. |
+| `template-payload/` | A payload decoder. Check it with `tlmbench plugins --check my_payload.wasm FILE --descriptor DESCRIPTOR.toml`. |
 | `test-hostile/`, `test-native/` | Used by the tests, not templates: a decoder that misbehaves (loops, over-allocates, reads files and the clock, returns a bad chunk) to check the sandbox, and a native decoder written in Rust against the C header. |
 
 Start with [cargo-generate](https://github.com/cargo-generate/cargo-generate) (it asks which template and the name of your
@@ -71,7 +71,7 @@ A native decoder says the same with the optional `tlm_follows_growth` (returning
 | CPU | a budget per call: 30 s for a decoder's chunk, 2 s for an estimator | none |
 | Memory | a cap: 1 GB for a decoder, 256 MB for an estimator | none |
 | Where it is read from | your plugins folder, the open folder's `.tlmbench/plugins/` once you trust it; the CLI's `--plugins DIR` and the `plugins/` of each `--config`; Python's `plugins=` (a folder or a list) and the `plugins/` of each folder in `config=` | your plugins folder only, and only after you turn each one on: in Settings, with the CLI's `--native-plugin FILE`, or Python's `native_plugins=[FILE]` |
-| In a browser tab | decoders and estimators run (a worker) | never |
+| In browser-only mode | decoders and payload decoders run, in a Worker of their own (estimators don't: a tab has no alignment) | never |
 
 Where the plugins folder is: `plugins/` in the app's data folder; `tlmbench plugins` and Settings › Plugins show the path. The CLI and Python load through the same function (`tlmbench_plugin::install_for_tools`), so they find, sandbox and list plugins alike; `tlmbench.plugins()` returns what `tlmbench plugins --json` prints.
 

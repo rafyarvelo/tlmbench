@@ -13,9 +13,9 @@ alone in a browser tab.
  │ tlmbench-    │──▶│ tlmbench-    │◀──│ tlmbench-expr │  expressions: derived channels,
  │ decode       │   │ store        │   └───────────────┘  rules, checks
  │ CSV, Parquet,│   │ cache, pyramid,   ▲
- │ records,     │   │ checks, events,   │            ┌───────────────┐
- │ packets,     │   │ alignment,        │            │ tlmbench-live │ sockets, tailed files,
- │ plugins      │   │ shared config     │            │               │ ring buffer, recorder
+ │ HDF5, MAT,   │   │ checks, events,   │            ┌───────────────┐
+ │ binary,      │   │ alignment,        │            │ tlmbench-live │ sockets, tailed files,
+ │ plugins      │   │ shared config     │            │               │ ring buffer, raw recorder
  └──────┬───────┘   └──────┬───────┘    │            └───────┬───────┘
         └──────┬───────────┘            │                    │
                ▼                        │                    │
@@ -45,11 +45,16 @@ gap detection, masks, time maps (alignment) and the **wire format** of a view re
 
 ## Decoders (`crates/decode`)
 
-Every format opens as a `Recording` that the CLI and the app query the same way. CSV and Parquet are decoded once,
-in parallel, into a columnar cache and then read through memory maps. Fixed-width records are read in place from the
+Every format opens as a `Recording` that the CLI and the app query the same way. CSV, Parquet, HDF5 and MATLAB's MAT
+(v5/v7, and v7.3, which is HDF5) are decoded once into a columnar cache and then read through memory maps. HDF5 and MAT
+are read by `hdf.rs` (the HDF5 C library, built from source into the binaries) and `arrays.rs` (which arrays make the
+recording and its time, and a pure-Rust MAT v5/v7 reader the browser's build shares). An **import profile**
+(`profile.rs`) keeps what the user chose about a file's columns, time and rate, keyed by a CSV's header names or an HDF5
+or MAT file's array names. Fixed-width records are read in place from the
 mapped file, laid out by a **descriptor** (a TOML file); the `.tlm` reference format carries its descriptor in its
 header. A descriptor with `[packets]` frames records in packets (sync word, length, checksum, compression), with a
-packet index built once in the cache. A format nothing claims can be decoded by a plugin. Nothing here writes next to
+packet index built once in the cache. A descriptor's time field or counter is a channel too unless it says
+`channel = false`. A format nothing claims can be decoded by a plugin. Nothing here writes next to
 the data: the only writes are cache files under the cache root.
 
 ## The store (`crates/store`)
@@ -58,7 +63,8 @@ Recordings opened with their cache entries, which live only under the cache root
 (`--cache`, else `$TLMBENCH_CACHE`, else the OS cache folder). Each recording gets a pyramid and a gap index, **built
 once in the background** and resumable, so a view of a huge file comes from summaries while the build runs and the UI
 hatches what isn't summarised yet. The store also holds derived channels, checks and rules, events, alignment of several
-files, the chunk cache for interleaved channels, and the shared configuration reader and writer.
+files, the chunk cache for interleaved channels, and the shared configuration reader and writer (`config.rs`, with the
+pure part the browser's build shares in `config_core.rs`), including a folder's `channels.toml` and `alignment.toml`.
 
 ## Expressions (`crates/expr`)
 
@@ -68,9 +74,13 @@ Derive dialog, a check's ƒ mode, a table filter, `tlmbench derive`. The functio
 
 ## Live (`crates/live`)
 
-A source (serial, UDP, TCP, a tailed file, file playback) runs two threads: one reads frames into a **ring buffer**, one
-records them to a session folder as they arrive. The UI follows the ring; the recording is an ordinary `.tlm` folder
-afterwards. A source counts lost frames from a sequence field the descriptor names.
+A source (serial, UDP, TCP, a tailed file, file playback) is recorded **raw**: the bytes as received go to
+`source-N.<ext>` in a session folder, which reopens like any file of its kind (through the session's copy of the
+descriptor, `.tlmbench/decoders/source-N.toml`, or the plugin). For a socket or serial port three threads share the work
+(`raw.rs`): one reads into a byte **ring buffer**, one drains it into the raw file, and one decodes that file as it grows
+into a scratch `.tlm` in the app cache (`live/`), which the live view follows and which is dropped with the view. A
+tailed file or a replay is read and decoded by one thread. A source counts lost frames from a sequence field the
+descriptor names.
 
 ## Plugins (`crates/plugin`)
 
@@ -90,7 +100,7 @@ export holds and the integrity rule: a viewer only ever shows a raw sample or an
 A Tauri shell around the core. The UI calls **commands** (`launch`, `open`, `view`, `values_at`, `stats`, `rows`,
 `derive_apply`, …) over Tauri's IPC; a view reply is the binary wire format, which the UI reads in place as typed arrays.
 The UI is Svelte and TypeScript, built by Vite; charts draw on canvas, and the table uses TanStack's table core. The
-shell also builds the native menu bar from one table (`app/ui/src/commands.ts`), embeds the viewer and the CLI, and hosts
+shell also builds the native menu bar from one table (`app/ui/src/commands.ts`), embeds the viewer, ships the CLI beside the app, and hosts
 sandboxed code widgets in a frame served from its own scheme.
 
 **The daemon.** `tlmbench-app --daemon` (or Settings › Browser access) serves the same commands over a loopback
@@ -105,10 +115,11 @@ entry point (no wasm-bindgen). The same UI is built twice more with Vite:
 - **The viewer** ships inside every HTML export (`app/viewer`). It reads the export's manifest and chunks with `fetch`,
   opens **Locked**, and leaves out whatever needs the app.
 - **Browser-only mode** (`app/browser/dist`) is a static site: open files in a tab, with the browser's folder picker where
-  it has one; Parquet's reader is a second WASM module fetched only when needed. Several recordings in one tab, live
-  sources, sharing and native plugins need the app.
+  it has one; Parquet's reader is a second WASM module fetched only when needed. HDF5 and MAT v7.3 files, live sources,
+  sharing, exports and native plugins need the app; several recordings in one tab come after v1.
 
-`just viewer` builds both; the CLI and the app embed the viewer pack (`app/viewer/viewer.pack`), so build it first.
+`just viewer` builds both, and the one-file viewer; the CLI and the app embed the viewer packs (`app/viewer/viewer.pack`
+and `single.pack`, through `tlmbench-export`), so build them first.
 
 ## The CLI and Python (`cli`, `python`)
 
@@ -122,8 +133,9 @@ the app reads. [`docs/python-api.md`](../python-api.md) is generated from its do
 | State | Where | Written by |
 | --- | --- | --- |
 | The pyramid and gap index | the cache root, `pyr/v3/<key>/` | the store, in the background |
-| Decoded CSV columns, derived channels | the cache root, `csv/<key>/` and `derived/<key>/` | the decoder and the store |
-| Events you add to a recording | the cache root, `events/<fingerprint>.json` | the core |
+| Decoded columns (CSV, Parquet, HDF5, MAT), derived channels | the cache root, `csv/`, `parquet/`, `hdf5/`, `mat/` and `derived/` (each `<key>/`) | the decoder and the store |
+| Events you add to a recording | the cache root, `events/<fingerprint>.json` | the store |
+| A live view's decoded records | the cache root, `live/` (dropped with the view) | the recorder |
 | Settings, sessions, recent files, your layouts | `settings.json` in the app's config folder | the app |
 | Shared configuration | the folder's `.tlmbench/` | **Share** only |
 | Recorded live sessions | the Recordings folder (Settings) | the recorder |
