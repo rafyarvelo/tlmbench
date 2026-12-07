@@ -95,7 +95,10 @@ try {
   ok('a CSV in a read-only folder opens');
   // 2.512 s after the first sample is sample 2512: 2512 % 50 = 12
   if (!opened.range) fail(`open gave no time range: ${JSON.stringify(opened)}`);
-  const at = await call('values_at', { file: opened.id, channels: [0], t: String(BigInt(opened.range[0]) + 2_512_000_000n) });
+  // x by name: the time column is a channel too (channel 0) since rc.6
+  const names = (opened.info?.channels ?? opened.channels ?? []).map((c) => c.name);
+  const x = names.includes('x') ? names.indexOf('x') : 1;
+  const at = await call('values_at', { file: opened.id, channels: [x], t: String(BigInt(opened.range[0]) + 2_512_000_000n) });
   const got = at?.[0]?.value;
   if (got !== 12) fail(`the value 2.512 s in is ${JSON.stringify(at)}, not 12`);
   ok('a value reads back from the file');
