@@ -63,6 +63,8 @@ Other controls in the editor:
 - ▲ ▼ move a row; the trash button deletes it.
 - **+ From limits** adds a check for each channel's limits: a Fail check for its alarm limits and a Warn check for its
   warn limits.
+- **Set as limit**, on a simple check such as `battery_v > 12` or `temp < 50`, does the reverse: the check's number
+  becomes the channel's alarm limit (a Fail check) or warn limit (a Warn check). The channel's other limits stay.
 - **Event categories** (at the bottom) edits colour and name of categories, and **+ Category** adds one.
 - **Light export keeps raw data around its violations** takes sizes such as `3x,30s,10min`; it affects Light HTML exports.
 - **Delete set** removes the set.
@@ -77,7 +79,7 @@ In the editor choose any of:
 - **This file**. A new set made while a file is open starts with this ticked, so it runs on that file once saved; untick it to save the set without attaching it.
 - **Whenever the layout … is in front**.
 
-An import profile can also name sets, so every file with that CSV header runs them (in the import dialog: **Rules and checks that run on them**). In the panel, a set that isn't running on the open file is listed under **Not running on this file**, with **Run here**; for a set you attached to the file, **Stop** takes it off.
+An import profile can also name sets, so every file with that CSV header (or HDF5 or MAT arrays) runs them (in the import dialog: **Rules and checks that run on them**). In the panel, a set that isn't running on the open file is listed under **Not running on this file**, with **Run here**; for a set you attached to the file, **Stop** takes it off.
 
 ## The Rules & checks panel
 
@@ -99,10 +101,10 @@ When a live tab is following a source, its rules and checks run again every coup
 ## Run a set on a folder
 
 1. With a folder open in Explorer, press **Run on folder…** in the Rules & checks panel. It opens a **Report** tab in the strip.
-2. Choose the **Set**.
+2. Choose the **Set**, or several in the **Sets** menu (as `tlmbench check --set a --set b` does).
 3. Press **Run**. It runs on every recording in the folder, three at a time. Each file is opened by the core by itself, so your other tabs are untouched.
 
-The **Grid** tab shows files down and groups across, with a verdict in each cell. Click a cell to open that file at its first violation in that group. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
+The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
 
 ## The Report tab: pass rates and trends
 
@@ -133,7 +135,7 @@ Paths can be recordings or folders (the files in a folder, in name order). Sets 
 | --- | --- |
 | `--set NAME` | The set to run (repeat for several). |
 | `--sets-from PATH` | A folder of set files (TOML), or one (repeat). |
-| `--sets-from-profile` | Also run the sets each CSV file's import profile names, so CI and the app agree. |
+| `--sets-from-profile` | Also run the sets each file's import profile (CSV, HDF5 or MAT) names, so CI and the app agree. |
 | `--report junit,csv,json,html` | The reports to write into `--out`. |
 | `--out DIR` | Where reports go (created if missing). |
 | `--views` | With `--report html`: also write an HTML export of each file with a failing check, with the violations marked, and link the failing cells to it. |
@@ -141,7 +143,7 @@ Paths can be recordings or folders (the files in a folder, in name order). Sets 
 | `--fail-on warn` | Count a warning as a failure. |
 | `--allow-cant-run` | A check that can't run (a channel is missing) doesn't fail the build. |
 | `--watch` | Watch the folders: check each new recording once its size has held still for `--settle` seconds (default 2), writing reports to `<out>/<file name>/`. Runs until stopped, or `--stop-after` seconds. |
-| `--config DIR`, `--descriptor FILE`, `--profile FILE`, `--recipes PATH`, `--derived`, `--expr NAME=EXPR` | Shared with the other commands: the configuration, descriptors, import profiles and derived channels to read the files with. |
+| `--config DIR`, `--descriptor FILE`, `--profile FILE`, `--type PART`, `--recipes PATH`, `--derived`, `--expr NAME=EXPR`, `--plugins DIR`, `--native-plugin FILE`, `--cache DIR` | Shared with the other commands (chapter 16): the configuration, descriptors, import profiles, packet type, derived channels, plugins and cache to read the files with. |
 
 **Exit codes.** The highest that applies is returned.
 

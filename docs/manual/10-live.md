@@ -7,7 +7,7 @@ TelemetryBench can follow a source while it records: a serial port, a TCP server
 1. Press **Connect live source…** on the start page, or the **Live** button in the rail.
 2. Pick the kind of source on the left, then fill in the form.
 3. Check the preview under the form (see below).
-4. Press **Connect**. A live tab opens, following the source.
+4. Press **Connect**. A live tab opens, following the source. If nothing answers at a TCP address or serial port, the dialog says *nothing is listening* and stays open; with **Reconnect automatically if the link drops** on, the tab opens at once instead and waits (**RECONNECTING**) until the device is there, so you can connect first and power the rig second.
 
 ![The Connect a live source dialog on UDP: the kinds on the left, host and port, descriptor and where to record.](../images/manual/connect-dialog.png)
 
@@ -90,7 +90,7 @@ Press **N sources** to open the Sources panel. Each source has a card with its s
 | Tail a file | The bytes the file is written with, under its own extension (`source-1.csv`). It reopens as the file does. When the file is rotated or truncated, the new file at the path is the next part, `source-1-2.csv`. |
 | File playback | The records as played, `source-1.bin`, with their layout's copy beside it. |
 
-**File extension** in the Connect dialog sets the recording's extension. It starts from the descriptor's own file pattern (`*.bin` gives `bin`, else `bin`), the plugin's, the followed file's own, or `bin` for playback. While a source records, its live tab decodes the recording as it grows (in the app's cache, dropped when the tab closes).
+**File extension** in the Connect dialog sets the recording's extension. It starts from the descriptor's own file pattern (`*.bin` gives `bin`, else `bin`), the plugin's, the followed file's own, or `bin` for playback. While a source records, its live tab decodes the recording as it grows (in the app's cache, dropped when the tab closes). A fast source therefore uses disk twice while it streams: the recording, and as much again in the cache until the tab closes. At 4 million samples a second that is about 33 MB a second in all.
 
 Fixed-width frames over TCP or a serial port get a file per connection: after the link drops and connects again, the recording goes on in `source-1-2.bin`. A frame the drop cut short stays, as it came, at the end of its file; reading the file leaves that partial frame out. Pausing lets whole frames go, so the file stays aligned.
 
