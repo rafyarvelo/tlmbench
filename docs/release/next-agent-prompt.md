@@ -19,21 +19,32 @@ checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: age
   Save image of the whole layout, One pane each in a row or grid with width grips, Gauges and Values height grips, the
   table band, Open together's import dialog, derived channels in several-file tabs, Connect with nothing listening, the
   descriptor-changed warning, Help › Third-party licences, File › Exit on Windows and Linux.
-- **Owner's order (Dec 6):** after CI is green, a **local release build** (`just app-shot`) and a short rc.6 checklist
-  for the owner to try before the gates (memory: owner tests before gates). Then the gates and soak (`gates.md`), then
-  the owner tags.
+- **`v1.0.0-rc.6` tagged on `abc1d04` (Dec 6, at risk, owner: "build the release at risk using only automated
+  results"; "You can RC6 at your discretion once CI is green").** CI green there (47728771080); release run 47736688647.
+  No owner pass came before the gates this time. Gates on the release build (`gates.md`, "1.0.0-rc.6"): all pass but
+  gate 3 app's display latency (D-live-10, never passed: p95 62 ms for 4 × 1 MHz, 50.5 ms for 32 × 125 kHz) and the
+  soak, which stopped at 14 min with the disk full, clean until then. A live tab now writes twice (the raw recording and
+  the decoded scratch in the app cache), about 33 MB/s: the hour needs ~120 GB on a fast drive, which this Mac doesn't
+  have (the USB drive writes 12.7 MB/s).
 - **Owner decisions Dec 6:** HDF5/MAT reading and the import step in rc.6; descriptor time channel on by default; Save
   image saves the whole layout; Python `read()` and named exports keep the time column as well as the time (as is).
 
 ## Next
 
-1. If this run's push isn't green on CI, fix it (cause first; no reruns as a fix).
-2. The local release build and the owner's rc.6 checklist: test plan section 14 is the full list; the checklist is the
-   handful that need eyes (Save image's chart pixels when scrolled, the HDF5/MAT dialog's look, width grips, the band).
-   Also time **One pane each on `wide/wide-58M.bin`** (773 panes) on the release build: far panes ask no views
-   (`t_farpanes`), but their DOM is still built; add placeholders only if it is slow (over ~1 s).
-3. The gates and soak on the release build (`gates.md`), then the owner's OK for the tag.
-4. The owner's results as they come: commit them as theirs; fix Fs with tests that fail without the fix.
+1. If the release run (47736688647) failed, fix it (cause first); if green, the draft pre-release waits for the owner.
+2. **Owner's rc.6 checklist** (test plan section 14 is the full list; these need eyes, on the rc.6 installer):
+   - Save the view as an image with the layout scrolled halfway: every pane's chart is in the PNG, and the view is
+     where it was afterwards.
+   - Open `flight.mat` (`tools/testdata/make.py`): the import dialog's look, "600 samples · 4 arrays · MAT file", a
+     left-out array greyed with its length.
+   - One pane each in a row and in a grid: the width grips; Gauges and Values panes' height grips.
+   - The table band; Open together's import dialog; File › Exit on Windows.
+   - A folder with `.tlmbench/channels.toml` (`examples/recordings`): its limits and labels show, Use mine instead.
+3. Time **One pane each on `wide/wide-58M.bin`** (773 panes) on the release build (not done Dec 6): far panes ask no
+   views (`t_farpanes`), but their DOM is still built; add placeholders only if it is slow (over ~1 s).
+4. **Owner to decide:** D-live-10 (display latency p95 under 50 ms) before v1.0.0, or accept the measured figures; and
+   whether the soak's hour waits for a faster drive or the 14 clean minutes stand for rc.6.
+5. The owner's results as they come: commit them as theirs; fix Fs with tests that fail without the fix.
 5. Owner pass rows (21) close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
    `follow-ups.md`; the delete list) and R9.
 6. **Watch:** Explorer isn't virtualised (8,000 files at the top level ~0.7 s on the Mac); fix only if reported.

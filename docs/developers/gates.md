@@ -159,6 +159,30 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.0.0-rc.6 (Dec 6, 2026, `a3f130b`; tagged on `abc1d04`, which changes only a test)
+
+MacBook Air M1, 8 GB; the release build of `a3f130b`, run at risk after the tag on automated results only (owner, Dec
+6). No gates ran for rc.5. The first gate 2 run had its file on an external USB drive (`TLMBENCH_DATA`), which writes
+at 12.7 MB/s: its first-ever open took 315 s and its exact reopen 10.9 s. Rerun from the internal disk, both are faster
+than rc.4. Gate 3's display-latency criterion (D-live-10, added Nov 30) has never passed: it fails here too.
+
+| Gate | Result |
+| --- | --- |
+| `just testdata big` | written |
+| `just gate` | pass: 1 frame missed |
+| `just gate2` | pass, internal disk: reopen first paint 349 ms (coarse), exact 0.78 s; the 20-trace sweep 0 frames missed; first-ever open: build 6.0 s (the CLI's own cache build 6.5 s) |
+| `just gate3 core` | pass: 4 × 1 MHz and 32 × 125 kHz over TCP, every record identical, none missing, ring at most 0.77% |
+| `just gate3 app` | **fail on display latency only**: 4 × 1 MHz 2 of 3,526 frames missed, latency p50 43 ms, p95 62 ms (Nov 30: 37, 57); 32 × 125 kHz 0 of 3,534 missed, p50 34 ms, p95 50.5 ms (Nov 30: 58, 83). Full rate and every record verified in both |
+| `just gate4` | pass: the format and convert matrix with no failures |
+| `just gate4 app` | pass: every file of the matrix reads the same in the app |
+| `just gate5` | pass: the 2 h flight's Full export, 119.3 MB in 0.3 s; first chart view 323 ms, no page errors |
+| Soak | **not run to the hour**: 32 × 125 kHz over TCP on the internal disk, stopped at 14 min when the disk filled (28 GB free at the start). Until then none dropped or missing, the ring under half full, 17 of 50,243 frames missed at the full rate, latency p50 29 ms, p95 53 ms; app memory 375 to 680 MB |
+
+The soak writes about 33 MB/s, twice what the note below says: since `245ea7b` (Dec 1, every recording raw) a live tab
+writes the raw bytes (the recording, under `TMPDIR`) and their decoded records (a scratch file in the app cache, under
+`live/`, removed when the tab closes; the cache's sweep removes one a killed app left). An hour needs about 120 GB
+free across the two, on a drive that writes 35 MB/s or more: set `TMPDIR` and `TLMBENCH_CACHE` both to it.
+
 ### 1.0.0-rc.4 (Nov 30, 2026, `aaeead4`; tagged on `b145ff6`, which changes only tests)
 
 MacBook Air M1, 8 GB, 59 Hz; every gate on the release build of `aaeead4`, `caffeinate -d -i -u` held for the whole
@@ -229,6 +253,7 @@ MacBook Air M1, 8 GB, 59 Hz, a 1580 px window, 23 GB free; every gate on the rel
 | Soak | pass, an hour (Nov 24, external exFAT USB drive, `TMPDIR` pointed at it so the recording went there): a live tab on 32 × 125 kHz (4M samples/s) over TCP. 450M records sent, recorded and verified, none dropped or missing, the ring under half full; 178 of 215,893 frames missed (0.08%), longest 81 ms; core reduce p95 12.1 ms, round trip p95 15 ms. App memory 420 to 1,105 MB, mean 782 MB in the first quarter hour and 744 MB in the last (no growth); WebKit 139 to 208 MB, 154 and 169 MB. 57 GB written. A first run of 15 min on the internal disk: the same, 46 of 53,927 frames missed |
 
 The hour needs about 60 GB free for its recording (a live tab writes everything it receives, about 16 MB/s at 4M
-samples/s; 86 GB for 4 × 1 MHz): run it with `TMPDIR` on a drive that sustains 20 MB/s or more, e.g.
+samples/s; 86 GB for 4 × 1 MHz), and as much again in the app cache for the decoded scratch since rc.5 (see
+"1.0.0-rc.6"): run it with `TMPDIR` and `TLMBENCH_CACHE` on a drive that sustains 35 MB/s or more, e.g.
 `TMPDIR=/Volumes/X python3 ci/gate3.py --bin target/release --app --shape 32 --seconds 3600`, with the app's memory
 sampled each minute (`ps -axo rss=,comm=`).
