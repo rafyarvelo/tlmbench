@@ -380,7 +380,7 @@ try {
     dt.items.add(new File(['a log, not data\n'], 'notes.log'));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  check('a text file it can’t read says what browser-only mode reads', await until(() => /browser-only mode reads CSV, Parquet and \.tlm files, binary files a descriptor describes, and files a WASM plugin decodes/.test(document.body.textContent ?? '')), await p.evaluate(() => document.querySelector('#wsNote')?.textContent));
+  check('a text file it can’t read says what browser-only mode reads', await until(() => /browser-only mode reads CSV, Parquet, MAT \(v5 and v7\) and \.tlm files, binary files a descriptor describes, and files a WASM plugin decodes/.test(document.body.textContent ?? '')), await p.evaluate(() => document.querySelector('#wsNote')?.textContent));
   // the viewer's rule (sheet R12) holds here too: what a tab can't do is left out, not a button that does nothing
   check('no Live in the rail (a tab has no live sources)', !(await p.$('[data-rail="live"]')));
   await p.click('[data-rail="settings"]');
