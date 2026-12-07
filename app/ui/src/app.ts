@@ -5780,21 +5780,16 @@ async function resetApp(what: string[]): Promise<void> {
 /** What Save the view as an image… pictures: the panes to save as they are laid out on screen (rows, columns, sizes and
  * every view, not only charts: rc.3 test plan 10.4), as the part of the page they cover, in client pixels. A layout
  * taller than the window is pictured as far as the stack shows it (`cut`). */
-function imageRegion(): { panes: number[]; x: number; y: number; w: number; h: number; cut: boolean } | null {
+function imageRegion(): { panes: number[]; x: number; y: number; w: number; h: number } | null {
+  // the whole layout, the panes scrolled out of view too (owner, Dec 6: rc.5 test plan 10.4 saved only what showed)
   const which = settings.exportImage.what === 'sel' ? [stack.sel] : stack.panes.map((_, i) => i);
   const rects = which.map((i) => stackEl.querySelector(`section.pane[data-pane="${i}"]`)?.getBoundingClientRect()).filter((r): r is DOMRect => !!r && r.width > 0 && r.height > 0);
   if (!rects.length) return null;
-  const v = stackEl.getBoundingClientRect();
-  const l = Math.min(...rects.map((r) => r.left));
-  const t = Math.min(...rects.map((r) => r.top));
-  const r = Math.max(...rects.map((q) => q.right));
-  const btm = Math.max(...rects.map((q) => q.bottom));
-  const x = Math.max(l, v.left);
-  const y = Math.max(t, v.top);
-  const x1 = Math.min(r, v.right);
-  const y1 = Math.min(btm, v.bottom);
-  if (x1 <= x || y1 <= y) return null;
-  return { panes: which, x: Math.floor(x), y: Math.floor(y), w: Math.ceil(x1 - Math.floor(x)), h: Math.ceil(y1 - Math.floor(y)), cut: x > l + 0.5 || y > t + 0.5 || x1 < r - 0.5 || y1 < btm - 0.5 };
+  const x = Math.floor(Math.min(...rects.map((r) => r.left)));
+  const y = Math.floor(Math.min(...rects.map((r) => r.top)));
+  const w = Math.ceil(Math.max(...rects.map((q) => q.right)) - x);
+  const h = Math.ceil(Math.max(...rects.map((q) => q.bottom)) - y);
+  return { panes: which, x, y, w, h };
 }
 type ImageRegion = NonNullable<ReturnType<typeof imageRegion>>;
 
@@ -5825,6 +5820,8 @@ async function imagePng(g: ImageRegion, scale: number): Promise<Uint8Array> {
   const origin = { x: g.x, y: g.y };
   const skip = imageSkip(g.panes);
   const images = await preloadSvg(stackEl, origin, skip);
+  // a canvas has a largest size: a very tall layout is saved smaller rather than not at all
+  scale = Math.min(scale, IMAGE_MAX / g.w, IMAGE_MAX / g.h);
   const out = document.createElement('canvas');
   out.width = Math.round(g.w * scale);
   out.height = Math.round(g.h * scale);
@@ -5832,15 +5829,8 @@ async function imagePng(g: ImageRegion, scale: number): Promise<Uint8Array> {
   c.scale(scale, scale);
   c.fillStyle = imageBg();
   c.fillRect(0, 0, g.w, g.h);
-  paintDom(stackEl, origin, new CanvasPainter(c, images), skip);
-  const gl = $<HTMLCanvasElement>('gl');
-  draw(); // the GL canvas is only readable in the task that drew it
-  for (const cv of [gl, overlay]) {
-    const r = cv.getBoundingClientRect();
-    if (!r.width || !r.height) continue;
-    const k = cv.width / r.width;
-    c.drawImage(cv, (g.x - r.left) * k, (g.y - r.top) * k, g.w * k, g.h * k, 0, 0, g.w, g.h);
-  }
+  paintDom(stackEl, origin, new CanvasPainter(c, images), skip, true);
+  imageCharts(c, g);
   (window as unknown as { __tlmImage?: HTMLCanvasElement }).__tlmImage = out;
   return new Promise((ok, no) =>
     out.toBlob((b) => {
@@ -5848,6 +5838,46 @@ async function imagePng(g: ImageRegion, scale: number): Promise<Uint8Array> {
       else no(new Error('the browser made no image'));
     }, 'image/png'),
   );
+}
+
+/** The largest side of a saved PNG, in pixels (browsers refuse bigger canvases). */
+const IMAGE_MAX = 16384;
+
+/** Copies the charts into the image `c` (in the region's pixels): the chart canvases hold only what is in view, so the
+ *  stack is scrolled over the region a window at a time, each window drawn and copied, and put back as it was. */
+function imageCharts(c: CanvasRenderingContext2D, g: ImageRegion): void {
+  const gl = $<HTMLCanvasElement>('gl');
+  const v = stackEl.getBoundingClientRect();
+  const view = { x: v.left + stackEl.clientLeft, y: v.top + stackEl.clientTop, w: stackEl.clientWidth, h: stackEl.clientHeight };
+  if (view.w <= 0 || view.h <= 0) return;
+  const s0 = { l: stackEl.scrollLeft, t: stackEl.scrollTop };
+  try {
+    for (let ty = 0; ty < g.h; ty += view.h) {
+      for (let tx = 0; tx < g.w; tx += view.w) {
+        stackEl.scrollLeft = s0.l + g.x + tx - view.x;
+        stackEl.scrollTop = s0.t + g.y + ty - view.y;
+        // how far the stack moved (a scroll stops at its end), in the client pixels the region was measured in
+        const dx = stackEl.scrollLeft - s0.l;
+        const dy = stackEl.scrollTop - s0.t;
+        const x0 = Math.max(view.x + dx, g.x + tx);
+        const y0 = Math.max(view.y + dy, g.y + ty);
+        const x1 = Math.min(view.x + dx + view.w, g.x + Math.min(g.w, tx + view.w));
+        const y1 = Math.min(view.y + dy + view.h, g.y + Math.min(g.h, ty + view.h));
+        if (x1 <= x0 || y1 <= y0) continue;
+        draw(); // the GL canvas is only readable in the task that drew it
+        for (const cv of [gl, overlay]) {
+          const r = cv.getBoundingClientRect();
+          if (!r.width || !r.height) continue;
+          const k = cv.width / r.width;
+          c.drawImage(cv, (x0 - dx - r.left) * k, (y0 - dy - r.top) * k, (x1 - x0) * k, (y1 - y0) * k, x0 - g.x, y0 - g.y, x1 - x0, y1 - y0);
+        }
+      }
+    }
+  } finally {
+    stackEl.scrollLeft = s0.l;
+    stackEl.scrollTop = s0.t;
+    draw();
+  }
 }
 
 /** The image as SVG: the panes' elements as SVG elements where they sit, and over each chart the axes and cursors the
@@ -5858,7 +5888,7 @@ function imageSvg(g: ImageRegion): string {
   const span = Number(state.t1 - state.t0);
   const painter = new SvgPainter('k');
   painter.fill({ x: 0, y: 0, w: g.w, h: g.h }, 0, imageBg());
-  paintDom(stackEl, { x: g.x, y: g.y }, painter, imageSkip(g.panes));
+  paintDom(stackEl, { x: g.x, y: g.y }, painter, imageSkip(g.panes), true);
   const parts: string[] = [...painter.out];
   const c = center.getBoundingClientRect();
   g.panes.filter((i) => hasPlot(i)).forEach((i, k) => {
@@ -5926,7 +5956,7 @@ async function imageDownload(g: ImageRegion, name: string): Promise<void> {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
     const n = g.panes.length;
-    img.result = `Saved ${name} (${n} pane${n === 1 ? '' : 's'}${g.cut ? ', as far as the window shows them' : ''}) to your downloads.`;
+    img.result = `Saved ${name} (${n} pane${n === 1 ? '' : 's'}) to your downloads.`;
     img.open = false;
     note(img.result);
     ui.noteOk = true;
@@ -5959,7 +5989,7 @@ async function imageGo(): Promise<void> {
     const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
     const n = g.panes.length;
     await invoke('save_file', { path, bytes: Array.from(bytes) });
-    img.result = `Saved ${nameOf(path)} (${n} pane${n === 1 ? '' : 's'}${g.cut ? ', as far as the window shows them' : ''}).`;
+    img.result = `Saved ${nameOf(path)} (${n} pane${n === 1 ? '' : 's'}).`;
     img.open = false;
     note(img.result, () => void invoke('reveal_path', { path }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
     ui.noteOk = true;
@@ -6546,6 +6576,7 @@ const RUN: Record<string, () => void> = {
   installCli: () => void installCli(),
   manual: () => void openManual(false),
   manualOnline: () => void openManual(true),
+  notices: () => void openNotices(),
 };
 
 /** The manual's web copy (decision 7: GitHub Pages, beside the browser-only app). */
@@ -6558,6 +6589,20 @@ async function openManual(online: boolean): Promise<void> {
     await invoke('manual_open', { online });
   } catch (e) {
     note(`Couldn't open the manual: ${String(e).replace(/^Error:\s*/, '')}`);
+  }
+}
+
+/** The notices' copy in the repository, for the browser builds (the app opens the one it is bundled with). */
+const NOTICES_URL = 'https://github.com/rafyarvelo/tlmbench/blob/main/THIRD_PARTY_LICENSES.md';
+
+/** Help › Third-party licences: the open-source software the app is built with and their licences
+ *  (THIRD_PARTY_LICENSES.md, bundled beside the app), in the system's viewer. */
+async function openNotices(): Promise<void> {
+  if (ui.viewer || ui.browserOnly) return void window.open(NOTICES_URL, '_blank', 'noopener');
+  try {
+    await invoke('notices_open');
+  } catch (e) {
+    note(`Couldn't open the licences: ${String(e).replace(/^Error:\s*/, '')}`);
   }
 }
 
@@ -6784,6 +6829,7 @@ Object.assign(actions, {
   closeSlot: (n: number) => void closeSlot(n),
   makePrimary: (n: number) => void makePrimary(n),
   alignSet: (n: number, m: AlignMethod, a?: AlignArg) => void alignSet(n, m, a),
+  alignRuleToggle,
   alignApply,
   alignDiscard,
   alignNudge,
@@ -6892,6 +6938,7 @@ Object.assign(actions, {
   descriptorForm: (p: string) => void dscOpenForm(p),
   sniffFiles: (paths: string[]) => void sniffFiles(paths),
   dscPick,
+  dscUseFolders,
   dscPreview: () => void dscPreview(),
   dscFind: () => void dscFind(),
   dscSave: () => void dscSave(),
@@ -7008,7 +7055,7 @@ onSetting((key) => {
     renderPanes();
     return;
   }
-  if (key === 'limits' || key === 'chdisp' || key === 'valueMaps') {
+  if (key === 'limits' || key === 'chdisp' || key === 'valueMaps' || key === 'chMine') {
     if (key !== 'chdisp') void labelsChanged();
     else void adjustChanged();
     updateChips();

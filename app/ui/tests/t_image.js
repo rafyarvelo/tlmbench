@@ -108,5 +108,42 @@ run(
     check('...and the panes\' headers as text', (await p.evaluate(() => window.__tlmApp.panes()[2].map((ch) => document.querySelector(`#stack [data-pane="2"] .chip[data-ch="${ch}"]`)?.firstChild?.textContent?.trim()))).every((n) => n && f.text.includes(`>${n}</text>`)), f.text.length);
     const dims = /^<svg [^>]*width="([\d.]+)" height="([\d.]+)"/.exec(f.text);
     check('...sized as the layout', !!dims && Math.abs(+dims[1] - want.w) <= 2 && Math.abs(+dims[2] - want.h) <= 2, [dims?.slice(1), want]);
+
+    // a layout taller than the window is saved whole, the panes scrolled out of view too (owner, Dec 6: rc.5 test plan
+    // 10.4 saved only what showed), and the stack is left scrolled where it was
+    const chs = (await p.evaluate(() => window.__tlmApp.panes())).flat();
+    await p.evaluate((chs) => window.__tlmApp.setPanes(Array.from({ length: 10 }, (_, i) => ({ channels: [chs[i % chs.length]] }))), chs);
+    await until(() => document.querySelectorAll('#stack section.pane').length === 10);
+    const tall = await p.evaluate(() => {
+      const st = document.querySelector('#stack');
+      st.scrollTop = Math.round((st.scrollHeight - st.clientHeight) / 2);
+      const r = [...document.querySelectorAll('#stack section.pane')].map((e) => e.getBoundingClientRect());
+      const last = r[r.length - 1];
+      return { h: Math.max(...r.map((q) => q.bottom)) - Math.min(...r.map((q) => q.top)), view: st.clientHeight, top: st.scrollTop, lastTop: last.top - Math.min(...r.map((q) => q.top)), lastH: last.height };
+    });
+    check('(set up: ten panes, taller than the window, scrolled halfway)', tall.h > tall.view * 1.5 && tall.top > 0, tall);
+    await openImage();
+    await p.selectOption('#imFormat', 'png');
+    await fake(() => (window.__tlmFake.savePick = '/out/tall.png'));
+    await p.click('#imGo');
+    await until(() => window.__tlmFake.saved_files.length === 6);
+    const big = await p.evaluate(() => ({ h: window.__tlmImage.height, top: document.querySelector('#stack').scrollTop }));
+    check('the PNG holds every pane, not the window\'s height', Math.abs(big.h - tall.h * scale) <= 2 * scale, [big, tall, scale]);
+    check('the stack is scrolled back where it was', big.top === tall.top, [big.top, tall.top]);
+    const lastInk = await p.evaluate(({ y, h, scale }) => {
+      const c = window.__tlmImage.getContext('2d');
+      const d = c.getImageData(0, Math.round(y * scale), c.canvas.width, Math.max(1, Math.round(Math.min(h, 40) * scale))).data;
+      const seen = new Set();
+      for (let k = 0; k < d.length; k += 4) seen.add(`${d[k]},${d[k + 1]},${d[k + 2]}`);
+      return seen.size;
+    }, { y: tall.lastTop, h: tall.lastH, scale });
+    check('...the last pane, out of view, is drawn (its header is not blank)', lastInk > 4, lastInk);
+    await openImage();
+    await p.selectOption('#imFormat', 'svg');
+    await fake(() => (window.__tlmFake.savePick = '/out/tall.svg'));
+    await p.click('#imGo');
+    await until(() => window.__tlmFake.saved_files.length === 7);
+    f = (await saved())[6];
+    check('the SVG has a line for every pane\'s trace', (f.text.match(/<polyline/g) ?? []).length === 10, (f.text.match(/<polyline/g) ?? []).length);
   },
 );

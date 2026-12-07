@@ -59,8 +59,9 @@ export function svgCopy(el: SVGSVGElement, b: Box): SVGSVGElement {
   return copy;
 }
 
-/** Paints `root` and what it holds, from `origin` (client pixels) as the picture's top left. `skip` leaves elements out. */
-export function paintDom(root: Element, origin: { x: number; y: number }, p: Painter, skip: (el: Element) => boolean = () => false): void {
+/** Paints `root` and what it holds, from `origin` (client pixels) as the picture's top left. `skip` leaves elements out.
+ *  `whole`: what `root` holds is painted past its own box too (a scrolled stack's every pane, not only those in view). */
+export function paintDom(root: Element, origin: { x: number; y: number }, p: Painter, skip: (el: Element) => boolean = () => false, whole = false): void {
   const box = (r: DOMRect): Box => ({ x: r.left - origin.x, y: r.top - origin.y, w: r.width, h: r.height });
   const walk = (el: Element) => {
     if (skip(el)) return;
@@ -106,7 +107,7 @@ export function paintDom(root: Element, origin: { x: number; y: number }, p: Pai
       const h = px(pre.height);
       p.fill({ x: b.x + px(cs.borderLeftWidth) + px(cs.paddingLeft) + px(pre.marginLeft), y: b.y + b.h / 2 - h / 2, w, h }, px(pre.borderTopLeftRadius), pre.backgroundColor);
     }
-    const clips = cs.overflowX !== 'visible' || cs.overflowY !== 'visible';
+    const clips = (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') && !(whole && el === root);
     if (clips) p.clip(b);
     for (const n of el.childNodes) {
       if (n.nodeType === Node.TEXT_NODE) paintText(n as Text, cs, origin, p);
