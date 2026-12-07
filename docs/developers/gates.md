@@ -176,7 +176,7 @@ than rc.4. Gate 3's display-latency criterion (D-live-10, added Nov 30) has neve
 | `just gate4` | pass: the format and convert matrix with no failures |
 | `just gate4 app` | pass: every file of the matrix reads the same in the app |
 | `just gate5` | pass: the 2 h flight's Full export, 119.3 MB in 0.3 s; first chart view 323 ms, no page errors |
-| Soak | **not run to the hour**: 32 × 125 kHz over TCP on the internal disk, stopped at 14 min when the disk filled (28 GB free at the start). Until then none dropped or missing, the ring under half full, 17 of 50,243 frames missed at the full rate, latency p50 29 ms, p95 53 ms; app memory 375 to 680 MB |
+| Soak | **not run to the hour**: 32 × 125 kHz over TCP on the internal disk, stopped at 14 min when the disk filled (28 GB free at the start). Until then none dropped or missing, the ring under half full, 17 of 50,243 frames missed at the full rate, latency p50 29 ms, p95 53 ms; app memory 375 to 680 MB. A second try of 30 min with `TMPDIR` on the external drive (a microSD card on a USB 2.0 hub, 13.9 MB/s) was invalid: the card held the app back, 112M of 225M records reached the recording and the display fell minutes behind; still none dropped from the ring, no errors, 16 of 108,259 frames missed |
 
 The soak writes about 33 MB/s, twice what the note below says: since `245ea7b` (Dec 1, every recording raw) a live tab
 writes the raw bytes (the recording, under `TMPDIR`) and their decoded records (a scratch file in the app cache, under
