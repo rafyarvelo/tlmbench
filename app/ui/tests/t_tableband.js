@@ -31,7 +31,8 @@ run('tableband', async ({ p, check, until }) => {
   await p.click('#stack [data-pane="0"] .pnum');
   await p.mouse.move(plot.x, plot.y);
   await p.mouse.move(plot.x + 5, plot.y);
-  await until(() => !!document.querySelector('[data-bandtag]'), null, 3000);
+  // the band passes to the table scrolled last once the chart is selected: wait for its tag (CI, Dec 7: read too soon)
+  await until(() => document.querySelector('[data-bandtag]')?.dataset.bandtag === '2', null, 8000);
   const tagPane = await p.$eval('[data-bandtag]', (e) => +e.dataset.bandtag);
   await p.click('[data-bandtag]');
   check('a click on the tag selects its table pane', tagPane === 2 && (await until((k) => document.querySelector(`#stack [data-pane="${k}"]`)?.classList.contains('sel'), tagPane, 3000)), tagPane);

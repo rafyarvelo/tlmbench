@@ -27,11 +27,15 @@ const check = (name, cond, got) => {
 };
 
 const home = mkdtempSync(join(tmpdir(), 'tlm-sharero-'));
-const ro = join(home, 'locked');
-mkdirSync(ro);
-const csv = join(ro, 'run.csv');
-writeFileSync(csv, 'time,rpm,temp\n' + Array.from({ length: 2000 }, (_, i) => `${i / 100},${Math.sin(i / 50)},${20 + i / 300}`).join('\n') + '\n');
-chmodSync(ro, 0o555);
+// CI runs as root, which writes to a chmod'ed folder: there the folder is a read-only mount holding the same run.csv
+// (TLMBENCH_SHARERO_DIR, made by the workflow); elsewhere it is `chmod a-w`
+const mounted = process.env.TLMBENCH_SHARERO_DIR;
+const ro = mounted ?? join(home, 'locked');
+if (!mounted) {
+  mkdirSync(ro);
+  writeFileSync(join(ro, 'run.csv'), 'time,rpm,temp\n' + Array.from({ length: 2000 }, (_, i) => `${i / 100},${Math.sin(i / 50)},${20 + i / 300}`).join('\n') + '\n');
+  chmodSync(ro, 0o555);
+}
 const before = readdirSync(ro).join();
 const daemon = spawn(BIN, ['--daemon', '--ui', join(DIR, '../dist')], { env: { ...process.env, HOME: home }, stdio: ['ignore', 'pipe', 'inherit'] });
 const url = await new Promise((res, rej) => {

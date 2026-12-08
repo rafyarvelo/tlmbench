@@ -82,7 +82,8 @@ try {
   await page.selectOption('#exFormat', 'csv');
   await page.selectOption('#exChannels', 'all');
   await page.click('#exGo');
-  check('Export data… writes a CSV, closes and says what it wrote', await until(page, () => /Wrote 5,000 rows of 2 channels to bench run\.csv and bench run\.channels\.csv/.test(document.querySelector('#wsNote .txt')?.textContent ?? '') && !document.querySelector('#exportDlg'), 20000), await page.$eval('#wsNote', (e) => e.textContent).catch(() => [errs, document.querySelector('#exErr')?.textContent]));
+  // time, rpm and temp: a CSV's time column is a channel too since rc.6
+  check('Export data… writes a CSV, closes and says what it wrote', await until(page, () => /Wrote 5,000 rows of 3 channels to bench run\.csv and bench run\.channels\.csv/.test(document.querySelector('#wsNote .txt')?.textContent ?? '') && !document.querySelector('#exportDlg'), 20000), await page.$eval('#wsNote', (e) => e.textContent).catch(() => page.evaluate(() => document.querySelector('#exErr')?.textContent).then((x) => [errs, x])));
   check('the CSV and its channel list are on disk', existsSync(join(dataDir, 'bench run.csv')) && existsSync(join(dataDir, 'bench run.channels.csv')), existsSync(dataDir));
   await page.click('#wsNote [aria-label="Dismiss"]').catch(() => {});
 
@@ -117,7 +118,8 @@ try {
   const csv2 = join(home, 'second run.csv');
   writeFileSync(csv2, 'time,rpm,temp\n' + Array.from({ length: 3000 }, (_, i) => `${500 + i / 100},${Math.cos(i / 50)},${30 + i / 300}`).join('\n') + '\n');
   await page.evaluate((p) => window.__tlmApp.addToTab(p), csv2);
-  check('a second file joins the tab', await until(page, () => document.querySelectorAll('#explorer .tree .row.chan').length === 4, 15000), await page.$$eval('#explorer .tree .row', (r) => r.length));
+  // each file's time column is a channel too (rc.6): three each
+  check('a second file joins the tab', await until(page, () => document.querySelectorAll('#explorer .tree .row.chan').length === 6, 15000), await page.$$eval('#explorer .tree .row', (r) => r.length));
   await page.click('#b-export');
   await page.click('.exportmenu [data-xm="html"]');
   await until(page, () => !!document.getElementById('htmlGo'));
@@ -150,7 +152,8 @@ try {
   v.on('pageerror', (e) => verrs.push(e.message));
   await v.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: 'domcontentloaded' });
   check('the written folder opens from a static server and draws its first view', await until(v, () => window.__tlmFirstView != null));
-  check('with the layout\'s channels listed', await until(v, () => document.querySelectorAll('#explorer .tree .row.chan').length === 2));
+  // the starter layout charts time, rpm and temp (no shared prefix: a pane each for the first three; rc.6's time channel)
+  check('with the layout\'s channels listed', await until(v, () => document.querySelectorAll('#explorer .tree .row.chan').length === 3), await v.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())).catch(() => null));
   check('and no page errors in the app or the viewer', errs.length === 0 && verrs.length === 0, [...errs, ...verrs]);
   server.close();
 } catch (e) {

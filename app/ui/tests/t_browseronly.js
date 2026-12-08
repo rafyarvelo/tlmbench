@@ -336,7 +336,12 @@ try {
   });
   check('a file dropped on the page opens too', await until(() => [...document.querySelectorAll('#wsTabs .wstab')].some((t) => /dropped\.csv/.test(t.textContent ?? ''))), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
   await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /dropped\.csv/.test(t.textContent ?? ''))?.click());
-  check('its text column is a labelled channel in the page too (D-ingest-12)', await until(() => window.__tlmApp.fmt(2, 1) === 'Mission' && window.__tlmApp.fmt(2, 0) === 'Idle'), await p.evaluate(() => [window.__tlmApp.fmt(2, 0), window.__tlmApp.fmt(2, 1), document.querySelector('#wsTabs [aria-selected=true]')?.textContent, [...document.querySelectorAll('#explorer .row.chan')].map((r) => r.textContent.trim())]));
+  // the tab can still be rendering when it is first clicked (CI, Dec 7: big.csv stayed in front): click until it is
+  check('its text column is a labelled channel in the page too (D-ingest-12)', await until(() => {
+    const tab = [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /dropped\.csv/.test(t.textContent ?? ''));
+    if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
+    return window.__tlmApp.fmt(2, 1) === 'Mission' && window.__tlmApp.fmt(2, 0) === 'Idle';
+  }), await p.evaluate(() => [window.__tlmApp.fmt(2, 0), window.__tlmApp.fmt(2, 1), document.querySelector('#wsTabs [aria-selected=true]')?.textContent, [...document.querySelectorAll('#explorer .row.chan')].map((r) => r.textContent.trim())]));
 
   // a .tlm: the decoder's own header and descriptor reader, in the page
   {

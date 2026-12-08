@@ -78,12 +78,16 @@ jobs:
         # The fixture folder is mounted read-only, so any write next to the data fails
         run: |
           mkdir -p .ci-cache/registry .ci-cache/git
+          # t_sharero's read-only folder: the container runs as root, which writes to a chmod'ed one, so a read-only
+          # mount of a folder holding just its CSV (the same one the test writes elsewhere)
+          mkdir -p .ci-sharero && node -e "require('fs').writeFileSync('.ci-sharero/run.csv', 'time,rpm,temp\n' + Array.from({ length: 2000 }, (_, i) => \`\${i / 100},\${Math.sin(i / 50)},\${20 + i / 300}\`).join('\n') + '\n')"
           # STRICT_SKIP: a UI test that skips (something it needs wasn't built) fails the job (owner, Dec 7)
           docker run --rm --shm-size=1g -w /work -e CI -e STRICT_SKIP=1 \
             -v "$PWD:/work" \
             -v "$PWD/.ci-cache/registry:/usr/local/cargo/registry" \
             -v "$PWD/.ci-cache/git:/usr/local/cargo/git" \
             -v "$PWD/prototype/tests/fold:/data/ro:ro" \
+            -v "$PWD/.ci-sharero:/data/sharero:ro" -e TLMBENCH_SHARERO_DIR=/data/sharero \
             -e TLMBENCH_RO_DIR=/data/ro -e TLMBENCH_RO_REQUIRED=1 \
             "${{ needs.image.outputs.ref }}" \
             bash -c "(cd prototype/tests && npm ci --no-audit --no-fund) && (cd app/ui && npm ci --no-audit --no-fund) && just ci-linux"

@@ -78,7 +78,8 @@ try {
   await fresh();
   await connect('playback', '#lvRecording', a);
   check('playback of a CSV: a file row for the source, named for it', await until(() => document.querySelector('#explorer .row.file .nm')?.textContent === 'a.csv playback'), await kinds());
-  check('...with its channels', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 2), await chans());
+  // a CSV's time column is a channel too since rc.6: time and its two channels
+  check('...with its channels', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3), await chans());
   check('...and its state', await until(() => /Streaming|Ended/.test(document.querySelector('#explorer .row.file [data-lvstate]')?.textContent ?? '')));
   // audit (owner Nov 17): a healthy source's word is in the accent colour; red stays for the LIVE badge
   const colours = await p.evaluate(() => {
@@ -96,11 +97,11 @@ try {
   // tailing a growing CSV
   await fresh();
   await connect('file', '#lvPath', grow);
-  check('a tailed CSV is a file with its channels', (await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 2)) && (await chans()).join().includes('alt'), await chans());
+  check('a tailed CSV is a file with its channels', (await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3)) && (await chans()).join().includes('alt'), await chans());
   const before = await p.textContent('#lvRec');
   appendFileSync(grow, Array.from({ length: 40 }, (_, i) => `${1 + i / 10},${i},${i * 2}`).join('\n') + '\n');
   check('the session grows with the file', await until((r) => document.getElementById('lvRec')?.textContent !== r, before), await p.textContent('#lvRec'));
-  check('...the core stays up and the channels stay listed', (await p.$$('#explorer .tree .row.chan')).length === 2);
+  check('...the core stays up and the channels stay listed', (await p.$$('#explorer .tree .row.chan')).length === 3);
 
   // a folder showing, then a playback of a CSV outside nothing: the source is above the folder's files
   await fresh();
@@ -108,7 +109,7 @@ try {
   await p.click('#exFolder');
   check('the folder lists its CSVs', await until(() => document.querySelectorAll('#explorer .row.file').length === 2));
   await connect('playback', '#lvRecording', b);
-  check('with a folder showing, the live source is a file row above the folder\'s files, with its channels', await until(() => document.querySelector('#explorer .row.file .nm')?.textContent === 'b.csv playback' && document.querySelectorAll('#explorer .tree .row.chan').length === 3), await kinds());
+  check('with a folder showing, the live source is a file row above the folder\'s files, with its channels', await until(() => document.querySelector('#explorer .row.file .nm')?.textContent === 'b.csv playback' && document.querySelectorAll('#explorer .tree .row.chan').length === 4), await kinds());
 
   // two sources: numbered slots, each with its channels and state
   await p.click('#lvAddSrc');
@@ -117,7 +118,7 @@ try {
   await p.fill('#lvRecording', a);
   await p.click('#lvConnect');
   await p.click('[data-rail="explorer"]');
-  check('two sources are numbered slots with their channels', await until(() => document.querySelectorAll('#explorer .row.slot').length === 2 && document.querySelectorAll('#explorer .tree .row.chan').length === 5), await kinds());
+  check('two sources are numbered slots with their channels', await until(() => document.querySelectorAll('#explorer .row.slot').length === 2 && document.querySelectorAll('#explorer .tree .row.chan').length === 7), await kinds());
   check('...each with its state', await until(() => document.querySelectorAll('#explorer .row.slot [data-lvstate]').length === 2));
   check('the Open list names each source', (await names('#openFiles .ofnm')).join() === 'b.csv playback,a.csv playback', await names('#openFiles .ofnm'));
 } catch (e) {

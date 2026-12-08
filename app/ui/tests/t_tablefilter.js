@@ -45,7 +45,8 @@ run('tablefilter', async ({ p, check, text, until, settingsLS, wait, fake }) => 
   // ▼ goes to the first match: cursor A lands on it and the table scrolls there
   await p.click(`${T} [data-fstep="1"]`);
   check('▼ says which match', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `1 of ${hits.length.toLocaleString()}`), await text(`${T} [data-fpos]`));
-  check('cursor A is on the match', await until((t) => window.__tlmApp.cursors().A === t, String(T0 + BigInt(hits[0][0]) * 1000000n)), [await p.evaluate(() => window.__tlmApp.cursors().A), hits[0]]);
+  // the core finds the match over the whole file: give a loaded CI runner longer (Dec 7)
+  check('cursor A is on the match', await until((t) => window.__tlmApp.cursors().A === t, String(T0 + BigInt(hits[0][0]) * 1000000n), 15000), [await p.evaluate(() => window.__tlmApp.cursors().A), hits[0]]);
   await p.click(`${T} [data-fstep="-1"]`);
   check('▲ steps back, wrapping to the last', await until((n) => document.querySelector('[data-table] [data-fpos]')?.textContent === n, `${hits.length.toLocaleString()} of ${hits.length.toLocaleString()}`), await text(`${T} [data-fpos]`));
   // a step places cursor A, which ran the query again and lost the step: ▼ a moment later landed on the first match again
