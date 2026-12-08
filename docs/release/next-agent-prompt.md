@@ -19,6 +19,13 @@ checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: age
   Save image of the whole layout, One pane each in a row or grid with width grips, Gauges and Values height grips, the
   table band, Open together's import dialog, derived channels in several-file tabs, Connect with nothing listening, the
   descriptor-changed warning, Help › Third-party licences, File › Exit on Windows and Linux.
+- **Dec 8: `v1.0.0-rc.7` tagged on `dd5659e` (owner: away until Friday at the earliest, no testing on rc.6; "RC7…
+  up to you").** CI green there (48150481808); gate 3 core (TCP shapes on a rerun: the first 32-channel run was
+  invalid, the sender late) and gate 4 pass on its release build; release run 48166547035 green first time (smoke on
+  every OS, the manual checked); draft pre-release with 18 assets for the owner to publish; Pages from `main`. rc.6's
+  draft stays unpublished (the owner may delete it). The owner tests rc.7 from Friday. Open: the licence audit (IBM
+  Plex fonts and the Svelte runtime are bundled but in neither THIRD_PARTY_LICENSES.md nor the SBOM; OFL.txt doesn't
+  ship), asked Dec 8.
 - **Dec 7–8: `v1.0.0-rc.6` moved to `995b9e8` (owner's OK: nothing had been published under the first); release run
   47873824502 green on every OS (its macOS app job re-run: no hosted runner), so the draft pre-release (18 assets)
   waits for the owner to publish.** The first tag's release failed only in `tools/smoke.mjs` (channel 0 is now the
