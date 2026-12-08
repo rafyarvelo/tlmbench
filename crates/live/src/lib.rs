@@ -709,6 +709,18 @@ impl Drop for Source {
 }
 
 /// About 10 s of the descriptor's rate, within 16–256 MB; 64 MB when the rate isn't known.
+/// The name of the hidden time field a live layout adds before its channels: `time`, unless a channel is called that
+/// (a CSV's time column is a channel too since rc.6: replaying one gave "field \"time\" appears twice"), then
+/// `time_ns`, `time_ns_2`…
+pub(crate) fn time_field_name<'a>(channels: impl IntoIterator<Item = &'a str>) -> String {
+    let taken: std::collections::HashSet<&str> = channels.into_iter().collect();
+    std::iter::once("time".to_owned())
+        .chain(std::iter::once("time_ns".to_owned()))
+        .chain((2..).map(|k| format!("time_ns_{k}")))
+        .find(|n| !taken.contains(n.as_str()))
+        .unwrap()
+}
+
 fn default_ring(d: &Descriptor) -> usize {
     const MB: usize = 1 << 20;
     match d.time {

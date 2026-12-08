@@ -438,3 +438,7 @@ deleted at the release tag (R8).
   recipe goes into the profile as it does for a CSV header. For the design's Derived channels section. Also: the release
   smoke checks the bundled manual on every OS, CI's UI tests run with STRICT_SKIP (the app is built first), and the MAT
   v5/v7 reader has a fuzz target. Browser-only mode's import dialog and a folder's `channels.toml` there are after v1.
+- **Dec 7, live layouts' hidden time field (found when CI first ran t_livecsv).** File playback, and a plugin's stream,
+  build a layout whose records start with a hidden time field. It was always named `time`, so since rc.6 (a CSV's time
+  column is a channel too) replaying a CSV whose time column is `time` failed with "field \"time\" appears twice". The
+  field now takes a name no channel has (`time`, else `time_ns`, `time_ns_2`…). In rc.6's build: fixed for v1.0.0.

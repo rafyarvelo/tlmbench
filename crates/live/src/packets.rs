@@ -93,8 +93,9 @@ pub(crate) fn plans(d: &Descriptor) -> Result<Vec<Plan>, String> {
                 s.packet_schema(&label.clone().unwrap_or_default(), &params).map_err(|e| format!("{plugin}: {e}"))?;
             let mut at = 0;
             if schema.timed {
-                record.fields.push(plain("time".into(), DType::I64, 0, None));
-                record.time = TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false };
+                let time = crate::time_field_name(schema.channels.iter().map(|c| c.name.as_str()));
+                record.fields.push(plain(time.clone(), DType::I64, 0, None));
+                record.time = TimeSpec::Field { field: time, unit: TimeUnit::Ns, t0_ns: 0, channel: false };
                 at = 8;
             }
             for c in &schema.channels {

@@ -114,7 +114,8 @@ fn descriptor(path: &Path, info: &tlmbench_core::RecordingInfo) -> Descriptor {
         size: 0,
         params: None,
     };
-    let mut fields = vec![field("time", DType::I64, 0, None)];
+    let time = crate::time_field_name(info.channels.iter().map(|c| c.name.as_str()));
+    let mut fields = vec![field(&time, DType::I64, 0, None)];
     for (i, c) in info.channels.iter().enumerate() {
         fields.push(field(&c.name, DType::F64, 8 * (i as u64 + 1), c.unit.clone()));
     }
@@ -129,7 +130,7 @@ fn descriptor(path: &Path, info: &tlmbench_core::RecordingInfo) -> Descriptor {
         endian: Endian::Little,
         header_size: 0,
         record_size: 8 * fields.len() as u64,
-        time: TimeSpec::Field { field: "time".into(), unit: TimeUnit::Ns, t0_ns: 0, channel: false },
+        time: TimeSpec::Field { field: time, unit: TimeUnit::Ns, t0_ns: 0, channel: false },
         fields,
     }
 }
@@ -195,6 +196,25 @@ mod tests {
         // session time: 250 ms for the second of data
         assert_eq!(info.t_first, Some(0));
         assert!((info.t_last.unwrap() - 249_750_000).abs() < 1000, "{:?}", info.t_last);
+    }
+
+    /// A CSV whose time column is named `time` replays: that column is a channel too (rc.6), so the layout's own time
+    /// field takes another name (the app's File playback said "field \"time\" appears twice", t_livecsv, Dec 7).
+    #[test]
+    fn a_csv_with_a_time_channel_named_time_replays() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("t.csv");
+        let rows: String = (0..200).map(|i| format!("{}.{:03},{i}\n", i / 1000, i % 1000)).collect();
+        std::fs::write(&src, format!("time,count\n{rows}")).unwrap();
+        let s =
+            Source::start(replay(&src, "speed=50"), None, &dir.path().join("source-1"), &Options::default()).unwrap();
+        let _keep = s.scratch();
+        let h = s.wait();
+        assert_eq!((h.records_written, h.error.as_deref()), (200, None), "{h:?}");
+        let rec = tlmbench_decode::open(&h.files[0], &Default::default()).unwrap();
+        let info = rec.info();
+        assert_eq!(info.channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["time", "count"]);
+        assert_eq!(crate::time_field_name(["time", "time_ns"]), "time_ns_2");
     }
 
     #[test]

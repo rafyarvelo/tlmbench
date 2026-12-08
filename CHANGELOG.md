@@ -6,6 +6,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 - Derive…'s **Files with this import profile** is offered for HDF5 and MAT files too, as for a CSV.
 - The import profiles' notes name HDF5 and MAT arrays as well as CSV headers.
+- File playback of a CSV whose time column is named `time` connects again (rc.6 said the field appears twice).
 
 ## 1.0.0-rc.6
 
