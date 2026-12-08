@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-core"
-version = "1.0.0-rc.6"
+version = "1.0.0-rc.7"
 dependencies = [
  "bytemuck",
  "rayon",
@@ -1297,7 +1297,7 @@ dependencies = [
 
 [[package]]
 name = "tlmbench-decode"
-version = "1.0.0-rc.6"
+version = "1.0.0-rc.7"
 dependencies = [
  "arrow-array",
  "arrow-schema",

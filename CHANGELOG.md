@@ -2,11 +2,15 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0-rc.7
 
+- File playback of a CSV whose time column is named `time` connects again (rc.6 said the field appears twice).
+- A MAT file with impossible dimensions is refused with a message instead of stopping the reader (found by fuzzing).
 - Derive…'s **Files with this import profile** is offered for HDF5 and MAT files too, as for a CSV.
 - The import profiles' notes name HDF5 and MAT arrays as well as CSV headers.
-- File playback of a CSV whose time column is named `time` connects again (rc.6 said the field appears twice).
+- The manual, the install guide and the developers guide were checked against the app, section by section, and
+  corrected where they had fallen behind (HDF5 and MAT throughout, menus, shortcuts, the browser builds' limits).
+- The release's install tests also check that each installer carries the manual.
 
 ## 1.0.0-rc.6
 
