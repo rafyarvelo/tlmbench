@@ -19,6 +19,20 @@ checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: age
   Save image of the whole layout, One pane each in a row or grid with width grips, Gauges and Values height grips, the
   table band, Open together's import dialog, derived channels in several-file tabs, Connect with nothing listening, the
   descriptor-changed warning, Help › Third-party licences, File › Exit on Windows and Linux.
+- **Dec 7–8: `v1.0.0-rc.6` moved to `995b9e8` (owner's OK: nothing had been published under the first); release run
+  47873824502 green on every OS (its macOS app job re-run: no hosted runner), so the draft pre-release (18 assets)
+  waits for the owner to publish.** The first tag's release failed only in `tools/smoke.mjs` (channel 0 is now the
+  time column); macOS CI then found a live recorder race (fixed in `9af4ff1`, gate 3 rerun on it: every record
+  verified) and CI's fuzz build ran out of memory (no sanitizer in CI since `995b9e8`). GitHub Pages runs from
+  `main` (the github-pages environment allows only `main`: every release-triggered Pages run has failed; owner to
+  decide whether to allow `v*` tags or drop that trigger).
+- **On `main` after rc.6 (for v1.0.0), CI green on `9e4e926` (48000150617):** the manual, user docs and developers
+  guide audited against the code (`docs/release/docs-findings.md`, "Manual against the code"); the owner's Dec 7
+  decisions (memory: owner-decisions-dec7): Derive's import-profile scope for HDF5/MAT, a `mat5` fuzz target (it found
+  an overflow in the MAT reader, fixed), the release smoke checks the manual, CI builds the app before the UI tests
+  and sets STRICT_SKIP. That exposed six UI tests CI had been skipping, and through them **a bug in rc.6's build:
+  File playback of a CSV whose time column is named `time` failed** ("field time appears twice"), fixed with a
+  test. The CHANGELOG's Unreleased section lists what v1.0.0 adds over rc.6.
 - **`v1.0.0-rc.6` tagged on `abc1d04` (Dec 6, at risk, owner: "build the release at risk using only automated
   results"; "You can RC6 at your discretion once CI is green").** CI green there (47728771080); release run 47736688647.
   No owner pass came before the gates this time. Gates on the release build (`gates.md`, "1.0.0-rc.6"): all pass but
