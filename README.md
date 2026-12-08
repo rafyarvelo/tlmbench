@@ -45,7 +45,7 @@ how live streams are recorded raw, and short recipes for common jobs.
 Download the app for your system from the [Releases page](https://github.com/rafyarvelo/tlmbench/releases): a `.dmg` for
 macOS (Apple silicon and Intel), an installer, `.msi` or portable zip for Windows, a `.deb` or AppImage for Linux. The
 command line comes with the app (Help › Install command-line tool…) and on its own for each OS; Python is
-`pip install tlmbench`. v1 isn't notarised by Apple or signed for Windows yet, so the first open needs one extra click:
+`pip install tlmbench` (from v1.0.0: a release candidate's wheels are in its release run's artifacts, not on PyPI). v1 isn't notarised by Apple or signed for Windows yet, so the first open needs one extra click:
 [`docs/install.md`](docs/install.md) says where, for each OS, and how to check a download (see the
 [Code signing policy](docs/code-signing-policy.md)).
 
