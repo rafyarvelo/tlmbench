@@ -94,6 +94,6 @@ try {
 }
 daemon.kill();
 await browser.close();
-chmodSync(ro, 0o755);
+if (!mounted) chmodSync(ro, 0o755);
 console.log(`${bad ? 'FAIL' : 'PASS'} sharero: ${ok} ok, ${bad} failed`);
 process.exit(bad ? 1 : 0);

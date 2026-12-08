@@ -27,8 +27,11 @@ run('tableband', async ({ p, check, until }) => {
   await p.mouse.move(plot.x + 5, plot.y);
   check('over the band a tag names its table', await until(() => document.querySelector('[data-bandtag]')?.textContent === 'Pane 3 · rows', null, 3000), await p.evaluate(() => document.querySelector('[data-bandtag]')?.textContent ?? null));
   check('...and outlines that table pane', await p.$eval('#stack [data-pane="2"]', (e) => e.classList.contains('bandhover')));
-  // with a chart selected, the table scrolled last owns the band: its tag selects it
+  // with a chart selected, the table scrolled last owns the band: its tag selects it. setView above scrolls both
+  // tables to follow the view, in no set order (CI, Dec 7: table 1 came last there), so scroll table 2 last here
   await p.click('#stack [data-pane="0"] .pnum');
+  await p.evaluate(() => { document.querySelectorAll('#stack [data-pane="2"] .tscroll')[0].scrollTop += 26; });
+  await until(() => window.__tlmApp.bandOwner() === 2, null, 5000);
   await p.mouse.move(plot.x, plot.y);
   await p.mouse.move(plot.x + 5, plot.y);
   // the band passes to the table scrolled last once the chart is selected: wait for its tag (CI, Dec 7: read too soon)
