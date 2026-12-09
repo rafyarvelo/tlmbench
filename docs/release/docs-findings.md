@@ -34,3 +34,14 @@ app, for the owner:
 | `docs/browser-only.md`, `docs/exports.md` | Old notes now covered by manual chapters 18 and 12. | Deleted (owner, Dec 7); links point to the manual. |
 | `docs/viewer-store.md` | A developer design note among user docs. | Moved to `docs/developers/viewer-store.md` (owner, Dec 7). |
 | `docs/developers/coverage.md` | Line ranges are as of Nov 29; rc.6's new code (HDF5/MAT, raw recorder, folder config) isn't measured. | Noted in the file; needs a fresh `cargo llvm-cov` run. |
+
+## Licences and the SBOM (Dec 8)
+
+`tools/third_party.py` lists what the dependency trees reach (crates, the UI's npm `dependencies`); what reaches the
+builds outside them was checked by hand (owner's OK, Dec 8):
+
+| Where | Finding | What was done |
+| --- | --- | --- |
+| `app/ui/src/fonts/` | The IBM Plex fonts (SIL OFL 1.1), vendored and bundled into the app, the browser builds and every HTML export, were in neither `THIRD_PARTY_LICENSES.md` nor `sbom.cdx.json`; their `OFL.txt` didn't ship (Vite copies only the `.woff2`, and its minifiers drop comments, CSS and JS alike). The subsets carry the licence's URL (name ID 14) but not its text. | Listed (`VENDORED` in the tool, with the OFL text); `fonts.css` references `OFL.txt`, so Vite ships it beside the fonts and a one-file export inlines it. |
+| `app/ui/package.json` | The Svelte runtime (MIT) and what it imports at run time (`clsx`, `esm-env`), and Vite's module-preload helper, are devDependencies compiled into the bundles: the tool skipped them. | Listed (`BUNDLED_DEV`). |
+| `.github/workflows/pages.yml` | Its release trigger could never deploy (the github-pages environment allows `main` only). | Removed (owner, Dec 8); deploys run by hand on `main`, in the release runbook. |

@@ -2,6 +2,11 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- The licence notices and the software bill of materials list the IBM Plex fonts (SIL OFL 1.1) and the Svelte
+  runtime bundled into the interface, and every build carries the fonts' licence next to them.
+
 ## 1.0.0-rc.7
 
 - File playback of a CSV whose time column is named `time` connects again (rc.6 said the field appears twice).

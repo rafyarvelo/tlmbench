@@ -11180,6 +11180,42 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:npm/clsx@2.1.1",
+   "name": "clsx",
+   "version": "2.1.1",
+   "purl": "pkg:npm/clsx@2.1.1",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "lukeed/clsx"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/esm-env@1.2.2",
+   "name": "esm-env",
+   "version": "1.2.2",
+   "purl": "pkg:npm/esm-env@1.2.2",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/benmccann/esm-env.git"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:npm/oxc-minify@0.151.0",
    "name": "oxc-minify",
    "version": "0.151.0",
@@ -11193,6 +11229,60 @@
     {
      "type": "vcs",
      "url": "https://github.com/oxc-project/oxc.git"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/svelte@5.57.2",
+   "name": "svelte",
+   "version": "5.57.2",
+   "purl": "pkg:npm/svelte@5.57.2",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/sveltejs/svelte.git"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:npm/vite@8.3.5",
+   "name": "vite",
+   "version": "8.3.5",
+   "purl": "pkg:npm/vite@8.3.5",
+   "licenses": [
+    {
+     "expression": "MIT"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/vitejs/vite.git"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:github/ibm/plex",
+   "name": "IBM Plex Sans and IBM Plex Mono (fonts)",
+   "version": "Google Fonts subsets",
+   "purl": "pkg:github/ibm/plex",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/IBM/plex"
     }
    ]
   }

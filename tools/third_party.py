@@ -13,7 +13,9 @@ license-files can't name a file outside the package's folder).
 Crates: what the workspace's members (the app, the CLI, the core crates) and the WASM crates (crates/web,
 crates/web-parquet: the viewer and browser-only mode) and the Python extension reach through normal dependencies, on any
 platform; build scripts' and tests' dependencies are not shipped. npm: the UI's `dependencies` (what Vite bundles into
-the app, the viewer and the browser page), with what they depend on.
+the app, the viewer and the browser page), with what they depend on, and the devDependencies whose code ends up in the
+bundles too (BUNDLED_DEV). Files vendored into the repository rather than installed (VENDORED: the IBM Plex fonts) are
+listed by hand, with their licence texts.
 """
 import json
 import re
@@ -28,10 +30,21 @@ NAMES = ("LICENSE", "LICENCE", "COPYING", "NOTICE", "UNLICENSE")
 # crates whose Cargo.toml names a licence file instead of an SPDX expression: the licence that file holds (its text is
 # shipped from that file). hdf5-metno-src builds the HDF5 C library into the binaries (BSD-3-Clause, notice required).
 LICENSE_FILES = {"hdf5-metno-src": "BSD-3-Clause"}
+# devDependencies whose code is compiled into the bundles (Dec 8 licence audit): the Svelte runtime and what it imports
+# at run time (clsx, esm-env; its compiler's dependencies don't ship), and Vite's module-preload helper
+BUNDLED_DEV = ("svelte", "clsx", "esm-env", "vite")
+# files vendored into the repository: (name, version) -> (licence, repository, folder, its licence files), every file
+# of the folder whose name is listed shipped as a licence text
+VENDORED = {
+    ("IBM Plex Sans and IBM Plex Mono (fonts)", "Google Fonts subsets"):
+        ("OFL-1.1", "https://github.com/IBM/plex", "app/ui/src/fonts", ("OFL.txt",)),
+}
 
 
-def texts(folder: Path, license_file: str = "") -> list[tuple[str, str]]:
+def texts(folder: Path, license_file: str = "", names: tuple = ()) -> list[tuple[str, str]]:
     found = []
+    if names:  # a vendored folder: exactly these files
+        return [(n, (folder / n).read_text(encoding="utf-8").strip()) for n in names]
     files = sorted(folder.iterdir()) if folder.is_dir() else []
     if license_file and (folder / license_file).is_file() and (folder / license_file).parent != folder:
         files.append(folder / license_file)  # a licence file in a subfolder (a bundled C library's)
@@ -76,9 +89,9 @@ def crates(manifest: Path) -> dict:
 def npm() -> dict:
     ui = ROOT / "app/ui"
     want = list(json.loads((ui / "package.json").read_text(encoding="utf-8")).get("dependencies", {}))
-    out, todo = {}, list(want)
+    out, todo = {}, [(n, True) for n in want] + [(n, False) for n in BUNDLED_DEV]
     while todo:
-        name = todo.pop()
+        name, walk = todo.pop()
         d = ui / "node_modules" / name
         pj = d / "package.json"
         if not pj.exists():
@@ -90,7 +103,8 @@ def npm() -> dict:
         lic = m.get("license") or (m.get("licenses") or [{}])[0].get("type") or "see its texts"
         repo = m.get("repository")
         out[key] = (lic, repo.get("url", "") if isinstance(repo, dict) else (repo or ""), d, "")
-        todo += list(m.get("dependencies", {}))
+        if walk:
+            todo += [(n, True) for n in m.get("dependencies", {})]
     return out
 
 
@@ -122,6 +136,7 @@ def sbom(rust: dict, js: dict) -> str:
 
     comps = [comp(f"pkg:cargo/{n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(rust.items())]
     comps += [comp(f"pkg:npm/{n.replace('@', '%40', 1) if n.startswith('@') else n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(js.items())]
+    comps += [comp("pkg:github/ibm/plex", n, v, l, r) for (n, v), (l, r, *_) in sorted(VENDORED.items())]
     bom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
@@ -157,12 +172,17 @@ def render(rust: dict, js: dict) -> str:
         lines.append(f"| {n} (Rust) | {v} | {lic} |")
     for (n, v), (lic, *_) in sorted(js.items()):
         lines.append(f"| {n} (npm) | {v} | {lic} |")
+    for (n, v), (lic, *_) in sorted(VENDORED.items()):
+        lines.append(f"| {n} | {v} | {lic} |")
     # each distinct text once, with the packages that ship it
     by_text: dict[str, list[str]] = {}
     for kind, table in (("Rust", rust), ("npm", js)):
         for (n, v), (_, _, folder, license_file) in sorted(table.items()):
             for _, t in texts(folder, license_file):
                 by_text.setdefault(t, []).append(f"{n} {v}")
+    for (n, v), (_, _, folder, names) in sorted(VENDORED.items()):
+        for _, t in texts(ROOT / folder, names=names):
+            by_text.setdefault(t, []).append(n)
     lines += ["", "## Licence texts", ""]
     for t, who in sorted(by_text.items(), key=lambda x: x[1][0].lower()):
         lines += [f"### {', '.join(who)}", "", "```", t, "```", ""]
