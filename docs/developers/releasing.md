@@ -42,13 +42,16 @@ Gatekeeper's verdict). PyPI's trusted publisher must name `release.yml` (the wor
    (`just versions` checks that every manifest agrees).
 2. `CHANGELOG.md` has the entry for the version, by user-facing area. `THIRD_PARTY_LICENSES.md`, `sbom.cdx.json` and
    their copies in `python/` are current (`python3 tools/third_party.py` writes them; `just lint` checks them), and
-   `sbom.cdx.json` names the version.
+   `sbom.cdx.json` names the version. A devDependency whose code lands in the bundles, or a file vendored into the
+   repository, is listed by hand in that tool (`BUNDLED_DEV`, `VENDORED`): the Svelte runtime, Vite's preload helper, the
+   IBM Plex fonts, whose licence (`OFL.txt`) `fonts.css` references so every build carries it.
 3. Run the release candidate's gates ([Gates](gates.md#the-release-candidates-pass)) on a build of this commit.
 4. Tag `v<version>-rc.N` and push it: the workflow builds, smoke-tests and drafts a pre-release. Download every
    installer on each OS and follow the owner's test plan (`docs/release/test-plan.md`).
 5. Fix what fails, tag the next `rc`. When a candidate passes, tag `v<version>`: the workflow publishes the wheels to PyPI
    (the trusted publisher must name `release.yml` and `python.yml`, with the `pypi` environment) and drafts the release.
-6. Read the draft: every installer, the CLI archives, `SHA256SUMS`, attestations, `LICENSE-MIT`, `LICENSE-APACHE` and
+6. Run the Pages workflow on `main` ("The web copy", below), so the web copy, its manual and browser-only mode match the release.
+7. Read the draft: every installer, the CLI archives, `SHA256SUMS`, attestations, `LICENSE-MIT`, `LICENSE-APACHE` and
    `THIRD_PARTY_LICENSES.md`, the manual inside the app. Publish it.
 
 A tag is outward-facing and can't be taken back: the owner pushes it.
@@ -60,6 +63,8 @@ A tag is outward-facing and can't be taken back: the owner pushes it.
 (`tools/pages.py`). Every address is relative, so it works under any path on a static host. The app's Help › Online
 manual opens `https://rafyarvelo.github.io/tlmbench/manual/`.
 
-`.github/workflows/pages.yml` builds it and publishes it to GitHub Pages. It runs by hand (Actions › Pages › Run workflow)
-and when a release is published, never on a push. Turning Pages on is a repository setting, and it is the owner's:
+`.github/workflows/pages.yml` builds it and publishes it to GitHub Pages. It runs by hand only, on `main` (Actions › Pages
+› Run workflow, or `gh workflow run pages.yml --ref main`), never on a push or a release: the github-pages environment
+deploys from `main` alone, so a run on a tag can't deploy. Run it once the release's commit is on `main` and its CI is
+green (owner, Dec 8). Turning Pages on is a repository setting, and it is the owner's:
 Settings › Pages › Source: GitHub Actions. Until then the workflow's deploy step fails and nothing else is affected.

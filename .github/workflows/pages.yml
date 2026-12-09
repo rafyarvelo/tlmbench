@@ -1,14 +1,14 @@
 # The web copy at https://rafyarvelo.github.io/tlmbench/: a landing page, the manual as HTML (/manual/, what the app's
 # Help › Online manual opens), browser-only mode (/app/) and a sample export (/sample/). Built by `just pages`.
 #
-# Runs by hand (Actions › Pages › Run workflow) and when a release is published, never on a push, so it can't turn a
-# push red while GitHub Pages is off. Turning Pages on is the owner's: Settings › Pages › Source: GitHub Actions.
+# Runs by hand only (Actions › Pages › Run workflow, on main), never on a push or a release: the github-pages
+# environment deploys from main alone, so a run on a release's tag can't deploy (every one failed, rc.4 to rc.6), and
+# the copy goes out from main once its CI is green (owner, Dec 8). Turning Pages on is the owner's: Settings › Pages ›
+# Source: GitHub Actions.
 name: Pages
 
 on:
   workflow_dispatch:
-  release:
-    types: [published]
 
 permissions:
   contents: read

@@ -113,8 +113,8 @@ Full, a folder).
 
 ## C. GitHub Pages (the published copy)
 
-The Pages copy is updated by a release (`v1.0.0`), not by a candidate: until then it shows the last one published (the
-end of Settings says which version it is: `TelemetryBench 1.0.0-…`; a copy from before rc.3 doesn't say).
+The Pages copy is deployed by hand from `main` after a release or a candidate (the workflow can't deploy from a tag): it
+shows the last one deployed (the end of Settings says which version it is: `TelemetryBench 1.0.0-…`).
 
 **C1** The README's links open: User Manual, Try it in your browser, A sample export. Result:
 
