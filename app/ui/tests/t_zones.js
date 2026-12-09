@@ -11,7 +11,10 @@ run('zones', async ({ p, check, wait, until, paneCount, visible, text }) => {
 
   // wait for the stack to settle: the harness's fixed start-up wait is short on a loaded machine, and a drop measured
   // on panes still being laid out lands on the wrong edge
-  const settled = async () => { let last = ''; for (let k = 0; k < 40; k++) { const now = JSON.stringify([await layout(), await size(0), await size(1)]); if (now === last) return true; last = now; await wait(100); } return false; };
+  // (CI, Dec 9: two equal samples weren't enough after a reload: pane 1 was measured wider than it was dropped on, so its
+  // top edge read as its right; now 400 ms unchanged, the stack's width included, as a sidebar opening moves it)
+  const sample = () => p.evaluate(() => [...document.querySelectorAll('#stack, #stack section.pane')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.pane ?? 's', Math.round(r.left), Math.round(r.width), Math.round(r.height)]; }));
+  const settled = async () => { let last = '', same = 0; for (let k = 0; k < 60; k++) { const now = JSON.stringify([await layout(), await sample()]); same = now === last ? same + 1 : 0; if (same >= 4) return true; last = now; await wait(100); } return false; };
   check('three rows at first', (await until(() => [...document.querySelectorAll('#stack .prow')].length === 3)) && (await layout()) === '0 | 1 | 2' && (await settled()), await layout());
   let s = await size(0);
   await drop(2, 0, s.w * 0.92, s.h * 0.5);
