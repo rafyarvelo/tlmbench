@@ -83,4 +83,14 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
     demand (a full read), with blanks and a progress line until each is ready;
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
+- **Stats in panes (owner, Dec 10), in this order.** Today Measure's Stats panel is a sidebar, one channel at a time,
+  so a saved layout or an HTML export can't show a channel's numbers; the workaround is a derived recipe per number
+  (`max(x)`, `mean(x)`) shown as a value tile. Wanted:
+  1. a **Stats pane view**, beside Values and Gauges: the pane's channels down, count, min, max, mean, std and missing
+     across, over the whole file, the time view or between cursors A and B (a toggle, kept with the layout). Exact,
+     from the core's stats query (the pyramid's sums), as Measure is; it travels into HTML exports. It can share its
+     code with the table's summary row above;
+  2. a **check tile** in a Gauges pane: a widget bound to one check rather than a channel, showing its name, its
+     verdict (✓, ✗, !), its key number ("max 16.2, limit 20") and its violation count; a click goes to the first
+     violation. From the check results the Rules & checks panel already has; a Checks pane still filters by channel.
 
