@@ -320,10 +320,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/arrow-array@60.1.0",
+   "bom-ref": "pkg:cargo/arrow-array@60.2.0",
    "name": "arrow-array",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/arrow-array@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/arrow-array@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0 AND MIT"
@@ -338,10 +338,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/arrow-buffer@60.1.0",
+   "bom-ref": "pkg:cargo/arrow-buffer@60.2.0",
    "name": "arrow-buffer",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/arrow-buffer@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/arrow-buffer@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -356,10 +356,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/arrow-cmp@60.1.0",
+   "bom-ref": "pkg:cargo/arrow-cmp@60.2.0",
    "name": "arrow-cmp",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/arrow-cmp@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/arrow-cmp@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -374,10 +374,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/arrow-data@60.1.0",
+   "bom-ref": "pkg:cargo/arrow-data@60.2.0",
    "name": "arrow-data",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/arrow-data@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/arrow-data@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -392,10 +392,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/arrow-ipc@60.1.0",
+   "bom-ref": "pkg:cargo/arrow-ipc@60.2.0",
    "name": "arrow-ipc",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/arrow-ipc@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/arrow-ipc@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -410,10 +410,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/arrow-schema@60.1.0",
+   "bom-ref": "pkg:cargo/arrow-schema@60.2.0",
    "name": "arrow-schema",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/arrow-schema@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/arrow-schema@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -428,10 +428,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/arrow-select@60.1.0",
+   "bom-ref": "pkg:cargo/arrow-select@60.2.0",
    "name": "arrow-select",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/arrow-select@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/arrow-select@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -1490,10 +1490,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cookie@0.18.2",
+   "bom-ref": "pkg:cargo/cookie@0.18.4",
    "name": "cookie",
-   "version": "0.18.2",
-   "purl": "pkg:cargo/cookie@0.18.2",
+   "version": "0.18.4",
+   "purl": "pkg:cargo/cookie@0.18.4",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
@@ -1652,10 +1652,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-assembler-x64@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-assembler-x64@0.137.4",
    "name": "cranelift-assembler-x64",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-assembler-x64@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-assembler-x64@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1664,10 +1664,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-bforest@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-bforest@0.137.4",
    "name": "cranelift-bforest",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-bforest@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-bforest@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1682,10 +1682,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-bitset@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-bitset@0.137.4",
    "name": "cranelift-bitset",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-bitset@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-bitset@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1700,10 +1700,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-codegen@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-codegen@0.137.4",
    "name": "cranelift-codegen",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-codegen@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-codegen@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1718,10 +1718,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-codegen-shared@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-codegen-shared@0.137.4",
    "name": "cranelift-codegen-shared",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-codegen-shared@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-codegen-shared@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1736,10 +1736,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-control@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-control@0.137.4",
    "name": "cranelift-control",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-control@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-control@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1754,10 +1754,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-entity@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-entity@0.137.4",
    "name": "cranelift-entity",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-entity@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-entity@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1772,10 +1772,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-frontend@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-frontend@0.137.4",
    "name": "cranelift-frontend",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-frontend@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-frontend@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -1790,10 +1790,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/cranelift-native@0.137.3",
+   "bom-ref": "pkg:cargo/cranelift-native@0.137.4",
    "name": "cranelift-native",
-   "version": "0.137.3",
-   "purl": "pkg:cargo/cranelift-native@0.137.3",
+   "version": "0.137.4",
+   "purl": "pkg:cargo/cranelift-native@0.137.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -6116,10 +6116,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/parquet@60.1.0",
+   "bom-ref": "pkg:cargo/parquet@60.2.0",
    "name": "parquet",
-   "version": "60.1.0",
-   "purl": "pkg:cargo/parquet@60.1.0",
+   "version": "60.2.0",
+   "purl": "pkg:cargo/parquet@60.2.0",
    "licenses": [
     {
      "expression": "Apache-2.0"
@@ -6242,10 +6242,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/pin-project-lite@0.2.17",
+   "bom-ref": "pkg:cargo/pin-project-lite@0.2.19",
    "name": "pin-project-lite",
-   "version": "0.2.17",
-   "purl": "pkg:cargo/pin-project-lite@0.2.17",
+   "version": "0.2.19",
+   "purl": "pkg:cargo/pin-project-lite@0.2.19",
    "licenses": [
     {
      "expression": "Apache-2.0 OR MIT"
@@ -6548,10 +6548,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/pulley-interpreter@50.0.3",
+   "bom-ref": "pkg:cargo/pulley-interpreter@50.0.4",
    "name": "pulley-interpreter",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/pulley-interpreter@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/pulley-interpreter@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -6566,10 +6566,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/pulley-macros@50.0.3",
+   "bom-ref": "pkg:cargo/pulley-macros@50.0.4",
    "name": "pulley-macros",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/pulley-macros@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/pulley-macros@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -7304,10 +7304,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/serde@1.0.229",
+   "bom-ref": "pkg:cargo/serde@1.0.230",
    "name": "serde",
-   "version": "1.0.229",
-   "purl": "pkg:cargo/serde@1.0.229",
+   "version": "1.0.230",
+   "purl": "pkg:cargo/serde@1.0.230",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
@@ -7340,10 +7340,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/serde_core@1.0.229",
+   "bom-ref": "pkg:cargo/serde_core@1.0.230",
    "name": "serde_core",
-   "version": "1.0.229",
-   "purl": "pkg:cargo/serde_core@1.0.229",
+   "version": "1.0.230",
+   "purl": "pkg:cargo/serde_core@1.0.230",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
@@ -7358,10 +7358,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/serde_derive@1.0.229",
+   "bom-ref": "pkg:cargo/serde_derive@1.0.230",
    "name": "serde_derive",
-   "version": "1.0.229",
-   "purl": "pkg:cargo/serde_derive@1.0.229",
+   "version": "1.0.230",
+   "purl": "pkg:cargo/serde_derive@1.0.230",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
@@ -7394,10 +7394,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/serde_json@1.0.154",
+   "bom-ref": "pkg:cargo/serde_json@1.0.157",
    "name": "serde_json",
-   "version": "1.0.154",
-   "purl": "pkg:cargo/serde_json@1.0.154",
+   "version": "1.0.157",
+   "purl": "pkg:cargo/serde_json@1.0.157",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
@@ -9404,10 +9404,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime@50.0.4",
    "name": "wasmtime",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9422,10 +9422,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-environ@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-environ@50.0.4",
    "name": "wasmtime-environ",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-environ@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-environ@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9440,10 +9440,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-component-macro@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-component-macro@50.0.4",
    "name": "wasmtime-internal-component-macro",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-component-macro@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-component-macro@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9458,10 +9458,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-component-util@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-component-util@50.0.4",
    "name": "wasmtime-internal-component-util",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-component-util@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-component-util@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9476,10 +9476,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-core@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-core@50.0.4",
    "name": "wasmtime-internal-core",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-core@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-core@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9488,10 +9488,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-cranelift@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-cranelift@50.0.4",
    "name": "wasmtime-internal-cranelift",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-cranelift@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-cranelift@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9506,10 +9506,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-fiber@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-fiber@50.0.4",
    "name": "wasmtime-internal-fiber",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-fiber@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-fiber@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9524,10 +9524,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-jit-debug@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-jit-debug@50.0.4",
    "name": "wasmtime-internal-jit-debug",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-jit-debug@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-jit-debug@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9542,10 +9542,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-jit-icache-coherence@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-jit-icache-coherence@50.0.4",
    "name": "wasmtime-internal-jit-icache-coherence",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-jit-icache-coherence@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-jit-icache-coherence@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9560,10 +9560,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-unwinder@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-unwinder@50.0.4",
    "name": "wasmtime-internal-unwinder",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-unwinder@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-unwinder@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9578,10 +9578,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-versioned-export-macros@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-versioned-export-macros@50.0.4",
    "name": "wasmtime-internal-versioned-export-macros",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-versioned-export-macros@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-versioned-export-macros@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9596,10 +9596,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-internal-wit-bindgen@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-internal-wit-bindgen@50.0.4",
    "name": "wasmtime-internal-wit-bindgen",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-internal-wit-bindgen@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-internal-wit-bindgen@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9614,10 +9614,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-wasi@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-wasi@50.0.4",
    "name": "wasmtime-wasi",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-wasi@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-wasi@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"
@@ -9632,10 +9632,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/wasmtime-wasi-io@50.0.3",
+   "bom-ref": "pkg:cargo/wasmtime-wasi-io@50.0.4",
    "name": "wasmtime-wasi-io",
-   "version": "50.0.3",
-   "purl": "pkg:cargo/wasmtime-wasi-io@50.0.3",
+   "version": "50.0.4",
+   "purl": "pkg:cargo/wasmtime-wasi-io@50.0.4",
    "licenses": [
     {
      "expression": "Apache-2.0 WITH LLVM-exception"

@@ -19,5 +19,11 @@ environment or clock; a time and memory limit per call), and HTML exports, which
 user SVG through a sanitiser. Shared code widgets and shared plugins wait until you trust their folder. Native plugins
 are ordinary code with your rights: they load only from your own plugins folder, and only once you turn each one on.
 
+HDF5 files (`.h5`, `.hdf5`, and MATLAB v7.3 `.mat`) are read by the HDF5 C library (version 2.2.0, built into the app,
+the command line and the Python package), in the same process: treat an HDF5 file from a stranger as you would any
+document, since a flaw in that library is a flaw in TelemetryBench. A file is read only when you open or import it,
+never by listing its folder. MATLAB v5 and v7 files are read by TelemetryBench's own reader, which is fuzzed. Every
+push and a weekly run check the dependencies against the RustSec and npm advisory databases (`just advisories`).
+
 The review behind this, with each finding and how it was fixed or why it stands, is
 [`docs/release/security-review.md`](docs/release/security-review.md).

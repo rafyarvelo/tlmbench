@@ -164,3 +164,36 @@ into "the file is damaged and can't be read"; the target lets that through and a
 ### Still to review (R6)
 
 Every gate and measurement on the release build of the final commit, and the soak.
+
+## Dec 11, 2026: what came in since Nov 23 (rc.4 to rc.7), before v1.0.0
+
+What a stranger can now hand the app that it couldn't on Nov 23: HDF5 and MAT files, a folder's `channels.toml`,
+`alignment.toml` and import profiles (`profiles/*.toml`), and live streams recorded raw. Plus the dependency advisories,
+last checked by hand on Nov 22.
+
+### Found and fixed
+
+| What | Finding | Fix |
+| --- | --- | --- |
+| Dependencies (all four lock files) | `cargo audit`: **wasmtime 50.0.3 had fifteen advisories** (RUSTSEC-2026-0633 to -0648: among them a guest segfaulting the host, memory corruption from a non-exported module, a stale stack limit letting a guest overflow the host's stack). wasmtime is the sandbox shared WASM plugins run in. Also serde_json 1.0.154 (RUSTSEC-2026-0649, -0650 a stack overflow parsing untrusted JSON, -0659), cookie 0.18.2 (-0594), parquet 60.1.0 (unsound, -0595), yanked serde 1.0.229 and pin-project-lite 0.2.17. | Patch releases in every lock file: wasmtime 50.0.4, serde_json 1.0.157, serde 1.0.230, parquet and arrow 60.2.0, cookie 0.18.4, pin-project-lite 0.2.19. `cargo audit` now finds no vulnerability; `npm audit` on the UI's shipped dependencies, none. |
+| No advisory check in CI | Advisories were checked only in reviews, so fifteen arrived unseen. | `.github/workflows/advisories.yml` (every push, pull request and weekly) runs `just advisories`: `cargo audit` on each lock file, `npm audit --omit=dev`. A vulnerability fails it. |
+| MAT v5/v7 reader | Not fuzzed; a file's dimensions were multiplied unchecked (found by the new `mat5` fuzz target: a struct's 1×1 check overflowed). | Checked products (`77518c7`), the `mat5` fuzz target with seeds, in `fuzz-smoke`. |
+
+### Justified
+
+- **HDF5 files are parsed by the HDF5 C library (2.2.0) in the app's own process.** It has a long history of memory
+  safety bugs, so a hostile `.h5` (or MATLAB v7.3 `.mat`) is a real risk. A file is read only when the person opens or
+  imports it (Explorer lists a folder by name and size and never opens an HDF5 file to do so), the library is current,
+  and `SECURITY.md` now says so. Reading HDF5 in a separate process (the CLI already ships beside the app) is after v1
+  (`docs/post-v1.md`).
+- **`alignment.toml`**: its method must be one of six names; channel names in it are only looked up. **Import profiles
+  from a folder**: names, units and recipe names, all shown through Svelte's escaping or `esc()`; a profile can't run
+  anything. **Value labels and units from `channels.toml`** reach the same display paths as a file's own, which escape
+  them (Measure's table, event tips, widget bindings; `{@html}` is used only for built-in icons and sanitised SVG, and a
+  custom widget is sanitised after its bindings are filled).
+- **Live raw recording**: bytes from a socket are written as received, a ring that drops rather than grows, and decoded
+  by the same fuzzed decoders.
+- **Warnings left**: `glib` (unsound) and `zbus_names`, `zvariant`, `zvariant_derive` (unmaintained) through Tauri's
+  Linux GTK stack, as on Nov 22; `proc-macro-error` (unmaintained) runs only at build time; `chrono` (unmaintained,
+  RUSTSEC-2026-0543) comes through Arrow and Parquet for date types and is a timestamp library with no unsafe parsing
+  of our inputs. None is a vulnerability; each is printed by `just advisories` and reviewed when it changes.

@@ -109,6 +109,11 @@ file in the folder, and a short UDP `record`. A new command that reads recording
   `ro-test` on a read-only mount, fuzz smoke (one build job, no sanitizer), and the app's self-test.
 - **native** (macOS, Windows): `just ci-native`: lint, tests, and the app built against WKWebView and WebView2 and its self-test.
 
+`.github/workflows/advisories.yml` checks what ships against the RustSec and npm advisory databases on every push,
+pull request and weekly (an advisory can appear with no change here): `just advisories` runs `cargo audit` on each
+lock file and `npm audit --omit=dev` in `app/ui`. A vulnerability fails it; warnings are justified in
+`docs/release/security-review.md`.
+
 When a Linux job fails and you need a shell in the same environment, open the repo in GitHub Codespaces: it builds
 `.devcontainer/` from the same Dockerfile, with the fixture folder mounted read-only at `/data/ro`. Or build it locally
 (`docker build -f ci/Dockerfile -t tlmbench-ci .`, about 6 GB) and remove it afterwards.

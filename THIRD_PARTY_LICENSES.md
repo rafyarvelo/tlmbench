@@ -22,13 +22,13 @@ texts it ships. Written by `tools/third_party.py`.
 | anyhow (Rust) | 1.0.104 | MIT OR Apache-2.0 |
 | arbitrary (Rust) | 1.5.0 | MIT OR Apache-2.0 |
 | arrayvec (Rust) | 0.7.8 | MIT OR Apache-2.0 |
-| arrow-array (Rust) | 60.1.0 | Apache-2.0 AND MIT |
-| arrow-buffer (Rust) | 60.1.0 | Apache-2.0 |
-| arrow-cmp (Rust) | 60.1.0 | Apache-2.0 |
-| arrow-data (Rust) | 60.1.0 | Apache-2.0 |
-| arrow-ipc (Rust) | 60.1.0 | Apache-2.0 |
-| arrow-schema (Rust) | 60.1.0 | Apache-2.0 |
-| arrow-select (Rust) | 60.1.0 | Apache-2.0 |
+| arrow-array (Rust) | 60.2.0 | Apache-2.0 AND MIT |
+| arrow-buffer (Rust) | 60.2.0 | Apache-2.0 |
+| arrow-cmp (Rust) | 60.2.0 | Apache-2.0 |
+| arrow-data (Rust) | 60.2.0 | Apache-2.0 |
+| arrow-ipc (Rust) | 60.2.0 | Apache-2.0 |
+| arrow-schema (Rust) | 60.2.0 | Apache-2.0 |
+| arrow-select (Rust) | 60.2.0 | Apache-2.0 |
 | ascii (Rust) | 1.1.0 | Apache-2.0 OR MIT |
 | async-broadcast (Rust) | 0.7.2 | MIT OR Apache-2.0 |
 | async-channel (Rust) | 2.5.0 | Apache-2.0 OR MIT |
@@ -87,7 +87,7 @@ texts it ships. Written by `tools/third_party.py`.
 | const-random (Rust) | 0.1.18 | MIT OR Apache-2.0 |
 | const-random-macro (Rust) | 0.1.16 | MIT OR Apache-2.0 |
 | constant_time_eq (Rust) | 0.4.2 | CC0-1.0 OR MIT-0 OR Apache-2.0 |
-| cookie (Rust) | 0.18.2 | MIT OR Apache-2.0 |
+| cookie (Rust) | 0.18.4 | MIT OR Apache-2.0 |
 | core-foundation (Rust) | 0.10.1 | MIT OR Apache-2.0 |
 | core-foundation-sys (Rust) | 0.8.7 | MIT OR Apache-2.0 |
 | core-graphics (Rust) | 0.25.0 | MIT OR Apache-2.0 |
@@ -96,15 +96,15 @@ texts it ships. Written by `tools/third_party.py`.
 | cpp_demangle (Rust) | 0.5.1 | MIT OR Apache-2.0 |
 | cpufeatures (Rust) | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures (Rust) | 0.3.1 | MIT OR Apache-2.0 |
-| cranelift-assembler-x64 (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-bforest (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-bitset (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-codegen (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-codegen-shared (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-control (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-entity (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-frontend (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
-| cranelift-native (Rust) | 0.137.3 | Apache-2.0 WITH LLVM-exception |
+| cranelift-assembler-x64 (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-bforest (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-bitset (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-codegen (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-codegen-shared (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-control (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-entity (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-frontend (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-native (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
 | crc32fast (Rust) | 1.5.4 | MIT OR Apache-2.0 |
 | crc32fast (Rust) | 1.5.5 | MIT OR Apache-2.0 |
 | crossbeam-channel (Rust) | 0.5.17 | MIT OR Apache-2.0 |
@@ -345,14 +345,14 @@ texts it ships. Written by `tools/third_party.py`.
 | parking (Rust) | 2.2.1 | Apache-2.0 OR MIT |
 | parking_lot (Rust) | 0.12.5 | MIT OR Apache-2.0 |
 | parking_lot_core (Rust) | 0.9.12 | MIT OR Apache-2.0 |
-| parquet (Rust) | 60.1.0 | Apache-2.0 |
+| parquet (Rust) | 60.2.0 | Apache-2.0 |
 | pastey (Rust) | 0.2.3 | MIT OR Apache-2.0 |
 | percent-encoding (Rust) | 2.3.2 | MIT OR Apache-2.0 |
 | phf (Rust) | 0.13.1 | MIT |
 | phf_generator (Rust) | 0.13.1 | MIT |
 | phf_macros (Rust) | 0.13.1 | MIT |
 | phf_shared (Rust) | 0.13.1 | MIT |
-| pin-project-lite (Rust) | 0.2.17 | Apache-2.0 OR MIT |
+| pin-project-lite (Rust) | 0.2.19 | Apache-2.0 OR MIT |
 | piper (Rust) | 0.2.5 | MIT OR Apache-2.0 |
 | plist (Rust) | 1.10.3 | MIT |
 | png (Rust) | 0.18.1 | MIT OR Apache-2.0 |
@@ -369,8 +369,8 @@ texts it ships. Written by `tools/third_party.py`.
 | proc-macro-error (Rust) | 1.0.4 | MIT OR Apache-2.0 |
 | proc-macro-error-attr (Rust) | 1.0.4 | MIT OR Apache-2.0 |
 | proc-macro2 (Rust) | 1.0.107 | MIT OR Apache-2.0 |
-| pulley-interpreter (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| pulley-macros (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
+| pulley-interpreter (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| pulley-macros (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
 | pyo3 (Rust) | 0.30.1 | MIT OR Apache-2.0 |
 | pyo3-ffi (Rust) | 0.30.1 | MIT OR Apache-2.0 |
 | pyo3-macros (Rust) | 0.30.1 | MIT OR Apache-2.0 |
@@ -411,12 +411,12 @@ texts it ships. Written by `tools/third_party.py`.
 | selectors (Rust) | 0.38.0 | MPL-2.0 |
 | semver (Rust) | 1.0.28 | MIT OR Apache-2.0 |
 | seq-macro (Rust) | 0.3.6 | MIT OR Apache-2.0 |
-| serde (Rust) | 1.0.229 | MIT OR Apache-2.0 |
+| serde (Rust) | 1.0.230 | MIT OR Apache-2.0 |
 | serde-untagged (Rust) | 0.1.9 | MIT OR Apache-2.0 |
-| serde_core (Rust) | 1.0.229 | MIT OR Apache-2.0 |
-| serde_derive (Rust) | 1.0.229 | MIT OR Apache-2.0 |
+| serde_core (Rust) | 1.0.230 | MIT OR Apache-2.0 |
+| serde_derive (Rust) | 1.0.230 | MIT OR Apache-2.0 |
 | serde_derive_internals (Rust) | 0.29.1 | MIT OR Apache-2.0 |
-| serde_json (Rust) | 1.0.154 | MIT OR Apache-2.0 |
+| serde_json (Rust) | 1.0.157 | MIT OR Apache-2.0 |
 | serde_repr (Rust) | 0.1.21 | MIT OR Apache-2.0 |
 | serde_spanned (Rust) | 0.6.9 | MIT OR Apache-2.0 |
 | serde_spanned (Rust) | 1.1.2 | MIT OR Apache-2.0 |
@@ -528,20 +528,20 @@ texts it ships. Written by `tools/third_party.py`.
 | wasm-streams (Rust) | 0.5.0 | MIT OR Apache-2.0 |
 | wasmparser (Rust) | 0.261.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | wasmprinter (Rust) | 0.261.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| wasmtime (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-environ (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-component-macro (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-component-util (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-core (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-cranelift (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-fiber (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-jit-debug (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-jit-icache-coherence (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-unwinder (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-versioned-export-macros (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-wit-bindgen (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-wasi (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-wasi-io (Rust) | 50.0.3 | Apache-2.0 WITH LLVM-exception |
+| wasmtime (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-environ (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-component-macro (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-component-util (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-core (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-cranelift (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-fiber (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-jit-debug (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-jit-icache-coherence (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-unwinder (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-versioned-export-macros (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-wit-bindgen (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-wasi (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-wasi-io (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
 | web-sys (Rust) | 0.3.107 | MIT OR Apache-2.0 |
 | web-time (Rust) | 1.1.0 | MIT OR Apache-2.0 |
 | web_atoms (Rust) | 0.2.6 | MIT OR Apache-2.0 |
@@ -1146,7 +1146,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, blocking 1.7.0, camino 1.2.6, cargo-platform 0.1.9, cargo_metadata 0.19.2, concurrent-queue 2.5.0, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, endi 1.1.1, erased-serde 0.4.11, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, hermit-abi 0.5.3, itoa 1.0.18, itoa 1.0.19, leb128fmt 0.1.0, lexical-core 1.0.6, lexical-parse-float 1.0.6, lexical-parse-integer 1.0.6, lexical-util 1.0.7, lexical-write-float 1.0.6, lexical-write-integer 1.0.6, linux-raw-sys 0.12.1, num_enum 0.7.6, num_enum_derive 0.7.6, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pastey 0.2.3, pin-project-lite 0.2.17, piper 0.2.5, polling 3.11.0, portable-atomic 1.15.0, portable-atomic-util 0.2.8, proc-macro-crate 1.3.1, proc-macro-crate 2.0.2, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rtrb 0.4.1, rustc-hash 2.1.3, rustix 1.1.6, rustix-linux-procfs 0.1.1, rustversion 1.0.23, semver 1.0.28, seq-macro 0.3.6, serde 1.0.229, serde-untagged 0.1.9, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, servo_arc 0.4.3, syn 1.0.109, syn 2.0.119, syn 3.0.10, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-encoder 0.261.0, wasm-metadata 0.261.0, wasm-streams 0.5.0, wasmparser 0.261.0, wasmprinter 0.261.0, wit-bindgen 0.57.1, wit-component 0.261.0, wit-parser 0.261.0, x11 2.21.0, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.2.0
+### adler2 2.0.1, allocator-api2 0.2.21, anyhow 1.0.104, async-channel 2.5.0, async-executor 1.14.1, async-io 2.6.0, async-lock 3.5.0, async-process 2.5.0, async-recursion 1.2.0, async-signal 0.2.14, async-task 4.7.1, async-trait 0.1.92, atomic-waker 1.1.2, blocking 1.7.0, camino 1.2.6, cargo-platform 0.1.9, cargo_metadata 0.19.2, concurrent-queue 2.5.0, displaydoc 0.2.7, dtoa 1.0.11, dyn-clone 1.0.20, endi 1.1.1, erased-serde 0.4.11, event-listener 5.4.2, event-listener-strategy 0.5.4, fastrand 2.5.0, futures-lite 2.6.1, hermit-abi 0.5.3, itoa 1.0.18, itoa 1.0.19, leb128fmt 0.1.0, lexical-core 1.0.6, lexical-parse-float 1.0.6, lexical-parse-integer 1.0.6, lexical-util 1.0.7, lexical-write-float 1.0.6, lexical-write-integer 1.0.6, linux-raw-sys 0.12.1, num_enum 0.7.6, num_enum_derive 0.7.6, once_cell 1.21.4, ordered-stream 0.2.0, parking 2.2.1, pastey 0.2.3, pin-project-lite 0.2.19, piper 0.2.5, polling 3.11.0, portable-atomic 1.15.0, portable-atomic-util 0.2.8, proc-macro-crate 1.3.1, proc-macro-crate 2.0.2, proc-macro-crate 3.5.0, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rtrb 0.4.1, rustc-hash 2.1.3, rustix 1.1.6, rustix-linux-procfs 0.1.1, rustversion 1.0.23, semver 1.0.28, seq-macro 0.3.6, serde 1.0.230, serde-untagged 0.1.9, serde_core 1.0.230, serde_derive 1.0.230, serde_derive_internals 0.29.1, serde_json 1.0.157, serde_repr 0.1.21, servo_arc 0.4.3, syn 1.0.109, syn 2.0.119, syn 3.0.10, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-encoder 0.261.0, wasm-metadata 0.261.0, wasm-streams 0.5.0, wasmparser 0.261.0, wasmprinter 0.261.0, wit-bindgen 0.57.1, wit-component 0.261.0, wit-parser 0.261.0, x11 2.21.0, x11-dl 2.21.0, zmij 1.0.23, zvariant_utils 4.2.0
 
 ```
 Permission is hereby granted, free of charge, to any
@@ -1284,7 +1284,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### allocator-api2 0.2.21, anyhow 1.0.104, async-trait 0.1.92, constant_time_eq 0.4.2, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.18, itoa 1.0.19, libc 0.2.191, mach2 0.4.3, mach2 0.6.0, num_enum 0.7.6, num_enum_derive 0.7.6, pastey 0.2.3, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustversion 1.0.23, semver 1.0.28, seq-macro 0.3.6, serde 1.0.229, serde-untagged 0.1.9, serde_core 1.0.229, serde_derive 1.0.229, serde_derive_internals 0.29.1, serde_json 1.0.154, serde_repr 0.1.21, syn 2.0.119, syn 3.0.10, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, utf8parse 0.2.2, wasm-streams 0.5.0
+### allocator-api2 0.2.21, anyhow 1.0.104, async-trait 0.1.92, constant_time_eq 0.4.2, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.18, itoa 1.0.19, libc 0.2.191, mach2 0.4.3, mach2 0.6.0, num_enum 0.7.6, num_enum_derive 0.7.6, pastey 0.2.3, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, ref-cast-impl 1.0.27, rustc-hash 2.1.3, rustversion 1.0.23, semver 1.0.28, seq-macro 0.3.6, serde 1.0.230, serde-untagged 0.1.9, serde_core 1.0.230, serde_derive 1.0.230, serde_derive_internals 0.29.1, serde_json 1.0.157, serde_repr 0.1.21, syn 2.0.119, syn 3.0.10, syn 3.0.9, thiserror 1.0.69, thiserror 2.0.21, thiserror-impl 1.0.69, thiserror-impl 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, utf8parse 0.2.2, wasm-streams 0.5.0
 
 ```
 Apache License
@@ -1800,7 +1800,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### arrow-array 60.1.0
+### arrow-array 60.2.0
 
 ```
 MIT License
@@ -1826,7 +1826,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### arrow-array 60.1.0, arrow-buffer 60.1.0, arrow-cmp 60.1.0, arrow-data 60.1.0, arrow-ipc 60.1.0, arrow-schema 60.1.0, arrow-select 60.1.0, parquet 60.1.0
+### arrow-array 60.2.0, arrow-buffer 60.2.0, arrow-cmp 60.2.0, arrow-data 60.2.0, arrow-ipc 60.2.0, arrow-schema 60.2.0, arrow-select 60.2.0, parquet 60.2.0
 
 ```
 Apache License
@@ -2039,7 +2039,7 @@ This file is derived from the chronoutil crate. The full MIT license
 text is in arrow-array/LICENSE-MIT.
 ```
 
-### arrow-array 60.1.0, arrow-buffer 60.1.0, arrow-cmp 60.1.0, arrow-data 60.1.0, arrow-ipc 60.1.0, arrow-schema 60.1.0, arrow-select 60.1.0, parquet 60.1.0
+### arrow-array 60.2.0, arrow-buffer 60.2.0, arrow-cmp 60.2.0, arrow-data 60.2.0, arrow-ipc 60.2.0, arrow-schema 60.2.0, arrow-select 60.2.0, parquet 60.2.0
 
 ```
 Apache Arrow
@@ -4606,7 +4606,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### cookie 0.18.2
+### cookie 0.18.4
 
 ```
 Apache License
@@ -4813,7 +4813,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### cookie 0.18.2
+### cookie 0.18.4
 
 ```
 Copyright (c) 2017 Sergio Benitez
@@ -4964,7 +4964,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### cranelift-bforest 0.137.3, cranelift-codegen 0.137.3, cranelift-codegen-shared 0.137.3, cranelift-control 0.137.3, cranelift-entity 0.137.3, cranelift-frontend 0.137.3, cranelift-native 0.137.3, linux-raw-sys 0.12.1, regalloc2 0.15.2, rustix 1.1.6, rustix-linux-procfs 0.1.1, target-lexicon 0.13.5, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-encoder 0.261.0, wasm-metadata 0.261.0, wasmparser 0.261.0, wasmprinter 0.261.0, wasmtime 50.0.3, wasmtime-environ 50.0.3, wasmtime-internal-cranelift 50.0.3, wasmtime-internal-fiber 50.0.3, wasmtime-internal-unwinder 50.0.3, wasmtime-wasi 50.0.3, wit-bindgen 0.57.1, wit-component 0.261.0, wit-parser 0.261.0, @bytecodealliance/jco-node-fs 0.3.2, @bytecodealliance/jco-transpile 0.23.0, @bytecodealliance/preview2-shim 0.31.0, @bytecodealliance/preview3-shim 0.13.0
+### cranelift-bforest 0.137.4, cranelift-codegen 0.137.4, cranelift-codegen-shared 0.137.4, cranelift-control 0.137.4, cranelift-entity 0.137.4, cranelift-frontend 0.137.4, cranelift-native 0.137.4, linux-raw-sys 0.12.1, regalloc2 0.15.2, rustix 1.1.6, rustix-linux-procfs 0.1.1, target-lexicon 0.13.5, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-encoder 0.261.0, wasm-metadata 0.261.0, wasmparser 0.261.0, wasmprinter 0.261.0, wasmtime 50.0.4, wasmtime-environ 50.0.4, wasmtime-internal-cranelift 50.0.4, wasmtime-internal-fiber 50.0.4, wasmtime-internal-unwinder 50.0.4, wasmtime-wasi 50.0.4, wit-bindgen 0.57.1, wit-component 0.261.0, wit-parser 0.261.0, @bytecodealliance/jco-node-fs 0.3.2, @bytecodealliance/jco-transpile 0.23.0, @bytecodealliance/preview2-shim 0.31.0, @bytecodealliance/preview3-shim 0.13.0
 
 ```
 Apache License
@@ -8277,7 +8277,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### fdeflate 0.3.7, field-offset 0.3.6, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, pin-project-lite 0.2.17, portable-atomic 1.15.0, portable-atomic-util 0.2.8, raw-window-handle 0.6.2, simdutf8 0.1.5, sync_wrapper 1.0.2, tauri 2.12.5, tauri-codegen 2.7.4, tauri-macros 2.7.4, tauri-plugin-dialog 2.8.4, tauri-plugin-fs 2.7.1, tauri-plugin-opener 2.7.2, tauri-plugin-single-instance 2.5.5, tauri-runtime 2.12.2, tauri-runtime-wry 2.12.3, tauri-utils 2.10.2, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, @tauri-apps/api 2.12.4
+### fdeflate 0.3.7, field-offset 0.3.6, half 2.7.1, miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, pin-project-lite 0.2.19, portable-atomic 1.15.0, portable-atomic-util 0.2.8, raw-window-handle 0.6.2, simdutf8 0.1.5, sync_wrapper 1.0.2, tauri 2.12.5, tauri-codegen 2.7.4, tauri-macros 2.7.4, tauri-plugin-dialog 2.8.4, tauri-plugin-fs 2.7.1, tauri-plugin-opener 2.7.2, tauri-plugin-single-instance 2.5.5, tauri-runtime 2.12.2, tauri-runtime-wry 2.12.3, tauri-utils 2.10.2, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, @tauri-apps/api 2.12.4
 
 ```
 Apache License

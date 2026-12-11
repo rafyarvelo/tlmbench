@@ -94,3 +94,10 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
      verdict (✓, ✗, !), its key number ("max 16.2, limit 20") and its violation count; a click goes to the first
      violation. From the check results the Rules & checks panel already has; a Checks pane still filters by channel.
 
+## Security and accessibility (Dec 11)
+
+- **Read HDF5 in a separate process (security review, Dec 11).** The HDF5 C library parses a file in the app's own
+  process, so a flaw in it is a flaw in the app. The CLI already ships beside the app: decode HDF5 (and MAT v7.3) there
+  into the cache, as a child process with no network, and fuzz the HDF5 path (a `hdf5` target beside `mat5`).
+- **An accessibility audit (owner, Dec 11).** Never done: screen readers (roles and names across the shell, the pane
+  stack, tables and dialogs), contrast in both themes, focus order. Keyboard use was covered by R3.4.

@@ -1,0 +1,32 @@
+# Security advisories for what ships: `cargo audit` on every lock file (the workspace, the two WASM crates, Python) and
+# `npm audit` on the UI's shipped dependencies (`just advisories` runs the same on the Mac). On every push and pull
+# request, and weekly, since an advisory can appear with no change here (security review, Dec 11: wasmtime 50.0.3 had
+# fifteen, fixed in 50.0.4). A vulnerability fails the run; warnings (unmaintained, unsound, yanked) are printed and
+# justified in docs/release/security-review.md.
+name: Advisories
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pinned versions
+        run: grep -E '^[A-Z_]+=' ci/versions.env >> "$GITHUB_ENV"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@${{ env.JUST_VERSION }},cargo-audit@${{ env.CARGO_AUDIT_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: just advisories
