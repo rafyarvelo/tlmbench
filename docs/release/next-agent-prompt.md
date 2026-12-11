@@ -12,6 +12,38 @@ checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: age
 
 ## Where things stand
 
+- **IN PROGRESS when the last agent stopped (Dec 11): the pre-v1 audits the owner asked for ("start and use subagents
+  as needed"): 1 security delta, 2 coverage refresh, 3 UI pass on rc.5–rc.6 additions, 4 cleanup (R8 pruning); 5
+  accessibility is after v1 (`post-v1.md`).** State:
+  - **3 UI pass: done, committed (`170aec9`), not pushed.** Its six owner findings (disabled text fields look
+    editable; the width grip can't be reached by keyboard; dialogs don't trap focus; the channel editor's title shows the
+    recorded unit, not the folder's; Save image keeps the selected pane's accent; a second file's Explorer row squeezes
+    its name) are in `docs/release/ui-audits.md`, "Dec 11": **ask the owner each, with a recommendation**
+    (AskUserQuestion, as on Dec 7).
+  - **1 security delta: done, NOT committed** (working tree): dependency advisories fixed in all four lock files
+    (wasmtime 50.0.3 → 50.0.4 had fifteen RUSTSEC advisories; serde_json, serde, parquet/arrow 60.2.0, cookie,
+    pin-project-lite), `cargo audit` and `npm audit` clean; `.github/workflows/advisories.yml` + `just advisories` +
+    `CARGO_AUDIT_VERSION` in `ci/versions.env`; a folder's colours (`channels.toml`, `categories.toml`) must be
+    `#rrggbb` or a slot 1–8 (`config_core.rs` `hex_color`, `categories_ok`, `channels_ok`; test
+    `a_folders_colours_must_be_rrggbb_or_a_slot` in `crates/store/src/config.rs`); Measure's swatch colour escaped
+    (`app.ts`, `esc(colorOf(ch))`); `SECURITY.md` HDF5 note; `security-review.md` "Dec 11" section; `post-v1.md`
+    HDF5-in-a-child-process and the accessibility audit; `building-and-testing.md` CI section. **Next: run
+    `cargo nextest run --workspace -E 'package(tlmbench-store)'` (the colour test is new and hasn't run yet), `just
+    lint`, then commit as two topics (dependencies + CI check; folder colours) and push.**
+  - **2 coverage refresh: a subagent was still running** (instrumented `cargo llvm-cov` build; tests only, no
+    production changes; it updates `docs/developers/coverage.md`). If its work isn't in the tree, rerun it: measure Rust
+    coverage (coverage.md says how), write tests for uncovered paths in code new since Nov 29 (`hdf.rs`, `arrays.rs`,
+    `profile.rs`, `live/raw.rs`, `live/replay.rs`, `store/config*.rs`), update coverage.md. Review its tests before
+    committing; a test that finds a bug is reported, not fixed silently.
+  - **4 cleanup**: after 1–3 land: `just unused` (cargo machete, knip), remove what's dead, as R8 did on Nov 24.
+  - Then push once, watch CI (Linux is the slow job; macOS runners are sometimes unavailable: re-run only that job),
+    and update this file and the RC row. **rc.7 (`dd5659e`, release green, draft for the owner) is what the owner tests
+    from Friday Dec 11; everything above is for v1.0.0, not rc.7.**
+  - Machine: 8 GB Mac; `export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0
+    CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2`; `target/debug`, `target/release` and `target/llvm-cov-target` are on
+    the external drive (Rafy_128, a slow microSD: fine for builds, too slow for the soak); delete stale test binaries
+    in `target/debug/deps` if it fills. Push with `GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c
+    'credential.helper=!/opt/homebrew/bin/gh auth git-credential' push origin main`.
 - **Scope is frozen (owner, Dec 1) with the owner's rc.6 additions (Dec 3 and Dec 6).** rc.6 is meant to be the last
   pre-release: if the owner's pass finds nothing critical, its build becomes v1.0.0. New ideas go to `docs/post-v1.md`.
 - **On `main` for rc.6** (see the RC row and the CHANGELOG's "Unreleased (1.0.0-rc.6)"): the CSV and descriptor time as a
