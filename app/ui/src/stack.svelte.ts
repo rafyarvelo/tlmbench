@@ -447,9 +447,6 @@ function closeExcept(keep: (i: number) => boolean, what: string): void {
   );
 }
 
-/** The panes (numbered from 1) that plot channel `ch`. */
-export const panesOf = (ch: number): number[] => stack.panes.flatMap((p, i) => (p.channels.includes(ch) ? [i + 1] : []));
-
 /** Adds channels to pane `i` (those it has already stay), and selects it. */
 export function addChannels(chs: number[], i = stack.sel): void {
   edit(() => {

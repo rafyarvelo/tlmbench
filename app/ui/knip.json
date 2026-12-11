@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
-    "index.html",
     "browser.html",
     "viewer.html",
     "vite*.config.ts",
