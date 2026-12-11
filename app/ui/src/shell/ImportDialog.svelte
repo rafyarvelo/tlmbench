@@ -130,7 +130,7 @@
               {#each job.cols as c (c.source)}<option value={c.source}>{c.source}</option>{/each}
             </select></label>
           {#if hasTime}
-            <label class="lvf" class:dis={fixedRate} data-tip={fixedRate ? 'Not used: the data rate below ignores the time column' : ''}><span>Time unit</span>
+            <label class="lvf" class:dis={fixedRate} data-tip={fixedRate ? `Not used: the data rate below ignores the time ${arr ? 'array' : 'column'}` : ''}><span>Time unit</span>
               <select class="sel" id="impUnit" disabled={fixedRate} bind:value={job.unit}>
                 {#each units as [v, t] (v)}<option value={v}>{t}</option>{/each}
               </select></label>
@@ -140,7 +140,7 @@
         <div class="imprate" role="radiogroup" aria-label="Data rate">
           <label class="radio" class:dis={!hasTime}>
             <input type="radio" name="imprate" value="recorded" checked={job.rateMode === 'recorded'} disabled={!hasTime} onchange={() => setRateMode('recorded')} />
-            <span>As recorded <small>{hasTime ? (job.insp.rate_hz ? rateWords(job.insp.rate_hz) : '') : 'needs a time column'}</small></span>
+            <span>As recorded <small>{hasTime ? (job.insp.rate_hz ? rateWords(job.insp.rate_hz) : '') : arr ? 'needs a time array' : 'needs a time column'}</small></span>
           </label>
           <label class="radio" class:dis={!hasTime}>
             <input type="radio" name="imprate" value="fixed" checked={job.rateMode === 'fixed'} disabled={!hasTime} onchange={() => setRateMode('fixed')} />
@@ -172,11 +172,11 @@
         {/if}
         <div class="impbar"><input type="search" class="sel" id="impFilter" placeholder={arr ? 'Filter arrays' : 'Filter columns'} aria-label={arr ? 'Filter arrays' : 'Filter columns'} bind:value={job.q} /></div>
         <div class="implist" id="impCols">
-          <div class="impcol head"><span></span><span>In the file</span><span>Name</span><span>Unit</span><span>Type</span><span>Category</span><span data-tip="One event at each change of this column's value">Events</span></div>
+          <div class="impcol head"><span></span><span>In the file</span><span>Name</span><span>Unit</span><span>Type</span><span>Category</span><span data-tip="One event at each change of this {arr ? 'array' : 'column'}'s value">Events</span></div>
           {#each vis as c (c.source)}
             <div class="impcol" class:skip={c.kind === 'skip' || outOf(c)} data-h={c.source}>
               <span class="sw" aria-hidden="true"></span>
-              <span class="imph" title="Column header in the file: {c.source}">{c.source}</span>
+              <span class="imph" title="{arr ? 'Array' : 'Column header'} in the file: {c.source}">{c.source}</span>
               <input class="impnm" bind:value={c.name} placeholder="keep name" aria-label="Name for {c.source}" spellcheck="false" disabled={outOf(c)} />
               <input class="impun" bind:value={c.unit} placeholder="unit" aria-label="Unit for {c.source}" spellcheck="false" disabled={outOf(c)} />
               <select class="sel imptype" bind:value={c.kind} aria-label="Type of {c.source}" disabled={outOf(c)}>
@@ -185,10 +185,10 @@
               <input class="impcatin" bind:value={c.category} placeholder="by name" aria-label="Category of {c.source}" spellcheck="false" disabled={c.kind !== 'number' || outOf(c)} />
               <input class="impevt" type="checkbox" data-evcol bind:checked={c.events} aria-label="Changes of {c.source} are events" disabled={c.kind === 'skip' || outOf(c)} />
               {#if c.kind === 'text' && (c.texts ?? 0) > 256}<small class="imptoo" data-toomany>Left out: more than 256 different texts</small>{/if}
-              {#if outOf(c)}<small class="imptoo" data-otherlen>Left out: {c.len?.toLocaleString('en-US')} values, not {glen?.toLocaleString('en-US')}</small>{/if}
+              {#if outOf(c)}<small class="imptoo" data-otherlen>Left out: {c.len?.toLocaleString('en-US')} {c.len === 1 ? 'value' : 'values'}, not {glen?.toLocaleString('en-US')}</small>{/if}
             </div>
           {:else}
-            <div class="impempty">No columns match.</div>
+            <div class="impempty">{arr ? 'No arrays match.' : 'No columns match.'}</div>
           {/each}
         </div>
         {#if arr}
@@ -198,7 +198,7 @@
         {/if}
 
         <details class="impmore" id="impMore" open={!!(job.checkSets.length || job.recipes.length || job.layout || job.prefix)}>
-          <summary>Also for files with this header <small>checks, derived channels, layout, channel prefix</small></summary>
+          <summary>Also for files with {arr ? 'these arrays' : 'this header'} <small>checks, derived channels, layout, channel prefix</small></summary>
           <div class="impx">
             <div class="impxs" id="impChecks">
               <b>Rules and checks that run on them</b>
@@ -566,6 +566,9 @@
   .impcatin {
     font-family: var(--font-ui);
   }
+  .impnm:disabled,
+  .impun:disabled,
+  .imptype:disabled,
   .impcatin:disabled {
     opacity: 0.4;
   }

@@ -227,6 +227,12 @@
     font-family: var(--font-data);
     color: var(--fg);
   }
+  /* a link under the method lines up with the section's text, not centred */
+  .align > .linkbtn {
+    align-self: flex-start;
+    padding: 0;
+    text-align: left;
+  }
   .anote {
     color: var(--fg-muted);
     line-height: 1.35;

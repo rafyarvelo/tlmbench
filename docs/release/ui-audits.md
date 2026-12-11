@@ -330,3 +330,65 @@ box showing part of a third line is the textarea's own scroll; opening a folder 
 in a narrow Explorer; a top bar that shows only what the Report tab can use).
 
 **Not seen:** the real window (WKWebView, fonts, Retina) and the drags of Y1: R5 and the owner's sheet.
+
+## Dec 11, 2026: rc.5 and rc.6 additions (Opus; dark and light, 1440 × 900, Chromium)
+
+Scope: what rc.5 and rc.6 added and no audit covered: the import dialog for HDF5 and MAT files, One pane each stacked, in
+a row and in a grid, the width grip between panes in a row, the Gauges and Values panes' height grips, the table band's
+tag on charts, the channel editor when the folder's `channels.toml` supplies values, the Alignment section's rule line,
+Derive's "Files with this import profile" on a MAT file, Help › Third-party licences, Connect's "nothing is listening"
+error and Save image of a scrolled layout. Screens from a scratch script against the built UI and the fake core
+(`dark-*.png`, `light-*.png`, not kept), with a scan of computed font sizes, radii and monospace use, Tab order and focus
+rings.
+
+### Fixed in this pass
+
+1. **Copy: a MAT or HDF5 file spoke of columns and a header** (`dark-import-mat.png`). The import dialog now says
+   "needs a time array", "Also for files with these arrays", "No arrays match." and "Array in the file: …", and the
+   Events and Time unit tips say array; Derive's "Files with this import profile" says "every file with these arrays"
+   for them (`ImportDialog.svelte`, `DeriveDialog.svelte`; `t_import`).
+2. **Copy: "Left out: 1 values, not 500"** (`dark-import-mat.png`, the `gain` array). Now "1 value" (`ImportDialog.svelte`;
+   `t_import`).
+3. **Feedback: a left-out array's Name, Unit and Type looked editable** (`dark-import-mat.png`): they are disabled, but
+   only Category was dimmed. All four dim alike, as Category did (`ImportDialog.svelte`; `t_import`).
+4. **Copy: "yours win when you set them.Saved in settings…"** (`light-chedit-folder-display.png`): Svelte dropped the
+   space at the end of the `{#if}`. Spaced (`ChannelEditor.svelte`; `t_chshare`).
+5. **Alignment: "Use for new files in this folder" sat centred** in the Alignment section, under left-aligned rows
+   (`light-align-userule.png`; "Stop using for new files" too). It lines up with the section's text
+   (`Alignment.svelte`; `t_alignrule`).
+
+### Checked, no change
+
+- **One pane each** in a row and in a grid (`*-eachrow.png`, `*-eachgrid.png`): even widths, wrapping as the note says,
+  the note's "3 across" one click. The **width grip** shows the accent line on hover, full pane height, with its tip;
+  the **Gauges and Values height grips** take Tab, show the focus ring and step with ↑ ↓, their tips name what they size.
+- **Table band tag** (`*-bandtag*.png`): 11 px in the UI font, outlined in the accent, the table pane outlined while the
+  pointer is on the band; "Pane 2 · rows" and its tip "Select and show that table" are short and plain.
+- **Channel editor from the folder** (`*-chedit-*.png`): "From the folder's channels.toml. Use mine instead" and
+  "Yours, over the folder's. Use the folder's" take Tab and Enter; the scan found no off-token size or radius.
+- **Alignment rule line**: "From the folder's rule for new files" and "From your rule for new files in this folder" read
+  plainly in 11.5 px muted text.
+- **Connect** (`*-connect-nolisten.png`): "Couldn't connect: nothing is listening at 127.0.0.1:9100" in the danger
+  colour, 12 px, above the footer; the dialog stays open with the form as typed.
+- **Save image** of ten panes scrolled halfway: the PNG holds every pane, top to bottom, and the stack stays where it was.
+- **Help › Third-party licences**: sentence case, spelled as the app's other British words (Colour).
+- Contrast: the light theme's warning text (`#a35f00` on `#f7f9fb`, about 4.6:1) and the danger text pass for 11 to
+  12 px text.
+
+### For the owner
+
+1. **Disabled text fields look editable app-wide.** `input.sel` has no disabled style (a disabled `select` gets the
+   browser's 0.7), so the channel editor's Unit label and limits from the folder's `channels.toml` look like fields you
+   can type in (`light-chedit-folder-display.png`). Recommendation: one rule in `style.css`, `input.sel:disabled,
+   textarea.sel:disabled { opacity: 0.6 }`, checked across Settings and dialogs.
+2. **The width grip can't be reached by keyboard** (`tabindex="-1"`), while the height grips take Tab and ↑ ↓.
+   Recommendation: Tab to it, ← → move the share by a step, as the height grips do.
+3. **The import dialog doesn't hold focus**: Tab past Open goes on to the rail behind the scrim. Other dialogs likely
+   do the same. Recommendation: keep Tab inside open dialogs, app-wide, in one place.
+4. **The channel editor's title shows the recorded unit** ("rpm rpm") while the folder's unit (krpm) is in force on
+   tiles and charts. Recommendation: show the unit in force there.
+5. **Save image keeps the selected pane's accent bar** (`light-saved-image.png`, pane 1). Recommendation: leave the
+   selection out of saved images.
+6. **The Explorer row of a second file in a tab** squeezes its name to "g…" while "time channel" and "Make primary"
+   wrap on two lines when selected (`dark-align-folderrule.png`); the Nov 22 fix covered file rows, not this one.
+   Recommendation: the same rule (the method word gives way first, on one line).

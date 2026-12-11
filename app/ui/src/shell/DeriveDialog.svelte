@@ -101,7 +101,7 @@
           <label class="radio"><input type="radio" name="rsc" value="file" checked={derive.scope === 'file'} onchange={() => (derive.scope = 'file')} /><span>This file <small>only</small></span></label>
         {/if}
         {#if /\.(csv|tsv|txt|h5|hdf5|hdf|he5|mat)$/i.test(ui.path) && !editing}
-          <label class="radio"><input type="radio" name="rsc" value="profile" checked={derive.scope === 'profile'} onchange={() => (derive.scope = 'profile')} /><span>Files with this import profile <small>every file with this header</small></span></label>
+          <label class="radio"><input type="radio" name="rsc" value="profile" checked={derive.scope === 'profile'} onchange={() => (derive.scope = 'profile')} /><span>Files with this import profile <small>{ui.path && /\.(csv|tsv|txt)$/i.test(ui.path) ? 'every file with this header' : 'every file with these arrays'}</small></span></label>
         {/if}
         <label class="radio"><input type="radio" name="rsc" value="auto" checked={derive.scope === 'auto'} onchange={() => (derive.scope = 'auto')} /><span>Any file that has these channels <small>like event rules</small></span></label>
       </div>

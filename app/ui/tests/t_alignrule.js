@@ -45,6 +45,8 @@ run(
     await p.selectOption('[data-falign="2"]', 'starts');
     check('another method is no longer the rule', await until(() => !document.querySelector('.align[data-align="2"] [data-rule]')));
     check('"Use for new files in this folder" is offered', (await p.getAttribute('[data-userule]', 'data-userule')) === 'off');
+    const lefts = await p.evaluate(() => { const al = document.querySelector('.align[data-align="2"]'); const r = document.createRange(); const b = al.querySelector('[data-userule]'); r.selectNodeContents(b); return [al.querySelector('.arow').getBoundingClientRect().left, r.getBoundingClientRect().left]; });
+    check('the link lines up with the section\'s text, not centred (audit, Dec 11)', Math.abs(lefts[0] - lefts[1]) <= 1, lefts);
     await p.click('[data-userule]');
     check('it becomes your rule for the folder', await until(async () => true) && JSON.stringify((await settingsLS()).alignRules?.[DIR]) === JSON.stringify({ method: 'starts' }), (await settingsLS()).alignRules);
     check('...and says so: Stop using for new files', (await p.getAttribute('[data-userule]', 'data-userule')) === 'on' && /Stop using/.test(await text('[data-userule]')));

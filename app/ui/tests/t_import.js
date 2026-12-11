@@ -246,6 +246,10 @@ run(
     check('arrays are numbers or skipped, never text', (await p.$$eval('[data-h=a] .imptype option', (o) => o.map((x) => x.value))).join() === 'number,skip');
     check('arrays of another length say they are left out', /Left out: 20 values, not 500/.test(await text('[data-h=short_v]')) && (await p.isDisabled('[data-h=short_v] .imptype')));
     check('the counts', /3 read · 3 left out/.test(await text('.impmain h4:nth-of-type(2)')), await text('.impmain h4:nth-of-type(2)'));
+    // audit, Dec 11: one value, not "1 values"; a left-out array's fields look off as they are; array words, not a CSV's
+    check('one value said in the singular', /Left out: 1 value, not 500/.test(await text('[data-h=gain]')), await text('[data-h=gain]'));
+    check("a left-out array's name, unit and type look disabled", await p.$eval('[data-h=short_v]', (r) => ['.impnm', '.impun', '.imptype'].every((k) => +getComputedStyle(r.querySelector(k)).opacity < 1)));
+    check('the words are arrays, not columns', /needs a time array/.test(await text('.imprate')) && /Also for files with these arrays/.test(await text('#impMore summary')) && /^Array in the file/.test((await p.getAttribute('[data-h=a] .imph', 'data-tip')) ?? (await p.getAttribute('[data-h=a] .imph', 'title')) ?? ''), [await text('.imprate'), await text('#impMore summary')]);
     await p.selectOption('#impTime', 'clock');
     check('a time array: as recorded', await p.isChecked('.imprate input[value=recorded]'));
     check('no dates among the time units', !(await p.$$eval('#impUnit option', (o) => o.map((x) => x.value))).includes('iso'));
@@ -271,6 +275,7 @@ run(
     await p.click('#selBar [data-sel="derive"]');
     await until(() => !!document.querySelector('#deriveDlg'));
     check('Derive… on a MAT file offers its import profile', !!(await p.$('#deriveDlg input[name="rsc"][value="profile"]')));
+    check('...for every file with these arrays, not a header (audit, Dec 11)', /every file with these arrays/.test(await text('#deriveDlg .recscope')), await text('#deriveDlg .recscope'));
     await p.keyboard.press('Escape');
   },
   { files: { '/data/run_a.csv': {}, '/data/run_b.csv': {}, '/data/other.csv': {}, '/data/run_c.csv': {}, '/data/flight.tlm': {} }, launch: null },

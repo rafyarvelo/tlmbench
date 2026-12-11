@@ -43,6 +43,7 @@ run(
     check("the Limits tab shows the folder's, says so and offers yours", (await p.inputValue('#chEditor [data-lim="ah"]')) === '7600' && (await p.isDisabled('#chEditor [data-lim="ah"]')) && !!(await p.$('#chEditor [data-chsrc="folder"] [data-usemine]')));
     await p.click('#chEditor [data-tab="display"]');
     check("unit and decimals are the folder's too", (await p.inputValue('#chEditor [data-d="unit"]')) === 'krpm' && (await p.inputValue('#chEditor [data-d="dec"]')) === '1' && (await p.isDisabled('#chEditor [data-d="unit"]')));
+    check('the two notes under the looks are two sentences, with a space (audit, Dec 11)', /set them\. Saved in settings/.test(await p.$eval('#chEditor [data-chsrc="shared"]', (e) => e.parentElement.textContent)), await p.$eval('#chEditor [data-chsrc="shared"]', (e) => e.parentElement.textContent));
     check("the folder's colour is the default", !!(await p.$('#chEditor [data-sw="3"].on')) && !!(await p.$('#chEditor [data-chsrc="shared"]')));
     await p.click('#chEditor [data-sw="5"]');
     check('your colour wins over it', !!(await p.$('#chEditor [data-sw="5"].on')) && (await settingsLS()).chdisp?.rpm?.color === 5 && !(await p.$('#chEditor [data-chsrc="shared"]')), (await settingsLS()).chdisp);

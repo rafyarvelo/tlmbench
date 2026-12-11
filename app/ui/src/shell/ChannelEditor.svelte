@@ -157,7 +157,7 @@
           </select>
           <label class="chk"><input type="checkbox" data-d="step" checked={!!d.step} onchange={(e) => set({ step: e.currentTarget.checked })} />Steps (flags, modes)</label></div>
       </div>
-      <p class="hint">{#if fLook}<span data-chsrc="shared">Colour and line shared in this folder; yours win when you set them. </span>{/if}Saved in settings for “{info.name}”, in every pane and file.</p>
+      <p class="hint">{#if fLook}<span data-chsrc="shared">Colour and line shared in this folder; yours win when you set them.</span>{' '}{/if}Saved in settings for “{info.name}”, in every pane and file.</p>
     </div>
     <footer><button class="linkbtn" data-dreset onclick={() => setDisplay(info.name, {})}>Reset display</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={closeChannelEditor}>Done</button></footer>
     {/if}
