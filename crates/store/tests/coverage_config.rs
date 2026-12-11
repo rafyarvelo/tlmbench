@@ -432,7 +432,7 @@ fn every_kind_has_its_place_and_a_folder_gives_its_icons_widgets_and_categories(
     );
     put(d.path(), "widgets/lever/widget.svg", "<svg/>");
     put(d.path(), "widgets/empty/other.txt", "x");
-    put(d.path(), "categories.toml", "schema = 1\n[[category]]\nid = \"a\"\nname = \"A\"\ncolor = \"#fff\"\n");
+    put(d.path(), "categories.toml", "schema = 1\n[[category]]\nid = \"a\"\nname = \"A\"\ncolor = \"#ffffff\"\n");
     let got = config::from_folder(d.path());
     assert_eq!(got.icons, vec![Icon { name: "dial".into(), svg: "<svg id=\"dial\"/>".into() }]);
     assert_eq!(got.widgets.iter().map(|w| (w.id.as_str(), w.name.as_str())).collect::<Vec<_>>(), [("lever", "Lever")]);

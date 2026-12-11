@@ -521,6 +521,7 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
         match toml::from_str::<CategoryFile>(&t)
             .map_err(|e| e.to_string())
             .and_then(|f| schema_ok(f.schema, "categories").map(|()| f))
+            .and_then(|f| crate::config_core::categories_ok(&f.categories).map(|()| f))
         {
             Ok(f) => items.push(Item {
                 kind: Kind::Categories,
@@ -555,6 +556,7 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
         match toml::from_str::<ChannelsFile>(&t)
             .map_err(|e| e.to_string())
             .and_then(|f| schema_ok(f.schema, "channels").map(|()| f))
+            .and_then(|f| crate::config_core::channels_ok(&f.channels).map(|()| f))
         {
             Ok(f) => items.push(Item {
                 kind: Kind::Channels,
@@ -1284,5 +1286,35 @@ mod tests {
         // a field it doesn't know is a problem, not a guess
         fs::write(dir.join("channels.toml"), "schema = 1\n[channels.x]\ncolour = 3\n").unwrap();
         assert!(read_folder(&dir).1.iter().any(|p| p.path == "channels.toml" && p.why.contains("unknown field")));
+    }
+
+    /// A folder's colours go into CSS, so only `#rrggbb` or a palette slot reads (security review, Dec 11): anything
+    /// else makes its file a problem, and the app leaves the file out rather than take its entries.
+    #[test]
+    fn a_folders_colours_must_be_rrggbb_or_a_slot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join(".tlmbench");
+        fs::create_dir_all(&dir).unwrap();
+        let bad_css = "red; background-image: url(https://example.invalid/t.png)";
+        fs::write(dir.join("channels.toml"), format!("schema = 1\n[channels.a]\ncolor = {bad_css:?}\n")).unwrap();
+        fs::write(
+            dir.join("categories.toml"),
+            "schema = 1\n[[category]]\nid = \"x\"\nname = \"X\"\ncolor = \"#fff\\\" onmouseover=\\\"alert(1)\"\n",
+        )
+        .unwrap();
+        let problems = read_folder(&dir).1;
+        assert!(problems.iter().any(|p| p.path == "channels.toml" && p.why.contains("isn't #rrggbb")), "{problems:?}");
+        assert!(
+            problems.iter().any(|p| p.path == "categories.toml" && p.why.contains("isn't #rrggbb")),
+            "{problems:?}"
+        );
+        let from = from_tree(&FsTree(&dir));
+        assert!(from.channels.is_empty() && from.categories.is_empty());
+        // a slot out of 1 to 8 too
+        fs::write(dir.join("channels.toml"), "schema = 1\n[channels.a]\ncolor = 9\n").unwrap();
+        assert!(read_folder(&dir).1.iter().any(|p| p.why.contains("slot 9")));
+        // and the good ones still read
+        fs::write(dir.join("channels.toml"), "schema = 1\n[channels.a]\ncolor = \"#A1b2C3\"\n").unwrap();
+        assert_eq!(from_tree(&FsTree(&dir)).channels["a"].color, Some(ChannelColor::Hex("#A1b2C3".into())));
     }
 }

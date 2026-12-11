@@ -818,7 +818,7 @@ unit = "V"
     #[test]
     fn a_folders_tlmbench_reads_from_a_listing_as_the_app_reads_it() {
         let files = json!({
-            "categories.toml": "schema = 1\n[[category]]\nid = \"warn\"\nname = \"Warnings\"\ncolor = \"#f80\"\n",
+            "categories.toml": "schema = 1\n[[category]]\nid = \"warn\"\nname = \"Warnings\"\ncolor = \"#ff8800\"\n",
             "widgets/dial/widget.toml": "schema = 1\nname = \"Dial\"\nkind = \"svg\"\nentry = \"dial.svg\"\n",
             "widgets/dial/dial.svg": "<svg/>",
             "widgets/broken/widget.toml": "schema = 9\nname = \"x\"\nkind = \"svg\"\nentry = \"x.svg\"\n",
@@ -836,6 +836,19 @@ unit = "V"
         let d = c["decoders"].as_array().unwrap();
         assert_eq!(d.len(), 1, "a descriptor that doesn't parse is left out");
         assert_eq!((d[0]["id"].as_str(), d[0]["descriptor"]["files"][0].as_str()), (Some("esc"), Some("*.esc")));
+    }
+
+    /// Browser-only mode has no CSP, so a folder's colours that aren't `#rrggbb` (or a slot) leave their file out here too
+    /// (security review, Dec 11).
+    #[test]
+    fn a_folders_colours_that_arent_rrggbb_are_left_out_in_the_page() {
+        let files = json!({
+            "categories.toml": "schema = 1\n[[category]]\nid = \"x\"\nname = \"X\"\ncolor = \"red; background: url(x)\"\n",
+            "channels.toml": "schema = 1\n[channels.a]\ncolor = \"#fff\\\" onmouseover=\\\"x\"\n",
+        });
+        let c = config_of(&files).unwrap();
+        assert_eq!(c["from"]["categories"].as_array().map(Vec::len), Some(0));
+        assert!(c["from"]["channels"].as_object().is_none_or(|m| m.is_empty()), "{c}");
     }
 
     #[test]

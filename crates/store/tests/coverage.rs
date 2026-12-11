@@ -649,7 +649,7 @@ fn a_folder_read_through_a_tree_gives_categories_widgets_and_icons_and_skips_the
     let tree = Mem(BTreeMap::from([
         (
             "categories.toml",
-            "schema = 1\n[[category]]\nid = \"fault\"\nname = \"Fault\"\ncolor = \"#f00\"\nicon = \"warn\"\n",
+            "schema = 1\n[[category]]\nid = \"fault\"\nname = \"Fault\"\ncolor = \"#ff0000\"\nicon = \"warn\"\n",
         ),
         ("icons/warn.svg", "<svg/>"),
         ("icons/notes.txt", "not an icon"),
@@ -713,7 +713,7 @@ fn a_folder_read_through_a_tree_gives_categories_widgets_and_icons_and_skips_the
     // a categories file of another schema, or damaged, gives none
     let old = Mem(BTreeMap::from([(
         "categories.toml",
-        "schema = 2\n[[category]]\nid = \"a\"\nname = \"A\"\ncolor = \"#fff\"\n",
+        "schema = 2\n[[category]]\nid = \"a\"\nname = \"A\"\ncolor = \"#ffffff\"\n",
     )]));
     assert!(from_tree(&old).categories.is_empty());
     let bad = Mem(BTreeMap::from([("categories.toml", "[[category")]));

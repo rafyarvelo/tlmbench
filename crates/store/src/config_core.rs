@@ -205,6 +205,36 @@ pub(crate) fn schema_ok(n: u32, what: &str) -> std::result::Result<(), String> {
     if n == SCHEMA { Ok(()) } else { Err(format!("{what} schema {n} isn't supported (this version reads {SCHEMA})")) }
 }
 
+/// `#rrggbb`: the only colour text a folder's files may give, since the app puts it in CSS (security review, Dec 11:
+/// `red; background: url(…)` added styles, and a `"` could end the attribute where HTML is built as text).
+pub(crate) fn hex_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A folder's event categories, if every colour is `#rrggbb`.
+pub(crate) fn categories_ok(c: &[Category]) -> std::result::Result<(), String> {
+    match c.iter().find(|c| !hex_color(&c.color)) {
+        Some(bad) => Err(format!("category {:?}: colour {:?} isn't #rrggbb", bad.id, bad.color)),
+        None => Ok(()),
+    }
+}
+
+/// A folder's channel entries, if every colour is a palette slot (1–8) or `#rrggbb`.
+pub(crate) fn channels_ok(c: &BTreeMap<String, ChannelEntry>) -> std::result::Result<(), String> {
+    for (name, e) in c {
+        match &e.color {
+            Some(ChannelColor::Slot(n)) if !(1..=8).contains(n) => {
+                return Err(format!("channel {name:?}: colour slot {n} isn't 1 to 8"));
+            }
+            Some(ChannelColor::Hex(h)) if !hex_color(h) => {
+                return Err(format!("channel {name:?}: colour {h:?} isn't #rrggbb or a slot 1 to 8"));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// The widget in folder `dir` of `t`: its `widget.toml`, entry and icon.
 pub(crate) fn read_widget(t: &dyn Tree, dir: &str) -> std::result::Result<Widget, String> {
     let head = t.text(&join(dir, "widget.toml")).ok_or("widget.toml: not found")?;
@@ -239,6 +269,7 @@ pub fn from_tree(t: &dyn Tree) -> FromFolder {
     let mut out = FromFolder::default();
     if let Some(f) = t.text("categories.toml").and_then(|text| toml::from_str::<CategoryFile>(&text).ok())
         && f.schema == SCHEMA
+        && categories_ok(&f.categories).is_ok()
     {
         out.categories = f.categories;
     }
@@ -250,6 +281,7 @@ pub fn from_tree(t: &dyn Tree) -> FromFolder {
     }
     if let Some(f) = t.text("channels.toml").and_then(|text| toml::from_str::<ChannelsFile>(&text).ok())
         && f.schema == SCHEMA
+        && channels_ok(&f.channels).is_ok()
     {
         out.channels = f.channels;
     }

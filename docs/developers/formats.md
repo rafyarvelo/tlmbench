@@ -103,7 +103,7 @@ is a worked example.
 | Path | What |
 | --- | --- |
 | `checks/*.toml` | rule-and-check sets: `[[check]]` tables (`kind` = `check` or `rule`) |
-| `categories.toml` | event categories, `[[category]]`: `id`, `name`, `color`, `show_on_charts` (default true), `icon` (a name in `icons/`) |
+| `categories.toml` | event categories, `[[category]]`: `id`, `name`, `color` (`"#rrggbb"`), `show_on_charts` (default true), `icon` (a name in `icons/`) |
 | `recipes/*.toml` | derived-channel recipes |
 | `views/*.tlmview.json` | shared layouts |
 | `widgets/<id>/` | a widget: `widget.toml` (manifest) and its SVG or `widget.js` (code; runs only after the trust prompt) |

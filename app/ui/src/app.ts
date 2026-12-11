@@ -1783,7 +1783,7 @@ async function refreshMeasure(): Promise<void> {
           const [ya, yb] = [val(va, ch), val(vb, ch)];
           const info = f.info.channels[ch];
           const full = esc(info.name + (info.unit ? ` (${info.unit})` : ''));
-          return `<tr data-mrow="${ch}"><td data-tip="${full}" data-tip-keep><span class="sw8" style="background:${colorOf(ch)}"></span>${esc(info.name)}</td><td>${fv(ch, ya)}</td><td>${fv(ch, yb)}</td><td>${ya != null && yb != null ? fm(ch, yb - ya) : '—'}</td></tr>`;
+          return `<tr data-mrow="${ch}"><td data-tip="${full}" data-tip-keep><span class="sw8" style="background:${esc(colorOf(ch))}"></span>${esc(info.name)}</td><td>${fv(ch, ya)}</td><td>${fv(ch, yb)}</td><td>${ya != null && yb != null ? fm(ch, yb - ya) : '—'}</td></tr>`;
         })
         .join('')
     : `<tr><td colspan="4" class="mnote">Plot a channel to read values here.</td></tr>`;
