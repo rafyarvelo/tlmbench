@@ -152,8 +152,10 @@ does the system's menu with Reload show (a text field still offers Cut, Copy, Pa
 a layout tab › Pin; its button appears in the top bar. Each chart's y axis shows the unit (Settings › Show units on
 axes turns it off). Result: Pass
 
-**4.13** Settings › Cache: set the size limit to 1 GB; the cache trims to it, keeping the newest file's cache (the
-setting under it). Clear cache empties it. Result: Maybe Fail? After opening wide-10G.bin the cache still showed 551 MB. It looks like it didn't change after opening several files. Note changing the limit did make it say 551 MB of 1.0 GB
+**4.13** Settings › Cache shows the cache's size and its limit. Under the limit there is nothing to trim, so first open
+big files until it shows more than 1 GB (`wide/wide-10G.bin` adds about 550 MB, `big/` more), then set the limit to
+1 GB: the size drops to about 1 GB, keeping the newest file's cache (the setting under it). Then close every file and
+Clear cache: the size drops to almost nothing (an open file keeps its own). Result: Maybe Fail? After opening wide-10G.bin the cache still showed 551 MB. It looks like it didn't change after opening several files. Note changing the limit did make it say 551 MB of 1.0 GB
 
 ## 5. Channels, events, checks
 
