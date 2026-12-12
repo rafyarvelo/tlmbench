@@ -386,4 +386,63 @@ mod tests {
         let bad = ImportProfile { prefix: Some(PrefixRule::Pattern { pattern: "(".into() }), ..Default::default() };
         assert!(bad.validate().is_err());
     }
+
+    #[test]
+    fn two_empty_headers_share_nothing() {
+        assert_eq!(header_overlap(&[], &[]), 0.0);
+        assert_eq!(header_overlap(&["a".to_owned()], &[]), 0.0);
+    }
+
+    /// A profile that can't be written says which file, and a folder of profiles with a file that is not one (or a
+    /// directory named like one) lists the rest.
+    #[test]
+    fn a_profile_that_cannot_be_written_names_its_file_and_list_skips_what_is_not_a_profile() {
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let tmp = tempfile::tempdir().unwrap();
+        let header = n(&["t", "a"]);
+        let p = ImportProfile { rate: RateChoice::Samples, ..Default::default() };
+        // the temp file's own name is taken by a folder
+        let dir = tmp.path().join("profiles");
+        std::fs::create_dir_all(dir.join(format!("{}.tmp", header_key(&header)))).unwrap();
+        let e = save(tmp.path(), &header, &p).unwrap_err();
+        assert!(
+            matches!(&e, crate::error::Error::Io { path, .. } if path.ends_with(format!("{}.tmp", header_key(&header)))),
+            "{e}"
+        );
+        assert!(list(tmp.path()).is_empty());
+
+        // a second root: one good profile among a damaged file, a directory called .json, and a text file
+        let root = tempfile::tempdir().unwrap();
+        save(root.path(), &header, &p).unwrap();
+        let dir = root.path().join("profiles");
+        std::fs::write(dir.join("damaged.json"), "{ not json").unwrap();
+        std::fs::create_dir(dir.join("folder.json")).unwrap();
+        std::fs::write(dir.join("notes.txt"), "x").unwrap();
+        let got = list(root.path());
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].header.clone(), got[0].profile.clone()), (header, p));
+        assert!(list(&root.path().join("nothing here")).is_empty(), "no folder of profiles at all");
+    }
+
+    /// The closest near profile wins, whichever order they are found in (a nearer one replaces a farther one; of equals
+    /// the first found stays), and one below 60% is not offered.
+    #[test]
+    fn the_nearest_of_several_near_profiles_is_offered() {
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let tmp = tempfile::tempdir().unwrap();
+        let named = |s: &str| ImportProfile { name: Some(s.into()), ..Default::default() };
+        let want = n(&["a", "b", "c", "d", "e"]);
+        // shares 3 of 5 (found first: its header sorts first), 4 of 5 and 2 of 5
+        save(tmp.path(), &n(&["a", "a1", "b", "c", "y"]), &named("three")).unwrap();
+        save(tmp.path(), &n(&["a", "b", "c", "d", "x"]), &named("four")).unwrap();
+        save(tmp.path(), &n(&["a", "b", "p", "q", "r"]), &named("two")).unwrap();
+        let found = find(tmp.path(), &want);
+        let (share, near) = found.near.unwrap();
+        assert_eq!((found.exact, share, near.profile.name.as_deref()), (None, 0.8, Some("four")));
+        // another with the same share, found before it: the first found stays
+        save(tmp.path(), &n(&["a", "b", "c", "d", "w"]), &named("also four")).unwrap();
+        let (share, near) = find(tmp.path(), &want).near.unwrap();
+        assert_eq!((share, near.profile.name.as_deref()), (0.8, Some("also four")));
+        assert_eq!(find(tmp.path(), &n(&["a", "x1", "x2", "x3", "x4"])).near, None, "1 of 5 is below the line");
+    }
 }

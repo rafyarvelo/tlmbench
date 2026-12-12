@@ -512,4 +512,365 @@ pub(crate) mod tests {
         huge[at..at + 8].copy_from_slice(&[0xff, 0xff, 0xff, 0x7f, 0xff, 0xff, 0xff, 0x7f]);
         assert!(read_mat5(&huge).is_err());
     }
+
+    // ---- a MAT writer for every shape a file can take (either byte order, any class), for the refusals ----
+
+    /// An element in the given byte order: type, size, data padded to 8 bytes.
+    fn el_in(big: bool, t: u32, d: &[u8]) -> Vec<u8> {
+        let w = |x: u32| if big { x.to_be_bytes() } else { x.to_le_bytes() };
+        let mut e = w(t).to_vec();
+        e.extend(w(d.len() as u32));
+        e.extend(d);
+        e.resize(8 + d.len().div_ceil(8) * 8, 0);
+        e
+    }
+
+    /// Values as the element type `t` stores them.
+    fn enc(t: u32, big: bool, v: &[f64]) -> Vec<u8> {
+        macro_rules! to {
+            ($ty:ty) => {
+                v.iter()
+                    .flat_map(
+                        |&x| if big { (x as $ty).to_be_bytes().to_vec() } else { (x as $ty).to_le_bytes().to_vec() },
+                    )
+                    .collect()
+            };
+        }
+        match t {
+            MI_INT8 => to!(i8),
+            MI_UINT8 => to!(u8),
+            MI_INT16 => to!(i16),
+            MI_UINT16 => to!(u16),
+            MI_INT32 => to!(i32),
+            MI_UINT32 => to!(u32),
+            MI_SINGLE => to!(f32),
+            MI_DOUBLE => to!(f64),
+            MI_INT64 => to!(i64),
+            MI_UINT64 => to!(u64),
+            _ => panic!("no such numeric type"),
+        }
+    }
+
+    /// The file's first 128 bytes.
+    fn header(big: bool) -> Vec<u8> {
+        let mut out = b"MATLAB 5.0 MAT-file, Platform: test".to_vec();
+        out.resize(124, b' ');
+        out.extend([1, 0]);
+        out.extend(if big { b"MI" } else { b"IM" });
+        out
+    }
+
+    /// An miMATRIX of `class` with its flags, dimensions and name, then `rest` (data elements, already encoded).
+    fn matrix_in(big: bool, class: u8, complex: bool, dims: &[i32], name: &str, rest: &[u8]) -> Vec<u8> {
+        let w = |x: u32| if big { x.to_be_bytes() } else { x.to_le_bytes() };
+        let flags = class as u32 | if complex { 0x800 } else { 0 };
+        let mut m = el_in(big, MI_UINT32, &[w(flags), w(0)].concat());
+        m.extend(el_in(big, MI_INT32, &dims.iter().flat_map(|&d| w(d as u32)).collect::<Vec<_>>()));
+        m.extend(el_in(big, MI_INT8, name.as_bytes()));
+        m.extend(rest);
+        el_in(big, MI_MATRIX, &m)
+    }
+
+    fn file_of(big: bool, elements: &[Vec<u8>]) -> Vec<u8> {
+        let mut out = header(big);
+        elements.iter().for_each(|e| out.extend(e));
+        out
+    }
+
+    fn doubles(v: &[f64]) -> Vec<u8> {
+        el_in(false, MI_DOUBLE, &enc(MI_DOUBLE, false, v))
+    }
+
+    #[test]
+    fn every_numeric_element_type_reads_in_either_byte_order() {
+        let types =
+            [MI_INT8, MI_UINT8, MI_INT16, MI_UINT16, MI_INT32, MI_UINT32, MI_SINGLE, MI_DOUBLE, MI_INT64, MI_UINT64];
+        for big in [false, true] {
+            for t in types {
+                let data = el_in(big, t, &enc(t, big, &[1.0, 2.0, 100.0]));
+                let bytes = file_of(big, &[matrix_in(big, 6, false, &[1, 3], "v", &data)]);
+                let (vars, skipped) = read_mat5(&bytes).unwrap();
+                assert!(skipped.is_empty());
+                let want = Var { name: "v".into(), rows: 1, cols: 3, values: vec![1.0, 2.0, 100.0] };
+                assert_eq!(vars, [want], "element type {t}, big-endian {big}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_files_shapes_that_are_not_channels_are_left_out_with_why() {
+        let none: &[u8] = &[];
+        let four = doubles(&[1.0, 2.0, 3.0, 4.0]);
+        let (vars, skipped) = read_mat5(&file_of(
+            false,
+            &[
+                matrix_in(false, 1, false, &[1, 1], "cells", none),
+                matrix_in(false, 4, false, &[1, 3], "label", none),
+                matrix_in(false, 5, false, &[3, 3], "sp", none),
+                matrix_in(false, 3, false, &[1, 1], "obj", none),
+                matrix_in(false, 1, false, &[1, 1], "", none),
+                matrix_in(false, 6, true, &[1, 4], "z", &four),
+                matrix_in(false, 6, false, &[1, 2, 2], "cube", &four),
+                matrix_in(false, 2, false, &[1, 2], "many", none),
+                matrix_in(false, 6, false, &[1, 4], "ok", &four),
+            ],
+        ))
+        .unwrap();
+        assert_eq!(
+            skipped,
+            [
+                "cells (a cell array)",
+                "label (text)",
+                "sp (a sparse array)",
+                "obj (not numbers)",
+                "z (complex numbers)",
+                "cube (3 dimensions)",
+                "many (an array of structs)"
+            ],
+            "an unnamed variable is left out without a word"
+        );
+        assert_eq!(vars.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["ok"]);
+    }
+
+    #[test]
+    fn a_matrix_whose_values_do_not_fill_its_dimensions_is_an_error() {
+        let e = read_mat5(&file_of(false, &[matrix_in(false, 6, false, &[1, 3], "short", &doubles(&[1.0, 2.0]))]))
+            .unwrap_err();
+        assert_eq!(e, "short: 2 values for 1×3");
+        // a type that is not numbers where the values belong
+        let text = el_in(false, 16, b"abc");
+        let e = read_mat5(&file_of(false, &[matrix_in(false, 6, false, &[1, 3], "x", &text)])).unwrap_err();
+        assert_eq!(e, "an element of type 16 where numbers belong");
+        // a negative dimension reads as none: an empty variable, not a panic
+        let (vars, _) =
+            read_mat5(&file_of(false, &[matrix_in(false, 6, false, &[-4, 3], "neg", &doubles(&[]))])).unwrap();
+        assert_eq!((vars[0].rows, vars[0].cols, vars[0].values.len()), (0, 3, 0));
+    }
+
+    #[test]
+    fn a_file_cut_short_inside_an_element_says_so_at_each_place_it_can_be_cut() {
+        let cut = "the file is cut short";
+        // the matrix has no elements at all; an element whose size word, or its data, is missing; a small element
+        // (type and size in one word) without its data
+        let small = (MI_INT8 | 4 << 16).to_le_bytes().to_vec();
+        let no_size = 6u32.to_le_bytes().to_vec();
+        let no_data = [6u32.to_le_bytes(), 100u32.to_le_bytes()].concat();
+        for payload in [Vec::new(), small, no_size, no_data] {
+            let e = read_mat5(&file_of(false, &[el_in(false, MI_MATRIX, &payload)])).unwrap_err();
+            assert_eq!(e, cut, "{payload:?}");
+        }
+        // flags shorter than a word
+        let flags = el_in(false, MI_UINT32, &[1, 2]);
+        let e = read_mat5(&file_of(false, &[el_in(false, MI_MATRIX, &flags)])).unwrap_err();
+        assert_eq!(e, "an array's flags are cut short");
+        // a struct with nothing after its name
+        let e = read_mat5(&file_of(false, &[matrix_in(false, 2, false, &[1, 1], "s", &[])])).unwrap_err();
+        assert_eq!(e, cut);
+    }
+
+    #[test]
+    fn a_compressed_variable_that_does_not_unpack_or_is_empty_is_an_error_and_other_elements_are_passed_over() {
+        let z = |bytes: &[u8]| {
+            let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+            std::io::Write::write_all(&mut z, bytes).unwrap();
+            z.finish().unwrap()
+        };
+        // a compressed element's size is not padded
+        let packed = |data: &[u8]| {
+            [MI_COMPRESSED.to_le_bytes(), (data.len() as u32).to_le_bytes()]
+                .concat()
+                .into_iter()
+                .chain(data.iter().copied())
+                .collect::<Vec<u8>>()
+        };
+        let e = read_mat5(&file_of(false, &[packed(b"not zlib at all")])).unwrap_err();
+        assert!(e.starts_with("a compressed variable doesn't unpack: "), "{e}");
+        assert_eq!(read_mat5(&file_of(false, &[packed(&z(b""))])).unwrap_err(), "the file is cut short");
+        // a compressed matrix that is itself cut short fails as an uncompressed one does
+        let broken = el_in(false, MI_MATRIX, &[]);
+        assert_eq!(read_mat5(&file_of(false, &[packed(&z(&broken))])).unwrap_err(), "the file is cut short");
+        // a compressed element that isn't a matrix, and top-level elements of other types, are passed over
+        let good = matrix_in(false, 6, false, &[1, 1], "g", &doubles(&[5.0]));
+        let others = [packed(&z(&el_in(false, MI_INT8, b"hello"))), el_in(false, MI_INT8, b"x"), good];
+        let (vars, skipped) = read_mat5(&file_of(false, &others)).unwrap();
+        assert!(skipped.is_empty());
+        assert_eq!(vars.iter().map(|v| (v.name.as_str(), v.values[0])).collect::<Vec<_>>(), [("g", 5.0)]);
+    }
+
+    /// A struct of structs, a field that is text, one that isn't a matrix, and one that is cut short.
+    #[test]
+    fn a_struct_reads_nested_fields_and_lists_what_it_cannot_read() {
+        let field_names = |names: &[&str]| {
+            let mut out = el_in(false, MI_INT32, &4i32.to_le_bytes());
+            let mut packed = Vec::new();
+            for n in names {
+                let mut b = n.as_bytes().to_vec();
+                b.resize(4, 0);
+                packed.extend(b);
+            }
+            out.extend(el_in(false, MI_INT8, &packed));
+            out
+        };
+        let leaf = |v: f64| matrix_in(false, 6, false, &[1, 1], "", &doubles(&[v]));
+        let inner = {
+            let mut rest = field_names(&["x"]);
+            rest.extend(leaf(7.0));
+            matrix_in(false, 2, false, &[1, 1], "", &rest)
+        };
+        let mut rest = field_names(&["in", "txt", "raw", "n"]);
+        rest.extend(inner);
+        rest.extend(matrix_in(false, 4, false, &[1, 2], "", &[]));
+        rest.extend(el_in(false, MI_INT8, b"not a matrix"));
+        rest.extend(leaf(1.0));
+        let (vars, skipped) = read_mat5(&file_of(false, &[matrix_in(false, 2, false, &[1, 1], "s", &rest)])).unwrap();
+        let got: Vec<_> = vars.iter().map(|v| (v.name.as_str(), v.values[0])).collect();
+        assert_eq!(got, [("s.in.x", 7.0), ("s.n", 1.0)]);
+        assert_eq!(skipped, ["s.txt (text)"]);
+        // a field that is cut short is the file's error
+        let mut rest = field_names(&["a"]);
+        rest.extend(el_in(false, MI_MATRIX, &[]));
+        let e = read_mat5(&file_of(false, &[matrix_in(false, 2, false, &[1, 1], "s", &rest)])).unwrap_err();
+        assert_eq!(e, "the file is cut short");
+    }
+
+    #[test]
+    fn matrix_variables_split_into_columns_and_the_ones_that_are_not_channels_are_listed() {
+        let var = |name: &str, rows: usize, cols: usize| Var {
+            name: name.into(),
+            rows,
+            cols,
+            values: vec![1.0; rows * cols],
+        };
+        let mut skipped = vec!["earlier".to_owned()];
+        let got = columns_of(
+            vec![
+                var("wide", 3, 5),
+                var("square", 4, 4),
+                var("many", 100, MAX_COLUMNS + 1),
+                var("Speed [m/s]", 4, 2),
+                var("v", 1, 4),
+            ],
+            &mut skipped,
+        );
+        assert_eq!(skipped, ["earlier", "wide (a 3×5 matrix)", "square (a 4×4 matrix)", "many (a 100×65 matrix)"]);
+        let arrays: Vec<(&str, Option<&str>, usize)> =
+            got.iter().map(|(a, _)| (a.name.as_str(), a.unit.as_deref(), a.len)).collect();
+        assert_eq!(arrays, [("Speed_1", Some("m/s"), 4), ("Speed_2", Some("m/s"), 4), ("v", None, 4)]);
+    }
+
+    #[test]
+    fn a_profile_names_the_time_in_its_unit_and_chooses_the_rate_and_what_is_left_out() {
+        use crate::profile::{ColumnChoice, ColumnKind, ImportProfile, RateChoice, TimeChoice};
+        let arr = |n: &str, u: Option<&str>, len: usize| Array { name: n.into(), unit: u.map(Into::into), len };
+        let arrays = [
+            arr("clock", None, 10),
+            arr("a", None, 10),
+            arr("t_ms", None, 20),
+            arr("b", None, 20),
+            arr("c", Some("us"), 20),
+            arr("k", None, 1),
+        ];
+        let named = |name: &str, unit: Option<&str>| ImportProfile {
+            time: TimeChoice::Column { name: name.into(), unit: unit.map(Into::into) },
+            ..Default::default()
+        };
+        // the default: the arrays of the most common length, the time found by its name
+        let plain = pick_with(&arrays, None);
+        assert_eq!((plain.len, plain.time), (20, Some((2, 1_000_000))));
+        assert_eq!(plain.channels, [2, 3, 4]);
+
+        // by the profile's unit (in any case), the array's own, its name's, else seconds
+        let by = |p: &ImportProfile| pick_with(&arrays, Some(p));
+        assert_eq!(by(&named("clock", Some("MS"))).time, Some((0, 1_000_000)));
+        assert_eq!(by(&named("c", None)).time, Some((4, 1_000)), "the array's unit");
+        assert_eq!(by(&named("t_ms", None)).time, Some((2, 1_000_000)), "the name's suffix");
+        let clock = by(&named("clock", None));
+        assert_eq!(clock.time, Some((0, 1_000_000_000)), "seconds");
+        // its length is the recording's, and the other lengths are listed
+        assert_eq!((clock.len, clock.channels.clone()), (10, vec![0, 1]));
+        assert_eq!(
+            clock.skipped,
+            ["t_ms (20 values, not 10)", "b (20 values, not 10)", "c (20 values, not 10)", "k (1 values, not 10)"]
+        );
+        assert_eq!(by(&named("nope", None)), plain, "a name the file doesn't have changes nothing");
+
+        // the rate
+        let rate = |r| by(&ImportProfile { rate: r, ..Default::default() });
+        assert_eq!(rate(RateChoice::Samples).time, None);
+        assert_eq!(rate(RateChoice::AsRecorded).time, plain.time);
+        let resample = rate(RateChoice::Resample { hz: 50.0 });
+        assert_eq!((resample.time, resample.resample), (plain.time, Some(50.0)));
+        let assume = rate(RateChoice::Assume { hz: 20.0 });
+        assert_eq!((assume.time, assume.rate), (None, Some(20.0)));
+        assert_eq!(by(&ImportProfile { time: TimeChoice::None, ..Default::default() }).time, None);
+
+        // arrays left out, and the time kept only as the timeline
+        let skip = ColumnChoice { source: "b".into(), kind: Some(ColumnKind::Skip), ..Default::default() };
+        let p = ImportProfile { columns: vec![skip], time_only: true, ..Default::default() };
+        assert_eq!(by(&p).channels, [4], "b skipped, the time t_ms not a channel");
+        assert_eq!(by(&p).time, plain.time);
+    }
+
+    #[test]
+    fn the_inspection_of_arrays_lists_each_with_its_length_the_time_and_the_recorded_rate() {
+        let arr = |n: &str, u: Option<&str>, len: usize| Array { name: n.into(), unit: u.map(Into::into), len };
+        let arrays = [arr("time_ms", None, 5), arr("rpm", Some("1/min"), 5), arr("gain", None, 1)];
+        let head = vec![vec![0.0, 10.0, 20.0, 30.0, 40.0], vec![100.0, 110.5], vec![3.0]];
+        let i = inspect(&arrays, &head, "MAT");
+        assert_eq!((i.time, i.time_unit, i.rows, i.rows_exact, i.format), (Some(0), Some("ms"), 5, true, Some("MAT")));
+        assert_eq!(i.rate_hz, Some(100.0), "a 10 ms step");
+        let columns: Vec<_> = i.columns.iter().map(|c| (c.source.as_str(), c.kind, c.len, c.unit.as_deref())).collect();
+        assert_eq!(
+            columns,
+            [
+                ("time_ms", "time", Some(5), None),
+                ("rpm", "number", Some(5), Some("1/min")),
+                ("gain", "number", Some(1), None)
+            ]
+        );
+        // the rows of the longest head, a shorter one's missing values empty
+        assert_eq!((i.preview.len(), i.preview[0].clone()), (5, ["0", "100", "3"].map(String::from).to_vec()));
+        assert_eq!(i.preview[1], ["10", "110.5", ""]);
+        assert_eq!(i.preview[4], ["40", "", ""]);
+        let names: Vec<String> = arrays.iter().map(|a| a.name.clone()).collect();
+        assert_eq!(i.header_key, crate::profile::header_key(&names));
+
+        // every unit of the time, named
+        for (name, unit) in [("t", "s"), ("t_us", "us"), ("t_ns", "ns"), ("t_ms", "ms")] {
+            let got = inspect(&[arr(name, None, 2)], &[vec![0.0, 1.0]], "HDF5");
+            assert_eq!(got.time_unit, Some(unit), "{name}");
+        }
+        // one time value has no step, and no time no rate or unit
+        assert_eq!(inspect(&[arr("t", None, 1)], &[vec![0.0]], "HDF5").rate_hz, None);
+        let none = inspect(&[arr("x", None, 2)], &[vec![1.0, 2.0]], "HDF5");
+        assert_eq!((none.time, none.time_unit, none.rate_hz), (None, None, None));
+    }
+
+    /// A matrix or struct cut anywhere inside is the file's error ("cut short"), never a panic or a half-read variable.
+    #[test]
+    fn a_variable_cut_at_any_element_boundary_is_refused() {
+        let leaf = |n: &str| matrix_in(false, 6, false, &[1, 2], n, &doubles(&[1.0, 2.0]));
+        let strukt = {
+            let mut rest = el_in(false, MI_INT32, &4i32.to_le_bytes());
+            rest.extend(el_in(false, MI_INT8, b"a\0\0\0"));
+            rest.extend(leaf(""));
+            matrix_in(false, 2, false, &[1, 1], "s", &rest)
+        };
+        for whole in [leaf("v"), strukt] {
+            // the element's own payload, cut at each 8-byte boundary short of the whole
+            let payload = &whole[8..];
+            let mut refused = 0;
+            for cut in (0..payload.len()).step_by(8) {
+                let bytes = file_of(false, &[el_in(false, MI_MATRIX, &payload[..cut])]);
+                match read_mat5(&bytes) {
+                    Err(e) => {
+                        assert_eq!(e, "the file is cut short", "cut at {cut}");
+                        refused += 1;
+                    }
+                    Ok((vars, _)) => assert!(vars.is_empty(), "cut at {cut} read {vars:?}"),
+                }
+            }
+            assert!(refused >= 3, "{refused} cuts refused");
+        }
+    }
 }

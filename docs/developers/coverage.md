@@ -56,6 +56,8 @@ The tests that start their own browser (the browser-only, viewer and real-core t
 | Nov 29, `7150672` (measured again before the next pass) | 83.0% (core 95.0%, expr 96.1%, plugin 81.4%, cli 79.9%, app 27.5%, tools 0%) | |
 | Nov 29, `f3265ab` (R6c.3, core, expr, plugin, cli; Sonnet; bugs fixed by Opus) | 85.3% (expr 99.3%, live 99.3%, store 98.8%, core 98.7%, export 97.6%, decode 97.4%, cli 96.7%, plugin 88.7%, app 27.5%, tools 0%) | |
 | Nov 29, `89f821a` (R6c.3, tools/gen; Sonnet) | 87.3% (tools/gen: main 97.4%, stream 98.8%; the rest as above) | |
+| Dec 11, `4997227` (measured again: rc.5–rc.7's new code had never been) | 87.2% (decode/hdf.rs 84.4%, arrays.rs 88.5%, profile.rs 99.5%; live/raw.rs 95.3%, replay.rs 96.0%; store/config.rs 95.8%, config_core.rs 88.9%) | |
+| Dec 12, the pass on that code (Sonnet; reviewed by Opus) | 87.95% (arrays.rs 99.85%, hdf.rs 93.6% before the MAT v7.3 fix, profile.rs 100%, raw.rs 97.7%, config.rs 98.7%, config_core.rs 94.4%). It found the import dialog refusing MAT v7.3 files (fixed with its test, Dec 12) | |
 
 ## What is measured
 
@@ -69,9 +71,13 @@ pages, several pages to a chunk; page headers written by hand; files cut or bit-
 ## What stays uncovered, and why
 
 Only these may stay unreached; each is a range with its reason. Anything not listed is a gap to close. The line
-numbers here and below are as measured (the last run is `89f821a`, Nov 29). rc.6 has moved them (`crates/live` records
-raw through `raw.rs`; `crates/decode` reads HDF5 and MAT in `hdf.rs` and `arrays.rs`; the store reads `channels.toml` and
-`alignment.toml`), and none of that new code has been measured yet: the next run lists the ranges again.
+numbers here and below are as measured: Nov 29 (`89f821a`) for the older rows, Dec 12 for `hdf.rs`, `arrays.rs`,
+`raw.rs` and the store's config (the rows marked Dec 12). Older rows' numbers may have moved since; the next run lists them
+again.
+
+**Measure from an empty `target/llvm-cov-target`** (Dec 12): `cargo llvm-cov report` reads every test binary in that
+folder, and one left from an earlier build (another session's, or a build of one package) counts a file twice: on Dec 12
+`hdf.rs` (748 lines) read as 1,025 lines at 64%. Delete the folder first, or the figures are wrong.
 
 | File | Lines | Why |
 | --- | --- | --- |
@@ -90,6 +96,15 @@ raw through `raw.rs`; `crates/decode` reads HDF5 and MAT in `hdf.rs` and `arrays
 | `crates/live/src/tail.rs` | 37, 85, 116 | `metadata()`, `identity()` and `seek()` on a file just opened or read failing: OS errors. 173: the `unreachable!` of `Parser::Unknown` after it was replaced. 637, 652, 736, 778, 800: tests' own timeout assertions and the root-user early return of the permission test. |
 | `crates/live/src/packets.rs` | 184, 189 | A framed packet whose id is in no plan (the plans and the framing's known ids come from the same descriptor), and a stream with no rings at all; both guard an invariant. |
 | `crates/live/src/replay.rs` | 163 | A test's `panic!` for the wrong endpoint kind. |
+| `crates/decode/src/hdf.rs` | 25, 36, 40, 61, 80, 128-129, 142, 147, 155, 246-265 (Dec 12) | The HDF5 library or the OS failing on a file just opened, listed or written (`member_names()` on an open group, `dataset` for a path just listed, the cache writers); 260's length check can't fail, since each array's length comes from the shape it is read with. |
+| `crates/decode/src/arrays.rs` | 110, 272, 329 (Dec 12) | `head.get(i)?` when the preview is shorter than the arrays (the caller sizes both alike), and two defensive arms after a refusal of the same input. |
+| `crates/live/src/raw.rs` | 85, 312, 342, 351-352, 363, 429 (Dec 12) | `.held` failing to open in a fresh folder, the OS refusing a thread, `sync_data` or a write failing (disk). |
+| `crates/live/src/raw.rs` | 296-300 (Dec 12) | The serial arm: needs a pty (the Linux CI test makes one). |
+| `crates/live/src/raw.rs` | 384, 638 (Dec 12) | Unreachable by construction: the packet decoder's no-op part boundary (only fixed-width streams have parts), and `grown()`'s else (`wait` is false only when fresh or done). |
+| `crates/live/src/raw.rs` | 445 (Dec 12) | `write_decoder` failing for a later part: a reconnecting fixed-width source doesn't pass a descriptor copy there (to read again next run; a test makes the source fail but the line stays unreached). |
+| `crates/live/src/raw.rs` | 965-998, 1042, and the tests' own failure closures (Dec 12) | The `Ticks` test plugin's own error branches and the plugin lock; a test's timeout or failure message, run only when it fails. |
+| `crates/store/src/config.rs` | 799, 1041-1042, 1144, 1156, 1237 (Dec 12) | A path with no parent (callers never pass one), re-reading a file just read failing, `from_toml` on bytes that already round-tripped, the root-only return of the permission test. |
+| `crates/store/src/config_core.rs` | 297 (Dec 12) | `out.icons.push`: an existing test reads icons from a folder, yet the line read as unreached; to check on the next clean run. |
 
 ## Left to do in `decode` (R6c.3's first crate)
 

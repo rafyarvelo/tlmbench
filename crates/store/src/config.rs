@@ -1201,6 +1201,24 @@ mod tests {
         );
     }
 
+    /// A layout written over a shared view keeps the view's files and `by`; when either side isn't a JSON object
+    /// (or isn't JSON), the new bytes stand as they are.
+    #[test]
+    fn a_layout_written_over_a_view_keeps_its_extras_only_between_objects() {
+        let parse = |b: &[u8]| serde_json::from_slice::<serde_json::Value>(b).unwrap();
+        let old = br#"{"name":"Old","files":["a.csv"],"by":"sam"}"#;
+        let kept = parse(&keep_view_extras(br#"{"name":"New","by":"kim"}"#, old));
+        assert_eq!(kept["files"], serde_json::json!(["a.csv"]), "the files the view had");
+        assert_eq!((kept["name"].as_str(), kept["by"].as_str()), (Some("New"), Some("kim")), "its own `by` wins");
+        assert_eq!(
+            parse(&keep_view_extras(b"[1, 2]", old)),
+            serde_json::json!([1, 2]),
+            "a layout that isn't an object"
+        );
+        assert_eq!(parse(&keep_view_extras(br#"{"name":"New"}"#, b"[3]")), serde_json::json!({"name": "New"}));
+        assert_eq!(keep_view_extras(b"{ not json", old), b"{ not json", "unreadable text stays as it is");
+    }
+
     /// A folder this user can't write is not writable, without anything written to find out (sheet A6).
     #[cfg(unix)]
     #[test]

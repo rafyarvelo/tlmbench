@@ -1134,4 +1134,448 @@ fields = [
         }
         drop(keep);
     }
+
+    // ---------- the capture's edges: stale folders, files that can't be written, layouts, rows, and decoders that fail ----------
+
+    use std::collections::VecDeque;
+
+    use tlmbench_decode::plugin::PluginChannel as Chan;
+
+    /// A recording's raw file as the capture would leave it: `parts` (path, where each starts) and what is on disk.
+    fn raw_at(file: &Path, parts: Vec<(PathBuf, u64)>, written: u64, done: bool) -> Raw {
+        Raw {
+            file: file.to_owned(),
+            parts: std::sync::Mutex::new(parts),
+            cuts: Default::default(),
+            cap: 0,
+            high: AtomicU64::new(0),
+            bytes_in: AtomicU64::new(0),
+            dropped: AtomicU64::new(0),
+            written: AtomicU64::new(written),
+            ingest_ended: AtomicBool::new(true),
+            done: AtomicBool::new(done),
+        }
+    }
+
+    fn ring_with<'a>(c: &'a Counters, p: &'a Parts, rs: usize) -> (Ring<'a>, rtrb::Consumer<u8>) {
+        let (producer, consumer) = rtrb::RingBuffer::<u8>::new(1 << 12);
+        (Ring { producer, rs, cap: 1 << 12, pushed: 0, counters: c, parts: p, block: false }, consumer)
+    }
+
+    fn drain(c: &mut rtrb::Consumer<u8>) -> Vec<u8> {
+        let n = c.slots();
+        let chunk = c.read_chunk(n).unwrap();
+        let (a, b) = chunk.as_slices();
+        let v = [a, b].concat();
+        chunk.commit_all();
+        v
+    }
+
+    #[test]
+    fn a_scratch_folder_left_by_an_earlier_process_is_replaced_and_one_that_cannot_be_is_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        // every name this process might take next holds something left behind
+        let stale = |k: u32| tmp.path().join(format!("raw-{}-{k}", std::process::id()));
+        for k in 1..=300 {
+            std::fs::create_dir_all(stale(k)).unwrap();
+            std::fs::write(stale(k).join("left.tlm"), b"old").unwrap();
+        }
+        let scratch = Scratch::create(Some(tmp.path())).unwrap();
+        assert!((1..=300).any(|k| stale(k) == scratch.dir()), "{:?}", scratch.dir());
+        assert!(scratch.dir().join(".held").is_file());
+        assert!(!scratch.dir().join("left.tlm").exists(), "what the earlier process left is gone");
+        let dir = scratch.dir().to_owned();
+        drop(scratch);
+        assert!(!dir.exists(), "removed with the last holder");
+
+        // a root that is not a folder can't hold one
+        let file = tmp.path().join("file");
+        std::fs::write(&file, b"x").unwrap();
+        assert!(Scratch::create(Some(&file)).is_err());
+        // and a name taken by something that can't be removed as a folder is the error too
+        let taken = tempfile::tempdir().unwrap();
+        for k in 1..=300 {
+            std::fs::write(taken.path().join(format!("raw-{}-{k}", std::process::id())), b"x").unwrap();
+        }
+        assert!(Scratch::create(Some(taken.path())).is_err());
+    }
+
+    #[test]
+    fn a_descriptor_copy_that_cannot_be_written_is_an_error() {
+        let d = beacon();
+        let tmp = tempfile::tempdir().unwrap();
+        // `.tlmbench` is a file: no folder for the decoders
+        std::fs::write(tmp.path().join(".tlmbench"), b"x").unwrap();
+        assert!(write_decoder(tmp.path(), &d, "source-1.bcn").is_err());
+        // the copy's own name is a folder
+        let other = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(other.path().join(".tlmbench").join("decoders").join("source-1.toml")).unwrap();
+        assert!(write_decoder(other.path(), &d, "source-1.bcn").is_err());
+        // and written, it names that file alone, with a header only a file's stream has
+        let ok = tempfile::tempdir().unwrap();
+        let path = write_decoder(ok.path(), &crate::tests_support::desc(), "source-2.bin").unwrap();
+        assert_eq!(path, ok.path().join(".tlmbench").join("decoders").join("source-2.toml"));
+        let back = Descriptor::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!((back.files, back.header_size), (vec!["source-2.bin".to_owned()], 0));
+    }
+
+    #[test]
+    fn a_plugins_rows_are_laid_out_as_its_schema_says_timed_or_not() {
+        let chans = || {
+            vec![
+                Chan { name: "time".into(), unit: None, dtype: DType::F32 },
+                Chan { name: "n".into(), unit: Some("m".into()), dtype: DType::I16 },
+            ]
+        };
+        let d = plugin_layout("p", &PluginSchema { channels: chans(), timed: true });
+        let fields: Vec<_> = d.fields.iter().map(|f| (f.name.as_str(), f.offset, f.unit.as_deref())).collect();
+        assert_eq!(fields, [("time_ns", 0, None), ("time", 8, None), ("n", 12, Some("m"))], "the time named apart");
+        assert_eq!(d.record_size, 14);
+        assert!(
+            matches!(&d.time, TimeSpec::Field { field, unit: TimeUnit::Ns, .. } if field == "time_ns"),
+            "{:?}",
+            d.time
+        );
+
+        let d = plugin_layout("p", &PluginSchema { channels: chans(), timed: false });
+        let fields: Vec<_> = d.fields.iter().map(|f| (f.name.as_str(), f.offset)).collect();
+        assert_eq!((fields, d.record_size, d.time), (vec![("time", 0), ("n", 4)], 6, TimeSpec::Index));
+        assert_eq!(plugin_layout("p", &PluginSchema { channels: Vec::new(), timed: false }).record_size, 1);
+    }
+
+    #[test]
+    fn a_plugins_rows_hold_time_that_goes_back_and_a_chunk_that_does_not_fit_its_schema_is_refused() {
+        let schema =
+            |timed| PluginSchema { channels: vec![Chan { name: "v".into(), unit: None, dtype: DType::F32 }], timed };
+        let f = |x: f32| x.to_le_bytes().to_vec();
+        let (c, p) = (Counters::default(), Parts::default());
+        let (mut ring, mut out) = ring_with(&c, &p, 12);
+        let mut rows = Rows::new(&schema(true));
+        let chunk = Chunk { rows: 3, time: vec![10, 5, 20], columns: vec![[f(1.0), f(2.0), f(3.0)].concat()] };
+        rows.give("ticks", &chunk, 0, &mut ring).unwrap();
+        let got = drain(&mut out);
+        let times: Vec<i64> = got.chunks(12).map(|r| i64::from_le_bytes(r[..8].try_into().unwrap())).collect();
+        let values: Vec<f32> = got.chunks(12).map(|r| f32::from_le_bytes(r[8..].try_into().unwrap())).collect();
+        assert_eq!((times, values), (vec![10, 10, 20], vec![1.0, 2.0, 3.0]), "the 5 is held at 10");
+        assert_eq!((c.rows_back.load(Ordering::Relaxed), rows.given), (1, 3));
+        // from the third row on
+        rows.give("ticks", &chunk, 2, &mut ring).unwrap();
+        assert_eq!((drain(&mut out).len(), rows.given), (12, 4));
+
+        let bad = |rows, time: Vec<i64>, columns: Vec<Vec<u8>>| {
+            let mut r = Rows::new(&schema(true));
+            r.give("ticks", &Chunk { rows, time, columns }, 0, &mut ring_with(&c, &p, 12).0)
+        };
+        let why = "ticks: a chunk doesn't match its schema";
+        assert_eq!(bad(1, vec![0], vec![]).unwrap_err(), why, "a column too few");
+        assert_eq!(bad(1, vec![0], vec![vec![0; 3]]).unwrap_err(), why, "a column of the wrong size");
+        assert_eq!(bad(1, vec![], vec![f(1.0)]).unwrap_err(), why, "a time too few");
+
+        // not timed: the values alone, and a time vector is not asked for
+        let (mut ring, mut out) = ring_with(&c, &p, 4);
+        let mut rows = Rows::new(&schema(false));
+        rows.give(
+            "ticks",
+            &Chunk { rows: 2, time: Vec::new(), columns: vec![[f(7.0), f(8.0)].concat()] },
+            0,
+            &mut ring,
+        )
+        .unwrap();
+        assert_eq!(drain(&mut out), [f(7.0), f(8.0)].concat());
+    }
+
+    #[test]
+    fn follow_reads_each_part_and_says_where_it_cannot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (a, b) = (tmp.path().join("s.bin"), tmp.path().join("s-2.bin"));
+        std::fs::write(&a, b"12345").unwrap();
+        std::fs::write(&b, b"678").unwrap();
+        // two parts: what each holds, with the boundary between them
+        let raw = raw_at(&a, vec![(a.clone(), 0), (b.clone(), 5)], 8, true);
+        let log = std::cell::RefCell::new(Vec::<String>::new());
+        follow(&raw, &mut |x| log.borrow_mut().push(String::from_utf8_lossy(x).into_owned()), &mut || {
+            log.borrow_mut().push("|".into())
+        })
+        .unwrap();
+        assert_eq!(*log.borrow(), ["12345", "|", "678"]);
+
+        let not_found = |e: io::Error| e.kind() == io::ErrorKind::NotFound;
+        // the first file gone
+        let raw = raw_at(&tmp.path().join("gone.bin"), vec![(tmp.path().join("gone.bin"), 0)], 3, true);
+        assert!(not_found(follow(&raw, &mut |_| {}, &mut || {}).unwrap_err()));
+        // a part that was listed but is not there
+        let raw = raw_at(&a, vec![(a.clone(), 0), (tmp.path().join("gone-2.bin"), 5)], 8, true);
+        assert!(not_found(follow(&raw, &mut |_| {}, &mut || {}).unwrap_err()));
+        // a file shorter than the capture says it wrote
+        let raw = raw_at(&b, vec![(b.clone(), 0)], 50, true);
+        assert_eq!(follow(&raw, &mut |_| {}, &mut || {}).unwrap_err().kind(), io::ErrorKind::UnexpectedEof);
+    }
+
+    /// A decode that fails (here: the raw file is not where the capture says) is every type's error, and they all end.
+    #[test]
+    fn a_decoder_that_cannot_read_the_raw_file_fails_every_type_and_ends_them() {
+        let tmp = tempfile::tempdir().unwrap();
+        let held = File::create(tmp.path().join("held.bin")).unwrap();
+        let (counters, parts) = (Arc::new(Counters::default()), Arc::new(Parts::default()));
+        let (producer, _consumer) = rtrb::RingBuffer::<u8>::new(1 << 12);
+        let ends = vec![(producer, 1 << 12, counters.clone(), parts, 8usize)];
+        let (raw, handles) = start(
+            Endpoint::File(tmp.path().join("nothing.dat")),
+            &tmp.path().join("gone.bin"),
+            held,
+            1 << 12,
+            Decoding::Fixed(8),
+            ends,
+            vec![counters.clone()],
+            Arc::new(AtomicBool::new(false)),
+            &Options::default(),
+            None,
+        )
+        .unwrap();
+        handles.into_iter().for_each(|h| h.join().unwrap());
+        assert!(counters.ended.load(Ordering::Acquire));
+        assert!(counters.error.lock().unwrap().is_some());
+        assert_eq!((raw.bytes_in.load(Ordering::Relaxed), raw.files()), (0, vec![tmp.path().join("gone.bin")]));
+    }
+
+    /// A plugin with a script: it refuses to open until it has been asked `opens_after` times, then gives what is in
+    /// `script`, one answer for each `next`.
+    type Script = Arc<Mutex<VecDeque<Result<Option<Chunk>, String>>>>;
+
+    #[derive(Debug)]
+    struct Scripted {
+        info: PluginInfo,
+        attempts: AtomicUsize,
+        opens_after: usize,
+        script: Script,
+    }
+
+    struct ScriptedSession {
+        schema: PluginSchema,
+        script: Script,
+    }
+
+    impl Scripted {
+        fn new(opens_after: usize, script: Vec<Result<Option<Chunk>, String>>) -> Arc<Scripted> {
+            let info = PluginInfo {
+                name: "scripted".into(),
+                version: "1".into(),
+                tier: Tier::Native,
+                description: None,
+                files: Vec::new(),
+                path: PathBuf::new(),
+            };
+            Arc::new(Scripted {
+                info,
+                attempts: AtomicUsize::new(0),
+                opens_after,
+                script: Arc::new(Mutex::new(script.into())),
+            })
+        }
+    }
+
+    impl DecoderPlugin for Scripted {
+        fn info(&self) -> &PluginInfo {
+            &self.info
+        }
+        fn sniff(&self, _: &[u8], _: &str) -> bool {
+            false
+        }
+        fn follows_growth(&self) -> bool {
+            true
+        }
+        fn open(&self, _: &Path) -> Result<Box<dyn DecoderSession>, String> {
+            if self.attempts.fetch_add(1, Ordering::SeqCst) < self.opens_after {
+                return Err("the start isn't here yet".into());
+            }
+            let schema =
+                PluginSchema { channels: vec![Chan { name: "v".into(), unit: None, dtype: DType::F32 }], timed: true };
+            Ok(Box::new(ScriptedSession { schema, script: self.script.clone() }))
+        }
+    }
+
+    impl DecoderSession for ScriptedSession {
+        fn schema(&self) -> &PluginSchema {
+            &self.schema
+        }
+        fn next(&mut self, _: u32) -> Result<Option<Chunk>, String> {
+            self.script.lock().unwrap().pop_front().unwrap_or(Ok(None))
+        }
+        fn grown(&mut self) {}
+    }
+
+    fn one_row(t: i64) -> Chunk {
+        Chunk { rows: 1, time: vec![t], columns: vec![1.0f32.to_le_bytes().to_vec()] }
+    }
+
+    #[test]
+    fn a_plugin_that_fails_to_open_or_to_decode_ends_the_stream_with_its_own_words() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("s.bin");
+        std::fs::write(&file, [0u8; 24]).unwrap();
+        let (c, p) = (Counters::default(), Parts::default());
+        let run = |raw: &Raw, plugin: &Scripted| {
+            let (mut ring, mut out) = ring_with(&c, &p, 12);
+            let r = follow_plugin(raw, plugin, &mut ring, Duration::from_millis(1), Duration::from_secs(1));
+            (r, drain(&mut out))
+        };
+
+        // nothing ever came
+        let (r, out) = run(&raw_at(&file, vec![(file.clone(), 0)], 0, true), &Scripted::new(0, vec![]));
+        assert!(r.is_ok() && out.is_empty());
+        // it can't open the file even with everything there
+        let (r, _) = run(&raw_at(&file, vec![(file.clone(), 0)], 24, true), &Scripted::new(100, vec![]));
+        assert_eq!(r.unwrap_err().to_string(), "scripted: the start isn't here yet");
+        // it fails on the rows
+        let boom = Scripted::new(0, vec![Err("boom".into())]);
+        let (r, _) = run(&raw_at(&file, vec![(file.clone(), 0)], 24, true), &boom);
+        assert_eq!(r.unwrap_err().to_string(), "scripted: boom");
+        // an empty chunk ends the asking for now; the row after it is not asked for
+        let empty = Scripted::new(0, vec![Ok(Some(Chunk::default())), Ok(Some(one_row(1)))]);
+        let (r, out) = run(&raw_at(&file, vec![(file.clone(), 0)], 24, true), &empty);
+        assert!(r.is_ok() && out.is_empty());
+        assert_eq!(empty.script.lock().unwrap().len(), 1);
+        // a chunk that doesn't fit its schema
+        let bad = Scripted::new(0, vec![Ok(Some(Chunk { rows: 1, time: vec![], columns: vec![vec![0; 4]] }))]);
+        let (r, _) = run(&raw_at(&file, vec![(file.clone(), 0)], 24, true), &bad);
+        assert_eq!(r.unwrap_err().to_string(), "scripted: a chunk doesn't match its schema");
+    }
+
+    /// A plugin that can't open the file while its start is missing is tried again as more comes, not failed.
+    #[test]
+    fn a_plugin_whose_start_has_not_all_come_is_tried_again_when_more_has() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("s.bin");
+        std::fs::write(&file, [0u8; 5]).unwrap();
+        let raw = Arc::new(raw_at(&file, vec![(file.clone(), 0)], 5, false));
+        let plugin = Scripted::new(1, vec![Ok(Some(one_row(7)))]);
+        let (r2, p2) = (raw.clone(), plugin.clone());
+        let worker = thread::spawn(move || {
+            let (c, p) = (Counters::default(), Parts::default());
+            let (mut ring, mut out) = ring_with(&c, &p, 12);
+            let r = follow_plugin(&r2, &*p2, &mut ring, Duration::from_millis(1), Duration::from_secs(1));
+            (r, drain(&mut out))
+        });
+        until("the first try", || plugin.attempts.load(Ordering::SeqCst) >= 1);
+        raw.written.store(24, Ordering::Release);
+        raw.done.store(true, Ordering::Release);
+        let (r, out) = worker.join().unwrap();
+        assert!(r.is_ok(), "{r:?}");
+        assert_eq!((plugin.attempts.load(Ordering::SeqCst), out.len()), (2, 12));
+        assert_eq!(i64::from_le_bytes(out[..8].try_into().unwrap()), 7);
+    }
+
+    /// A datagram that doesn't fit the ring whole is dropped whole and counted, never cut: what fits after it is kept.
+    #[test]
+    fn a_datagram_too_big_for_the_ring_is_dropped_whole_and_the_next_one_is_kept() {
+        let d = beacon();
+        let tmp = tempfile::tempdir().unwrap();
+        let mut session = Session::create(tmp.path()).unwrap();
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let free = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = free.local_addr().unwrap().to_string();
+        drop(free);
+        let small = stream(&d, 1..2);
+        assert!(small.len() < 100, "{}", small.len());
+        let opts = Options {
+            ring_bytes: Some(128),
+            idle_end: Some(Duration::from_millis(500)),
+            decoded_root: Some(tmp.path().join("cache")),
+            ..Options::default()
+        };
+        let sources = session.add_sources(Endpoint::Udp(addr.clone()), Some(&d), &opts).unwrap();
+        let big = vec![0xAAu8; 300];
+        // the source binds on its own thread: send until the big datagram has been seen
+        let t = Instant::now();
+        while sources[0].health().bytes_dropped == 0 {
+            assert!(t.elapsed() < Duration::from_secs(10), "{:?}", sources[0].health());
+            sock.send_to(&big, &addr).unwrap();
+            thread::sleep(Duration::from_millis(10));
+        }
+        let t = Instant::now();
+        while sources[0].records_written() == 0 {
+            assert!(t.elapsed() < Duration::from_secs(10), "{:?}", sources[0].health());
+            sock.send_to(&small, &addr).unwrap();
+            thread::sleep(Duration::from_millis(10));
+        }
+        let health: Vec<_> = sources.into_iter().map(|s| s.wait()).collect();
+        let h = &health[0];
+        assert!(h.error.is_none(), "{h:?}");
+        assert!(h.bytes_dropped >= 300, "the big datagram was counted dropped: {}", h.bytes_dropped);
+        let kept = std::fs::read(&h.files[0]).unwrap();
+        assert!(!kept.is_empty() && kept.len() % small.len() == 0, "{} bytes", kept.len());
+        assert!(kept.chunks(small.len()).all(|c| c == &small[..]), "only the small packets are in the file");
+        assert_eq!(h.bytes_in, h.bytes_dropped + kept.len() as u64);
+    }
+
+    /// A second part that can't be started (its file exists, or its descriptor copy can't be written) is the source's
+    /// error, and the first part's bytes stay as they came.
+    #[test]
+    fn a_part_that_cannot_be_started_after_a_reconnect_is_the_sources_error() {
+        use crate::tests_support::desc;
+        for how in ["the file exists", "the copy's name is a folder"] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let tmp = tempfile::tempdir().unwrap();
+            let mut session = Session::create(tmp.path()).unwrap();
+            let dir = session.dir().to_owned();
+            if how == "the file exists" {
+                std::fs::write(dir.join("source-1-2.bin"), b"taken").unwrap();
+            } else {
+                std::fs::create_dir_all(dir.join(".tlmbench").join("decoders").join("source-1-2.toml")).unwrap();
+            }
+            let (first, second) = (vec![1u8; 80], vec![2u8; 80]);
+            let (f2, s2) = (first.clone(), second.clone());
+            let sender = thread::spawn(move || {
+                for bytes in [f2, s2] {
+                    let (mut s, _) = listener.accept().unwrap();
+                    s.write_all(&bytes).unwrap();
+                }
+            });
+            let opts = Options { reconnect: true, ..Options::default() };
+            let src = session.add_source(Endpoint::Tcp(addr.to_string()), Some(&desc()), &opts).unwrap();
+            until(how, || src.health().error.is_some());
+            sender.join().unwrap();
+            let h = src.stop();
+            assert!(h.error.is_some(), "{how}: {h:?}");
+            assert_eq!(std::fs::read(dir.join("source-1.bin")).unwrap(), first, "{how}");
+        }
+    }
+
+    /// A fixed-width frame that arrives in pieces (datagrams cut across frames) is put together by the decoder: no
+    /// frame is lost or counted malformed.
+    #[test]
+    fn a_frame_that_arrives_in_pieces_is_put_together_by_the_decoder() {
+        use crate::tests_support::desc;
+        let tmp = tempfile::tempdir().unwrap();
+        let mut session = Session::create(tmp.path()).unwrap();
+        let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let free = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = free.local_addr().unwrap().to_string();
+        drop(free);
+        let src = session.add_source(Endpoint::Udp(addr.clone()), Some(&desc()), &Options::default()).unwrap();
+        // whole frames (8 bytes) until the source is listening
+        let t = Instant::now();
+        while src.records_written() == 0 {
+            assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());
+            sock.send_to(&[0u8; 8], &addr).unwrap();
+            thread::sleep(Duration::from_millis(10));
+        }
+        // the decoder has read everything so far once the frames written equal the whole frames received
+        until("the whole frames decoded", || {
+            let h = src.health();
+            h.records_written * 8 == h.bytes_in
+        });
+        let before = src.records_written();
+        let seen = || src.counters.bytes_in.load(Ordering::Relaxed);
+        let base = seen();
+        for (k, piece) in [3usize, 2, 3].into_iter().enumerate() {
+            sock.send_to(&vec![0u8; piece], &addr).unwrap();
+            let want = base + [3, 5, 8][k];
+            until("the decoder to read the piece", || seen() == want);
+        }
+        until("the frame", || src.records_written() == before + 1);
+        let h = src.stop();
+        assert_eq!((h.records_written, h.malformed_bytes, h.error.as_deref()), (before + 1, 0, None), "{h:?}");
+    }
 }

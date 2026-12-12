@@ -638,3 +638,90 @@ fn permissions_stop_reading_an_icon_and_removing_a_stale_widget_file() {
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(e.unwrap_err().to_string().contains("stale.txt"));
 }
+
+/// The alignment rule is one file: read from a folder it is an item (its empty fields left out) and the app's rule for
+/// the folder; a schema from the future, a method that isn't one, or text that isn't TOML is a problem and no rule;
+/// the app's own rule shares and exports as the same bytes.
+#[test]
+fn an_alignment_rule_reads_from_a_folder_shares_from_the_app_and_a_bad_one_is_a_problem() {
+    let d = tempfile::tempdir().unwrap();
+    put(d.path(), "alignment.toml", "schema = 1\nmethod = \"xcorr\"\nchannel = \"speed\"\n");
+    let (items, problems) = config::read_folder(d.path());
+    assert!(problems.is_empty(), "{problems:?}");
+    let item = items.iter().find(|i| i.kind == Kind::Alignment).expect("alignment.toml is an item");
+    assert_eq!(item.name, "Alignment of new files");
+    assert_eq!(item.files[0].0, "alignment.toml");
+    let text = String::from_utf8(item.files[0].1.clone()).unwrap();
+    assert!(text.contains("method = \"xcorr\"") && text.contains("channel = \"speed\""), "{text}");
+    assert!(!text.contains("plugin") && !text.contains("params"), "empty fields aren't written: {text}");
+    let rule = config::AlignRule { method: "xcorr".into(), channel: "speed".into(), ..Default::default() };
+    assert_eq!(config::from_folder(d.path()).alignment, Some(rule.clone()));
+
+    // the app's rule for the folder shares as the same file, and exports to it
+    let cache = tempfile::tempdir().unwrap();
+    let own = Own { alignment: Some(rule), ..Default::default() };
+    let mine = config::cache_items(cache.path(), &own);
+    let shared = mine.iter().find(|i| i.kind == Kind::Alignment).expect("the rule is shared");
+    assert_eq!((shared.name.as_str(), &shared.files), ("Alignment of new files", &item.files));
+    let out = tempfile::tempdir().unwrap();
+    assert_eq!(config::export(cache.path(), &own, out.path()).unwrap(), ["alignment.toml"]);
+    assert_eq!(fs::read_to_string(out.path().join("alignment.toml")).unwrap(), text);
+
+    for (file, expect) in [
+        ("schema = 9\nmethod = \"xcorr\"\n", "alignment schema 9 isn't supported"),
+        (
+            "schema = 1\nmethod = \"sync\"\n",
+            "method \"sync\" isn't one of starts, clock, timesrc, xcorr, events, plugin",
+        ),
+        ("method = \n", "expected"),
+    ] {
+        put(d.path(), "alignment.toml", file);
+        let (items, problems) = config::read_folder(d.path());
+        assert!(why(&problems, "alignment.toml").contains(expect), "{problems:?}");
+        assert!(items.iter().all(|i| i.kind != Kind::Alignment));
+        assert_eq!(config::from_folder(d.path()).alignment, None, "{file}");
+    }
+}
+
+/// What expressions read from `channels.toml` of several folders: a label key that isn't a number is left out (it
+/// can't be compared), a number with spaces around it reads, a file of another schema is ignored, and the later folder
+/// wins a channel whole.
+#[test]
+fn expression_labels_and_limits_come_from_the_folders_in_order() {
+    let (a, b, c) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    put(
+        a.path(),
+        "channels.toml",
+        "schema = 1\n[channels.mode]\nlabels = { \" 2 \" = \"Armed\", \"x\" = \"Odd\" }\nalarm_high = 9.0\n\n[channels.gear]\nlabels = { 1 = \"First\" }\n",
+    );
+    put(b.path(), "channels.toml", "schema = 1\n[channels.gear]\nlabels = { 1 = \"Low\" }\nwarn_low = 1.5\n");
+    put(c.path(), "channels.toml", "schema = 4\n[channels.mode]\nlabels = { 0 = \"Off\" }\n");
+    let env = config::expr_env(&[a.path().to_owned(), b.path().to_owned(), c.path().to_owned()]);
+    assert_eq!(env.labels[&("mode".to_owned(), "Armed".to_owned())], 2.0);
+    assert!(!env.labels.keys().any(|(_, t)| t == "Odd" || t == "Off"), "{:?}", env.labels);
+    assert_eq!(env.labels.get(&("gear".to_owned(), "First".to_owned())), None, "the later folder's gear replaces it");
+    assert_eq!(env.labels[&("gear".to_owned(), "Low".to_owned())], 1.0);
+    assert_eq!(env.limits[&("mode".to_owned(), true)], (None, Some(9.0)));
+    assert_eq!(env.limits[&("gear".to_owned(), false)], (Some(1.5), None));
+    assert!(!env.limits.contains_key(&("gear".to_owned(), true)));
+}
+
+/// A file is named inside a folder by the paths as given, else both resolved; a path that isn't in the folder, or a
+/// folder or file that can't be resolved, has no name.
+#[test]
+fn a_files_name_in_a_folder_is_found_by_resolving_both_paths_and_none_when_it_is_not_inside() {
+    let t = tempfile::tempdir().unwrap();
+    let (folder, other) = (t.path().join("a"), t.path().join("b"));
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&other).unwrap();
+    fs::create_dir_all(t.path().join("x")).unwrap();
+    fs::write(folder.join("f.txt"), "1").unwrap();
+    fs::write(other.join("g.txt"), "1").unwrap();
+    assert_eq!(config::relative_name(&folder, &folder.join("f.txt")).as_deref(), Some("f.txt"));
+    // the folder spelled with a `..` only matches once resolved
+    let winding = t.path().join("x").join("..").join("a");
+    assert_eq!(config::relative_name(&winding, &folder.join("f.txt")).as_deref(), Some("f.txt"));
+    assert_eq!(config::relative_name(&folder, &other.join("g.txt")), None, "a file of another folder");
+    assert_eq!(config::relative_name(&t.path().join("nope"), &other.join("g.txt")), None, "a folder that isn't there");
+    assert_eq!(config::relative_name(&folder, &other.join("missing.txt")), None, "a file that isn't there");
+}
