@@ -17,6 +17,10 @@ and any F from the owner's checkout, **Sonnet** for the simpler UI findings and 
   (`4234ab5`, 87.95%, `coverage.md`). The coverage pass **found a bug in rc.6 and rc.7: the import dialog refused
   MATLAB v7.3 `.mat` files** (it read 136 bytes; the HDF5 signature is at 512), fixed in `7249a19` with its test.
   rc.7 (`dd5659e`) is what the owner tests; everything since is for v1.0.0.
+- **Dec 12, the owner's macOS pass of rc.7, first part** (`553ab98`; sections 1-4 and 9.6, all P): their findings
+  are done on `main`: starter charts leave the time column out (`26a1eff`), long axis labels widen the shared left
+  gutter (`9c8b4dc`), 4.13 was the plan's wording (`4c650da`), Quiet interface stays off by default. The owner goes on
+  with sections 5-14 later: commit their results as theirs, as before.
 - **Open, for the next run (in this order):**
   1. **`t_browser` failed once on CI (48924702570; it passed on the next two pushes).** Diagnosis by reading, not yet
      reproduced: a new window's startup saves (`saveSession` → `saveWindow` → `setSetting('windows')`, `app.ts`
