@@ -1472,9 +1472,7 @@ fields = [
         let tmp = tempfile::tempdir().unwrap();
         let mut session = Session::create(tmp.path()).unwrap();
         let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let free = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let addr = free.local_addr().unwrap().to_string();
-        drop(free);
+        let addr = crate::tests_support::free_addr().to_string();
         let small = stream(&d, 1..2);
         assert!(small.len() < 100, "{}", small.len());
         let opts = Options {
@@ -1550,9 +1548,7 @@ fields = [
         let tmp = tempfile::tempdir().unwrap();
         let mut session = Session::create(tmp.path()).unwrap();
         let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let free = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
-        let addr = free.local_addr().unwrap().to_string();
-        drop(free);
+        let addr = crate::tests_support::free_addr().to_string();
         let src = session.add_source(Endpoint::Udp(addr.clone()), Some(&desc()), &Options::default()).unwrap();
         // whole frames (8 bytes) until the source is listening
         let t = Instant::now();

@@ -1553,6 +1553,24 @@ impl Session {
 
 #[cfg(test)]
 mod tests_support {
+    /// A loopback address for a test's source to bind, from 10000-32000: below the ports every OS hands out by
+    /// itself (Linux from 32768, macOS and Windows from 49152), so another test's passing socket can't take it between
+    /// this check and the source's bind. Taking a port from the OS and closing it did that on Windows CI (os error
+    /// 10013, Dec 12). Checked free for UDP and TCP; a port Windows reserves fails the check and the next is tried.
+    pub(crate) fn free_addr() -> std::net::SocketAddr {
+        use std::hash::{BuildHasher, Hasher};
+        for _ in 0..200 {
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+            let port = 10_000 + (h.finish() % 22_000) as u16;
+            let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+            if std::net::UdpSocket::bind(addr).is_ok() && std::net::TcpListener::bind(addr).is_ok() {
+                return addr;
+            }
+        }
+        panic!("no free loopback port in 10000-32000");
+    }
+
     use tlmbench_decode::descriptor::{Field, SCHEMA};
 
     use super::*;
@@ -1827,9 +1845,7 @@ mod tests {
     #[test]
     fn udp_counts_lost_and_repeated_frames() {
         let dir = tempfile::tempdir().unwrap();
-        let probe = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let addr = probe.local_addr().unwrap();
-        drop(probe);
+        let addr = crate::tests_support::free_addr();
         let opts = Options { idle_end: Some(Duration::from_millis(300)), ..Options::default() };
         let src = Source::start(Endpoint::Udp(addr.to_string()), Some(&desc()), &dir.path().join("u"), &opts).unwrap();
         let _keep = src.scratch();

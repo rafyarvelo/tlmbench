@@ -30,9 +30,9 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
     }
 }
 
-/// A port nothing listens on (and no datagram socket is bound to) for the moment.
+/// A port nothing listens on (and no datagram socket is bound to), out of the OS's own range (see `free_addr`).
 fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    crate::tests_support::free_addr().port()
 }
 
 #[test]
@@ -857,9 +857,7 @@ fn the_start_page_lists_recorded_sessions_newest_first_and_deletes_only_finished
 #[test]
 fn a_frame_split_across_datagrams_is_whole_in_the_recording() {
     let dir = tempfile::tempdir().unwrap();
-    let probe = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let addr = probe.local_addr().unwrap();
-    drop(probe);
+    let addr = crate::tests_support::free_addr();
     let opts = Options { idle_end: Some(Duration::from_millis(300)), ..Options::default() };
     let src = Source::start(Endpoint::Udp(addr.to_string()), Some(&desc()), &dir.path().join("u"), &opts).unwrap();
     let _keep = src.scratch();
