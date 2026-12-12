@@ -255,9 +255,11 @@ mod tests {
         thread::sleep(Duration::from_millis(300));
         s.set_paused(true);
         thread::sleep(Duration::from_millis(50));
-        let at = s.records_written();
+        // what the replay played, not what the writer has written yet: records played just before the pause can still
+        // reach the disk after it (seen under the coverage build, Dec 12)
+        let at = s.health().bytes_in;
         thread::sleep(Duration::from_millis(400));
-        assert_eq!(s.records_written(), at, "nothing arrives while paused");
+        assert_eq!(s.health().bytes_in, at, "nothing is played while paused");
         assert!(s.health().paused);
         s.set_paused(false);
         let h = s.wait();
