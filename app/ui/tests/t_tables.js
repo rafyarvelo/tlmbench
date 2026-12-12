@@ -60,7 +60,9 @@ run('tables', async ({ p, check, text, until, settingsLS, wait, fake }) => {
     await settled();
   }
   check('zoomed in', BigInt((await app('view')).t1) - BigInt((await app('view')).t0) < 50_000_000_000n, await app('view'));
-  // a row a few down from the top of the table, far enough from either end to centre on
+  // a row a few down from the top of the table, far enough from either end to centre on (the zoom has the table read its
+  // rows again, and a widened axis gutter lays the panes out once more: wait for them; CI, 9c8b4dc)
+  await until(() => document.querySelectorAll('[data-table] [data-row]').length > 4);
   const [n, at] = await p.$$eval(`${T} [data-row]`, (rs) => [Number(rs[4].querySelector('span').textContent.split(' · ')[0].replace(/\D/g, '')), rs[4].dataset.row]);
   await p.dblclick(`${T} [data-row="${at}"]`);
   const v = await app('view');
