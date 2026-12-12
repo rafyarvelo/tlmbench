@@ -99,6 +99,27 @@ run(
     await p.mouse.dblclick(c.gx, c.y);
     check('double-click on the y-axis fits it again', await until((o) => { const a = window.__tlmApp.axes()[1].u0; return Math.abs(a.max - a.min - (o.max - o.min)) > 1e-6; }, out) && (await saved(1))?.u0?.range === undefined, [(await axes())[1].u0, await saved(1)]);
 
+    // a value label wider than the gutter (owner, Dec 12: 0.0000152 ran through the selected pane's bar): the gutter
+    // widens for every pane, so the label fits and the plots stay lined up
+    const g0 = await app('gutter');
+    check('the gutter is never under 52 px', g0.px >= 52, g0);
+    await openAxes(3);
+    await p.selectOption(`${sec(0)} [data-ax="range"]`, 'fixed');
+    await p.fill(`${sec(0)} [data-ax="min"]`, '0.0000146');
+    await p.fill(`${sec(0)} [data-ax="max"]`, '0.0000152');
+    await p.press(`${sec(0)} [data-ax="max"]`, 'Tab');
+    await p.keyboard.press('Escape');
+    const need = await p.evaluate(() => {
+      const c = document.createElement('canvas').getContext('2d');
+      c.font = `11px ${getComputedStyle(document.documentElement).getPropertyValue('--font-data')}`;
+      return c.measureText('0.0000152').width + 8;
+    });
+    check('a long label widens the gutter to fit it', need > g0.px && (await until((n) => window.__tlmApp.gutter().px >= n, need)), [await app('gutter'), need, g0]);
+    const g1 = await app('gutter');
+    const lefts = g1.lefts.filter((x) => x != null);
+    check('every plot starts after the same gutter', lefts.length > 1 && lefts.every((x) => x === lefts[0]), g1);
+    check('and the overview lines up with it', (await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--gutter').trim())) === `${g1.px}px`);
+
     // a table pane has no axes
     await p.hover('#stack [data-pane="2"] .phead');
     await p.click('#stack [data-pane="2"] [data-vmenu]');

@@ -4,6 +4,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+- Starter charts leave out the time column (a channel too since rc.6), which charted time against time.
+- A value axis with long labels (0.0000152, -10.000) widens the left margin for every pane, so the labels no longer
+  run past the pane's edge and through the selected pane's bar.
 - A MATLAB v7.3 `.mat` file (and an HDF5 file with a user block) opens again: the import dialog looked for its HDF5
   signature too early in the file and said it was "not an HDF5 or MAT file" (since rc.6; found by the coverage pass).
 - A folder's colours in `channels.toml` and `categories.toml` must be `#rrggbb` or a palette slot 1 to 8; a file with any

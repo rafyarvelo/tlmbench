@@ -245,8 +245,24 @@ export interface AxesStyle {
   timeLabels: boolean;
 }
 
-/** Margins around each pane's plot for the value labels on the left and the time labels under the last one. */
-export const PAD = { left: 52, right: 14, timeLabels: 22 };
+/** The left gutter's narrowest: room for about seven characters of value labels. */
+export const GUTTER_MIN = 52;
+
+/** Margins around each pane's plot for the value labels on the left and the time labels under the last one. `left`
+ *  widens to the widest value label the tab has shown (one for every pane, so plots stay lined up; owner, Dec 12: a
+ *  label like 0.0000152 ran past the pane's edge, through the selected pane's bar), and is back to `GUTTER_MIN` for
+ *  the next tab. */
+export const PAD = { left: GUTTER_MIN, right: 14, timeLabels: 22 };
+
+/** The gutter axis `ax`'s value labels need, in CSS pixels: the widest label, its gap to the plot, and a margin. */
+export function gutterFor(ctx: CanvasRenderingContext2D, ax: YAxis | undefined, h: number, mono: string): number {
+  if (!ax) return 0;
+  ctx.save();
+  ctx.font = `11px ${mono}`;
+  const widest = Math.max(0, ...yTicks(ax, h).map(([, text]) => ctx.measureText(text).width));
+  ctx.restore();
+  return Math.ceil(widest) + 8 + 4;
+}
 
 /** Grid lines and labels for the plot in `r` (CSS pixels on the overlay). */
 export function drawAxes(ctx: CanvasRenderingContext2D, r: Rect, view: AxesView, s: AxesStyle): void {

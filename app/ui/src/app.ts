@@ -16,7 +16,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 
-import { type AxesStyle, drawAxes, duration, fileTime, frequency, PAD, readoutTime, setTimeFormat, spanText, timeLabel, type YAxis } from './axes';
+import { type AxesStyle, drawAxes, duration, fileTime, frequency, GUTTER_MIN, gutterFor, PAD, readoutTime, setTimeFormat, spanText, timeLabel, type YAxis } from './axes';
 import { type LiveHealth, runGate, runGate2, runGate3, runGate4, runGatePerf } from './gate';
 import { type Axis, createRenderer, type GlTrace, LINE_WIDTH, type Rect, type Rgba } from './gl';
 
@@ -989,6 +989,7 @@ function drawFrame(): void {
 
   // panes scroll inside the stack: nothing is drawn outside its visible part
   const clip = rectIn(stackEl, { l: 0, r: 0, t: 0, b: 0 });
+  let gutter = PAD.left;
   panes().forEach((chans, i) => {
     if (!hasPlot(i)) return;
     const r = plotRect(i);
@@ -1025,6 +1026,7 @@ function drawFrame(): void {
       ranges[key] = { ...axisRange(ax, ts), log: ax.log, dec: ax.dec, label: ax.label ?? (unitLabel || undefined), labels: texts?.length ? texts : undefined };
     }
     paneY[i] = ranges;
+    gutter = Math.max(gutter, gutterFor(ctx, ranges.u0, r.h, style.mono), gutterFor(ctx, ranges.u1, r.h, style.mono));
     if (state.file)
       for (const ch of chans) {
         const y = ranges[keyOf.get(ch) ?? 'u0'];
@@ -1069,6 +1071,8 @@ function drawFrame(): void {
     return since != null && now - since >= COARSE_LABEL_AFTER_MS;
   });
   if (coarsePanes.join() !== stack.coarse.join()) stack.coarse = coarsePanes;
+  // a value label wider than the gutter: the gutter widens for every pane, and the plots are drawn again in less width
+  if (gutter > PAD.left) setGutter(gutter);
   glideHatch();
   drawOverview(ctx, tk);
   state.onPaint?.({ coarse, complete });
@@ -1903,6 +1907,14 @@ document.addEventListener('dblclick', (e) => {
 const measureOpen = () => [...document.querySelectorAll<HTMLElement>('#mpCur, #mpStats')].some((e) => !e.hidden && !!e.offsetParent);
 
 let resizeScheduled = false;
+/** The left gutter for every pane (see `PAD`), and the CSS that lines up with it (the overview, Add pane). */
+function setGutter(px: number): void {
+  if (px === PAD.left) return;
+  PAD.left = px;
+  document.documentElement.style.setProperty('--gutter', `${px}px`);
+  scheduleResize();
+}
+
 function scheduleResize(): void {
   if (resizeScheduled) return;
   resizeScheduled = true;
@@ -1982,6 +1994,7 @@ async function showTab(key: number): Promise<void> {
   ui.report = null;
   tabs.active = key;
   freeLayers();
+  setGutter(GUTTER_MIN);
   Object.assign(state, {
     file: d.file,
     building: d.building,
@@ -7260,6 +7273,8 @@ export const gateApi = {
   paneFold: (i: number) => [...(stack.panes[i]?.fold ?? [])],
   /** Each pane's axes as last drawn (log axes in log10 units). */
   axes: () => paneY.map((r) => r && JSON.parse(JSON.stringify(r))),
+  /** The left gutter every pane's plot starts after (it widens for long value labels), and each pane's plot's left. */
+  gutter: () => ({ px: PAD.left, lefts: panes().map((_, i) => (hasPlot(i) ? Math.round(plotRect(i).x) : null)) }),
   sel: () => stack.sel,
   mode: () => settings.mode,
   drawn: () => state.layers.map((l) => (l ? [...l.traces.keys()] : null)),

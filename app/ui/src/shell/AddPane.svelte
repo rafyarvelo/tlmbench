@@ -35,7 +35,7 @@
   .addrow {
     display: flex;
     gap: 0;
-    margin: 6px 0 0 52px;
+    margin: 6px 0 0 var(--gutter, 52px);
   }
   .addrow :global(.addpane) {
     margin: 0;

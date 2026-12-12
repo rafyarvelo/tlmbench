@@ -517,7 +517,7 @@ input.sel {
   justify-content: center;
   gap: 6px;
   min-height: 30px;
-  margin: 6px 0 0 52px;
+  margin: 6px 0 0 var(--gutter, 52px);
   padding: 0 12px;
   border: 1px dashed var(--border);
   border-radius: 8px;
@@ -545,11 +545,11 @@ input.sel {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 10px 0 0 52px;
+  margin: 10px 0 0 var(--gutter, 52px);
 }
 
 .ovslot#ovTop .overview {
-  margin: 0 0 10px 52px;
+  margin: 0 0 10px var(--gutter, 52px);
 }
 
 .ovhead {
