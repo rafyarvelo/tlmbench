@@ -67,7 +67,7 @@ try {
   await page.click('#htmlGo');
   check('Export writes the folder and says so, with Show in Finder', await until(page, () => /Exported to bench run-export in .*: .* MB, Full/.test(document.querySelector('#wsNote .txt')?.textContent ?? '') && /Show in/.test(document.querySelector('#wsNote')?.textContent ?? ''), 20000), await page.$eval('#wsNote', (e) => e.textContent).catch(() => null));
   const out = join(dest, 'bench run-export');
-  check('the folder has the manifest, the data and the viewer', existsSync(join(out, 'export.json')) && existsSync(join(out, 'data/f0/c0.pyr.bin')) && existsSync(join(out, 'index.html')) && existsSync(join(out, 'tlmbench_web.wasm')), existsSync(out));
+  check('the folder has the manifest, the data and the viewer', existsSync(join(out, 'export.json')) && existsSync(join(out, 'data/f0/c1.pyr.bin')) && existsSync(join(out, 'index.html')) && existsSync(join(out, 'tlmbench_web.wasm')), existsSync(out));
   const m = existsSync(join(out, 'export.json')) ? JSON.parse(readFileSync(join(out, 'export.json'), 'utf8')) : null;
   check('the manifest holds the layout in front', m?.layout?.panes?.length > 0 && m?.files?.[0]?.samples === 5000, m?.layout);
 
@@ -152,8 +152,9 @@ try {
   v.on('pageerror', (e) => verrs.push(e.message));
   await v.goto(`http://127.0.0.1:${server.address().port}/index.html`, { waitUntil: 'domcontentloaded' });
   check('the written folder opens from a static server and draws its first view', await until(v, () => window.__tlmFirstView != null));
-  // the starter layout charts time, rpm and temp (no shared prefix: a pane each for the first three; rc.6's time channel)
-  check('with the layout\'s channels listed', await until(v, () => document.querySelectorAll('#explorer .tree .row.chan').length === 3), await v.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())).catch(() => null));
+  // the starter layout charts rpm and temp (no shared prefix: a pane each; the time column, a channel since rc.6, is left
+  // out of starter charts, owner, Dec 12), so the export carries those two
+  check('with the layout\'s channels listed', await until(v, () => document.querySelectorAll('#explorer .tree .row.chan').length === 2), await v.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())).catch(() => null));
   check('and no page errors in the app or the viewer', errs.length === 0 && verrs.length === 0, [...errs, ...verrs]);
   server.close();
 } catch (e) {

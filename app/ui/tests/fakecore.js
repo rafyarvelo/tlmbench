@@ -93,11 +93,12 @@
 
   const T0 = 1767225600000000000n; // 2026-01-01T00:00:00Z
   /** A recording: `rate` Hz for `samples` samples; channel k is a few sines, with NaNs where `gaps` says. It starts
-   *  on 2026-01-01, or at 0 when `relative`; `time: 'index'` is a file with no time (a sample a second, as the core). */
-  function recording(path, { channels = ['accel_x', 'accel_y', 'roll', 'pitch', 'motor_rpm', 'motor_rpm_target'], units, samples = 200000, rate = 1000, built = true, relative = false, time = 'rate', labels } = {}) {
+   *  on 2026-01-01, or at 0 when `relative`; `time: 'index'` is a file with no time (a sample a second, as the core).
+   *  `timeColumn` names the channel that is also the file's time column (a CSV's, since rc.6): the info says so. */
+  function recording(path, { channels = ['accel_x', 'accel_y', 'roll', 'pitch', 'motor_rpm', 'motor_rpm_target'], units, samples = 200000, rate = 1000, built = true, relative = false, time = 'rate', labels, timeColumn } = {}) {
     const chans = channels.map((name, k) => ({ name, unit: units?.[k] ?? (name.includes('rpm') ? 'rpm' : name.startsWith('accel') ? 'g' : 'deg'), dtype: 'f32', ...(labels?.[name] ? { labels: labels[name] } : {}) }));
     const index = time === 'index';
-    return { path, chans, samples, rate: index ? 1 : rate, built, done: built ? samples : 0, progress: null, t0: index || relative ? 0n : T0, index };
+    return { path, chans, samples, rate: index ? 1 : rate, built, done: built ? samples : 0, progress: null, t0: index || relative ? 0n : T0, index, timeCol: timeColumn };
   }
   // several files in one tab: a group is a composite recording (channels slot after slot, `·n` on the later files)
   // whose views, values and stats route to each file through its time map, as the core's `Group` does
@@ -743,7 +744,7 @@
       fake.open.set(id, { r, progress: ch });
       r.base = r.chans.slice();
       const { derived, skipped } = applyRecipes(r, [...(recipes ?? []), ...(profile?.recipes ?? []).filter((n) => !(recipes ?? []).includes(n) && !(exclude ?? []).includes(n))], exclude ?? []);
-      const info = { path, ...(part ? { part } : {}), format: path.endsWith('.csv') ? 'csv' : 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
+      const info = { path, ...(part ? { part } : {}), format: path.endsWith('.csv') ? 'csv' : 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : r.timeCol ? { kind: 'column', name: r.timeCol } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
       const out = { id, info, range: [String(timeAt(r, 0)), String(timeAt(r, r.samples - 1))], status: r.built ? { state: 'built' } : { state: 'building', done: 0, total: r.samples }, derived, skipped, missing: missingOf(r, adjust), ...(profile ? { profile } : {}), event_channels: [...(profile?.event_columns ?? []).map((src) => r.chans[numeric.indexOf(src)]?.name).filter(Boolean), ...(fake.descriptorEvents?.[path] ?? [])] };
       // a small file the core reads before its reply gets here (the desktop app's channel is quicker than the reply):
       // its progress, to the end, comes first

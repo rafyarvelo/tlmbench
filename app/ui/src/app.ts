@@ -1678,22 +1678,26 @@ function selectPane(i: number): void {
 /** The height of a file's opening table: twice a table pane's usual height (owner, Dec 1); its grip still resizes it. */
 const OPENING_TABLE_H = 2 * 246;
 
-/** The panes a file opens with, by the starter chosen in Settings (`path` and `chans` for its groups and units). */
-function startPanes(chans: { name: string; unit?: string | null; category?: string | null }[], kind: StarterPanes, path = ''): Pane[] {
+/** The panes a file opens with, by the starter chosen in Settings (`path` and `chans` for its groups and units; `time`,
+ *  the file's time column, which starter charts leave out). */
+function startPanes(chans: { name: string; unit?: string | null; category?: string | null }[], kind: StarterPanes, path = '', time?: string): Pane[] {
   const all = chans.map((_, i) => i);
   if (kind === 'none') return [];
   if (kind === 'table') return [{ channels: all, mode: 'table', tableH: OPENING_TABLE_H }];
   if (kind === 'values') return [{ channels: all, mode: 'values' }];
-  const ps = starterCharts(chans, path);
+  const ps = starterCharts(chans, path, time);
   return kind === 'starterboth' ? ps.map((p) => ({ ...p, mode: 'both' as const })) : ps;
 }
 
 /** Starter charts stay light (design, the primary file; owner, Dec 2): one pane per group for its first three groups
  *  (Explorer's categories, in the file's order by each group's first channel), up to two channels of one unit each (the
  *  unit of the group's first channel); a file whose channels share no prefix gets a pane for each of its first three
- *  channels. At most six channels are charted, so a file of hundreds of channels opens as fast as its table. */
-function starterCharts(chans: { name: string; unit?: string | null; category?: string | null }[], path: string): Pane[] {
-  const groups = groupChannels(path, chans);
+ *  channels. At most six channels are charted, so a file of hundreds of channels opens as fast as its table. The time
+ *  column, a channel too since rc.6, is left out (it would chart time against time), unless it is all there is. */
+function starterCharts(chans: { name: string; unit?: string | null; category?: string | null }[], path: string, time?: string): Pane[] {
+  const all = groupChannels(path, chans);
+  const rest = all.map((g) => ({ ...g, chs: g.chs.filter((ch) => chans[ch].name !== time) })).filter((g) => g.chs.length);
+  const groups = rest.length ? rest : all;
   if (groups.length === 1 && groups[0].name === 'other') return groups[0].chs.slice(0, 3).map((ch) => ({ channels: [ch] }));
   return groups
     .sort((a, b) => a.chs[0] - b.chs[0])
@@ -1704,8 +1708,11 @@ function starterCharts(chans: { name: string; unit?: string | null; category?: s
     });
 }
 
+/** The name of a file's time column, when its time is one. */
+const timeName = (i: { time: { kind: string; name?: string } }): string | undefined => (i.time.kind === 'column' ? i.time.name : undefined);
+
 /** A file's panes: those it was left with (when remembering and it has some that fit), else a starter. */
-function panesFor(path: string, chans: { name: string; unit?: string | null; category?: string | null }[]): Pane[] {
+function panesFor(path: string, chans: { name: string; unit?: string | null; category?: string | null }[], time?: string): Pane[] {
   const n = chans.length;
   const names = chans.map((c) => c.name);
   const saved = settings.layouts[path];
@@ -1715,8 +1722,8 @@ function panesFor(path: string, chans: { name: string; unit?: string | null; cat
   if (ws) return fromWorkspace(ws, names).panes;
   // and the panes it chose (D-ui-57)
   const chosen = profileOf[path]?.panes;
-  if (chosen) return startPanes(chans, chosen as StarterPanes, path);
-  return startPanes(chans, settings.fileOpen === 'remember' ? settings.fileOpenNew : settings.fileOpen, path);
+  if (chosen) return startPanes(chans, chosen as StarterPanes, path, time);
+  return startPanes(chans, settings.fileOpen === 'remember' ? settings.fileOpenNew : settings.fileOpen, path, time);
 }
 
 /** Open together's and a live tab's spread: a pane per channel up to four, else the first eight channels two to a pane (a
@@ -2098,7 +2105,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
       file,
       building,
       // opening together: no panes until every file is in (openTogether lays them out)
-      panes: ui.assembling ? [] : panesFor(layoutKey(file.info.path, file.info.part), file.info.channels.slice(0, n)),
+      panes: ui.assembling ? [] : panesFor(layoutKey(file.info.path, file.info.part), file.info.channels.slice(0, n), timeName(file.info)),
       sel: 0,
       t0: file.first,
       t1: file.last + 1n,
@@ -5134,7 +5141,7 @@ async function openTogether(paths: string[]): Promise<void> {
     if (!fresh || !f?.members || f.members.length < 2) {
       // a single file (the others didn't open): its own layout after all
       if (assembling && f && !f.members?.length && t) {
-        stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels.slice(0, f.info.channels.length - f.derived.length));
+        stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels.slice(0, f.info.channels.length - f.derived.length), timeName(f.info));
         normalize();
         await tick();
         renderPanes();

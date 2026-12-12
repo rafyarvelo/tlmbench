@@ -2,7 +2,7 @@
 // row (Act at once), and the Quiet interface.
 import { run } from './lib.js';
 
-const files = { '/data/a.tlm': {}, '/data/b.tlm': {}, '/data/c.tlm': {}, '/data/d.tlm': {}, '/data/e.tlm': {} };
+const files = { '/data/a.tlm': {}, '/data/b.tlm': {}, '/data/c.tlm': {}, '/data/d.tlm': {}, '/data/e.tlm': {}, '/data/t.tlm': { channels: ['time', 'altitude', 'speed', 'temp'], units: ['s', 'm', 'm/s', 'C'], timeColumn: 'time' } };
 
 run('fileopen', async ({ p, check, fake, until, paneCount, visible, text, settingsLS, wait }) => {
   const app = (f) => p.evaluate((f) => window.__tlmApp[f](), f);
@@ -21,6 +21,13 @@ run('fileopen', async ({ p, check, fake, until, paneCount, visible, text, settin
   };
 
   check('a new file opens with starter charts', (await paneCount()) === 3);
+
+  // the time column is a channel too (rc.6), but a starter chart of time against time says nothing (owner, Dec 12)
+  await openFile('/data/t.tlm');
+  // channel 0 is the time column; the panes hold channel numbers
+  const charted = await p.evaluate(() => window.__tlmApp.panes());
+  check('starter charts leave the time column out', charted.length === 3 && charted.every((ps) => ps.length && !ps.includes(0)), charted);
+  check('and it is still a channel in Explorer', await p.evaluate(() => [...document.querySelectorAll('#explorer .tree .row.chan')].some((r) => r.textContent.trim().startsWith('time'))));
 
   // the same file asked for twice at once (a double click, two drops) is one tab
   await p.evaluate(() => { window.__tlmApp.openPaths(['/data/e.tlm']); window.__tlmApp.openPaths(['/data/e.tlm']); });
