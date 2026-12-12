@@ -52,11 +52,10 @@ pub fn open_mat5(path: &Path, root: &Path, profile: Option<&ImportProfile>) -> R
 /// What the import dialog shows of an HDF5 or MAT file: its arrays, the detected time and the first values (see
 /// [`arrays::inspect`]). The arrays' names are the key its import profile is saved by.
 pub fn inspect_file(path: &Path) -> Result<Inspection> {
-    use std::io::Read;
     const SHOWN: usize = 8;
-    let mut head = [0u8; 136];
-    let n = File::open(path).and_then(|mut f| f.read(&mut head)).map_err(io_err(path))?;
-    let head = &head[..n];
+    // as much as opening reads: a MAT v7.3 file's HDF5 signature is at 512, after a user block (up to 2048)
+    let head = crate::bytes::read_head(path, 4096)?;
+    let head = &head[..];
     if arrays::looks_like_mat5(head) {
         let bytes = std::fs::read(path).map_err(io_err(path))?;
         let (vars, mut skipped) = arrays::read_mat5(&bytes).map_err(|e| format_err(path, format!("MAT: {e}")))?;
@@ -453,5 +452,297 @@ mod tests {
         // without a profile the samples are numbered, from its own cache entry
         let plain = open_mat5(&path, &cache, None).unwrap();
         assert_eq!(plain.info().channels[0].name, "clock");
+    }
+
+    // ---- files that open through the cache, don't open, or are listed for the import dialog ----
+
+    fn is_not_found(e: &crate::error::Error) -> bool {
+        matches!(e, crate::error::Error::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound)
+    }
+
+    fn text_attr_of(ds: &hdf5::Dataset, name: &str, value: &str, how: &str) {
+        use hdf5::types::{FixedAscii, FixedUnicode, VarLenAscii, VarLenUnicode};
+        match how {
+            "varlen-unicode" => {
+                let v: VarLenUnicode = value.parse().unwrap();
+                ds.new_attr::<VarLenUnicode>().create(name).unwrap().write_scalar(&v).unwrap();
+            }
+            "varlen-ascii" => {
+                let v = VarLenAscii::from_ascii(value).unwrap();
+                ds.new_attr::<VarLenAscii>().create(name).unwrap().write_scalar(&v).unwrap();
+            }
+            "fixed-ascii" => {
+                let v: FixedAscii<16> = FixedAscii::from_ascii(value).unwrap();
+                ds.new_attr::<FixedAscii<16>>().create(name).unwrap().write_scalar(&v).unwrap();
+            }
+            "fixed-unicode" => {
+                let v: FixedUnicode<16> = value.parse().unwrap();
+                ds.new_attr::<FixedUnicode<16>>().create(name).unwrap().write_scalar(&v).unwrap();
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_missing_or_not_what_it_seems_is_refused_with_its_own_message() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache");
+        let missing = tmp.path().join("missing.h5");
+        assert!(is_not_found(&open_hdf5(&missing, &cache, false, None).unwrap_err()));
+        assert!(is_not_found(&open_mat5(&missing, &cache, None).unwrap_err()));
+        assert!(is_not_found(&inspect_file(&missing).unwrap_err()));
+
+        // neither format, and an empty file
+        let text = tmp.path().join("notes.txt");
+        std::fs::write(&text, "just some words").unwrap();
+        assert!(inspect_file(&text).unwrap_err().to_string().ends_with("not an HDF5 or MAT file"));
+        std::fs::write(&text, "").unwrap();
+        assert!(inspect_file(&text).unwrap_err().to_string().ends_with("not an HDF5 or MAT file"));
+
+        // the HDF5 signature without a file behind it
+        let fake = tmp.path().join("fake.h5");
+        std::fs::write(&fake, b"\x89HDF\r\n\x1a\nnothing else").unwrap();
+        let e = open_hdf5(&fake, &cache, false, None).unwrap_err().to_string();
+        assert!(e.contains("fake.h5") && e.contains(": HDF5: "), "{e}");
+        let e = inspect_file(&fake).unwrap_err().to_string();
+        assert!(e.contains(": HDF5: "), "{e}");
+        // the same under MATLAB's header: a MAT v7.3 file that is not HDF5 behind it
+        let fake = tmp.path().join("fake.mat");
+        let mut bytes = b"MATLAB 7.3 MAT-file".to_vec();
+        bytes.resize(512, b' ');
+        bytes.extend(b"\x89HDF\r\n\x1a\ngarbage garbage");
+        std::fs::write(&fake, &bytes).unwrap();
+        assert!(open_hdf5(&fake, &cache, true, None).unwrap_err().to_string().contains(": MAT: "));
+
+        // a MAT v5 file cut inside its first variable
+        let t: Vec<f64> = (0..10).map(f64::from).collect();
+        let whole = arrays::tests::mat5(&[("time", 10, 1, &t)], false);
+        let cut = tmp.path().join("cut.mat");
+        std::fs::write(&cut, &whole[..140]).unwrap();
+        assert!(open_mat5(&cut, &cache, None).unwrap_err().to_string().ends_with("MAT: the file is cut short"));
+        assert!(inspect_file(&cut).unwrap_err().to_string().ends_with("MAT: the file is cut short"));
+    }
+
+    #[test]
+    fn a_file_opened_again_is_read_from_the_cache_not_decoded_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache");
+        let t: Vec<f64> = (0..10).map(f64::from).collect();
+        let mat = tmp.path().join("a.mat");
+        std::fs::write(&mat, arrays::tests::mat5(&[("time", 10, 1, &t)], false)).unwrap();
+        let h5 = tmp.path().join("a.h5");
+        {
+            let f = hdf5::File::create(&h5).unwrap();
+            f.new_dataset_builder().with_data(&t).create("time").unwrap();
+        }
+        let entries = |d: &str| std::fs::read_dir(cache.join(d)).unwrap().count();
+        let first = open_mat5(&mat, &cache, None).unwrap();
+        assert_eq!(entries("mat"), 1);
+        let again = open_mat5(&mat, &cache, None).unwrap();
+        assert_eq!((entries("mat"), first.info().samples, again.time_at(9)), (1, 10, 9_000_000_000));
+        let first = open_hdf5(&h5, &cache, false, None).unwrap();
+        assert_eq!(entries("hdf5"), 1);
+        let again = open_hdf5(&h5, &cache, false, None).unwrap();
+        assert_eq!((entries("hdf5"), first.info().samples, again.time_at(9)), (1, 10, 9_000_000_000));
+    }
+
+    /// What an HDF5 file's import dialog shows: arrays of every shape read for their first values (a vector, a row, a
+    /// column, a matrix, an array of one long axis), with their units however they were written, and what is left out.
+    #[test]
+    fn an_hdf5_files_inspection_lists_every_shape_with_its_first_values_and_what_is_left_out() {
+        use hdf5::types::VarLenUnicode;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("shapes.h5");
+        let ramp = |n: usize, k: f64| -> Vec<f64> { (0..n).map(|i| i as f64 * k).collect() };
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            let ds = f.new_dataset_builder().with_data(&ramp(20, 1.0)).create("time").unwrap();
+            text_attr_of(&ds, "unit", "s", "varlen-unicode");
+            let ds = f.new_dataset_builder().with_data(&ramp(20, 2.0)).create("ascii_unit").unwrap();
+            text_attr_of(&ds, "units", "mV", "varlen-ascii");
+            let ds = f.new_dataset_builder().with_data(&ramp(20, 3.0)).create("fixed_unit").unwrap();
+            text_attr_of(&ds, "unit", "Pa", "fixed-ascii");
+            let ds = f.new_dataset_builder().with_data(&ramp(20, 4.0)).create("fixed_utf8_unit").unwrap();
+            text_attr_of(&ds, "unit", "°C", "fixed-unicode");
+            let ds = f.new_dataset_builder().with_data(&ramp(20, 5.0)).create("blank_unit").unwrap();
+            text_attr_of(&ds, "unit", "   ", "varlen-unicode");
+            f.new_dataset_builder()
+                .with_data(&ndarray::Array2::from_shape_fn((1, 20), |(_, i)| i as f64 * 6.0))
+                .create("row")
+                .unwrap();
+            f.new_dataset_builder()
+                .with_data(&ndarray::Array2::from_shape_fn((20, 1), |(i, _)| i as f64 * 7.0))
+                .create("column")
+                .unwrap();
+            f.new_dataset_builder()
+                .with_data(&ndarray::Array3::from_shape_fn((1, 1, 20), |(_, _, i)| i as f64 * 8.0))
+                .create("deep")
+                .unwrap();
+            f.new_dataset_builder()
+                .with_data(&ndarray::Array2::from_shape_fn((20, 2), |(i, j)| (i * 10 + j) as f64))
+                .create("pair")
+                .unwrap();
+            f.new_dataset_builder().with_data(&ndarray::Array2::<f64>::zeros((3, 50))).create("wide").unwrap();
+            f.new_dataset_builder().with_data(&ndarray::Array2::<f64>::zeros((100, 65))).create("toomany").unwrap();
+            let name: VarLenUnicode = "sensor 7".parse().unwrap();
+            f.new_dataset_builder().with_data(&[name]).create("label").unwrap();
+            f.link_soft("/nowhere", "dangling").unwrap();
+            f.commit_datatype("a_type", &hdf5::Datatype::from_type::<i32>().unwrap()).unwrap();
+        }
+        let i = inspect_file(&path).unwrap();
+        let mut cols: Vec<_> = i.columns.iter().map(|c| (c.source.as_str(), c.unit.as_deref(), c.len)).collect();
+        cols.sort(); // the file's own order is the library's
+        assert_eq!(
+            cols,
+            [
+                ("ascii_unit", Some("mV"), Some(20)),
+                ("blank_unit", None, Some(20)),
+                ("column", None, Some(20)),
+                ("deep", None, Some(20)),
+                ("fixed_unit", Some("Pa"), Some(20)),
+                ("fixed_utf8_unit", Some("°C"), Some(20)),
+                ("pair_1", None, Some(20)),
+                ("pair_2", None, Some(20)),
+                ("row", None, Some(20)),
+                ("time", Some("s"), Some(20)),
+            ]
+        );
+        assert_eq!(
+            (i.time.map(|t| i.columns[t].source.as_str()), i.rows, i.format, i.time_unit),
+            (Some("time"), 20, Some("HDF5"), Some("s"))
+        );
+        // the first values of each, whichever way it is laid out (8 of them)
+        let first = |name: &str| -> Vec<String> {
+            let c = i.columns.iter().position(|c| c.source == name).unwrap();
+            i.preview.iter().map(|r| r[c].clone()).collect()
+        };
+        assert_eq!(first("time"), ["0", "1", "2", "3", "4", "5", "6", "7"]);
+        assert_eq!(first("row")[..3], ["0", "6", "12"]);
+        assert_eq!(first("column")[..3], ["0", "7", "14"]);
+        assert_eq!(first("deep")[..3], ["0", "8", "16"]);
+        assert_eq!(first("pair_2")[..3], ["1", "11", "21"]);
+        assert_eq!(first("pair_1")[..3], ["0", "10", "20"]);
+        assert_eq!(i.preview.len(), 8);
+        assert_eq!(i.rate_hz, Some(1.0));
+
+        // and opened: what is left out is listed, and the named type and the dangling link are not arrays at all
+        let rec = open_hdf5(&path, &tmp.path().join("cache"), false, None).unwrap();
+        let skipped = &rec.info().skipped;
+        for expect in ["label (not numbers)", "wide (a 3×50 matrix)", "toomany (a 100×65 matrix)"] {
+            assert!(skipped.iter().any(|s| s == expect), "{expect} in {skipped:?}");
+        }
+        assert!(!skipped.iter().any(|s| s.contains("dangling") || s.contains("a_type")), "{skipped:?}");
+        assert_eq!(rec.info().channels.iter().find(|c| c.name == "blank_unit").unwrap().unit, None);
+    }
+
+    /// MATLAB's own, as opened: text, cells, function handles and empty arrays are left out (the empty ones silently), nested
+    /// structs are `a.b.c`, and a matrix that is too wide or has no more rows than columns is listed as it is stored.
+    #[test]
+    fn a_mat73_file_opens_naming_matlabs_arrays_and_listing_what_it_leaves_out() {
+        use hdf5::types::VarLenAscii;
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("log.mat");
+        {
+            let f = hdf5::File::with_options().with_fcpl(|p| p.userblock(512)).create(&path).unwrap();
+            let class = |ds: &hdf5::Dataset, c: &str| {
+                let v = VarLenAscii::from_ascii(c).unwrap();
+                ds.new_attr::<VarLenAscii>().create("MATLAB_class").unwrap().write_scalar(&v).unwrap();
+            };
+            let g = f.create_group("data").unwrap();
+            let t = ndarray::Array2::from_shape_fn((1, 30), |(_, i)| i as f64 * 0.5);
+            g.new_dataset_builder().with_data(&t).create("t").unwrap();
+            let m = ndarray::Array2::from_shape_fn((2, 30), |(j, i)| (j * 100 + i) as f64);
+            g.new_dataset_builder().with_data(&m).create("acc").unwrap();
+            let deep = g.create_group("deep").unwrap();
+            deep.new_dataset_builder().with_data(&t).create("x").unwrap();
+            for (name, c) in [("word", "char"), ("cell", "cell"), ("fn", "function_handle"), ("str", "string")] {
+                let ds = f.new_dataset_builder().with_data(&[1u16, 2, 3]).create(name).unwrap();
+                class(&ds, c);
+            }
+            let ds = f.new_dataset_builder().with_data(&[0u64, 0]).create("nothing").unwrap();
+            ds.new_attr::<u8>().create("MATLAB_empty").unwrap().write_scalar(&1u8).unwrap();
+            f.new_dataset_builder().with_data(&ndarray::Array2::<f64>::zeros((70, 100))).create("big").unwrap();
+            f.new_dataset_builder().with_data(&ndarray::Array2::<f64>::zeros((30, 30))).create("square").unwrap();
+            f.create_group("#refs#").unwrap();
+        }
+        let mut bytes = std::fs::read(&path).unwrap();
+        let mut head = b"MATLAB 7.3 MAT-file, Platform: test".to_vec();
+        head.resize(128, b' ');
+        bytes[..128].copy_from_slice(&head);
+        std::fs::write(&path, &bytes).unwrap();
+
+        let rec = open_hdf5(&path, &tmp.path().join("cache"), true, None).unwrap();
+        let skipped = &rec.info().skipped;
+        for expect in [
+            "word (char)",
+            "cell (cell)",
+            "fn (function_handle)",
+            "str (string)",
+            "big (a 70×100 matrix)",
+            "square (a 30×30 matrix)",
+        ] {
+            assert!(skipped.iter().any(|s| s == expect), "{expect} in {skipped:?}");
+        }
+        assert!(!skipped.iter().any(|s| s.contains("nothing") || s.contains("refs")), "{skipped:?}");
+    }
+
+    /// A profile's rate to resample to makes a regular grid from the time (interpolating), and with no time to resample
+    /// from the file is refused with a message that says why.
+    #[test]
+    fn an_import_profile_resamples_an_arrays_file_or_refuses_without_a_time() {
+        use crate::profile::{ImportProfile, RateChoice};
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache");
+        let t: Vec<f64> = (0..10).map(|i| f64::from(i) * 10.0).collect();
+        let v: Vec<f64> = (0..10).map(|i| f64::from(i) * 2.0).collect();
+        let path = tmp.path().join("r.mat");
+        std::fs::write(&path, arrays::tests::mat5(&[("time_ms", 10, 1, &t), ("v", 10, 1, &v)], false)).unwrap();
+        let p = ImportProfile { rate: RateChoice::Resample { hz: 200.0 }, ..Default::default() };
+        let rec = open_mat5(&path, &cache, Some(&p)).unwrap();
+        // 0 to 90 ms at 5 ms: 19 samples, the odd ones between two recorded
+        assert_eq!(rec.info().samples, 19);
+        let h = Held::default();
+        assert_eq!((rec.time_at(1), rec.value_at(1, 1, &h), rec.value_at(1, 18, &h)), (5_000_000, 1.0, 18.0));
+
+        let no_time = tmp.path().join("n.mat");
+        std::fs::write(&no_time, arrays::tests::mat5(&[("a", 10, 1, &v), ("b", 10, 1, &t)], false)).unwrap();
+        let e = open_mat5(&no_time, &cache, Some(&p)).unwrap_err().to_string();
+        assert!(e.ends_with("can't resample: the file has no time column"), "{e}");
+    }
+
+    /// BUG (found by this test): `inspect_file` reads only the first 136 bytes, but a MAT v7.3 file (and any HDF5 file
+    /// with a user block) has its HDF5 signature at byte 512, so the import dialog says "not an HDF5 or MAT file" for
+    /// every v7.3 file that `open_hdf5` opens fine.
+    #[test]
+    fn a_mat73_files_inspection_lists_its_arrays_and_a_broken_one_is_a_mat_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("log.mat");
+        {
+            let f = hdf5::File::with_options().with_fcpl(|p| p.userblock(512)).create(&path).unwrap();
+            let t = ndarray::Array2::from_shape_fn((1, 30), |(_, i)| i as f64 * 0.5);
+            let g = f.create_group("data").unwrap();
+            g.new_dataset_builder().with_data(&t).create("t").unwrap();
+            let m = ndarray::Array2::from_shape_fn((2, 30), |(j, i)| (j * 100 + i) as f64);
+            g.new_dataset_builder().with_data(&m).create("acc").unwrap();
+        }
+        let mut bytes = std::fs::read(&path).unwrap();
+        let mut head = b"MATLAB 7.3 MAT-file, Platform: test".to_vec();
+        head.resize(128, b' ');
+        bytes[..128].copy_from_slice(&head);
+        std::fs::write(&path, &bytes).unwrap();
+        let i = inspect_file(&path).unwrap();
+        let mut cols: Vec<_> = i.columns.iter().map(|c| c.source.as_str()).collect();
+        cols.sort();
+        assert_eq!(cols, ["data.acc_1", "data.acc_2", "data.t"]);
+        assert_eq!((i.format, i.rows), (Some("MAT"), 30));
+        let c2 = i.columns.iter().position(|c| c.source == "data.acc_2").unwrap();
+        assert_eq!(i.preview[1][c2], "101", "a matrix's row j is its column j");
+
+        let fake = tmp.path().join("fake.mat");
+        let mut bytes = b"MATLAB 7.3 MAT-file".to_vec();
+        bytes.resize(512, b' ');
+        bytes.extend(b"\x89HDF\r\n\x1a\ngarbage garbage");
+        std::fs::write(&fake, &bytes).unwrap();
+        assert!(inspect_file(&fake).unwrap_err().to_string().contains(": MAT: "));
     }
 }

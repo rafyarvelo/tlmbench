@@ -4,6 +4,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+- A MATLAB v7.3 `.mat` file (and an HDF5 file with a user block) opens again: the import dialog looked for its HDF5
+  signature too early in the file and said it was "not an HDF5 or MAT file" (since rc.6; found by the coverage pass).
+- A folder's colours in `channels.toml` and `categories.toml` must be `#rrggbb` or a palette slot 1 to 8; a file with any
+  other colour is reported as a problem and left out (security review).
+- Dependencies updated for security advisories, among them the WebAssembly runtime for plugins (wasmtime 50.0.4).
 - The licence notices and the software bill of materials list the IBM Plex fonts (SIL OFL 1.1) and the Svelte
   runtime bundled into the interface, and every build carries the fonts' licence next to them.
 
