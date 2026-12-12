@@ -172,21 +172,25 @@ mod tests {
     fn a_replay_records_every_sample_at_the_speed_asked() {
         let dir = tempfile::tempdir().unwrap();
         let src = csv(dir.path(), 1000); // one second of data
+        let started = Instant::now();
         let s =
             Source::start(replay(&src, "speed=4"), None, &dir.path().join("source-1"), &Options::default()).unwrap();
         let _keep = s.scratch();
-        // the pace is timed from the first record, so opening the file on a busy CI runner doesn't count
+        // 250 ms at 4x. Each bound is timed from the clock that can't fool it. The writer counts a record once it's on
+        // disk, so a writer that starts late (a busy runner, the coverage build) sees the first record when most are
+        // already played: "never faster than asked" is timed from the start, which the replay's clock can't beat, and
+        // "well short of the 1 s that 1x would take" from the first record written, which a late writer only shortens.
         let deadline = Instant::now() + Duration::from_secs(10);
         while s.records_written() == 0 && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(1));
         }
-        let begun = Instant::now();
+        let first = Instant::now();
         let h = s.wait();
-        let took = begun.elapsed().as_secs_f64();
+        let (all, after_first) = (started.elapsed().as_secs_f64(), first.elapsed().as_secs_f64());
         assert_eq!(h.records_written, 1000, "{h:?}");
         assert_eq!(h.records_dropped, 0);
-        // 250 ms at 4x: never faster than asked, and well short of the 1 s that 1x would take
-        assert!((0.15..0.9).contains(&took), "a second at 4x took {took} s after the first record");
+        assert!(all >= 0.24, "a second at 4x took {all} s from the start");
+        assert!(after_first < 0.9, "a second at 4x took {after_first} s after the first record");
         // the records as played, raw, reopening through their layout's copy beside them (owner, Dec 1)
         assert_eq!(h.files[0].extension().unwrap(), "bin");
         let rec = tlmbench_decode::open(&h.files[0], &Default::default()).unwrap();

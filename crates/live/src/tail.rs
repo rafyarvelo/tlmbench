@@ -895,7 +895,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("log.csv");
         write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 50, false)).as_bytes());
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        // a still file ends the source after idle_end, timed from the last read; the writer counts records later, so
+        // on a loaded machine (the coverage build, Dec 11) 400 ms could run out before the check below: 2 s can't
+        let opts = Options { idle_end: Some(Duration::from_secs(2)), ..opts() };
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts).unwrap();
         let _keep = src.scratch();
         let t = Instant::now();
         while src.records_written() < 50 {
