@@ -34,126 +34,126 @@ The agent fixes every F, ranked, and the next release candidate follows.
 **1.2** Open the `.dmg`, drag TelemetryBench to Applications, open it. The first open needs one extra step:
 Privacy & Security › Open Anyway (macOS 15+), right-click › Open (macOS 14 and earlier), or in Terminal
 `xattr -dr com.apple.quarantine /Applications/TelemetryBench.app` (any version). Write which one you used in
-the note. After that it opens with no warning. Result: Note (which way):
+the note. After that it opens with no warning. Result: Note (which way): Pass, downloaded via gh CLI wi
 
 **1.7** The start page shows; Help › User manual opens the PDF manual; Help › Online manual opens a browser page.
 Result:
 
 **1.8** About TelemetryBench (the app menu) shows the version, MIT OR Apache-2.0, and
-says THIRD_PARTY_LICENSES.md is installed with the app and that Help › Third-party licences opens it. Result:
+says THIRD_PARTY_LICENSES.md is installed with the app and that Help › Third-party licences opens it. Result: Pass
 
 **1.9** Help › Install command-line tool…, then in a new terminal `tlmbench --version` prints the version. (If it says
-the folder isn't on PATH, use Copy the line, add it as it says, open a new terminal.) Result:
+the folder isn't on PATH, use Copy the line, add it as it says, open a new terminal.) Result: Pass
 
 ## 2. Opening files
 
 **2.1** Open folder… › `tlmbench-testdata/flights`. The Explorer lists the files; the folder's widgets and layout are
-available. (Rules & checks says to open a recording first: its check set shows in 2.2.) Result:
+available. (Rules & checks says to open a recording first: its check set shows in 2.2.) Result: Pass
 
 **2.2** Open `flight-1.csv`. The import dialog shows the columns with time detected; open it. Charts appear, and
 nothing new is written in `flights/` (look in the folder). Rules & checks lists the folder's "Flight limits"; the
 events "Takeoff" and "Hard turn" come from the folder too (`flights/.tlmbench/events/flight-1.toml`, which
 `make.py` writes). Result:
 
-**2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result:
+**2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result: Pass
 
 **2.4** Open `other/bench.bin` with Open recording…: it opens through its folder's descriptor (altitude, battery, armed).
-Result:
+Result: Pass
 
-**2.5** Open `other/modes.csv`: `mode` shows its words (IDLE, TAXI, CLIMB…) on the chart axis and in values. Result:
+**2.5** Open `other/modes.csv`: `mode` shows its words (IDLE, TAXI, CLIMB…) on the chart axis and in values. Result: Pass
 
 **2.6** Open `browser/bench.tlm` and a Parquet file from `browser/`. Both open. Result:
 
 **2.7** With the app closed, double-click `bench.tlm` in the file manager: the app opens it, in front. Again while it
-runs: a tab of its own. Result:
+runs: a tab of its own. Result: Pass
 
-**2.8** Right-click `flight-1.csv` › Open With: TelemetryBench is offered (and isn't the default). Result:
+**2.8** Right-click `flight-1.csv` › Open With: TelemetryBench is offered (and isn't the default). Result: Pass
 
 **2.9** Drag `flight-gap.csv`, then the `flights` folder, from the file manager onto the window: the file opens; the
-folder opens as Open folder… does. Result:
+folder opens as Open folder… does. Result: Pass
 
 **2.10** Open the `flights` folder in Explorer. Click the folder's ⋯ › **Refresh**, and straight away double-click
 `flight-2.csv`. Do it three times, quickly. Each double-click opens the file (or shows its tab): none is lost. (A UI
-test lost one on CI, Nov 25; this checks whether a person can.) Result:
+test lost one on CI, Nov 25; this checks whether a person can.) Result: Pass
 
 **2.11** Right-click `other/bench.bin` in Explorer › Format descriptor…. Click **+ Add field**: the new field's name is
-selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result:
+selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result: Pass
 
 ## 3. Looking at data
 
 **3.1** On `flight-1.csv`: wheel-zoom, drag to pan, Box zoom, Back, Fit. Each works and the time range updates.
-Result:
+Result: Pass
 
 **3.2** Point at a chart: values at the pointer. Place cursors A and B, open Measure: Δt, Δy, min, max, mean.
-Result:
+Result: Pass
 
-**3.3** `flight-gap.csv`: the 30 s hole is a gap in the line, not a straight line across. Result:
+**3.3** `flight-gap.csv`: the 30 s hole is a gap in the line, not a straight line across. Result: Pass
 
-**3.4** Play: the playhead moves; change the speed; set an A–B loop. Result:
+**3.4** Play: the playhead moves; change the speed; set an A–B loop. Result: Pass
 
 **3.5** Add a Table pane: sort by a column (its ▾ menu); type `> 15` in the filter box under battery_v's header; step
 through the matches (▲ ▼ in the row that appears under the table's bar); tick **Apply to charts** at that row's right. The
 charts leave out the other rows (hatched along the bottom, a "Filtered · N rows hidden" chip).
-Result:
+Result: Pass
 
-**3.6** Add an XY pane: altitude against speed. Result:
+**3.6** Add an XY pane: altitude against speed. Result: Pass
 
 **3.7** Light and dark (Settings): everything readable in both; text crisp. Result:
 
 **3.8** Select a pane, then click a channel in the Explorer and point at it: icons appear at the row's end over the
 name (add, chart, table; × too if it's plotted). The chart icon opens it in a new pane right below the selected pane;
 so does Add pane, and the selection bar's Chart. Point at a category and at the open file: the same icons. (Added Nov
-25 for your 3.5 note.) Result:
+25 for your 3.5 note.) Result: Pass
 
 **3.9** Masks per tab: open `flight-1.csv`, then make a second tab on the same file (**+** at the end of the tab strip ›
 Empty layout…, name it, and add a Table pane of battery_v there). In tab 1's table, filter battery_v `> 15` and tick
 **Apply to charts**; tab 2's charts stay whole. Filter tab 2 differently: each tab keeps its own. Quit and reopen the
-app: each tab's filter is still there. Result:
+app: each tab's filter is still there. Result: Pass
 
 **3.10** Measure: a channel with small values (derive `battery_v / 1000000`, unit V) and two cursors: Δ, Min, Max,
-Mean show numbers (in e-notation if tiny), not 0. Result:
+Mean show numbers (in e-notation if tiny), not 0. Result: Pass
 
 ## 4. Panes and layout
 
 **4.1** Drag a channel from the Explorer onto a pane, onto a pane's left and right edges, and between panes. An outline
-shows where it lands, and it lands there. Result:
+shows where it lands, and it lands there. Result: Pass
 
 **4.2** In a pane of two channels, drag one chip to the pane's own left edge, then (another time) its right edge: the
 channel moves to a new pane on that side. Hold Option while dropping: it's copied instead.
-Result:
+Result: Pass
 
 **4.3** Make one pane on top, two side by side, one at the bottom. Close the left one of the pair: the right one widens
-in its row. ⌘Z: the pair is back side by side. Same with the right one. Result:
+in its row. ⌘Z: the pair is back side by side. Same with the right one. Result: Pass
 
 **4.4** Drag three channels onto categories in the Explorer one after another, close a pane in between; ⌘Z four times
-steps back through each, ⇧⌘Z redoes. Result:
+steps back through each, ⇧⌘Z redoes. Result: Pass
 
-**4.5** Save the layout (Save as…), rename it, ⌘Z (the name comes back), delete it, ⌘Z (it's back). Result:
+**4.5** Save the layout (Save as…), rename it, ⌘Z (the name comes back), delete it, ⌘Z (it's back). Result: Pass
 
 **4.6** Layouts: right-click a layout › Pin to the top bar; its button opens it; right-click the button › Unpin.
-Result:
+Result: Pass
 
 **4.7** Settings › Quiet interface on: pane headers show only the view menu and ⋯ until you point at them. Should it be
-on by default? Write yes or no in the note. Result: Note (yes/no):
+on by default? Write yes or no in the note. Result: Note (yes/no): Pass, no - keep off by default
 
-**4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result:
+**4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result: Pass
 
 **4.9** Add panes until they don't all fit: a scroll bar shows at the right of the panes without scrolling first; drag
-it to scroll. The wheel over a chart still zooms the chart. Result:
+it to scroll. The wheel over a chart still zooms the chart. Result: Pass
 
 **4.10** Narrow the window until a pane's header shows "+N". Click it: point at a channel in the list and click its ×;
-right-click another › Take out of this pane. Each leaves the pane. Result:
+right-click another › Take out of this pane. Each leaves the pane. Result: Pass
 
 **4.11** Right-click a chart's plot: a menu with the time there (Set cursor A here, Marker here, Fit…) and the
 pane's items. Right-click a gauge, a table's column header, an event in the Events list: each has its own menu. Nowhere
-does the system's menu with Reload show (a text field still offers Cut, Copy, Paste). Result:
+does the system's menu with Reload show (a text field still offers Cut, Copy, Paste). Result: Pass
 
 **4.12** Hover a pane's header: a grip appears at its left; drag it to move the pane (hold ⌥/Ctrl to copy). Right-click
 a layout tab › Pin; its button appears in the top bar. Each chart's y axis shows the unit (Settings › Show units on
-axes turns it off). Result:
+axes turns it off). Result: Pass
 
 **4.13** Settings › Cache: set the size limit to 1 GB; the cache trims to it, keeping the newest file's cache (the
-setting under it). Clear cache empties it. Result:
+setting under it). Clear cache empties it. Result: Maybe Fail? After opening wide-10G.bin the cache still showed 551 MB. It looks like it didn't change after opening several files. Note changing the limit did make it say 551 MB of 1.0 GB
 
 ## 5. Channels, events, checks
 
@@ -264,7 +264,7 @@ seconds. ⌘Z / Ctrl+Z brings it back at once. Result:
 
 **9.6** *(optional, with `make.py wide10g`, needs 11 GB free)* Open `wide/wide-10G.bin`: the first pane draws within a
 few seconds, a progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at
-once. Result:
+once. Result: Pass, first paint took like 5 seconds, but it did show that it was drawing. Reopen was nearly instant.
 
 ## 10. Sharing and exports
 
