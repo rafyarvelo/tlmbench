@@ -377,6 +377,10 @@ rings.
 
 ### For the owner
 
+**Owner, Dec 11: all six as recommended, to build for v1.0.0** (not rc.7): disabled fields dimmed; the width grip by
+keyboard; focus held in every open dialog, in one place; the channel editor's title in the unit in force; no selection
+in saved images; the second file's Explorer row by the file rows' rule.
+
 1. **Disabled text fields look editable app-wide.** `input.sel` has no disabled style (a disabled `select` gets the
    browser's 0.7), so the channel editor's Unit label and limits from the folder's `channels.toml` look like fields you
    can type in (`light-chedit-folder-display.png`). Recommendation: one rule in `style.css`, `input.sel:disabled,
