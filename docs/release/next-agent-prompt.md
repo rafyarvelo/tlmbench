@@ -6,44 +6,44 @@ This prompt is only a hand-off. **Where each step stands is the status table in 
 row holds rc.6's story); what is done is `docs/release/ledger.md`.** If this prompt and those disagree, they win, and you
 fix this prompt.
 
-Written Dec 6 after the Opus run that built the whole rc.6 work list on `main` (untagged; tags stay the owner's).
-**Recommended model: Opus** for the gates and any F from the owner's checkout, **Sonnet** for routine runs of the
-checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: agents in parallel ran out the usage limit).
+Rewritten Dec 12 after the Opus run that finished the pre-v1 audits (security, coverage, cleanup, the UI findings asked).
+**Recommended model: Opus** for the next run (`t_browser`'s race, the width grip and focus trap, the apple-design audit)
+and any F from the owner's checkout, **Sonnet** for the simpler UI findings and routine runs of the checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: agents in parallel ran out the usage limit).
 
 ## Where things stand
 
-- **IN PROGRESS when the last agent stopped (Dec 11): the pre-v1 audits the owner asked for ("start and use subagents
-  as needed"): 1 security delta, 2 coverage refresh, 3 UI pass on rc.5–rc.6 additions, 4 cleanup (R8 pruning); 5
-  accessibility is after v1 (`post-v1.md`).** State:
-  - **3 UI pass: done, committed (`170aec9`), not pushed.** Its six owner findings (disabled text fields look
-    editable; the width grip can't be reached by keyboard; dialogs don't trap focus; the channel editor's title shows the
-    recorded unit, not the folder's; Save image keeps the selected pane's accent; a second file's Explorer row squeezes
-    its name) are in `docs/release/ui-audits.md`, "Dec 11": **ask the owner each, with a recommendation**
-    (AskUserQuestion, as on Dec 7).
-  - **1 security delta: done, NOT committed** (working tree): dependency advisories fixed in all four lock files
-    (wasmtime 50.0.3 → 50.0.4 had fifteen RUSTSEC advisories; serde_json, serde, parquet/arrow 60.2.0, cookie,
-    pin-project-lite), `cargo audit` and `npm audit` clean; `.github/workflows/advisories.yml` + `just advisories` +
-    `CARGO_AUDIT_VERSION` in `ci/versions.env`; a folder's colours (`channels.toml`, `categories.toml`) must be
-    `#rrggbb` or a slot 1–8 (`config_core.rs` `hex_color`, `categories_ok`, `channels_ok`; test
-    `a_folders_colours_must_be_rrggbb_or_a_slot` in `crates/store/src/config.rs`); Measure's swatch colour escaped
-    (`app.ts`, `esc(colorOf(ch))`); `SECURITY.md` HDF5 note; `security-review.md` "Dec 11" section; `post-v1.md`
-    HDF5-in-a-child-process and the accessibility audit; `building-and-testing.md` CI section. **Next: run
-    `cargo nextest run --workspace -E 'package(tlmbench-store)'` (the colour test is new and hasn't run yet), `just
-    lint`, then commit as two topics (dependencies + CI check; folder colours) and push.**
-  - **2 coverage refresh: a subagent was still running** (instrumented `cargo llvm-cov` build; tests only, no
-    production changes; it updates `docs/developers/coverage.md`). If its work isn't in the tree, rerun it: measure Rust
-    coverage (coverage.md says how), write tests for uncovered paths in code new since Nov 29 (`hdf.rs`, `arrays.rs`,
-    `profile.rs`, `live/raw.rs`, `live/replay.rs`, `store/config*.rs`), update coverage.md. Review its tests before
-    committing; a test that finds a bug is reported, not fixed silently.
-  - **4 cleanup**: after 1–3 land: `just unused` (cargo machete, knip), remove what's dead, as R8 did on Nov 24.
-  - Then push once, watch CI (Linux is the slow job; macOS runners are sometimes unavailable: re-run only that job),
-    and update this file and the RC row. **rc.7 (`dd5659e`, release green, draft for the owner) is what the owner tests
-    from Friday Dec 11; everything above is for v1.0.0, not rc.7.**
-  - Machine: 8 GB Mac; `export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0
-    CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2`; `target/debug`, `target/release` and `target/llvm-cov-target` are on
-    the external drive (Rafy_128, a slow microSD: fine for builds, too slow for the soak); delete stale test binaries
-    in `target/debug/deps` if it fills. Push with `GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c
-    'credential.helper=!/opt/homebrew/bin/gh auth git-credential' push origin main`.
+- **Dec 11–12 (Opus): the pre-v1 audits are done and pushed** (CI on `1c9219c`: see the RC row; if it isn't green,
+  that comes first). UI pass (`170aec9`), security delta (`05bac12`, `6290966`), cleanup (`fbeb64a`), coverage refresh
+  (`4234ab5`, 87.95%, `coverage.md`). The coverage pass **found a bug in rc.6 and rc.7: the import dialog refused
+  MATLAB v7.3 `.mat` files** (it read 136 bytes; the HDF5 signature is at 512), fixed in `7249a19` with its test.
+  rc.7 (`dd5659e`) is what the owner tests; everything since is for v1.0.0.
+- **Open, for the next run (in this order):**
+  1. **`t_browser` failed once on CI (48924702570; it passed on the next two pushes).** Diagnosis by reading, not yet
+     reproduced: a new window's startup saves (`saveSession` → `saveWindow` → `setSetting('windows')`, `app.ts`
+     ~2605-2623) write the window's whole shared settings as it loaded them, and its `settings-changed` subscription
+     (`followOtherWindows`, `main.ts:23`) isn't awaited. A setting changed in another window between this window's
+     `settings_get` and its subscription is missed, then overwritten by the startup save: both of the test's failed
+     checks. Likely fix: `followOtherWindows` awaits `listen`, then reads `settings_get` again and applies it, before
+     `app.ts` starts (and consider saving only the changed keys). **Write a test that fails without the fix first**
+     (the fake core can hold the subscription back); then fix. Opus.
+  2. **The owner's six UI findings (Dec 11, all as recommended; `ui-audits.md`, memory owner-decisions-dec11):**
+     disabled `input.sel`/`textarea.sel` at 0.6; the width grip by keyboard (Tab, ← →, as the height grips); focus held
+     in every open dialog, in one place; the channel editor's title in the unit in force; no selection accent in Save
+     image; the second file's Explorer row by the file rows' rule. A test each. Sonnet can do 1, 4, 5, 6; Opus 2 and 3.
+  3. **The apple-design audit of the rc.5–rc.6 additions** with motion and reduced motion (release plan, "UI audits
+     with the apple-design skill", the Dec 11 row), alongside 2. Opus.
+  4. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's).
+- **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice: Dec 12, `hdf.rs`
+  read as 1,025 lines). Measured with one build job it takes hours on this Mac; a full instrumented run of the tests
+  alone is ~7 min once built. Timing tests can fail under it from load: three did (the writer counts records after the
+  disk), all fixed to time the source itself. The plugin estimator's 2 s start budget (wall clock) ran out once under
+  that load (10 s for a test that takes 0.5–1.2 s alone); it was not changed (a limit is the owner's).
+- **Machine:** 8 GB Mac; `export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0
+  CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2`. `target/debug` was deleted Dec 11 (77 GB of stale test binaries filled
+  Rafy_128): the next plain build is a full one (about an hour). `crates/web-parquet/target` and `python/target` point
+  at Rafy_128 folders that were recreated empty. The local `target/release/tlmbench-app` is from Dec 7: tests that
+  drive the real app (`t_livecsv`, `t_browser`) use it and `t_livecsv` fails against it; build the app before trusting
+  them locally. `run.sh` needs Homebrew's PATH (GNU timeout).
 - **Scope is frozen (owner, Dec 1) with the owner's rc.6 additions (Dec 3 and Dec 6).** rc.6 is meant to be the last
   pre-release: if the owner's pass finds nothing critical, its build becomes v1.0.0. New ideas go to `docs/post-v1.md`.
 - **On `main` for rc.6** (see the RC row and the CHANGELOG's "Unreleased (1.0.0-rc.6)"): the CSV and descriptor time as a
@@ -55,9 +55,8 @@ checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: age
   up to you").** CI green there (48150481808); gate 3 core (TCP shapes on a rerun: the first 32-channel run was
   invalid, the sender late) and gate 4 pass on its release build; release run 48166547035 green first time (smoke on
   every OS, the manual checked); draft pre-release with 18 assets for the owner to publish; Pages from `main`. rc.6's
-  draft stays unpublished (the owner may delete it). The owner tests rc.7 from Friday. Open: the licence audit (IBM
-  Plex fonts and the Svelte runtime are bundled but in neither THIRD_PARTY_LICENSES.md nor the SBOM; OFL.txt doesn't
-  ship), asked Dec 8.
+  draft stays unpublished (the owner may delete it). The owner tests rc.7 from Friday. The licence audit was done (`596e30c`: IBM Plex and
+  the Svelte runtime in the notices and the SBOM, OFL.txt carried).
 - **Dec 7–8: `v1.0.0-rc.6` moved to `995b9e8` (owner's OK: nothing had been published under the first); release run
   47873824502 green on every OS (its macOS app job re-run: no hosted runner), so the draft pre-release (18 assets)
   waits for the owner to publish.** The first tag's release failed only in `tools/smoke.mjs` (channel 0 is now the
@@ -84,24 +83,14 @@ checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: age
 
 ## Next
 
-1. If the release run (47736688647) failed, fix it (cause first); if green, the draft pre-release waits for the owner.
-2. **Owner's rc.6 checklist** (test plan section 14 is the full list; these need eyes, on the rc.6 installer):
-   - Save the view as an image with the layout scrolled halfway: every pane's chart is in the PNG, and the view is
-     where it was afterwards.
-   - Open `flight.mat` (`tools/testdata/make.py`): the import dialog's look, "600 samples · 4 arrays · MAT file", a
-     left-out array greyed with its length.
-   - One pane each in a row and in a grid: the width grips; Gauges and Values panes' height grips.
-   - The table band; Open together's import dialog; File › Exit on Windows.
-   - A folder with `.tlmbench/channels.toml` (`examples/recordings`): its limits and labels show, Use mine instead.
-3. Time **One pane each on `wide/wide-58M.bin`** (773 panes) on the release build (not done Dec 6): far panes ask no
-   views (`t_farpanes`), but their DOM is still built; add placeholders only if it is slow (over ~1 s).
-4. **Owner, Dec 6 night:** D-live-10 accepted for now (stays Partial with the measured figures); the soak's hour is
-   to run, but the external drive (Rafy_128) is a microSD card on a USB 2.0 hub, ~14 MB/s even empty: it needs a
-   USB 3 SSD with ~120 GB (`TMPDIR` and `TLMBENCH_CACHE` on it). Its rebuildable build folders were cleared.
-5. The owner's results as they come: commit them as theirs; fix Fs with tests that fail without the fix.
-5. Owner pass rows (21) close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from
-   `follow-ups.md`; the delete list) and R9.
-6. **Watch:** Explorer isn't virtualised (8,000 files at the top level ~0.7 s on the Mac); fix only if reported.
+The "Open, for the next run" list above, in its order. Also:
+
+- The owner's results on rc.7 as they come: commit them as theirs; fix Fs with tests that fail without the fix.
+- Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from `follow-ups.md`)
+  and R9.
+- Still owed from rc.6 (no owner request since): One pane each on `wide/wide-58M.bin` timed on a release build; the
+  soak's hour needs a USB 3 SSD (memory owner-decisions-dec6).
+- **Watch:** Explorer isn't virtualised (8,000 files ~0.7 s); fix only if reported.
 
 ## Rules
 
