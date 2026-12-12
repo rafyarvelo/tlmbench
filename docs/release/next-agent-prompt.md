@@ -43,7 +43,11 @@ and any F from the owner's checkout, **Sonnet** for the simpler UI findings and 
   4. **The v1 additions (owner, Dec 12; `release-plan.md`, "v1 additions, Dec 12")**: the Stats pane, stat tiles (one
      statistic in a Values/Gauges tile), the check tile (settle its HTML export with the owner first), Open each with
      layout. Opus for 1-3, Sonnet can do 4.
-  5. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's), and an owner pass on it.
+  5. **Before v1 (R9 allows only Done or signed-off rows): six Partial ledger rows need the owner's decision**, each
+     with its measured figures: S4.2-17 (table at 60 fps), S5.4-12 (100 widgets in 2 ms), D-live-10 (live latency,
+     accepted "for now" Dec 6), D-cli-04 (convert at disk speed), D-perf-03 (checks' cost), D-cli-12 (PyPI wheels:
+     Done once published at the tag). Ask once, one question each, with a recommendation.
+  6. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's), and an owner pass on it.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice: Dec 12, `hdf.rs`
   read as 1,025 lines). Measured with one build job it takes hours on this Mac; a full instrumented run of the tests
   alone is ~7 min once built. Timing tests can fail under it from load: three did (the writer counts records after the

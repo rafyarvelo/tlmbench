@@ -268,6 +268,10 @@ seconds. ⌘Z / Ctrl+Z brings it back at once. Result:
 few seconds, a progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at
 once. Result: Pass, first paint took like 5 seconds, but it did show that it was drawing. Reopen was nearly instant.
 
+**9.7** A build slow enough to watch: quit the app, start it from a terminal with `TLMBENCH_SLOW_BUILD=200` set
+(macOS: `TLMBENCH_SLOW_BUILD=200 /Applications/TelemetryBench.app/Contents/MacOS/tlmbench-app`), open a file it hasn't
+opened before: the hatching and the progress line show while it builds, then the full chart. Result:
+
 ## 10. Sharing and exports
 
 **10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result:
@@ -281,6 +285,9 @@ Unlock lets you rearrange. Its Events panel lists the events with no + Marker at
 the layout and every view (the Gauges too), each pane's header included. Then add panes until the stack scrolls, scroll
 halfway and save again (PNG, then SVG): the image holds every pane, the ones out of view too, with their traces; the
 stack stays where you scrolled it (new in rc.6). Result:
+
+**10.5** Export `wide/wide-58M.bin` as HTML (Light) and open it beside the app on the same file, both zoomed out on the
+same spiky channel: the viewer draws the same min/max band and line as the app. Result:
 
 **10.5** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead
@@ -301,6 +308,9 @@ were. Result:
 
 **11.4** In that browser page add `?renderer=2d` to the address and reload: the same charts, drawn without WebGL.
 Result:
+
+**11.5** Two windows: close one, then the last one with its close button (not Quit): the app quits. Start it again:
+both windows come back where they were. Result:
 
 ## 12. The command line
 
@@ -327,6 +337,9 @@ tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: N
 linked (`docs/manual/13-windows.md`, now two page shots joined). Take them with `just app-shot` or ⇧⌘4 into
 `docs/images/manual/shortcuts-menu.png` and `windows-two.png`, same file as the manual's other shots (`flight-1.csv` from
 `tools/testdata/make.py`). Result:
+
+**13.4** Open a pane's view menu: the checked row (the pane's current view) is highlighted across the menu's full
+width. Result:
 
 ## 14. New in rc.6: do these first
 
