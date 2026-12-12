@@ -84,7 +84,7 @@ try {
         const hid = await dir.getDirectoryHandle('.tlmbench', { create: true });
         await put(hid, 'secret.toml', 'a = 1');
         // shared configuration (D-brow-10): a category, a widget, and a descriptor for *.esc files
-        await put(hid, 'categories.toml', 'schema = 1\n[[category]]\nid = "warn"\nname = "Warnings"\ncolor = "#f80"\n');
+        await put(hid, 'categories.toml', 'schema = 1\n[[category]]\nid = "warn"\nname = "Warnings"\ncolor = "#ff8800"\n');
         const wd = await (await hid.getDirectoryHandle('widgets', { create: true })).getDirectoryHandle('dial', { create: true });
         await put(wd, 'widget.toml', 'schema = 1\nname = "Dial"\nkind = "svg"\nentry = "dial.svg"\n');
         await put(wd, 'dial.svg', '<svg viewBox="0 0 10 10"><text>{{value}}</text></svg>');
