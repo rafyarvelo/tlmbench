@@ -83,7 +83,7 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
     demand (a full read), with blanks and a progress line until each is ready;
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
-- **Stats in panes (owner, Dec 10), in this order.** Today Measure's Stats panel is a sidebar, one channel at a time,
+- **Moved into v1 (owner, Dec 12): see `release-plan.md`, "v1 additions, Dec 12".** ~~Stats in panes (owner, Dec 10), in this order.~~ Today Measure's Stats panel is a sidebar, one channel at a time,
   so a saved layout or an HTML export can't show a channel's numbers; the workaround is a derived recipe per number
   (`max(x)`, `mean(x)`) shown as a value tile. Wanted:
   1. a **Stats pane view**, beside Values and Gauges: the pane's channels down, count, min, max, mean, std and missing
@@ -101,3 +101,5 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   into the cache, as a child process with no network, and fuzz the HDF5 path (a `hdf5` target beside `mat5`).
 - **An accessibility audit (owner, Dec 11).** Never done: screen readers (roles and names across the shell, the pane
   stack, tables and dialogs), contrast in both themes, focus order. Keyboard use was covered by R3.4.
+- **Every file's stats side by side (owner, Dec 12).** One table, a row per file of a folder or a set of tabs, the
+  stat tiles' numbers across; after the v1 Stats pane and stat tiles.

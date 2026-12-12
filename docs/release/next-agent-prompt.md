@@ -21,6 +21,10 @@ and any F from the owner's checkout, **Sonnet** for the simpler UI findings and 
   are done on `main`: starter charts leave the time column out (`26a1eff`), long axis labels widen the shared left
   gutter (`9c8b4dc`), 4.13 was the plan's wording (`4c650da`), Quiet interface stays off by default. The owner goes on
   with sections 5-14 later: commit their results as theirs, as before.
+- **First, every run: the owner's rc.7 results.** The owner is filling in `docs/release/test-plan-macos.md` (sections
+  5-14 after the first part, `553ab98`). `git diff docs/release/test-plan-*.md`: commit their results as theirs, then
+  fix each F (cause first, a test that fails without the fix), ranked, before the list below. Notes (yes/no answers)
+  are decisions: record them.
 - **Open, for the next run (in this order):**
   1. **`t_browser` failed once on CI (48924702570; it passed on the next two pushes).** Diagnosis by reading, not yet
      reproduced: a new window's startup saves (`saveSession` → `saveWindow` → `setSetting('windows')`, `app.ts`
@@ -36,7 +40,10 @@ and any F from the owner's checkout, **Sonnet** for the simpler UI findings and 
      image; the second file's Explorer row by the file rows' rule. A test each. Sonnet can do 1, 4, 5, 6; Opus 2 and 3.
   3. **The apple-design audit of the rc.5–rc.6 additions** with motion and reduced motion (release plan, "UI audits
      with the apple-design skill", the Dec 11 row), alongside 2. Opus.
-  4. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's).
+  4. **The v1 additions (owner, Dec 12; `release-plan.md`, "v1 additions, Dec 12")**: the Stats pane, stat tiles (one
+     statistic in a Values/Gauges tile), the check tile (settle its HTML export with the owner first), Open each with
+     layout. Opus for 1-3, Sonnet can do 4.
+  5. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's), and an owner pass on it.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice: Dec 12, `hdf.rs`
   read as 1,025 lines). Measured with one build job it takes hours on this Mac; a full instrumented run of the tests
   alone is ~7 min once built. Timing tests can fail under it from load: three did (the writer counts records after the
