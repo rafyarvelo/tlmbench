@@ -454,3 +454,12 @@ deleted at the release tag (R8).
   (clearing it lets it follow again); Custom expression gives "<channel> derived" ("Derived" with no channel). Before,
   Custom kept the last template's name and a typed name was replaced on every template change.
 - **Dec 12, Open each with layout (D-ui-92).** Right-click on several picked files in Explorer › Open each with layout ▸ a layout: one tab per file, each laid out with it (Open together makes one tab); more than 8 files ask "Open N tabs?" first. The design doc can list it beside Open together.
+- **Dec 12, the v1 additions as built (owner's Dec 12 list).** A **Stats** pane view (Count, Min, Max, Mean, Std,
+  Missing; Whole file, In view by default, A–B; a min or max gives where and a click puts A there; `over` in a layout's
+  pane). Stat tiles: a Values tile's ⋯ on hover or right-click, a Gauges card's ⋯, with Show (Value, Min, Max, Mean,
+  Std, Count, Missing, At A, At B, A–B change) and Over (Whole file, In view, A–B); `tileStat` by channel name in a layout.
+  Check tiles: a Gauges pane's ⋯ › Add check tile ▸ or a check dragged from Rules & checks; `checkTiles` by set and check
+  name; an HTML export carries each tile's result as a snapshot taken at export (owner, Dec 12: no checks run in the page).
+- **Dec 12, the Dec 11 UI findings as built.** Focus is held in every dialog that has a scrim (now `aria-modal`), by one
+  window-level trap; the width grip is a slider (Tab, ← → 10 px a step); the rest as the audit says.
+

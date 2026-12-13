@@ -470,41 +470,44 @@ the folder again and open the channel editor on battery_v. Its Unit and Limits b
 can type in, and the "Use mine instead" button is not. Click **Use mine instead**: the boxes look normal again. Open
 Settings and the import dialog too: no disabled box looks editable. Delete `channels.toml` afterwards. Result:
 
-**15.2** Open `flight-1.csv`, Add pane until two panes sit side by side (a row). Press Tab until the grip between them
-has the focus ring (it comes after the panes' own controls), then ← and →: the two widths change by a step each press,
-and the grip's tip names what it sizes. Result:
+**15.2** Open `flight-1.csv`; on a pane, ⋯ › **Split right**, so two panes sit side by side. Press Tab until the grip
+between them has the focus ring and its accent line (it comes after the left pane's own controls), then ← and →: the two
+widths change by a step each press, and the grip's tip says "Drag or use ← → to resize the panes either side". Result:
 
-**15.3** Open `flight-1.csv`: with the import dialog open, press Tab many times (and Shift+Tab): the focus goes round
-inside the dialog and never to the rail or panes behind it. Cancel it. Open Settings and do the same. Result:
+**15.3** Open a CSV with no import settings yet (or a file's right-click › Import settings…): with the import dialog
+open, press Tab many times (and Shift+Tab): the focus goes round inside the dialog and never to the rail or panes behind
+it. Cancel it. Click a channel's chip to open the channel editor and do the same, then Export › Export to HTML…. Result:
 
 **15.4** With the folder's `channels.toml` from 15.1 giving battery_v a unit different from the recorded one, open
 the channel editor on battery_v: its title shows the unit in force (the folder's) once, not the recorded unit
 twice ("rpm rpm"). Result:
 
-**15.5** Select a pane (its bar shows the accent line), then Save the view as an image…. Open the PNG: no accent bar
-or selection outline on any pane. Result:
+**15.5** Select a pane (its bar shows the accent line), then Save the view as an image…: while it works the button says
+**Saving…**. Open the PNG: no accent bar or selection outline on any pane. Result:
 
-**15.6** Open `flight-1.csv`, then open `flight-2.csv` in the same window. In Explorer, the second file's row shows its
-name on one line, cut with … if long, like the first's; it doesn't wrap. Narrow the Explorer to check. Result:
+**15.6** Select `flight-1.csv` and `flight-2.csv` (⌘/Ctrl-click), right-click › **Open together**. In Explorer, point at
+the second file's row under the tab: its name stays readable, the alignment word ("same clock") gives way first with …,
+and **Make primary** stays on one line. Narrow the Explorer to check. Result:
 
 **Stats pane**
 
 **15.7** Open `flight-1.csv`. In a pane's view menu choose **Stats**. The pane lists its channels, with Count, Min,
-Max, Mean, Std and Missing across, and a footer with the span and sample count. Switch the toggle between **Whole
+Max, Mean, Std and Missing across, and a footer with the span and its length ("In view · 00:03:20.0"). Switch the toggle between **Whole
 file**, **In view** (zoom the chart: the numbers change) and **A–B**: it is greyed until both cursors are placed
 (press A and B on the chart), then it shows the numbers between them. Result:
 
-**15.8** In the Stats pane, point at a Min or Max number: a tip says where it occurred (a time). Click it: cursor A moves
-there on the charts. Result:
+**15.8** In the Stats pane, point at a Min or Max number: a tip says "At <time> · click to put cursor A there". Click it:
+cursor A moves there on the charts. Result:
 
-**15.9** Choose **In view** and Save the layout, then close the tab and open the layout: the pane and its toggle come back as left.
+**15.9** Choose **Whole file** and Save the layout, then close the tab and open the layout: the pane and its toggle come back as left.
 Export to HTML (Light, one file) and open it in a browser: the Stats pane is there, with the same numbers and the
 toggle working. Result:
 
 **Stat tiles**
 
-**15.10** Open a Values pane (or Gauges) on `flight-1.csv`. On one tile ⋯ › **Show**: **Max**. The tile shows that channel's
-maximum, with where it occurred ("at +23.5 s"); click it: cursor A goes there. Set **Show** to **Mean** and **Over**
+**15.10** Open a Values pane (or Gauges) on `flight-1.csv`. Point at a tile and click its ⋯ (or right-click the tile;
+on a Gauges card, its ⋯): under **Show** pick **Max**. The tile says "Max · in view" and shows that channel's maximum,
+with "at <time>" under it; click it: cursor A goes there. Set **Show** to **Mean** and **Over**
 to **In view**, then zoom: the number follows the view. **Show** › **Value** goes back to the live value. Result:
 
 **15.11** Make a "summary" layout: a Values pane with tiles for `speed`, `altitude` and `battery_v` showing Min, Max and
@@ -513,10 +516,10 @@ show that file's numbers. In an HTML export the tiles show the same. Result:
 
 **Check tile**
 
-**15.12** Open `flight-bad.csv`. In a Gauges pane, ⋯ › **Add check tile…** and pick "Battery above 12 V" from
+**15.12** Open `flight-bad.csv`. In a Gauges pane, the pane's ⋯ › **Add check tile ▸** and pick "Battery above 12 V" from
 "Flight limits". The tile shows the check's name, a verdict (✗ and a danger-coloured border), a key number such as
-"min 11.1 · limit 12.0", and the violation count and time. Click it: the cursor goes to the first violation, as
-in the Checks pane. Result:
+"min 11.1 · limit 12.0", and the violation count, how long and when the first was. Click it: the view goes to the first violation, as
+in the Checks pane. Point at it: its × takes it out. Result:
 
 **15.13** Do the same on `flight-1.csv`: the tile's verdict is ✓ and its border the pass colour. Result:
 

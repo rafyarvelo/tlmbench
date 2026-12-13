@@ -4,6 +4,15 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+- A Stats pane view: Count, Min, Max, Mean, Std and Missing for each of a pane's channels, exact, over the whole file,
+  the view or A–B; a min or max says where and a click puts cursor A there; in HTML exports.
+- A Values tile or a Gauges card can show one statistic instead of the value (Min, Max, Mean, Std, Count, Missing over
+  the whole file, the view or A–B; the value at A or B; the A–B change), kept with the layout.
+- Check tiles in a Gauges pane: one check's verdict, key number and violations; a click goes to the first violation; an
+  HTML export shows each as it was when exported.
+- Disabled fields look disabled everywhere; the width grip between panes takes Tab and ← →; focus stays inside an open
+  dialog; the channel editor's title gives the unit in force; Save image leaves the selection out and says Saving…; a
+  second file's row in Explorer keeps its name readable; with reduced motion the table still marks the column it went to.
 - Open each with layout: right-click several selected files in Explorer › Open each with layout ▸ a layout opens one tab per
   file, each laid out with it (more than 8 files ask first).
 - `tlmbench info` on an HDF5 or MAT file gives each left-out array its own reason once ("gain (1 value, not 600)",

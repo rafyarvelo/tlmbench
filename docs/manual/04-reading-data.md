@@ -44,6 +44,8 @@ If **Quiet interface** is on, chip values show only while you point at a plot.
 
 For tiles instead of chips, switch a pane to **Values** or **Chart and values** from its view button. The tiles show the values at the pointer; with the pointer away, at cursor A, or at the end of the view. A line under the tiles says which. A tile shows a channel's warn and alarm level as a colour and its limits as text ("alarm ≥ 35"), and a click on it opens its limits. A tile without limits says **Click to set limits** only while you point at it in the selected pane.
 
+**A tile can show a statistic instead.** Point at a tile and press its **⋯** (or right-click it). Under **Show**, pick **Min**, **Max**, **Mean**, **Std**, **Count** or **Missing**, and under **Over**, **Whole file**, **In view** or **A–B**; or **At A**, **At B** or **A–B change**. The tile's name says what it shows ("Max · in view"). A min or max tile says where it occurred ("at 00:01:23.5"), and a click on it puts cursor A there. **Value** puts the live value back. The choice is kept with the layout, so a layout of such tiles is a summary you can open on any file.
+
 When samples are far enough apart to see (about 6 pixels), the chart marks each one.
 
 ## Cursors A and B and Measure
@@ -62,6 +64,8 @@ Or, in any mode, point at a plot and press A or B. Over a table row, A and B pla
 Open **Measure** from the rail (⌥⌘B / Ctrl+Alt+B). It has two panels, which you can collapse or move to the other side.
 
 **Cursors panel.** Tiles for **A**, **B**, **Δt** and **1 / Δt** (the frequency of that interval), then a table with each plotted channel's value at A, at B, and the difference **Δ**. With no cursors it says how to place them. A name cut short shows in full when you point at it. Drag a column's right edge to set its width, or the line under the table to set how tall it is. Its rows scroll under the header, so the Stats panel stays in view with many channels. Both are kept; double-click either edge to put it back.
+
+**The Stats pane** gives the same numbers for every channel of a pane at once. Choose **Stats** from a pane's view button: a row per channel with **Count**, **Min**, **Max**, **Mean**, **Std** and **Missing**, exact. The toggle at the top takes them over **Whole file**, **In view** (the default; the numbers follow as you zoom) or **A–B** (once both cursors are placed). The line under the table says the span and how long it is. Point at a min or max for where it occurred; a click puts cursor A there. The toggle is kept with the layout, and the pane works in HTML exports.
 
 **Stats panel.** The title says what it covers: **Stats · between cursors** with both cursors, or **Stats · visible range** without. Pick a channel in the drop-down. It shows **Samples**, **Min**, **Max**, **Mean**, **RMS**, **Std dev**, and for a channel with gaps, **Missing** and **Missing for**. The stats are exact over the range, computed in the core; while a file is still being read the panel says so and shows a percentage.
 
