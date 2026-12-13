@@ -24,7 +24,7 @@
   let sel = $state<string | null>(null);
   /** Channels picked together (Ctrl/Cmd-click, Shift-click a range, Ctrl+A); `sel` is the one last clicked. */
   let picked = $state<number[]>([]);
-  let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean }>(null);
+  let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean; paths?: string[] }>(null);
   /** The right-click menu of several channels picked together (one channel's is the app's channel menu). */
   let smenu = $state<null | { at: { x: number; y: number }; chs: number[] }>(null);
   /** A folder row's right-click menu. */
@@ -438,9 +438,36 @@
   });
   function fileMenu(e: MouseEvent, path: string) {
     e.preventDefault();
+    // right-click on one of several picked files: the menu is for all of them
+    if (pickedFiles.length > 1 && pickedFiles.includes(path)) {
+      fmenu = { at: { x: e.clientX, y: e.clientY }, path, paths: pickedFiles.filter(listedPath) };
+      return;
+    }
     sel = path;
     fmenu = { at: { x: e.clientX, y: e.clientY }, path };
   }
+  /** The menu of several picked files (Open each with layout ▸ is the app's; the layouts are listed by name). */
+  const manyItems = (paths: string[]): MenuItem[] => {
+    const done = (run: () => void) => () => (run(), (pickedFiles = []));
+    const any = settings.workspaces.length || ui.shared.some((v) => v.ws);
+    return [
+      { label: 'Open', data: { fm: 'many-open' }, run: done(() => actions.openPaths(paths)) },
+      ...(ui.browserOnly ? [] : [
+        { label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) } as MenuItem,
+        { label: 'Open each with layout ▸', data: { fm: 'many-withlayout' }, disabled: !any, keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) } as MenuItem,
+      ]),
+    ];
+  };
+  const manyLayoutItems = (paths: string[]): MenuItem[] => {
+    const one = (name: string, shared?: string): MenuItem => ({ label: name, data: { fmlayout: shared ?? name }, run: () => (actions.openEachWithLayout(paths, name, shared), (pickedFiles = [])) });
+    const mine = settings.workspaces.map((w) => one(w.name));
+    const theirs = ui.shared.flatMap((v) => (v.ws ? [one(v.ws.name, v.file)] : []));
+    return [
+      { label: 'Back', data: { fm: 'layouts-back' }, run: () => (fmenu = { ...fmenu!, layouts: false }) } as MenuItem,
+      ...(mine.length ? [{ heading: 'Your layouts' } as MenuItem, ...mine] : []),
+      ...(theirs.length ? [{ heading: 'Shared in this folder' } as MenuItem, ...theirs] : []),
+    ];
+  };
   /** The channels a layout names that this file lacks (known only for a file that is open; others say nothing). */
   const lacks = (path: string, panes: { channels?: string[] }[]): string[] => {
     const have = path === ui.path ? new Set(ui.channels.filter((_, k) => !ui.slots.length || k < (ui.slots[0]?.count ?? Infinity)).map((c) => c.name)) : null;
@@ -694,7 +721,7 @@
   <Menu class="filemenu" label={dmenu?.path} at={dmenu?.at} onclose={() => (dmenu = null)} items={dmenu ? dirItems(dmenu.path) : []} />
 {/if}
 {#if fmenu}
-  <Menu class="filemenu" label={fmenu?.path} at={fmenu?.at} onclose={() => (fmenu = null)} items={fmenu ? (fmenu.layouts ? layoutItems(fmenu.path) : fileItems(fmenu.path)) : []} />
+  <Menu class="filemenu" label={fmenu?.path} at={fmenu?.at} onclose={() => (fmenu = null)} items={fmenu ? (fmenu.paths ? (fmenu.layouts ? manyLayoutItems(fmenu.paths) : manyItems(fmenu.paths)) : fmenu.layouts ? layoutItems(fmenu.path) : fileItems(fmenu.path)) : []} />
 {/if}
 
 {#snippet file(path: string, name: string, depth: number)}

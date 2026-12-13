@@ -3042,6 +3042,25 @@ async function openWithLayout(path: string, name: string, shared?: string): Prom
   if (state.file && ui.path === path) await openLayout(ws);
 }
 
+/** Open each with layout (D-ui-92): one tab per file, each laid out with the layout (Open together puts them in one).
+ *  More than 8 files ask first. A file that doesn't open (its CSV wants import settings) is left out. */
+async function openEachWithLayout(paths: string[], name: string, shared?: string): Promise<void> {
+  const ws = shared ? ui.shared.find((v) => v.file === shared)?.ws : findWs(name);
+  if (!ws) return void note(`The layout "${name}" is gone.`);
+  if (paths.length > 8 && !(await ask(`Open each of the ${paths.length} files in a tab of its own, laid out with "${name}"?`, { title: `Open ${paths.length} tabs?`, okLabel: 'Open', cancelLabel: 'Cancel' }))) return;
+  for (const p of paths) {
+    // a file that has this layout's tab already is not opened again
+    if (tabs.list.some((t) => t.path === p && t.ws === ws.name && t.shared === shared)) continue;
+    const had = tabs.list.some((t) => t.path === p && !t.ws);
+    await openPath(p);
+    if (!state.file || ui.path !== p) continue;
+    const plain = had ? undefined : tabs.list.find((t) => t.path === p && !t.ws);
+    await openLayout(ws, shared, true);
+    // one tab per file: the plain tab openPath made is not wanted next to the laid-out one
+    if (plain) await closeTab(plain.key);
+  }
+}
+
 /** Deletes one of your layouts and closes its tabs. A step of the Undo history (⌘Z), whichever file is in front:
  * undo puts the layout back where it was; its tabs stay closed. */
 function deleteWs(name: string): void {
@@ -7116,6 +7135,7 @@ Object.assign(actions, {
   deleteWs,
   renameWs,
   openWithLayout,
+  openEachWithLayout,
   openWs: (name: string) => void openWs(name),
   togglePin: (kind: Pin['kind'], name: string) => {
     const has = settings.pins.some((p) => p.kind === kind && p.name === name);
