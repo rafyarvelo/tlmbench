@@ -710,8 +710,11 @@ fn record_of_a_source_that_cannot_connect_ends_with_its_error_and_code_2() {
     assert!(err_of(&o).contains(&format!("nothing is listening at 127.0.0.1:{port}")), "{}", err_of(&o));
 }
 
-/// A MAT v5 file (little-endian, uncompressed) of these variables: (name, class, rows, cols, data element type, bytes).
-fn mat5(vars: &[(&str, u32, usize, usize, u32, Vec<u8>)]) -> Vec<u8> {
+/// A MAT variable: its name, class, rows, columns, data element type and bytes.
+type MatVar<'a> = (&'a str, u32, usize, usize, u32, Vec<u8>);
+
+/// A MAT v5 file (little-endian, uncompressed) of these variables.
+fn mat5(vars: &[MatVar]) -> Vec<u8> {
     let mut out = b"MATLAB 5.0 MAT-file, Platform: test".to_vec();
     out.resize(116, b' ');
     out.extend([0u8; 8]);
