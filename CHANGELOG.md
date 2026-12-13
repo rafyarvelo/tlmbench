@@ -4,10 +4,17 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+**Fixed**
+
+- Play pressed again after Stop at paused on an event could pause on that event again.
+- The charts' band of a table's rows could go to a table whose rows came in late instead of the table scrolled last.
+
 **Changed**
 
 - `tlmbench check` (and Run checks in the app) runs a set's rows together and reads a file's blocks ahead in
   parallel: three rows over a 10 GB file that isn't in memory took 24 s, was 192 s; same results.
+- A live tab draws a sample about 21 ms after it arrives (42 ms at the 95th percentile, with the screen's refresh), was
+  37 to 58 ms (61 at the 95th).
 - `tlmbench convert --resample` picks its samples in parallel stretches: all 20 channels of a 10 GB file in 12 to 15 s,
   was 27 s; same output.
 

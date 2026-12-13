@@ -42,9 +42,11 @@ from the owner's rc.8 pass; **Sonnet** for small UI notes; **Sonnet subagents** 
   before starting the perf rows, and move what the owner picks into the ledger and the release plan.
 - **Open, for the next run (in this order):**
   1. **The perf rows the owner wants fixed before v1 (Dec 12), each measured on the release build before Done:**
-     S4.2-17 (wide tables in WebKit), S5.4-12 (Gauges card update: 17 fps with 25 cards), D-live-10 (try again: view
-     requests on the frame, overlap the reduce and upload; rerun `gate3 app`), D-cli-04 with D-perf-03 (one-pass
-     reading for convert and check; cold checks). D-cli-12 is Done when R9 publishes the wheels (signed off).
+     S4.2-17 (wide tables in WebKit), S5.4-12 (Gauges card update: 17 fps with 25 cards), D-cli-04 with D-perf-03
+     (Dec 13: rows run together, blocks fetched ahead, resample in parallel stretches: 10 GB cold check 192 s → 24 s,
+     still Partial; owner, Dec 13: decoding each block once for every channel in use is OK; collapsing a check's
+     When/expectation/worst passes only if tests show the same verdicts). D-live-10 Done Dec 13 (gate 3 app p95
+     42 ms). D-cli-12 is Done when R9 publishes the wheels (signed off).
   2. The owner's rc.8 results as they come.
   3. Then R8 (the owner syncs `docs/design.md` from `follow-ups.md`) and R9.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice: Dec 12, `hdf.rs`
