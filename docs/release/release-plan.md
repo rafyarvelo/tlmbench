@@ -256,6 +256,13 @@ it says, saved with the layout. Mockups in the Dec 12 session (text): kept short
 
 After v1: one table of every file's stats side by side (`post-v1.md`).
 
+**Owner, Dec 12 (the check tile and the six Partial rows, all as recommended):** a check tile in an HTML export shows a
+snapshot taken at export (name, verdict, key number, violation count, the first violation's time; a click goes there; no
+checks run in the page). Fixed before v1, each re-measured on the release build: wide tables in WebKit (S4.2-17), the
+Gauges card update (S5.4-12), live latency tried again (D-live-10: view requests on the frame, the reduce overlapped
+with the upload; gate 3 app rerun and reported), one-pass reading for `convert` and `check` (D-cli-04) and for checks'
+cold cost (D-perf-03). D-cli-12 is signed off and turns Done when R9 publishes the wheels.
+
 ### UI audits with the apple-design skill
 
 The `anthropic-skills:apple-design` skill reviews interface design and motion: feedback, spatial consistency, restraint,
