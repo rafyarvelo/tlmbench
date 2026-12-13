@@ -17,6 +17,11 @@ run(
     await p.click('#setPanel [data-sv="all"]');
     check('Settings › Cache has the size limit and the switch', (await p.inputValue('#cacheCap')) === '20' && (await p.isChecked('#cacheKeepNewest')) && (await p.$eval('#cacheCap', (i) => i.closest('section').querySelector('h3').textContent)) === 'Cache');
     check('the size line reads against 20 GB', await until(() => document.getElementById('cacheSize')?.textContent === '4.1 GB of 20.0 GB'), await text('#cacheSize'));
+    // a file built while Settings shows: the size follows within a few seconds (owner, Dec 13)
+    await fake((GB) => window.__tlmFake.cache.push({ path: '/x/new.tlm', bytes: GB, opened: Date.now() }), GB);
+    check('the size follows what the cache gains while Settings shows', await until(() => document.getElementById('cacheSize')?.textContent === '5.1 GB of 20.0 GB', null, 7000), await text('#cacheSize'));
+    await fake(() => window.__tlmFake.cache.pop());
+    await until(() => document.getElementById('cacheSize')?.textContent === '4.1 GB of 20.0 GB', null, 7000);
 
     await p.fill('#cacheCap', '2');
     await p.press('#cacheCap', 'Enter');

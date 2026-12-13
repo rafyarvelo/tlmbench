@@ -76,12 +76,20 @@
   const closed = $derived(settings.panelsClosed.includes('settings'));
   /** The cache: where it is, what it holds and its cap (from the core, read when Settings shows). */
   let cache = $state<null | { path: string; bytes: number; cap: number }>(null);
+  /** How often the size is read again while Settings shows (the core sums its cache folders). */
+  const CACHE_EVERY = 5000;
   let cleared = $state('');
   const size = (b: number) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : b >= 2 ** 20 ? `${Math.round(b / 2 ** 20)} MB` : `${Math.round(b / 1024)} KB`);
   const readCache = async () => (cache = await invoke<{ path: string; bytes: number; cap: number }>('cache_info').catch(() => null));
   $effect(() => {
     void ui.cacheTick; // the core trimmed to new limits
     if (!closed) void readCache();
+  });
+  // while Settings shows, the size follows what builds add (owner, Dec 13: it was read only when Settings opened)
+  $effect(() => {
+    if (closed) return;
+    const t = setInterval(() => document.visibilityState === 'visible' && void readCache(), CACHE_EVERY);
+    return () => clearInterval(t);
   });
   /** Clear cache ignores keep-newest: only the open files keep their cache (they are in use). */
   async function clearCache() {
