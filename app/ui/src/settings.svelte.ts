@@ -527,9 +527,13 @@ export function saveSettings(): void {
     /* private mode: settings last this session */
   }
   if (shared !== sharedText) {
+    const was = parse(sharedText);
+    const now = JSON.parse(shared) as Record<string, unknown>;
     sharedText = shared;
-    // the core keeps them for the next start and tells the other windows
-    invoke('settings_save', { text: shared }).catch(() => {});
+    // only what changed: the core writes it over what it has (a setting another window changed a moment ago, whose
+    // event hasn't come yet, stays) and tells the other windows
+    const changes = Object.fromEntries(Object.keys(now).filter((k) => JSON.stringify(now[k]) !== JSON.stringify(was[k])).map((k) => [k, now[k]]));
+    invoke('settings_save', { changes: JSON.stringify(changes) }).catch(() => {});
   }
 }
 
@@ -551,11 +555,20 @@ export function applyShared(text: string): void {
   }
 }
 
-/** Follows the other windows' changes to the shared settings. */
-export function followOtherWindows(): void {
-  listen<{ from: string; text: string }>('settings-changed', (e) => {
-    if (e.payload.from !== WINDOW) applyShared(e.payload.text);
-  }).catch(() => {});
+/** Follows the other windows' changes to the shared settings. Resolves once it does, having read them again: a change
+ *  saved after the first read and before the subscription took would be missed (t_browser, once on CI). */
+export async function followOtherWindows(): Promise<void> {
+  try {
+    await listen<{ from: string; text: string }>('settings-changed', (e) => {
+      if (e.payload.from !== WINDOW) applyShared(e.payload.text);
+    });
+    const text = await invoke<string | null>('settings_get');
+    if (text) applyShared(text);
+    // the core has none yet (the first start): it gets this window's, whole
+    else invoke('settings_save', { changes: sharedText }).catch(() => {});
+  } catch {
+    /* no core events (the viewer): this window's settings stand */
+  }
 }
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {

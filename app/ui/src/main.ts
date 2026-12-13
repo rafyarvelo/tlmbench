@@ -20,5 +20,6 @@ const { default: App } = await import('./App.svelte');
 const { followOtherWindows } = await import('./settings.svelte');
 
 mount(App, { target: document.body });
-followOtherWindows();
+// following the other windows before the app starts: its startup saves come after any change made meanwhile
+await followOtherWindows();
 await import('./app');

@@ -1541,6 +1541,10 @@
       return root;
     },
     'plugin:event|listen'({ event, handler }) {
+      // `fake.beforeListen[event]`: runs once just before the subscription takes (t_settingsrace: another window saves
+      // between this window's settings_get and its subscription, and that event is lost)
+      const before = fake.beforeListen?.[event];
+      if (before) delete fake.beforeListen[event], before(fake);
       if (!listeners.has(event)) listeners.set(event, []);
       listeners.get(event).push(handler);
       return handler;
@@ -1598,8 +1602,11 @@
       fake.menuState = updates;
       return null;
     },
-    settings_save({ text }) {
+    // as the core does: the changes a window sends are written over what it has, and the others are told the whole
+    settings_save({ changes }) {
+      const text = JSON.stringify({ ...JSON.parse(fake.sharedSettings ?? '{}'), ...JSON.parse(changes) });
       fake.sharedSettings = text;
+      emit('settings-changed', { from: 'main', text });
       return null;
     },
     // windows: a new one is recorded (with what it opens), the first asks for nothing

@@ -1301,10 +1301,26 @@ fn settings_get<R: tauri::Runtime>(app: AppHandle<R>) -> Option<String> {
     std::fs::read_to_string(settings_path(&app).ok()?).ok()
 }
 
-/// Saves the shared settings and tells the other windows, which apply them at once.
+/// The shared settings `old` (the saved file's text, if any) with `changes` (a JSON object of the settings a window
+/// changed) written over them, key by key: two windows that change different settings at once keep both.
+fn merge_settings(old: Option<&str>, changes: &str) -> Result<String, String> {
+    let changes: serde_json::Map<String, serde_json::Value> = serde_json::from_str(changes).map_err(|e| format!("the settings to save aren't a JSON object: {e}"))?;
+    // a file that isn't an object (a hand edit gone wrong) is started over, as reading it gives the defaults
+    let mut all = old.and_then(|t| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(t).ok()).unwrap_or_default();
+    all.extend(changes);
+    serde_json::to_string(&serde_json::Value::Object(all)).map_err(|e| e.to_string())
+}
+
+/// One save at a time: each reads the file, writes its changes over it and writes it back.
+static SETTINGS_SAVE: Mutex<()> = Mutex::new(());
+
+/// Saves the shared settings a window changed (only those: another window's change it hasn't heard of yet stays), and
+/// tells the other windows, which apply them at once.
 #[tauri::command]
-fn settings_save<R: tauri::Runtime>(text: String, window: tauri::Window<R>, app: AppHandle<R>) -> Result<(), String> {
+fn settings_save<R: tauri::Runtime>(changes: String, window: tauri::Window<R>, app: AppHandle<R>) -> Result<(), String> {
     let path = settings_path(&app)?;
+    let _one = SETTINGS_SAVE.lock().unwrap_or_else(|e| e.into_inner());
+    let text = merge_settings(std::fs::read_to_string(&path).ok().as_deref(), &changes)?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -4533,6 +4549,37 @@ fn main() {
                 install::deliver(_app, paths.collect());
             }
         });
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::merge_settings;
+    use serde_json::{Value, json};
+
+    fn parsed(t: &str) -> Value {
+        serde_json::from_str(t).unwrap()
+    }
+
+    #[test]
+    fn a_save_writes_its_changes_over_the_file_and_keeps_the_rest() {
+        let old = json!({ "theme": "light", "zoomSpeed": "fast" }).to_string();
+        let out = merge_settings(Some(&old), &json!({ "theme": "dark", "evChartsFollow": false }).to_string()).unwrap();
+        assert_eq!(parsed(&out), json!({ "theme": "dark", "zoomSpeed": "fast", "evChartsFollow": false }));
+    }
+
+    #[test]
+    fn no_file_or_an_unreadable_one_starts_from_the_changes() {
+        let changes = json!({ "theme": "dark" }).to_string();
+        assert_eq!(parsed(&merge_settings(None, &changes).unwrap()), json!({ "theme": "dark" }));
+        assert_eq!(parsed(&merge_settings(Some("[1, 2"), &changes).unwrap()), json!({ "theme": "dark" }));
+        assert_eq!(parsed(&merge_settings(Some("[1, 2]"), &changes).unwrap()), json!({ "theme": "dark" }));
+    }
+
+    #[test]
+    fn changes_that_are_not_an_object_are_refused() {
+        let e = merge_settings(None, "[1]").unwrap_err();
+        assert!(e.starts_with("the settings to save aren't a JSON object"), "{e}");
+    }
 }
 
 #[cfg(test)]
