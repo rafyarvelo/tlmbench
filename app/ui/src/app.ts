@@ -3994,8 +3994,9 @@ function autoName(id: string): string {
   const [a, b] = derive.base;
   const T = derive.base.length === 2 ? TEMPLATES2 : TEMPLATES;
   const t = T.find((x) => x.id === id);
-  if (!t || id === 'custom') return '';
+  if (!t) return '';
   if (a && b) return `${a.name} ${autoSymbol[id] ?? '+'} ${b.name}`;
+  if (id === 'custom') return a ? `${a.name} derived` : 'Derived';
   return `${a ? `${a.name} ` : ''}${t.label.replace(/ \(.*\)$/, '').toLowerCase()}`;
 }
 
@@ -4035,14 +4036,14 @@ function deriveTemplate(id: string): void {
   derive.tpl = id;
   derive.expr = fillTemplate(t.expr);
   derive.unit = t.unit(derive.base[0]?.unit ?? '');
-  derive.name = autoName(id) || derive.name;
+  if (!derive.named) derive.name = autoName(id) || derive.name;
   deriveCheckSoon();
 }
 
 function deriveOpen(chs: number[]): void {
   if (!state.file) return;
   const base = chs.slice(0, 2).map((ch) => ({ name: ui.channels[ch]?.name ?? '', unit: ui.channels[ch]?.unit ?? '' }));
-  Object.assign(derive, { open: true, editing: null, busy: false, base, category: 'Derived', decimals: 3, scope: 'file', error: '' });
+  Object.assign(derive, { open: true, editing: null, busy: false, base, named: false, category: 'Derived', decimals: 3, scope: 'file', error: '' });
   void refreshRecipes();
   deriveTemplate((base.length === 2 ? TEMPLATES2 : TEMPLATES)[0].id);
 }
@@ -4061,7 +4062,7 @@ function copyName(name: string): string {
 /** Duplicate recipe…: the Derive dialog as a new recipe, prefilled with `name`'s expression, unit and category. */
 function deriveDuplicate(name: string): void {
   const go = (r: Recipe) => {
-    Object.assign(derive, { open: true, editing: null, busy: false, base: [], tpl: 'custom', name: copyName(r.name), expr: r.expr, unit: r.unit ?? '', category: r.category ?? 'Derived', decimals: r.decimals ?? 3, scope: r.automatic ? 'auto' : 'file', error: '' });
+    Object.assign(derive, { open: true, editing: null, busy: false, base: [], tpl: 'custom', named: true, name: copyName(r.name), expr: r.expr, unit: r.unit ?? '', category: r.category ?? 'Derived', decimals: r.decimals ?? 3, scope: r.automatic ? 'auto' : 'file', error: '' });
     deriveCheckSoon();
   };
   const r = recipes.list.find((x) => x.name === name);
@@ -4087,7 +4088,7 @@ function deriveSaveAsNew(): void {
 function deriveEditRecipe(name: string): void {
   const r = recipes.list.find((x) => x.name === name);
   const go = (r: Recipe) => {
-    Object.assign(derive, { open: true, editing: r.name, busy: false, base: [], tpl: 'custom', name: r.name, expr: r.expr, unit: r.unit ?? '', category: r.category ?? 'Derived', decimals: r.decimals ?? 3, scope: 'keep', error: '' });
+    Object.assign(derive, { open: true, editing: r.name, busy: false, base: [], tpl: 'custom', named: true, name: r.name, expr: r.expr, unit: r.unit ?? '', category: r.category ?? 'Derived', decimals: r.decimals ?? 3, scope: 'keep', error: '' });
     deriveCheckSoon();
   };
   if (r) return go(r);

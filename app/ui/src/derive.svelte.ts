@@ -80,6 +80,8 @@ export const derive = $state({
   base: [] as { name: string; unit: string }[],
   tpl: 'delta',
   name: '',
+  /** The name was typed: Start from no longer renames it. */
+  named: false,
   expr: '',
   unit: '',
   category: 'Derived',

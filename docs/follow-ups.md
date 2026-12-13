@@ -450,3 +450,6 @@ deleted at the release tag (R8).
   (owner, rc.7 pass: 0.0000152 ran through the selected pane's bar). (4) The HDF5/MAT import dialog reads a file's
   first 4 KiB, as opening does (MAT v7.3 was refused). (5) Owner, Dec 12: Quiet interface stays off by default; the
   Stats pane, stat tiles, a check tile and Open each with layout are v1 (`release-plan.md`, "v1 additions, Dec 12").
+- **Dec 12, Derive's default name (owner, rc.7 test plan 14.1).** The name follows Start from until the user types one
+  (clearing it lets it follow again); Custom expression gives "<channel> derived" ("Derived" with no channel). Before,
+  Custom kept the last template's name and a typed name was replaced on every template change.

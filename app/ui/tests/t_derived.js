@@ -95,8 +95,15 @@ run(
     await p.click(ch(2) + ' .nm');
     await p.click('#exDerive');
     check('the ƒ button in the title row opens the dialog from the selected channel', await until(() => !!document.querySelector('#deriveDlg')) && (await field('expr')) === 'delta(roll)', await field('expr'));
-    await p.selectOption(`${dlg} [data-r="tpl"]`, 'abs');
+    // the name follows Start from until it is typed (owner, rc.7 14.1: Custom kept "roll delta")
+    check('it is named after the channel and the template', (await field('name')) === 'roll delta', await field('name'));
+    await p.selectOption(`${dlg} [data-r="tpl"]`, 'sma');
+    check('another template renames it', (await field('name')) === 'roll moving average', await field('name'));
+    await p.selectOption(`${dlg} [data-r="tpl"]`, 'custom');
+    check('Custom expression names it after the channel alone', (await field('name')) === 'roll derived', await field('name'));
     await p.fill(`${dlg} [data-r="name"]`, 'Roll size');
+    await p.selectOption(`${dlg} [data-r="tpl"]`, 'abs');
+    check('a typed name stays when the template changes', (await field('name')) === 'Roll size' && (await field('expr')) === 'abs(roll)', [await field('name'), await field('expr')]);
     await p.check(`${dlg} input[value="auto"]`);
     await until(() => !document.querySelector(`${dlg} [data-ok]`).disabled);
     await p.click(`${dlg} [data-ok]`);

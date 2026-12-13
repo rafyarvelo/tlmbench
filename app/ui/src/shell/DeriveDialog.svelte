@@ -79,7 +79,7 @@
           </select></label>
       {/if}
       <label class="lvf"><span>Name</span>
-        <input class="sel" data-r="name" value={derive.name} spellcheck="false" oninput={(e) => (derive.name = e.currentTarget.value)} /></label>
+        <input class="sel" data-r="name" value={derive.name} spellcheck="false" oninput={(e) => ((derive.name = e.currentTarget.value), (derive.named = e.currentTarget.value.trim() !== ''))} /></label>
       <label class="lvf"><span>Expression</span>
         <textarea class="sel recexpr" data-r="expr" rows="2" spellcheck="false" value={derive.expr} bind:this={ta}
           oninput={(e) => (actions.deriveExpr(e.currentTarget.value), suggest())} onkeydown={complete} onclick={suggest} onblur={() => (sugg = [])}></textarea></label>

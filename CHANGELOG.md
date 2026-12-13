@@ -4,6 +4,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+- Derive's name follows Start from until you type one: Custom expression names it "<channel> derived" (it kept the
+  last template's name, often "<channel> delta"), and a name you typed stays when the template changes (owner, rc.7).
 - Starter charts leave out the time column (a channel too since rc.6), which charted time against time.
 - A value axis with long labels (0.0000152, -10.000) widens the left margin for every pane, so the labels no longer
   run past the pane's edge and through the selected pane's bar.
