@@ -125,7 +125,7 @@
 
 {#if dsc.open}
   <div class="scrim" role="presentation" onclick={actions.dscClose}></div>
-  <div class="dlg livedlg dscdlg" id="dscDlg" role="dialog" aria-label="Format descriptor">
+  <div class="dlg livedlg dscdlg" id="dscDlg" role="dialog" aria-modal="true" aria-label="Format descriptor">
     <header>
       <b>Describe {name}</b><span class="spacer"></span>
       <button class="dclose" aria-label="Close" onclick={actions.dscClose}>{@html ICON.close}</button>

@@ -38,6 +38,7 @@
   import { actions, measureShown, ui } from './ui.svelte';
   import { tabs } from './tabs.svelte';
   import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { holdFocus, keepFocus } from './focustrap';
   import { busy, invoke } from './busy.svelte';
 
   const L = $derived(settings.panelLayout);
@@ -115,7 +116,7 @@
   }
 </script>
 
-<svelte:window onkeydown={key} bind:innerWidth={winW} />
+<svelte:window onkeydown={key} onkeydowncapture={holdFocus} onfocusincapture={keepFocus} bind:innerWidth={winW} />
 
 {#snippet panel(id: PanelId, off: boolean)}
   {#if id === 'explorer'}

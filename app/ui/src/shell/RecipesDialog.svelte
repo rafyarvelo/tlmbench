@@ -22,7 +22,7 @@
 
 {#if manager.open}
   <div class="scrim" role="presentation" onclick={actions.recipesClose}></div>
-  <div class="dlg recdlg" id="recipesDlg" role="dialog" aria-label="Recipes">
+  <div class="dlg recdlg" id="recipesDlg" role="dialog" aria-modal="true" aria-label="Recipes">
     <header><b>Recipes</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={actions.recipesClose}>{@html ICON.close}</button></header>
     <div class="recbody">
       {#if manager.panel === 'export'}

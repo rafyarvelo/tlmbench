@@ -56,7 +56,7 @@
 
 {#if exp.open && ctx}
   <div class="scrim" role="presentation" onclick={actions.exportClose}></div>
-  <div class="dlg xdlg" id="exportDlg" role="dialog" aria-label="Export data">
+  <div class="dlg xdlg" id="exportDlg" role="dialog" aria-modal="true" aria-label="Export data">
     <header><b>Export data</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={actions.exportClose}>{@html ICON.close}</button></header>
     <div class="recbody">
       <p class="muted">The samples, for other tools: a file plus a list of its channels. The command line writes the same with <code>tlmbench convert</code>.</p>
@@ -113,7 +113,7 @@
 
 {#if img.open}
   <div class="scrim" role="presentation" onclick={actions.imageClose}></div>
-  <div class="dlg xdlg" id="imageDlg" role="dialog" aria-label="Save the view as an image">
+  <div class="dlg xdlg" id="imageDlg" role="dialog" aria-modal="true" aria-label="Save the view as an image">
     <header><b>Save the view as an image</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={actions.imageClose}>{@html ICON.close}</button></header>
     <div class="recbody">
       <p class="muted">The panes as they look now: traces, axes, cursors and markers, in the current theme.</p>

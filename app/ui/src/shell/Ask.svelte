@@ -17,7 +17,7 @@
 
 {#if asking.open}
   <div class="scrim" role="presentation" onclick={() => answer(null)}></div>
-  <div class="dlg askdlg" id="askDlg" role="dialog" aria-label={asking.title}>
+  <div class="dlg askdlg" id="askDlg" role="dialog" aria-modal="true" aria-label={asking.title}>
     <header><b>{asking.title}</b></header>
     <div class="abody">
       {#if asking.hint && asking.show}<p class="hint lead">{asking.hint}</p>{/if}

@@ -69,7 +69,7 @@
 
 {#if derive.open}
   <div class="scrim" role="presentation" onclick={actions.deriveClose}></div>
-  <div class="dlg recdlg" id="deriveDlg" role="dialog" aria-label={editing ? 'Edit recipe' : 'New derived channel'}>
+  <div class="dlg recdlg" id="deriveDlg" role="dialog" aria-modal="true" aria-label={editing ? 'Edit recipe' : 'New derived channel'}>
     <header><b>{editing ? 'Edit recipe' : 'New derived channel'}</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={actions.deriveClose}>{@html ICON.close}</button></header>
     <div class="recbody">
       {#if !editing}

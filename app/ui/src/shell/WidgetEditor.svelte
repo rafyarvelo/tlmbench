@@ -31,7 +31,7 @@
 
 {#if widgetDlg.open}
   <div class="scrim" role="presentation" onclick={closeWidgetEditor}></div>
-  <div class="dlg wdlg" id="widgetDlg" role="dialog" aria-label="Your widgets">
+  <div class="dlg wdlg" id="widgetDlg" role="dialog" aria-modal="true" aria-label="Your widgets">
     <header><b>Your widgets</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={closeWidgetEditor}>{@html ICON.close}</button></header>
     {#if widgetDlg.json}
       <div class="wjson">

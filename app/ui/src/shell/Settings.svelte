@@ -375,7 +375,7 @@
 
 {#if resetAsk}
   <div class="scrim" role="presentation" onclick={() => (resetAsk = null)}></div>
-  <div class="dlg resetdlg" id="resetDlg" role="dialog" aria-label="Reset app">
+  <div class="dlg resetdlg" id="resetDlg" role="dialog" aria-modal="true" aria-label="Reset app">
     <header><b>Reset app</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={() => (resetAsk = null)}>{@html ICON.close}</button></header>
     <div class="dbody">
       <p>What you tick goes for good. Your recordings and their folders are never touched.</p>

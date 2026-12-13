@@ -58,7 +58,7 @@
 
 {#if html.open && ctx}
   <div class="scrim" role="presentation" onclick={actions.htmlClose}></div>
-  <div class="dlg xdlg" id="htmlDlg" role="dialog" aria-label="Export to HTML">
+  <div class="dlg xdlg" id="htmlDlg" role="dialog" aria-modal="true" aria-label="Export to HTML">
     <header><b>Export to HTML</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={actions.htmlClose}>{@html ICON.close}</button></header>
     <div class="recbody">
       <p class="muted">{one ? 'One HTML file with the viewer and the data for this view. It opens from anywhere: email, a file share, a double-click.' : 'A folder of static files: the viewer and the data for this view. It needs a web server or a host; any size.'}</p>

@@ -161,7 +161,7 @@
 <svelte:window onkeydowncapture={(e) => live.connect && key(e)} />
 
 <div class="scrim" role="presentation" onclick={() => (live.connect = false)}></div>
-<div class="dlg livedlg" id="liveDlg" role="dialog" aria-label="Connect a live source">
+<div class="dlg livedlg" id="liveDlg" role="dialog" aria-modal="true" aria-label="Connect a live source">
   <header><b>{adding ? 'Add a source' : 'Connect a live source'}</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={() => (live.connect = false)}>{@html ICON.close}</button></header>
   <div class="lvdlg">
     <div class="lvkinds" role="group" aria-label="Source type">

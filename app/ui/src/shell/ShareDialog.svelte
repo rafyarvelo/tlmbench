@@ -29,7 +29,7 @@
 
 {#if share.open}
   <div class="scrim" role="presentation" onclick={actions.shareClose}></div>
-  <div class="dlg sharedlg" id="shareDlg" role="dialog" aria-label="Share">
+  <div class="dlg sharedlg" id="shareDlg" role="dialog" aria-modal="true" aria-label="Share">
     <header><b>{share.writable ? 'Share' : 'Export'} configuration</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={actions.shareClose}>{@html ICON.close}</button></header>
     <div class="sbody">
       {#if share.writable}

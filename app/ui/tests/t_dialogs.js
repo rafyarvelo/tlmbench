@@ -1,6 +1,7 @@
 // Every dialog opens centred across the window and inside it (sheet E2, F1: Rules and checks and Export to HTML opened
 // stuck in the top-left corner because only some dialogs centred themselves). One shared rule in style.css centres `.dlg`;
-// a dialog taller than the window scrolls its body, its close button is the shared one, and Escape closes each one.
+// a dialog taller than the window scrolls its body, its close button is the shared one, Tab stays inside it, and Escape
+// closes each one.
 import { run } from './lib.js';
 
 const ch = (n) => `#explorer .row.chan[data-ch="${n}"]`;
@@ -38,6 +39,15 @@ run(
         if (close !== null) check(`${name}: its close button is the shared 26 px one`, close === 26, close);
         const spill = await p.$eval(sel, (e) => e.scrollHeight - e.clientHeight);
         check(`${name}: nothing spills past its bottom (its body scrolls)`, spill <= 1, spill);
+        // focus stays in the dialog: Tab and Shift+Tab round its controls, never to the window behind (audit, Dec 11)
+        if (vp.width === 1440) {
+          const stops = await p.$eval(sel, (e) => [...e.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')].filter((x) => !x.disabled && x.tabIndex >= 0 && x.getClientRects().length).length);
+          const inside = (s) => p.evaluate((s) => !!document.querySelector(s)?.contains(document.activeElement), s);
+          let out = 0;
+          for (let k = 0; k <= stops + 1; k++) (await p.keyboard.press('Tab'), (await inside(sel)) || out++);
+          for (let k = 0; k <= stops + 1; k++) (await p.keyboard.press('Shift+Tab'), (await inside(sel)) || out++);
+          check(`${name}: Tab and Shift+Tab stay in it (${stops} stops)`, stops > 0 && out === 0, out);
+        }
         await p.keyboard.press('Escape');
         await until((s) => !document.querySelector(s), sel);
         await p.keyboard.press('Escape');

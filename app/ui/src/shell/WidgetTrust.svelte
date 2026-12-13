@@ -18,7 +18,7 @@
 
 {#if spec}
   <div class="scrim" role="presentation" onclick={close}></div>
-  <div class="dlg tdlg" id="trustDlg" role="dialog" aria-label="Run code widgets from this folder?">
+  <div class="dlg tdlg" id="trustDlg" role="dialog" aria-modal="true" aria-label="Run code widgets from this folder?">
     <header><b>Run code widgets from this folder?</b></header>
     <div class="tbody">
       <p>This layout uses <b>{spec.name}</b>{#if spec.by}{' '}by {spec.by}{/if}, a widget written in code, from <code>{spec.shared}</code>.</p>

@@ -24,7 +24,7 @@
 
 {#if sp}
   <div class="scrim" role="presentation" onclick={actions.slotPickCancel}></div>
-  <div class="dlg spdlg" id="slotDlg" role="dialog" aria-label="Files for {sp.name}">
+  <div class="dlg spdlg" id="slotDlg" role="dialog" aria-modal="true" aria-label="Files for {sp.name}">
     <header><b>“{sp.name}” needs {sp.need.length === 1 ? 'a file' : `${sp.need.length} files`}</b></header>
     <div class="spbody">
       <p class="hint">A layout refers to files by number: file 1 is the primary file, <code>accel_x·2</code> comes from file 2. Pick the recording for each empty slot.</p>

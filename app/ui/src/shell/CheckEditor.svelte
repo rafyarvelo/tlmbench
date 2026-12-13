@@ -279,7 +279,7 @@
 
 {#if ed}
   <div class="scrim" role="presentation" onclick={close}></div>
-  <div class="dlg recdlg ckdlg" id="recDlg" role="dialog" aria-label="Rules and checks">
+  <div class="dlg recdlg ckdlg" id="recDlg" role="dialog" aria-modal="true" aria-label="Rules and checks">
     <header><b>{ed.was ? 'Edit set' : 'New set'}</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={close}>{@html ICON.close}</button></header>
     <div class="recbody ckbody">
       <div class="cktop">

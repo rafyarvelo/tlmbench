@@ -88,7 +88,7 @@
 
 {#if imp.open && job}
   <div class="scrim" role="presentation" onclick={actions.importCancel}></div>
-  <div class="dlg livedlg impdlg" id="importDlg" role="dialog" aria-label="Import settings">
+  <div class="dlg livedlg impdlg" id="importDlg" role="dialog" aria-modal="true" aria-label="Import settings">
     <header>
       <b>{nFiles > 1 ? `Import ${nFiles} files` : `Open ${nameOf(job.paths[0])}`}</b><span class="spacer"></span>
       <button class="dclose" aria-label="Close" onclick={actions.importCancel}>{@html ICON.close}</button>

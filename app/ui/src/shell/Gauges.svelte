@@ -522,7 +522,7 @@
 
 {#if inputsFor && inputCfg}
   <div class="scrim" role="presentation" onclick={() => (inputsFor = null)}></div>
-  <div class="dlg widdlg" id="widgetInputs" role="dialog" aria-label="Inputs and settings of {inputsFor.spec.name}">
+  <div class="dlg widdlg" id="widgetInputs" role="dialog" aria-modal="true" aria-label="Inputs and settings of {inputsFor.spec.name}">
     <header><b>{inputsFor.spec.name}</b><span class="dsub">{inputsFor.name}</span><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={() => (inputsFor = null)}>{@html ICON.close}</button></header>
     <div class="widbody">
       {#if inputsFor.spec.inputs?.length}
