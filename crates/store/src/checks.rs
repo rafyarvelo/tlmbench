@@ -13,9 +13,10 @@ use std::collections::HashMap;
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
-use tlmbench_expr::{BinOp, Env, Expr, Recipe, Series, recipe};
+use tlmbench_expr::{BinOp, Env, Expr, Grid, Recipe, Series, recipe};
 
 use crate::derived::RecEnv;
 use crate::events::Event;
@@ -899,6 +900,124 @@ pub fn run_set(env: &dyn Env, set: &CheckSet, t_first: i64, recipes: &[Recipe]) 
     SetResult { set: set.name.clone(), rollup: rollup(set, &outcomes), outcomes }
 }
 
+/// [`run_set`] with the rows run at once, one worker a core, sweeping the recording together (D-perf-03): each row
+/// reads the file front to back (When, then the check, then its worst value), and a file larger than memory read
+/// once per row costs a disk pass each. A [`Lockstep`] holds a worker back while it is more than a few chunks ahead
+/// of the slowest one on the same sweep, so a stretch read from disk serves every row from the page cache. The
+/// outcomes are the ones [`run_set`] gives: only the order of the reads changes.
+pub fn run_set_together(env: &(dyn Env + Sync), set: &CheckSet, t_first: i64, recipes: &[Recipe]) -> SetResult {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    run_set_workers(env, set, t_first, recipes, cores, 4 * tlmbench_expr::CHUNK)
+}
+
+/// [`run_set_together`] with `workers` at most and a worker held back past `window` samples ahead (for tests).
+#[doc(hidden)]
+pub fn run_set_workers(
+    env: &(dyn Env + Sync),
+    set: &CheckSet,
+    t_first: i64,
+    recipes: &[Recipe],
+    workers: usize,
+    window: usize,
+) -> SetResult {
+    let rows = set.checks.len();
+    let workers = workers.min(rows);
+    if workers <= 1 {
+        return run_set(env, set, t_first, recipes);
+    }
+    let gate = Lockstep::new(workers, window);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let found: Vec<Mutex<Option<Outcome>>> = (0..rows).map(|_| Mutex::new(None)).collect();
+    std::thread::scope(|sc| {
+        for id in 0..workers {
+            let (gate, next, found) = (&gate, &next, &found);
+            sc.spawn(move || {
+                let gated = Gated { inner: env, gate, id };
+                loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= rows {
+                        break;
+                    }
+                    let out = run_check(&gated, &set.checks[i], t_first, recipes);
+                    *found[i].lock().unwrap() = Some(out);
+                }
+                gate.done(id);
+            });
+        }
+    });
+    let outcomes: Vec<Outcome> = found.into_iter().map(|o| o.into_inner().unwrap().expect("every row ran")).collect();
+    SetResult { set: set.name.clone(), rollup: rollup(set, &outcomes), outcomes }
+}
+
+/// Where each worker of [`run_set_together`] reads: its sweep over the recording and the sample it is at. A read
+/// more than `window` samples before the last starts a new sweep. A worker waits while another is on an earlier
+/// sweep, or on the same one more than `window` behind it. The worker furthest behind never waits, so they can't
+/// all wait; a sweep taken for a new one only costs sharing.
+struct Lockstep {
+    at: Mutex<Vec<Option<(usize, usize)>>>,
+    moved: std::sync::Condvar,
+    window: usize,
+}
+
+impl Lockstep {
+    fn new(workers: usize, window: usize) -> Self {
+        Self { at: Mutex::new(vec![Some((0, 0)); workers]), moved: std::sync::Condvar::new(), window }
+    }
+
+    fn wait(&self, id: usize, pos: usize) {
+        let mut at = self.at.lock().unwrap();
+        let (sweep, last) = at[id].expect("a worker reads until it is done");
+        at[id] = Some((if pos + self.window < last { sweep + 1 } else { sweep }, pos));
+        self.moved.notify_all();
+        let ahead = |at: &[Option<(usize, usize)>]| {
+            let (s, p) = at[id].unwrap();
+            at.iter().flatten().any(|&(os, op)| os < s || (os == s && op + self.window < p))
+        };
+        while ahead(&at) {
+            at = self.moved.wait(at).unwrap();
+        }
+    }
+
+    fn done(&self, id: usize) {
+        self.at.lock().unwrap()[id] = None;
+        self.moved.notify_all();
+    }
+}
+
+/// An environment that waits its turn at the [`Lockstep`] before each read.
+struct Gated<'a> {
+    inner: &'a (dyn Env + Sync),
+    gate: &'a Lockstep,
+    id: usize,
+}
+
+impl Env for Gated<'_> {
+    fn series(&self, name: &str) -> Option<Series> {
+        self.read(name, 0..self.inner.samples()?)
+    }
+    fn read(&self, name: &str, r: Range<usize>) -> Option<Series> {
+        if !r.is_empty() {
+            self.gate.wait(self.id, r.start);
+        }
+        self.inner.read(name, r)
+    }
+    fn grid(&self, r: Range<usize>) -> Option<Grid> {
+        self.inner.grid(r)
+    }
+    fn samples(&self) -> Option<usize> {
+        self.inner.samples()
+    }
+    fn hz(&self) -> Option<f64> {
+        self.inner.hz()
+    }
+    fn label(&self, c: &str, t: &str) -> Option<f64> {
+        self.inner.label(c, t)
+    }
+    fn limits(&self, c: &str, alarm: bool) -> Option<(Option<f64>, Option<f64>)> {
+        self.inner.limits(c, alarm)
+    }
+}
+
 /// [`run_set`] on a live recording, each row following it with its [`LiveCheck`] in `state`; `key` names what else
 /// the rows depend on (the labels and limits).
 pub fn run_set_live(
@@ -1112,7 +1231,7 @@ impl Store {
             return Ok(r);
         }
         let env = RecEnv::new(rec).with_labels(shared.labels).with_limits(shared.limits);
-        let res = run_set(&env, set, rec.info().t_first.unwrap_or(0), recipes);
+        let res = run_set_together(&env, set, rec.info().t_first.unwrap_or(0), recipes);
         let dir = path.parent().expect("a file in checks-results/");
         fs::create_dir_all(dir).map_err(Error::io(dir))?;
         // files with the same contents share a key, and may be checked at the same moment: each writes its own
@@ -1193,4 +1312,48 @@ pub fn failing_channels(set: &CheckSet, res: &SetResult) -> HashMap<String, Verd
         }
     }
     m
+}
+
+#[cfg(test)]
+mod lockstep {
+    use super::Lockstep;
+    use std::sync::Mutex;
+
+    /// Workers sweeping at their own pace, some twice and some with a step back inside a sweep: none waits forever,
+    /// and none is ever more than the window ahead of another on its sweep.
+    #[test]
+    fn workers_keep_within_the_window_of_the_slowest_and_all_finish() {
+        const WINDOW: usize = 100;
+        let gate = Lockstep::new(4, WINDOW);
+        let seen: Mutex<Vec<Option<(usize, usize)>>> = Mutex::new(vec![Some((0, 0)); 4]);
+        let worst = Mutex::new(0usize);
+        std::thread::scope(|sc| {
+            for id in 0..4 {
+                let (gate, seen, worst) = (&gate, &seen, &worst);
+                sc.spawn(move || {
+                    for sweep in 0..=(id % 2) {
+                        for pos in (0usize..2000).step_by(7 + id * 5) {
+                            let pos = if pos % 91 == 0 { pos.saturating_sub(20) } else { pos };
+                            gate.wait(id, pos);
+                            let mut s = seen.lock().unwrap();
+                            s[id] = Some((sweep, pos));
+                            for &(os, op) in s.iter().flatten() {
+                                if os == sweep && pos > op {
+                                    let mut w = worst.lock().unwrap();
+                                    *w = (*w).max(pos - op);
+                                }
+                            }
+                            drop(s);
+                            std::thread::yield_now();
+                        }
+                    }
+                    seen.lock().unwrap()[id] = None;
+                    gate.done(id);
+                });
+            }
+        });
+        // a worker records its place just after the gate lets it on, so another may be a step past its own last
+        let w = *worst.lock().unwrap();
+        assert!(w <= WINDOW + 30, "a worker ran {w} samples ahead");
+    }
 }

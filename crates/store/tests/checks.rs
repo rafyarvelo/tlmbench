@@ -528,3 +528,58 @@ fn a_live_check_follows_a_growing_recording_and_reads_only_what_is_new() {
     let again = run_set_live(&g, &changed, t0, &[], &mut state, "limits changed");
     assert_eq!(again.outcomes, run_set(&g, &changed, t0, &[]).outcomes);
 }
+
+/// A recording three of the evaluator's chunks long, so rows running together cross chunks at their own pace.
+struct Long {
+    ch: HashMap<&'static str, Series>,
+    n: usize,
+}
+
+impl Env for Long {
+    fn series(&self, n: &str) -> Option<Series> {
+        self.ch.get(n).cloned()
+    }
+    fn read(&self, n: &str, r: Range<usize>) -> Option<Series> {
+        self.ch.get(n).map(|s| s.slice(r.start.min(self.n)..r.end.min(self.n)))
+    }
+    fn samples(&self) -> Option<usize> {
+        Some(self.n)
+    }
+    fn hz(&self) -> Option<f64> {
+        Some(HZ)
+    }
+}
+
+/// D-perf-03: the rows of a set run together (each worker held within a window of the slowest on its sweep) give
+/// what they give one after another, for each kind of row: When with a settle time, grace, a rule, a summary, a
+/// nested summary (two sweeps), missing values that fail, a row turned off and one naming no channel. More rows than
+/// workers, so a worker takes a second row.
+#[test]
+fn rows_run_together_give_what_they_give_one_after_another() {
+    let n = 2 * tlmbench_expr::CHUNK + tlmbench_expr::CHUNK / 5;
+    let f = |g: &dyn Fn(usize) -> f64| Series::rate((0..n).map(g).collect(), HZ);
+    let mut ch = HashMap::new();
+    ch.insert("wave", f(&|i| (i as f64 / 997.0).sin() * 10.0));
+    ch.insert("mode", f(&|i| if (i / 50_000) % 3 == 1 { 2.0 } else { 0.0 }));
+    ch.insert("temp", f(&|i| if i % 400_000 < 1_000 { 80.0 } else { 60.0 + (i % 13) as f64 }));
+    ch.insert("gappy", f(&|i| if (i / 7_000) % 9 == 0 { f64::NAN } else { 1.0 }));
+    let env = Long { ch, n };
+    let mut rows = vec![
+        check("wave in range", "wave < 9.9"),
+        Check { when: Some("mode == 2".into()), settle: 5.0, ..check("temp when mode 2", "temp < 70") },
+        Check { grace: 3.0, ..check("temp with grace", "temp < 75") },
+        Check { kind: Kind::Rule, ..check("peaks", "abs(wave) > 9.99") },
+        check("mean temp", "mean(temp) < 70"),
+        check("above its mean", "max(wave - mean(wave)) < 20"),
+        Check { missing: Missing::Fail, ..check("gappy present", "gappy > 0") },
+        Check { enabled: false, ..check("off", "wave < 0") },
+        check("no such channel", "nothing < 1"),
+    ];
+    rows.push(Check { severity: Severity::Warn, ..check("wave warn", "wave > -9.9") });
+    let s = set(rows, &[]);
+    let one_by_one = run_set(&env, &s, 0, &[]);
+    let together = run_set_workers(&env, &s, 0, &[], 3, tlmbench_expr::CHUNK / 3);
+    assert_eq!(together, one_by_one);
+    assert!(one_by_one.outcomes.iter().any(|o| o.verdict == Verdict::Fail && o.count > 1), "{one_by_one:?}");
+    assert_eq!(run_set_together(&env, &s, 0, &[]), one_by_one);
+}
