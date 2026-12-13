@@ -7,6 +7,7 @@
   import { ICON } from '../icons';
   import { chCss, chLimits, chName, chUnit, limitText, openChannelEditor, twinIn } from '../display.svelte';
   import {
+    addCheckTile,
     tileStatItems,
     tileStatOf,
     addChannels,
@@ -47,7 +48,7 @@
     duplicateFor,
     setGrow,
   } from '../stack.svelte';
-  import { failingChannels } from '../checks.svelte';
+  import { checks, failingChannels } from '../checks.svelte';
   import { settings } from '../settings.svelte';
   import { actions, ui, viewLocked } from '../ui.svelte';
   import AxisDialog from './AxisDialog.svelte';
@@ -94,7 +95,7 @@
   };
   /** The pane's menu (its ⋯, a right-click on its title or body); `pre`: what a right-click on a chart's plot adds at the
    *  pointer's time, above the pane's own items. */
-  let menu = $state<null | { i: number; anchor?: HTMLElement; at?: { x: number; y: number }; pre?: MenuItem[] }>(null);
+  let menu = $state<null | { i: number; anchor?: HTMLElement; at?: { x: number; y: number }; pre?: MenuItem[]; checks?: boolean }>(null);
   /** A value tile's menu: what it shows (D-ui-90). */
   let tileMenu = $state<null | { i: number; ch: number; anchor?: HTMLElement; at?: { x: number; y: number } }>(null);
   let views = $state<null | { i: number; anchor: HTMLElement }>(null);
@@ -454,6 +455,9 @@
           { sep: true } as const,
         ]
       : []),
+    ...(stack.panes[i]?.mode === 'gauges' && !ui.browserOnly
+      ? [{ label: 'Add check tile ▸', data: { pm: 'checktile' }, keep: true, disabled: !tabChecks().length, tip: tabChecks().length ? undefined : 'No checks have run on this file', run: () => (menu = menu && { ...menu, checks: true }) } as MenuItem, { sep: true } as const]
+      : []),
     { label: 'Rename pane…', data: { pm: 'rename' }, run: () => startRename(i), disabled: lk, tip: lk ? LOCKED : undefined },
     { label: 'Clear all channels', data: { pm: 'clear' }, run: () => clearPane(i), disabled: !stack.panes[i]?.channels.length },
     { label: 'Close others', run: () => closeOthers(i), disabled: stack.panes.length < 2 },
@@ -467,6 +471,19 @@
     { label: 'Split down', run: () => splitDown(i) },
     { label: 'Add a pane below', run: () => addPaneBelow(i) },
   ];
+
+  /** The checks that ran on the file in front, by set (rules, which mark events, left out): what a check tile can show. */
+  const tabChecks = () => Object.values(checks.runs[ui.path] ?? {}).flatMap((r) => r.outcomes.filter((o) => o.verdict !== 'mark').map((o) => ({ set: r.set, check: o.name })));
+  const checkTileItems = (i: number): MenuItem[] => {
+    const have = stack.panes[i]?.checkTiles ?? [];
+    const out: MenuItem[] = [{ label: '‹ Back', data: { pm: 'checks-back' }, keep: true, run: () => (menu = menu && { ...menu, checks: false }) }];
+    let set = '';
+    for (const c of tabChecks()) {
+      if (c.set !== set) out.push({ heading: (set = c.set) });
+      out.push({ label: c.check, checked: have.some((t) => t.set === c.set && t.check === c.check), data: { ckadd: `${c.set}/${c.check}` }, run: () => addCheckTile(i, c.set, c.check) });
+    }
+    return out;
+  };
 
   /** This pane's own choice, the opposite of what it shows now; it then stays whatever the top bar's E does. */
   function toggleEvents(i: number) {
@@ -842,7 +859,7 @@
 {/if}
 
 {#if menu}
-  <Menu class="panemenu" label="Pane {(menu?.i ?? 0) + 1}" anchor={menu?.anchor} at={menu?.at} onclose={() => (menu = null)} items={menu ? [...(menu.pre ?? []), ...(menu.pre?.length && !lk ? [{ heading: `Pane ${menu.i + 1}` }] : []), ...(menu.pre?.length && lk ? [] : items(menu.i))] : []} />
+  <Menu class="panemenu" label="Pane {(menu?.i ?? 0) + 1}" anchor={menu?.anchor} at={menu?.at} onclose={() => (menu = null)} items={menu ? (menu.checks ? checkTileItems(menu.i) : [...(menu.pre ?? []), ...(menu.pre?.length && !lk ? [{ heading: `Pane ${menu.i + 1}` }] : []), ...(menu.pre?.length && lk ? [] : items(menu.i))]) : []} />
 {/if}
 
 <style>

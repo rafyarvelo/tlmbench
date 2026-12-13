@@ -6,13 +6,13 @@
   import { invoke } from '../busy.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
 
-  import { violationAt } from '../checks.svelte';
+  import { ICONCH, keyText, outcomeOf, violationAt, WORD } from '../checks.svelte';
   import { chCss, chLimits, chName, chUnit, dispOf, type Limits, levelOf, openChannelEditor } from '../display.svelte';
   import { type Ctx, type Extra, type GChan, groupKey, HOLD_TYPES, type Layout, layoutOf, LVL_COLOR, memberLabels, MULTI, partRoles, rangeOf, type Reading, targetOf, TYPES, typeName, xyPartner, autoWidget, zonesOf as zonesFor, fr, patch } from '../gauges';
-  import { readoutTime } from '../axes';
+  import { duration, readoutTime } from '../axes';
   import { settings } from '../settings.svelte';
   import { cfg } from '../share.svelte';
-  import { fmtMeasure, setWidget, stack, tileStatItems, tileStatOf, valueMap, type WidgetCfg } from '../stack.svelte';
+  import { fmtMeasure, removeCheckTile, setWidget, stack, tileStatItems, tileStatOf, valueMap, type WidgetCfg } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeXy } from '../wire';
@@ -519,7 +519,36 @@
       </div>
       {/if}
     {:else}
-      <span class="mnote">Tick channels on the left to show them here</span>
+      {#if !pane?.checkTiles?.length}<span class="mnote">Tick channels on the left to show them here</span>{/if}
+    {/each}
+    <!-- check tiles (D-ui-91): one check's verdict, key number and violations; a click goes to the first violation.
+         The app reads the live result; an HTML export, the snapshot taken when it was made -->
+    {#each pane?.checkTiles ?? [] as t, k (`${t.set}/${t.check}`)}
+      {@const o = outcomeOf(ui.path, t.set, t.check)}
+      {@const v = o ? { verdict: o.verdict, key: keyText(o), count: o.count, secs: o.secs, first: o.runs[0] ? ([o.runs[0].start, o.runs[0].end] as [string, string]) : null } : (t.snap ?? null)}
+      <div
+        class="gw cktile v-{v?.verdict ?? 'none'}"
+        data-cktile="{t.set}/{t.check}"
+        data-verdict={v?.verdict ?? ''}
+        tabindex="0"
+        role="button"
+        aria-label="{t.check}: {v ? WORD[v.verdict as keyof typeof WORD] : 'not run'}"
+        data-tip={v?.first ? 'Go to the first violation' : `In ${t.set}`}
+        onclick={(ev) => !(ev.target as HTMLElement).closest('[data-ckmore]') && v?.first && actions.checkShow(v.first[0], v.first[1])}
+        onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && !(ev.target as HTMLElement).closest('[data-ckmore]') && v?.first && (ev.preventDefault(), actions.checkShow(v.first[0], v.first[1]))}
+      >
+        <div class="gwh">
+          <span class="ckicon" aria-hidden="true">{v ? ICONCH[v.verdict as keyof typeof ICONCH] : '○'}</span>
+          <span class="gwn">{t.check}</span>
+          {#if !ui.viewer}<button class="gwt" data-ckmore={k} aria-label="Remove the {t.check} tile" data-tip="Remove this check tile" onclick={() => removeCheckTile(i, k)}>{@html ICON.close}</button>{/if}
+        </div>
+        <div class="ckbody">
+          <span class="ckword" data-ckword>{v ? WORD[v.verdict as keyof typeof WORD] : 'Not run on this file'}</span>
+          {#if v?.key}<span class="ckkey num" data-ckkey>{v.key}</span>{/if}
+          {#if v && v.count > 0}<span class="ckcount" data-ckcount>{v.count} violation{v.count === 1 ? '' : 's'} · {duration(v.secs * 1e9)}{v.first ? ` · first at ${readoutTime(BigInt(v.first[0]), span)}` : ''}</span>{/if}
+          {#if ui.viewer && t.snap && !o}<span class="ckwhen">As exported</span>{/if}
+        </div>
+      </div>
     {/each}
   </div>
 </div>
@@ -733,5 +762,59 @@
   .gw :global(.gsvg .gtk.odd) {
     fill: var(--warn);
     font-weight: 600;
+  }
+  /* a check tile: its border in the verdict's colour */
+  .cktile {
+    cursor: pointer;
+  }
+  .cktile.v-fail {
+    border-color: var(--danger);
+  }
+  .cktile.v-warn {
+    border-color: var(--warn);
+  }
+  .cktile.v-pass {
+    border-color: color-mix(in srgb, var(--good) 60%, var(--grid));
+  }
+  .cktile .gwn {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ckicon {
+    flex: none;
+    width: 14px;
+    font-weight: 600;
+  }
+  .v-fail .ckicon,
+  .v-fail .ckword {
+    color: var(--danger);
+  }
+  .v-warn .ckicon,
+  .v-warn .ckword {
+    color: var(--warn);
+  }
+  .v-pass .ckicon,
+  .v-pass .ckword {
+    color: var(--good);
+  }
+  .ckbody {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 2px 2px;
+  }
+  .ckword {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .ckkey {
+    font: 12px var(--font-data);
+  }
+  .ckcount,
+  .ckwhen {
+    color: var(--fg-muted);
+    font-size: 11.5px;
   }
 </style>

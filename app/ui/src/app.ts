@@ -30,7 +30,7 @@ import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type Chann
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
-import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, newCheck, newSet, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
+import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, keyText, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
@@ -5870,6 +5870,12 @@ async function htmlGo(): Promise<void> {
   const raw = html.raw.filter((c) => chans.includes(c));
   const secs = (t: bigint) => Number(t - f.first) / 1e9;
   const layout = { ...toWorkspace(frontTab()?.ws ?? ctx.base, stack.panes, channelNames()), view: [secs(state.t0), secs(state.t1)] };
+  // check tiles carry their result as it is now: the export shows that snapshot and runs no checks (owner, Dec 12)
+  for (const p of layout.panes)
+    p.checkTiles = p.checkTiles?.map((t) => {
+      const o = outcomeOf(ui.path, t.set, t.check);
+      return o ? { set: t.set, check: t.check, snap: { verdict: o.verdict, key: keyText(o), count: o.count, secs: o.secs, first: o.runs[0] ? [o.runs[0].start, o.runs[0].end] : null } } : { set: t.set, check: t.check };
+    });
   const span = o.range === 'all' ? null : ctx.view;
   const out = one ? file! : `${folder!.replace(/[\\/]$/, '')}${sep(folder!)}${ctx.base}-export`;
   const where = one ? ` in ${nameOf(file!.replace(/[\\/][^\\/]*$/, '')) || file}` : ` in ${folder}`;

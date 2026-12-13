@@ -92,6 +92,16 @@ export interface Pane {
   over?: StatOver;
   /** Tiles that show a statistic instead of the value, by channel (D-ui-90). */
   tileStat?: Record<string, TileStat>;
+  /** A Gauges pane's check tiles (D-ui-91), by set and check name. */
+  checkTiles?: CheckTile[];
+}
+
+/** A tile bound to one check. `snap` is its result as an HTML export took it (owner, Dec 12: a snapshot, no checks run
+ *  in the page); the app reads the live result. */
+export interface CheckTile {
+  set: string;
+  check: string;
+  snap?: { verdict: string; key: string; count: number; secs: number; first: [string, string] | null };
 }
 
 /** What a person chose for one channel's widget; what's left out is automatic. */
@@ -832,6 +842,26 @@ export function setFold(i: number, key: string, folded: boolean): void {
 }
 
 /** Changes what pane `i` shows for channel `name`'s widget (undefined values go back to automatic). */
+/** Adds a check tile to Gauges pane `i` (once per check). */
+export function addCheckTile(i: number, set: string, check: string): void {
+  edit(() => {
+    const p = stack.panes[i];
+    if (!p || p.checkTiles?.some((t) => t.set === set && t.check === check)) return;
+    p.checkTiles = [...(p.checkTiles ?? []), { set, check }];
+  });
+}
+
+/** Takes check tile `k` out of pane `i`. */
+export function removeCheckTile(i: number, k: number): void {
+  edit(() => {
+    const p = stack.panes[i];
+    if (!p?.checkTiles) return;
+    const rest = p.checkTiles.filter((_, n) => n !== k);
+    if (rest.length) p.checkTiles = rest;
+    else delete p.checkTiles;
+  });
+}
+
 /** A Stats pane's span (kept with the layout). */
 export function setStatsOver(i: number, over: StatOver): void {
   edit(() => {

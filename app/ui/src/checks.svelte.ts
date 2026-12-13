@@ -232,3 +232,16 @@ export function outcomeText(o: Outcome, fmtTime: (ns: string) => string, fmtSecs
   if (o.verdict === 'mark') return 'no events';
   return o.message ?? '';
 }
+
+/** Check `check` of set `set` on file `path`: its outcome, when it ran (D-ui-91, the check tile). */
+export function outcomeOf(path: string, set: string, check: string): Outcome | null {
+  return checks.runs[path]?.[set]?.outcomes.find((o) => o.name === check) ?? null;
+}
+
+/** A check tile's key number: what it measured against its limit ("min 11.1 · limit 12"), else its worst. */
+export function keyText(o: Outcome): string {
+  const num = (x: number) => (Math.abs(x) >= 1000 || Number.isInteger(x) ? x.toFixed(0) : String(+x.toFixed(3)));
+  if (o.value != null && o.function) return `${o.function} ${num(o.value)}${o.limit != null ? ` · limit ${num(o.limit)}` : ''}`;
+  if (o.worst != null) return `worst ${num(o.worst)}`;
+  return o.message ?? '';
+}
