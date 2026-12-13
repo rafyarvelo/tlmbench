@@ -465,4 +465,6 @@ deleted at the release tag (R8).
 - **Dec 12, rc.7 test notes as built.** A click on a table row no longer places cursor A (Shift: B): A and B over a row,
   or on the focused row, and the row's right-click menu do it (owner, rc.7 14.13; design §Tables "Link to charts" says
   a click places A). Compare follows a pair's time map or the folder's alignment rule before lining runs up at their starts.
+  The app's default alignment for a new pair (Same clock or Starts) is no longer kept as the pair's time map, so a
+  rule made later applies when the pair opens again; a locked default, and every chosen method, are still kept.
 

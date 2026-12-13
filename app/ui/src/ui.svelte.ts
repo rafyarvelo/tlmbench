@@ -48,6 +48,9 @@ export interface AlignView {
   inTarget?: string;
   /** Lined up by an alignment rule when the pair was new: yours for the folder, or the folder's (owner, Dec 3). */
   rule?: 'yours' | 'folder';
+  /** The app's default for a new pair (Same clock or Starts), not anyone's choice: not kept as the pair's time map,
+   *  so a rule made later still applies (owner, rc.7 14.14). */
+  auto?: boolean;
   /** The estimator plugin and its parameters (JSON text), for the plugin method. */
   plugin?: string;
   params?: string;

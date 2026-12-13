@@ -10,12 +10,16 @@ const B = `${DIR}/gps.tlm`;
 const C = `${DIR}/imu.tlm`;
 const D = `${DIR}/baro.tlm`;
 const E = `${DIR}/gps2.tlm`;
+const X = `${DIR}/x1.tlm`;
+const Y = `${DIR}/x2.tlm`;
 const files = {
   [A]: { channels: ['gps_time', 'rpm'], samples: 20000, rate: 100 },
   [B]: { channels: ['GPS_TOW', 'lat'], samples: 20000, rate: 100 },
   [C]: { channels: ['GPS_TOW', 'accel'], samples: 20000, rate: 100 },
   [D]: { channels: ['pressure'], samples: 20000, rate: 100 },
   [E]: { channels: ['GPS_TOW', 'lat'], samples: 20000, rate: 100 },
+  [X]: { channels: ['gps_time', 'rpm'], samples: 20000, rate: 100 },
+  [Y]: { channels: ['GPS_TOW', 'lat'], samples: 20000, rate: 100 },
 };
 
 run(
@@ -86,6 +90,27 @@ run(
     await p.click('.filemenu [data-fm="compare"]');
     await until(() => document.querySelectorAll('#explorer .row.slot').length === 2 && /vs/.test(document.querySelector('#wsTabs [aria-selected=true]')?.textContent ?? ''));
     check("Compare lines a new pair up by the folder's rule, not by their starts", await until(() => /time channel/.test(document.querySelector('#explorer .row.slot[data-slot="2"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="2"]'));
+
+    // the app's own default for a pair isn't kept as its time map: a pair opened before a rule fitted follows it later
+    // (owner, rc.7 14.14: pairs opened together earlier kept their default and ignored the new rule)
+    await closeAll();
+    await fake(() => (window.__tlmFake.alignResults = { timesource: new Error('No time channel') }));
+    const together = async () => {
+      await p.click(`#explorer .row.file[data-path="${X}"]`);
+      await p.click(`#explorer .row.file[data-path="${Y}"]`, { modifiers: ['ControlOrMeta'] });
+      await p.click('[data-fsel="together"]');
+      await until(() => document.querySelectorAll('#explorer .row.slot').length === 2);
+    };
+    await together();
+    check('a rule that does not fit: the default applies', await until(() => /starts|clock/.test(document.querySelector('#explorer .row.slot[data-slot="2"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="2"]'));
+    await p.waitForTimeout(800);
+    check('...and is not kept as the pair\'s time map', !(await fake(() => Object.keys(window.__tlmFake.savedMaps).some((k) => k.includes('x1.tlm|')))), await fake(() => Object.keys(window.__tlmFake.savedMaps)));
+    await closeAll();
+    await fake(() => (window.__tlmFake.alignResults = { timesource: { knots: [['0', '5000000000']], quality: 0.97, channel: 'gps_time' } }));
+    await together();
+    check('opened together again, the pair follows the rule', await until(() => /time channel/.test(document.querySelector('#explorer .row.slot[data-slot="2"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="2"]'));
+    await p.waitForTimeout(800);
+    check("a rule's alignment is kept as the pair's time map", await fake(() => Object.keys(window.__tlmFake.savedMaps).some((k) => k.includes('x1.tlm|'))));
   },
   { files },
 );

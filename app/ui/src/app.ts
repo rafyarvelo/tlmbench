@@ -5055,6 +5055,8 @@ function saveTimemapsSoon(f: OpenFile): void {
     for (const m of ms.slice(1)) {
       // a packet file's own types share its clock: nothing to keep
       if (m.part && m.path === ms[0].path) continue;
+      // the app's default isn't a choice: keeping it would win over a rule made later (owner, rc.7 14.14)
+      if (m.align.auto && !m.align.locked) continue;
       const map = { folder: settings.folder, primary: ms[0].id, file: m.id, method: m.align.method, seconds: m.align.seconds, channel: m.align.channel ?? '', inTarget: m.align.inTarget ?? '', plugin: m.align.plugin ?? '', params: m.align.params ?? '', locked: m.align.locked, knots: m.knots, pairs: m.align.pairs };
       void invoke('timemap_save', { map }).catch(() => {});
     }
@@ -5230,7 +5232,7 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
     if (rule && (await alignSet(order.length, rule.method, { channel: rule.channel || undefined, inTarget: rule.in_target || undefined, plugin: rule.plugin || undefined, params: rule.params || undefined, rule: mine ? 'yours' : 'folder' }))) return true;
     const why = rule ? m.align.note : undefined;
     // files logged in one session share a clock; separate runs line up at their starts
-    await alignSet(order.length, overlaps(order[0].own, m.own) ? 'clock' : 'starts');
+    await alignSet(order.length, overlaps(order[0].own, m.own) ? 'clock' : 'starts', { auto: true });
     if (why) note(`${mine ? 'Your' : "The folder's"} alignment rule didn't fit ${nameOf(path)}: ${why}`);
   } catch (e) {
     note(`Couldn't add ${nameOf(path)}: ${e}`);
@@ -5340,7 +5342,7 @@ async function compareRuns(a: string, b: string): Promise<void> {
   // a pair aligned before, or a folder rule for new pairs, wins; else separate runs line up at their starts (owner, rc.7 14.14)
   const aligned = await addToTab(b);
   if (!f.members || f.members.length < 2) return;
-  if (!aligned) await alignSet(2, 'starts');
+  if (!aligned) await alignSet(2, 'starts', { auto: true });
   const panes = compareLayout(f);
   if (!panes.length) return void note(`${nameOf(a)} and ${nameOf(b)} have no channel in common: they are open together.`);
   stack.panes = panes;
@@ -5410,7 +5412,7 @@ function alignRequest(f: OpenFile, m: Member, method: AlignMethod, arg: AlignArg
 const FITS: AlignMethod[] = ['sync', 'events', 'xcorr', 'timesrc', 'plugin'];
 
 /** What a method may be given besides its name. */
-type AlignArg = { seconds?: number; channel?: string; inTarget?: string; plugin?: string; params?: string; rule?: 'yours' | 'folder' };
+type AlignArg = { seconds?: number; channel?: string; inTarget?: string; plugin?: string; params?: string; rule?: 'yours' | 'folder'; auto?: boolean };
 
 /** Lines file `slot` up with the primary by `method`; the result is applied, with a preview to keep or undo for methods that fit. */
 async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): Promise<boolean> {
@@ -5421,14 +5423,14 @@ async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): 
   try {
     const a = await invoke<AlignOut>('align_estimate', { group: f.id, slot: slot - 1, method: alignRequest(f, m, method, arg) });
     const res: [number, number][] = a.residuals.map(([t, r]) => [Number(BigInt(t) - f.first) / 1e9, r / 1e6]);
-    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) && !arg.rule ? { knots: before } : null, rule: arg.rule };
+    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) && !arg.rule ? { knots: before } : null, rule: arg.rule, auto: arg.auto };
     await setMap(f, slot, a.knots);
     return true;
   } catch (e) {
     // the channels picked stay picked: a Time channel named otherwise in this file fails on the same name until "In
     // this file" picks its own (owner, Dec 4: file 1's pick was dropped, so the second picker never opened)
     const keep = method === 'timesrc' || method === 'xcorr' || method === 'events' ? { channel: 'channel' in arg ? arg.channel : m.align.channel, inTarget: method === 'timesrc' ? ('inTarget' in arg ? arg.inTarget : m.align.inTarget) : m.align.inTarget } : {};
-    m.align = { ...m.align, method, ...keep, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: String(e).replace(/^Error:\s*/, ''), quality: undefined, residuals: [], preview: null, rule: undefined };
+    m.align = { ...m.align, method, ...keep, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: String(e).replace(/^Error:\s*/, ''), quality: undefined, residuals: [], preview: null, rule: undefined, auto: arg.auto };
     publishSlots(f);
     return false;
   }

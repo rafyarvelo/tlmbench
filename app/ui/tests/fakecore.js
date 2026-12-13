@@ -384,6 +384,7 @@
     cfgPull: { from: { categories: [], widgets: [] }, views: [] },
     cfgCalls: [],
     timemaps: [],
+    savedMaps: {},
     groupSets: [],
     groupMaps: [],
     aligns: [],
@@ -1441,12 +1442,16 @@
     },
     timemap_save({ map }) {
       fake.timemaps = fake.timemaps.filter((m) => !(m.primary === map.primary && m.file === map.file)).concat(map);
+      // kept by the pair's files, as the core keeps them by identity: the pair finds it when opened again
+      const p = fake.open.get(map.primary)?.r.path;
+      const f = fake.open.get(map.file)?.r.path;
+      if (p && f) fake.savedMaps[`${p}|${f}`] = { ...map, in_target: map.inTarget };
       return null;
     },
     timemap_find({ primary, file }) {
       const p = fake.open.get(primary)?.r.path;
       const f = fake.open.get(file)?.r.path;
-      return fake.timemapsByPath?.[`${p}|${f}`] ?? null;
+      return fake.timemapsByPath?.[`${p}|${f}`] ?? fake.savedMaps[`${p}|${f}`] ?? null;
     },
     // shared views: `views` is folder → file name → the view (a string: a file that isn't JSON)
     shared_views({ folder }) {
