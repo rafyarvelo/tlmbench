@@ -127,9 +127,17 @@ def for_os(plan, os_key):
 def carry(new, old):
     """Each item's result and the OS line from an existing copy."""
     results = {}
+    plan_blocks = {b for _, _, b in blocks(new)}
+    last = None
     for num, _, b in blocks(old):
         if num and "Result:" in b:
             results[num] = b[b.rindex("Result:"):]
+            last = num
+        elif num:
+            last = None
+        elif last and b.strip() and b not in plan_blocks and not b.startswith(("#", "**", "---")):
+            # a result written over several paragraphs (a pasted error, the owner's 8.4): the rest goes with it
+            results[last] += "\n\n" + b
     os_line = re.search(r"^\*\*OS:\*\*.*$", old, re.M)
     out = []
     for num, _, b in blocks(new):

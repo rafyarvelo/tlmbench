@@ -588,6 +588,32 @@ file, write **–**. Result:
 Open the folder again: Settings › Shared configuration lists a problem for `channels.toml` (the colour must be #rrggbb
 or a slot 1 to 8), and the app keeps working with the channel's own colour. Put a valid colour back, or delete the file. Result:
 
+**From the rc.7 pass (Dec 12–13)**
+
+**15.21** Make the window short (about 450 px tall) and open Share… (Explorer's folder ⋯, or the toolbar's **Export**
+menu › **Share with this folder…**, new): the list scrolls and the buttons stay in view. Do the same with Rules and
+checks › New, Derive… and Connect. After sharing, **Apply** is greyed. Result:
+
+**15.22** Repeat 14.14 on a pair you have never opened together (copy `flight-gap.csv` to `flight-w.csv`): with your
+rule on, **Open together** and **Compare** line the pair up by it ("From your rule for new files in this folder").
+Result:
+
+**15.23** Repeat 14.17's **Import settings…** step on `flight.mat` (Time array None, **No time: assume** 100 Hz): the
+file reopens with 6 s of samples; no "Describe flight.mat". Result:
+
+**15.24** Repeat 14.18: the HDF5 and MAT exports hold the time in seconds (`time_s`, MAT `time`) with **Times as**
+Exact; the import dialog takes it as the Time array. Also watch Explorer with the top folder open: does the new file
+show under `flights` within a second or two? Result:
+
+**15.25** Repeat 14.16 from the top folder: after Save on `other/bench.bin`'s descriptor, the folder's Share… doesn't
+offer bench (nothing is written to the top folder's `.tlmbench/`); the form's own Share… writes over
+`other/.tlmbench/decoders/bench.toml`. Result:
+
+**15.26** Small ones: a table row's click places no cursor (A or B over the row does); Values and Gauges have no "at the
+end of the view" line; a file's right-click › **One pane each ▸**; the import dialog's similar-file offer lists the
+columns that differ; with no file open, your layouts say "open a file first" and a shared one opens from the start
+page; Settings' cache size follows a file being built. Result:
+
 ---
 
 **Signed off:** ______ (all items P or –, or the F items accepted for after v1)

@@ -107,7 +107,7 @@ GROW = '''#!/usr/bin/env python3
 import math, sys, time
 path = sys.argv[1] if len(sys.argv) > 1 else "live.csv"
 t0 = time.time()
-with open(path, "w", encoding="utf-8", newline="\n") as f:
+with open(path, "w", encoding="utf-8", newline="\\n") as f:
     f.write("time,altitude,speed,battery_v,temp\\n")
     f.flush()
     i = 0
