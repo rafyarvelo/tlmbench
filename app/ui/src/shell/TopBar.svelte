@@ -446,7 +446,7 @@
               onclick={() => {
                 addMenu = null;
                 actions.openWs(w.name);
-              }}>{@html ICON.layout}<span class="nm">{w.name}</span><span class="hint" class:need={!open && needs(w) > 0} data-needs={!open && needs(w) > 0 ? needs(w) : undefined}>{open ? 'open in a tab' : needs(w) > 0 ? `needs ${needs(w) === 1 ? 'file ' + (have + 1) : needs(w) + ' files'}` : `${w.panes.length} ${w.panes.length === 1 ? 'pane' : 'panes'}`}</span></button
+              }}>{@html ICON.layout}<span class="nm">{w.name}</span><span class="hint" class:need={!open && needs(w) > 0} data-needs={!open && needs(w) > 0 ? needs(w) : undefined}>{open ? 'open in a tab' : !ui.file ? 'open a file first' : needs(w) > 0 ? `needs ${needs(w) === 1 ? 'file ' + (have + 1) : needs(w) + ' files'}` : `${w.panes.length} ${w.panes.length === 1 ? 'pane' : 'panes'}`}</span></button
             >
             <button class="lydel" data-wsdel={w.name} aria-label="Delete layout {w.name}" data-tip="Delete this layout (you can undo)" onclick={() => actions.deleteWs(w.name)}
               >{@html ICON.trash}</button

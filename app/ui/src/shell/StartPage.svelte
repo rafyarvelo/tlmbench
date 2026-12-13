@@ -41,7 +41,8 @@
     return i ? `${dir(p)} · ${i.channels} channel${i.channels === 1 ? '' : 's'} · ${duration(i.seconds * 1e9)}` : dir(p);
   };
   const kindName = (k: string) => (k === 'playback' ? 'File playback' : k === 'serial' ? 'Serial port' : k === 'file' ? 'Tail a file' : k.toUpperCase());
-  /** Your layouts, then the ones shared in the folder; they open on the file in front. */
+  /** Your layouts, then the ones shared in the folder: yours open on the file in front (so need one), a shared one
+   *  opens its own files. */
   const layouts = $derived([
     ...settings.workspaces.map((w) => ({ name: w.name, panes: w.panes.length, shared: '', by: '' })),
     ...ui.shared.flatMap((v) => (v.ws ? [{ name: v.ws.name, panes: v.ws.panes.length, shared: v.file, by: v.ws.by ?? '' }] : [])),
@@ -159,8 +160,8 @@
         {/each}
         <h2>Layouts{settings.folder ? ` in ${name(settings.folder)}` : ''}</h2>
         {#each layouts as l (l.shared || l.name)}
-          <button class="rec" data-layout={l.shared || l.name} disabled={!ui.file} data-tip={ui.file ? 'Open it on the file in front' : 'Open a recording first: a layout opens on the file in front'}
-            onclick={go(() => (l.shared ? actions.openShared(l.shared) : actions.openWs(l.name)))}>{@html l.shared ? ICON.folder : ICON.layout}<span class="nm">{l.name}</span><span class="dir muted">{l.shared ? `shared${l.by ? ` by ${l.by}` : ''}` : 'yours'} · {l.panes} pane{l.panes === 1 ? '' : 's'}</span></button
+          <button class="rec" data-layout={l.shared || l.name} disabled={!ui.file && !l.shared} data-tip={l.shared ? 'Opens its files with the layout it was shared with' : ui.file ? 'Open it on the file in front' : 'Open a recording first: a layout opens on the file in front'}
+            onclick={go(() => (l.shared ? actions.openShared(l.shared) : actions.openWs(l.name)))}>{@html l.shared ? ICON.folder : ICON.layout}<span class="nm">{l.name}</span><span class="dir muted">{l.shared ? `shared${l.by ? ` by ${l.by}` : ''}` : 'yours'} · {!l.shared && !ui.file ? 'open a file first' : `${l.panes} pane${l.panes === 1 ? '' : 's'}`}</span></button
           >
         {:else}
           <p class="muted none">No layouts yet. Save one from a tab's menu.</p>
