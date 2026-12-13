@@ -24,6 +24,7 @@ run(
     check('the view menu offers Gauges', (await p.$$eval('.menu [data-vm]', (e) => e.map((x) => x.dataset.vm))).includes('gauges'));
     await p.click('.menu [data-vm="gauges"]');
     check('the pane shows widgets', await until(() => document.querySelectorAll('#stack [data-gw] svg').length >= 10));
+    check("no line says where it reads: the toolbar does (owner, rc.7 14.11)", !(await p.$('#stack [data-fgauges] [data-where-line]')));
     const kinds = () => p.$$eval('#stack [data-gw]', (e) => Object.fromEntries(e.map((g) => [g.dataset.gw, g.dataset.gtype])));
     const k = await kinds();
     check('a card for each widget: pairs and groups share one', Object.keys(k).length === 10, k);
