@@ -42,6 +42,23 @@ run('tableband', async ({ p, check, until }) => {
   await p.mouse.move(5, 5);
   check('leaving the charts takes the tag away', await until(() => !document.querySelector('[data-bandtag]'), null, 3000));
 
+  // the table scrolled last owns the band however late another's rows come in: a view both follow, then table 2
+  // scrolled, with table 1's rows read slowly (CI, Dec 13: rows that came after the scroll took the band to table 1)
+  await p.click('#stack [data-pane="0"] .pnum');
+  const before = await p.evaluate(() => window.__tlmFake.calls.filter((c) => c === 'rows').length);
+  await p.evaluate(() => (window.__tlmFake.slowIf = (cmd, a) => (cmd === 'rows' && a.channels?.includes(1) ? 1500 : 0)));
+  const v = await app('view');
+  const span = BigInt(v.t1) - BigInt(v.t0);
+  await app('setView', [String(BigInt(v.t0) + span / 3n), String(BigInt(v.t1) + span / 3n)]);
+  await p.evaluate(() => { document.querySelectorAll('#stack [data-pane="2"] .tscroll')[0].scrollTop += 26; });
+  await until(() => window.__tlmApp.bandOwner() === 2, null, 3000);
+  // table 1's slow rows have come in and its band has moved
+  const b1 = await p.evaluate(() => JSON.stringify(window.__tlmApp.bands().find((b) => b[0] === 1)));
+  await until((b) => JSON.stringify(window.__tlmApp.bands().find((x) => x[0] === 1)) !== b, b1, 5000);
+  await p.waitForTimeout(400);
+  check('rows that come in late leave the band with the table scrolled last', (await app('bandOwner')) === 2, { owner: await app('bandOwner'), rowsAsked: (await p.evaluate(() => window.__tlmFake.calls.filter((c) => c === 'rows').length)) - before });
+  await p.evaluate(() => (window.__tlmFake.slowIf = null));
+
   // a pane closed above: the bands move with their tables, none left at the old numbers
   await p.hover('#stack [data-pane="0"] .phead');
   await p.click('#stack [data-pane="0"] [data-pclose]');

@@ -533,6 +533,15 @@
   // the rows on screen: a shaded band on the charts. It moves once scrolling pauses: every move redraws the charts and the
   // overview, which a scroll of a frame at a time can't afford (S4.2-17); it stays put while the rows in view are read.
   let bandTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The first row in view, last seen: when it changes the table was scrolled, and it owns the band from then (when no
+   * table pane is selected), whenever its rows come in: rows read late after a scroll before another table's took the
+   * band from the table scrolled after it (CI, Dec 13). */
+  let seenLo = -1;
+  $effect(() => {
+    const at = lo;
+    if (seenLo >= 0 && at !== seenLo) ui.bandLast = i;
+    seenLo = at;
+  });
   /** The pane the band was kept under: a pane that moves (one above it closed) takes its band along, and leaves none at
    *  its old number (owner, Dec 3: a band showed with no table open). */
   let bandAt: number | null = null;
@@ -592,9 +601,8 @@
         ui.bands[i] = [a, b];
         mine = [a, b];
         bandAt = i;
-        // the table last scrolled owns the band when no table pane is selected
-        if (old) ui.bandLast = i;
-        else if (ui.bandLast == null) ui.bandLast = i;
+        // the first band shown is the first table's; after that the table last scrolled owns it (see seenLo)
+        if (ui.bandLast == null) ui.bandLast = i;
         actions.redraw();
       }
     }, BAND_MS);
