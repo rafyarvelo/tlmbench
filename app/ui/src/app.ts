@@ -2251,11 +2251,15 @@ async function openPathNow(path: string, part?: string): Promise<void> {
         return;
       }
     }
-    // a binary file nothing claims: the descriptor form, not an error
-    if (await invoke<boolean>('needs_descriptor', { path }).catch(() => false)) return void dscOpenForm(path);
+    // a binary file nothing claims: the descriptor form, not an error; a format the app reads (a MAT file that failed
+    // with its import settings) says why instead (owner, rc.7 14.17)
+    if (!READ_FORMATS.test(path) && (await invoke<boolean>('needs_descriptor', { path }).catch(() => false))) return void dscOpenForm(path);
     note(`Couldn't open ${tabName(path, part)}: ${e}`);
   }
 }
+
+/** Files the app reads by their format: never offered the descriptor form when they fail to open. */
+const READ_FORMATS = /\.(csv|tsv|txt|tlm|parquet|h5|hdf5|hdf|he5|mat)$/i;
 
 // ---------- Live: a tab whose file grows, its view following now ----------
 

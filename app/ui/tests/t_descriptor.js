@@ -268,6 +268,14 @@ run(
     await fake(() => Object.assign(window.__tlmFake, { asked: null, answer: true }));
     await p.click('#dscDlg .dclose');
     check('Discard closes without saving', await until(() => !document.querySelector('#dscDlg')) && !(await fake(() => window.__tlmFake.decoders['esc-telemetry'])));
+
+
+    // a MAT or HDF5 file that fails to open says why: it is a format the app reads, never one to describe (owner,
+    // rc.7 14.17: Import settings… on a .mat opened "Describe flight.mat")
+    await fake(() => window.__tlmFake.bin('/data/logs/flight.mat'));
+    await fake(() => window.__tlmFake.drop(['/data/logs/flight.mat']));
+    check("a .mat that can't be opened gives the reason", await until(() => /Couldn't open flight\.mat/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote').catch(() => ''));
+    check('...and no descriptor form', !(await p.$('#dscDlg')));
   },
   { files: { '/data/logs/other.csv': { channels: ['a', 'b'] } }, launch: null },
 );
