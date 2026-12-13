@@ -798,7 +798,9 @@ function followPlayhead(): void {
 function playFrame(now: number): void {
   playRaf = 0;
   if (!play.open || !play.running) return;
-  const dt = Math.min(0.25, (now - playLast) / 1000);
+  // never back: a frame's time is when it began, which can come before the press that started play (playLast); a step
+  // back from an event Stop at paused on passed it again on the next step and paused there once more (Linux CI, Dec 13)
+  const dt = Math.max(0, Math.min(0.25, (now - playLast) / 1000));
   playLast = now;
   const before = play.t;
   let t = play.t + dt * play.speed;

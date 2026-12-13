@@ -40,7 +40,11 @@ run(
     check('play pauses at the first event', await until(() => !window.__tlmPlay.state().running), JSON.stringify(await st()));
     const s1 = await st();
     check('with the playhead on it', Math.abs(s1.t - 10) < 0.01, s1);
+    // the press lands after the next frame began (a frame's time is when it began): the clock reads 50 ms ahead while it
+    // is pressed, so the first step can't go back over the event and pause there again (Linux CI, Dec 13)
+    await p.evaluate(() => { const now = performance.now.bind(performance); window.__realNow = now; performance.now = () => now() + 50; });
     await p.click('#playStrip [data-pplay]');
+    await p.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ((performance.now = window.__realNow), ok())))));
     check('the next play goes on past it and stops at the next', await until(() => !window.__tlmPlay.state().running && window.__tlmPlay.state().t > 29.9), JSON.stringify(await st()));
     check('that is the range\'s start', Math.abs((await st()).t - 30) < 0.01, await st());
 
