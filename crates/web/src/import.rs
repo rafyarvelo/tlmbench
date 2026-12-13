@@ -736,7 +736,7 @@ offset = 6
         let names: Vec<_> = d.info.channels.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["time", "volts"]);
         assert_eq!((d.info.format.as_str(), d.info.skipped.len()), ("MAT", 1));
-        assert_eq!(d.info.notes, ["left out: gain (1 values, not 4)"]);
+        assert_eq!(d.info.notes, ["left out: gain (1 value, not 4)"]);
         let err = import_file(&mut st, 1, "new.mat", b"MATLAB 7.3 MAT-file, Platform: x").err().unwrap();
         assert!(err.contains("open in the app"), "{err}");
     }

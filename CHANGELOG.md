@@ -4,6 +4,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+- `tlmbench info` on an HDF5 or MAT file gives each left-out array its own reason once ("gain (1 value, not 600)",
+  "pilot (text)"); it added "(text)" after the whole list and said "1 values".
 - A window that opened while another changed a setting could miss the change and then undo it (seen once in the browser
   test on CI): a window now follows the others before it starts, and saves only the settings it changed.
 - Derive's name follows Start from until you type one: Custom expression names it "<channel> derived" (it kept the

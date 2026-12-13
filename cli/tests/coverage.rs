@@ -709,3 +709,52 @@ fn record_of_a_source_that_cannot_connect_ends_with_its_error_and_code_2() {
     // in plain words, whichever the system's are ("refused" on macOS and Linux, "timed out" on Windows: CI, Nov 29)
     assert!(err_of(&o).contains(&format!("nothing is listening at 127.0.0.1:{port}")), "{}", err_of(&o));
 }
+
+/// A MAT v5 file (little-endian, uncompressed) of these variables: (name, class, rows, cols, data element type, bytes).
+fn mat5(vars: &[(&str, u32, usize, usize, u32, Vec<u8>)]) -> Vec<u8> {
+    let mut out = b"MATLAB 5.0 MAT-file, Platform: test".to_vec();
+    out.resize(116, b' ');
+    out.extend([0u8; 8]);
+    out.extend(0x0100u16.to_le_bytes());
+    out.extend(b"IM");
+    let el = |t: u32, d: &[u8]| {
+        let mut e = t.to_le_bytes().to_vec();
+        e.extend((d.len() as u32).to_le_bytes());
+        e.extend(d);
+        e.resize(8 + d.len().div_ceil(8) * 8, 0);
+        e
+    };
+    for (name, class, r, c, ty, data) in vars {
+        let mut m = el(6, &[class.to_le_bytes(), 0u32.to_le_bytes()].concat());
+        m.extend(el(5, &[(*r as i32).to_le_bytes(), (*c as i32).to_le_bytes()].concat()));
+        m.extend(el(1, name.as_bytes()));
+        m.extend(el(*ty, data));
+        out.extend(el(14, &m));
+    }
+    out
+}
+
+#[test]
+fn info_on_a_mat_file_gives_each_left_out_array_its_own_reason() {
+    let (dir, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let doubles = |v: &[f64]| v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
+    let t: Vec<f64> = (0..600).map(|i| i as f64 / 100.0).collect();
+    let v: Vec<f64> = (0..600).map(|i| (i as f64).sin()).collect();
+    let pilot: Vec<u8> = "Ada".encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let f = dir.path().join("run.mat");
+    std::fs::write(
+        &f,
+        mat5(&[
+            ("t", 6, 600, 1, 9, doubles(&t)),
+            ("v", 6, 600, 1, 9, doubles(&v)),
+            ("gain", 6, 1, 1, 9, doubles(&[2.5])),
+            ("pilot", 4, 1, 3, 4, pilot),
+        ]),
+    )
+    .unwrap();
+    let text = ok(cache.path(), &["info", s(&f)]);
+    let line = text.lines().find(|l| l.starts_with("  Skipped")).unwrap_or_else(|| panic!("{text}"));
+    // each array says why, once: no "(text)" after the list, and one value in the singular
+    assert!(line.contains("pilot (text)") && line.contains("gain (1 value, not 600)"), "{line}");
+    assert!(!line.contains("(text) (text)") && !line.ends_with(") (text)") && !line.contains("1 values"), "{line}");
+}

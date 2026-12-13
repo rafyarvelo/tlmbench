@@ -50,7 +50,7 @@ pub fn pick(arrays: &[Array]) -> Pick {
     let skipped = arrays
         .iter()
         .filter(|a| a.len != len || len == 0)
-        .map(|a| format!("{} ({} values, not {len})", a.name, a.len))
+        .map(|a| format!("{} ({}, not {len})", a.name, values(a.len)))
         .collect();
     Pick { len, channels, time, skipped, rate: None, resample: None }
 }
@@ -78,7 +78,7 @@ pub fn pick_with(arrays: &[Array], profile: Option<&crate::profile::ImportProfil
         out.skipped = arrays
             .iter()
             .filter(|b| b.len != a.len)
-            .map(|b| format!("{} ({} values, not {})", b.name, b.len, a.len))
+            .map(|b| format!("{} ({}, not {})", b.name, values(b.len), a.len))
             .collect();
     }
     match p.rate {
@@ -371,6 +371,11 @@ fn sub_u32(rd: &Rd, d: &[u8]) -> Result<u32, String> {
 
 /// A MAT variable's columns as arrays: a vector is one, an `n×k` matrix (n > k, k up to [`MAX_COLUMNS`]) gives `k`
 /// named `name_1`…; anything else is left out. Each array comes with its values.
+/// "1 value", "20 values": an array's length as a skipped list says it.
+fn values(n: usize) -> String {
+    if n == 1 { "1 value".into() } else { format!("{n} values") }
+}
+
 pub fn columns_of(vars: Vec<Var>, skipped: &mut Vec<String>) -> Vec<(Array, Vec<f64>)> {
     let mut out = Vec::new();
     for v in vars {
@@ -444,7 +449,7 @@ pub(crate) mod tests {
             assert_eq!(cols[3].1, [10.0, 20.0, 30.0, 40.0, 50.0]);
             let p = pick(&arrays);
             assert_eq!((p.len, p.channels.clone(), p.time), (5, vec![0, 1, 2, 3], Some((0, 1_000_000_000))));
-            assert_eq!(p.skipped, ["gain (1 values, not 5)"]);
+            assert_eq!(p.skipped, ["gain (1 value, not 5)"]);
             assert_eq!(times(&cols[0].1, 1_000_000_000)[3], 1_500_000_000);
         }
     }
@@ -790,7 +795,7 @@ pub(crate) mod tests {
         assert_eq!((clock.len, clock.channels.clone()), (10, vec![0, 1]));
         assert_eq!(
             clock.skipped,
-            ["t_ms (20 values, not 10)", "b (20 values, not 10)", "c (20 values, not 10)", "k (1 values, not 10)"]
+            ["t_ms (20 values, not 10)", "b (20 values, not 10)", "c (20 values, not 10)", "k (1 value, not 10)"]
         );
         assert_eq!(by(&named("nope", None)), plain, "a name the file doesn't have changes nothing");
 
