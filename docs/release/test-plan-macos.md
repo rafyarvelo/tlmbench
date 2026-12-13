@@ -159,9 +159,9 @@ Clear cache: the size drops to almost nothing (an open file keeps its own). Resu
 
 ## 5. Channels, events, checks
 
-**5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result:
+**5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result: Pass
 
-**5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result:
+**5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result: Pass
 
 **5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. With `flight-2.csv` open in another tab, derive
 one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result:
@@ -352,11 +352,11 @@ how to reach the new thing step by step; anything that doesn't match the words h
 **14.1** Open folder › `flights`. Select `flight-1.csv` and `flight-2.csv` (⌘/Ctrl-click), right-click › Open
 together. Right-click `altitude` in Explorer › Derive…: expression `altitude * 3.28`, name `alt_ft`, Applies to
 **This file only**, **Add and plot**. Derive `kmh` = `speed·2 * 3.6` from `speed·2` the same way. Export to HTML (Light, one file) and close the window (or quit).
-Reopen the app: the tab of both files comes back with `alt_ft` and `kmh` plotted. Result:
+Reopen the app: the tab of both files comes back with `alt_ft` and `kmh` plotted. Result: Pass. As an unrelated note it would be helpful to change the name of derived channel when the user has not edited it yet and changes the "Start from" dropdown. Right now the name is always "<name> delta" and that's annoying when not using delta. Pick a better default for the other options
 
 **14.2** Close that tab, open `flight-1.csv` alone: `alt_ft` is there (a "this file" recipe follows the file). Open
 Explorer's folder ⋯ › Recipes and profiles…: with `flight-2.csv` in front, `kmh`'s row has **Add to this file**, which
-adds the channel to it. Result:
+adds the channel to it. Result: Pass
 
 **14.3** Open both together again, Save the layout (Save as…), then Share… (the folder's ⋯ menu): the layout's row
 and the two recipes it plots are offered; Share them. Quit, rename `flight-2.csv` to `flight-2-x.csv`, open the app:
