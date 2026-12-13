@@ -604,8 +604,12 @@ fn a_mat_file_opened_with_other_import_settings_uses_them() {
         let info = opened.recording().info().clone();
         (info.t_last.unwrap() - info.t_first.unwrap(), info.channels.len())
     };
-    let timed = ImportProfile { time: TimeChoice::Column { name: "time".into(), unit: Some("s".into()) }, ..Default::default() };
+    let timed = ImportProfile {
+        time: TimeChoice::Column { name: "time".into(), unit: Some("s".into()) },
+        ..Default::default()
+    };
     assert_eq!(span(timed).0, 59_900_000_000, "timed by its time array: 59.9 s");
-    let assumed = ImportProfile { time: TimeChoice::None, rate: RateChoice::Assume { hz: 100.0 }, ..Default::default() };
+    let assumed =
+        ImportProfile { time: TimeChoice::None, rate: RateChoice::Assume { hz: 100.0 }, ..Default::default() };
     assert_eq!(span(assumed).0, 5_990_000_000, "no time, 100 Hz assumed: 5.99 s");
 }
