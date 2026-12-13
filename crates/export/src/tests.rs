@@ -170,6 +170,46 @@ fn resampling_holds_the_last_value() {
     assert_eq!(open(&out, &cache).info().samples, 3);
 }
 
+/// D-cli-04: a resampled block reads its samples a stretch at a time across the channels, rather than the block's
+/// whole span channel by channel; sparser and denser than the data, each row still holds every channel's last value.
+#[test]
+fn resampling_picks_the_last_sample_across_stretches_of_the_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let csv = tmp.path().join("in.csv");
+    let n = 20_000;
+    let mut text = String::from("t,a,b\n");
+    for i in 0..n {
+        text += &format!("{},{},{}\n", i as f64 / 1000.0, i, i as f64 * 0.5);
+    }
+    fs::write(&csv, text).unwrap();
+    let cache = tmp.path().join("cache");
+    let src = open(&csv, &cache);
+    for hz in [7.0, 1500.0] {
+        let out = tmp.path().join(format!("r{hz}.csv"));
+        let mut o = Options::new(Format::Csv, vec![1, 2], 0, usize::MAX);
+        o.resample_hz = Some(hz);
+        export(src.as_ref(), &o, &out).unwrap();
+        let rows: Vec<(f64, f64)> = fs::read_to_string(&out)
+            .unwrap()
+            .lines()
+            .skip_while(|l| !l.starts_with("time,"))
+            .skip(1)
+            .map(|l| {
+                let f: Vec<f64> = l.split(',').skip(1).map(|x| x.parse().unwrap()).collect();
+                (f[0], f[1])
+            })
+            .collect();
+        let period = 1e9 / hz;
+        let steps = ((n - 1) as f64 * 1e6 / period).floor() as usize + 1;
+        assert_eq!(rows.len(), steps, "{hz} Hz");
+        for (k, &(a, b)) in rows.iter().enumerate() {
+            let t = (k as f64 * period).round() as i64;
+            let i = (t / 1_000_000).min(n as i64 - 1) as f64;
+            assert_eq!((a, b), (i, i * 0.5), "{hz} Hz, row {k}");
+        }
+    }
+}
+
 #[test]
 fn hdf5_and_mat_read_back_exactly() {
     let tmp = tempfile::tempdir().unwrap();

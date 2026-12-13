@@ -2118,6 +2118,7 @@ dependencies = [
  "hdf5-metno",
  "ndarray",
  "parquet",
+ "rayon",
  "serde",
  "serde_json",
  "thiserror",

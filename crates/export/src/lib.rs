@@ -22,6 +22,7 @@ pub mod widgets;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use rayon::prelude::*;
 use tlmbench_core::chunks::CHUNK_SAMPLES;
 use tlmbench_core::{Column, Recording, TimeSource, Timestamp};
 
@@ -295,13 +296,36 @@ pub fn export_with(rec: &dyn Recording, extra: &[&dyn Recording], opts: &Options
                             .iter()
                             .map(|&t| rec.lower_bound(t.saturating_add(1)).clamp(start + 1, end) - 1)
                             .collect();
-                        let (a, b) = (idx[0], idx[idx.len() - 1] + 1);
-                        let columns = opts
-                            .channels
-                            .iter()
-                            .enumerate()
-                            .map(|(k, &c)| gather(&read(c, k, a, b), &idx, a))
+                        // the samples picked, read a short stretch at a time for every channel: a block of rows
+                        // can span the whole file (10 Hz from 125 kHz), and reading it channel by channel read a
+                        // file larger than memory once per channel (D-cli-04)
+                        // (the stretches on several threads, so a cold file's scattered reads overlap)
+                        let mut groups = Vec::new();
+                        let mut g = 0;
+                        while g < idx.len() {
+                            let e = g + idx[g..].partition_point(|&i| i < idx[g] + PICK_SPAN);
+                            groups.push(g..e);
+                            g = e;
+                        }
+                        let picked: Vec<Vec<Column>> = groups
+                            .into_par_iter()
+                            .map(|r| {
+                                let (a, b) = (idx[r.start], idx[r.end - 1] + 1);
+                                let at = &idx[r];
+                                opts.channels
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(k, &c)| gather(&read(c, k, a, b), at, a))
+                                    .collect()
+                            })
                             .collect();
+                        let mut pieces: Vec<Vec<Column>> = vec![Vec::new(); opts.channels.len()];
+                        for group in picked {
+                            for (k, col) in group.into_iter().enumerate() {
+                                pieces[k].push(col);
+                            }
+                        }
+                        let columns = pieces.into_iter().map(concat).collect();
                         emit(Block { times: Some(times), columns })?;
                     }
                 }
@@ -324,6 +348,27 @@ pub fn export_with(rec: &dyn Recording, extra: &[&dyn Recording], opts: &Options
 }
 
 /// `col` (samples from `at` on) at each index in `idx`.
+/// The longest stretch of samples [`export`] reads at once to pick a resampled block's samples.
+const PICK_SPAN: usize = 4096;
+
+/// Columns of one type, one after another.
+fn concat(pieces: Vec<Column>) -> Column {
+    let mut it = pieces.into_iter();
+    let Some(mut out) = it.next() else { return Column::F64(Vec::new()) };
+    for p in it {
+        macro_rules! add {
+            ($($c:ident),*) => {
+                match (&mut out, p) {
+                    $((Column::$c(o), Column::$c(v)) => o.extend(v),)*
+                    _ => unreachable!("one channel's pieces share a type"),
+                }
+            };
+        }
+        add!(I8, I16, I32, I64, U8, U16, U32, U64, F32, F64);
+    }
+    out
+}
+
 fn gather(col: &Column, idx: &[usize], at: usize) -> Column {
     macro_rules! pick {
         ($v:expr, $c:ident) => {
