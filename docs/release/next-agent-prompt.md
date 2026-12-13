@@ -51,7 +51,11 @@ and any F from the owner's checkout, **Sonnet** for the simpler UI findings and 
      with its measured figures: S4.2-17 (table at 60 fps), S5.4-12 (100 widgets in 2 ms), D-live-10 (live latency,
      accepted "for now" Dec 6), D-cli-04 (convert at disk speed), D-perf-03 (checks' cost), D-cli-12 (PyPI wheels:
      Done once published at the tag). Ask once, one question each, with a recommendation.
-  6. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's), and an owner pass on it.
+  6. **Test plan section 15 (rc.8, `ff23504`) was written before items 2-4 were built**, from the release plan: as each
+     is built, make its items say what the app does (menu names, wording: 15.20's problem text, 15.16's 8-file
+     threshold are guesses), then `python3 tools/testplan.py` (keeps results). A link checker for CI (R9): a working
+     script was run Dec 12 (all links fine); add one as `ci/linkcheck.py` with a `just` recipe.
+  7. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's), and an owner pass on it.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice: Dec 12, `hdf.rs`
   read as 1,025 lines). Measured with one build job it takes hours on this Mac; a full instrumented run of the tests
   alone is ~7 min once built. Timing tests can fail under it from load: three did (the writer counts records after the
