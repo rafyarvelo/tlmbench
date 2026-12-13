@@ -2,6 +2,15 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+**Changed**
+
+- `tlmbench check` (and Run checks in the app) runs a set's rows together and reads a file's blocks ahead in
+  parallel: three rows over a 10 GB file that isn't in memory took 24 s, was 192 s; same results.
+- `tlmbench convert --resample` picks its samples in parallel stretches: all 20 channels of a 10 GB file in 12 to 15 s,
+  was 27 s; same output.
+
 ## 1.0.0-rc.8
 
 **New**
