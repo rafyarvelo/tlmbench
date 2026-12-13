@@ -329,6 +329,28 @@ try {
   check('nothing from the widgets ran, and no widget host is in the page', await wp.evaluate(() => window.__stolen === undefined && !document.querySelector('iframe') && !document.querySelector('.gsvg script')), null);
   check('no page errors with widgets', errs5.length === 0, errs5);
 
+  // the Stats pane and a stat tile (owner's v1 additions, Dec 12; D-ui-89, D-ui-90): exact numbers in the export too
+  writeFileSync(join(work, 'slayout.json'), JSON.stringify({ schema: 1, name: 'Stats', panes: [{ channels: ['rpm', 'temp'], view: 'stats', over: 'file' }, { channels: ['temp'], view: 'values', tileStat: { temp: { show: 'max', over: 'file' } } }] }));
+  const ssite = join(work, 'ssite');
+  const rst = spawnSync(CLI, ['export', 'html', csv, '--layout', join(work, 'slayout.json'), '--cache', join(work, 'cache'), '--out', ssite, '--viewer', VIEWER], { encoding: 'utf8' });
+  check('a layout with a Stats pane and a stat tile exports', rst.status === 0, rst.stderr);
+  site = ssite;
+  const stp = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const statErrs = [];
+  stp.on('pageerror', (e) => statErrs.push(e.message));
+  await stp.goto(url, { waitUntil: 'domcontentloaded' });
+  const statWait = async (fn) => {
+    for (let i = 0; i < 150; i++) {
+      if (await stp.evaluate(fn).catch(() => false)) return true;
+      await stp.waitForTimeout(60);
+    }
+    return false;
+  };
+  check('the Stats pane shows exact numbers over the whole file in the export', await statWait(() => /^Whole file/.test(document.querySelector('[data-stats="0"] [data-stfoot]')?.textContent ?? '') && /^\d/.test(document.querySelector('[data-stats="0"] [data-strow] [data-c="count"]')?.textContent.trim() ?? '')), await stp.evaluate(() => document.querySelector('[data-stats="0"]')?.textContent?.slice(0, 200)));
+  const tmax = await stp.evaluate(() => document.querySelector('[data-stats="0"] [data-strow="1"] [data-c="max"]')?.textContent.trim());
+  check('the stat tile shows the same max as the Stats pane, and where', await statWait(() => /Max · whole file/.test(document.querySelector('[data-tile] [data-tstatword]')?.textContent ?? '') && !!document.querySelector('[data-tile] [data-tat]')) && (await stp.evaluate(() => document.querySelector('[data-tile] .tval')?.textContent)) === tmax, [tmax, await stp.evaluate(() => document.querySelector('[data-tile]')?.textContent)]);
+  check('no page errors with stats', statErrs.length === 0, statErrs);
+
   // a damaged chunk is an error, never data
   const bad1 = join(work, 'damaged');
   spawnSync(CLI, ['export', 'html', csv, '--layout', join(work, 'layout.json'), '--cache', join(work, 'cache'), '--out', bad1, '--viewer', VIEWER], { encoding: 'utf8' });
