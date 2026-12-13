@@ -5835,6 +5835,18 @@ function imageOpen(): void {
   Object.assign(img, { open: true, busy: false, error: '', result: '', panes: stack.panes.length, sel: stack.sel, base: exportBase(f) });
 }
 
+/** Runs `paint` with the selected pane drawn as unselected: the selection is the screen's, not the picture's (audit,
+ *  Dec 11). Synchronous, so the screen never shows it. */
+function unselected<T>(paint: () => T): T {
+  const el = stackEl.querySelector('section.pane.sel');
+  el?.classList.remove('sel');
+  try {
+    return paint();
+  } finally {
+    el?.classList.add('sel');
+  }
+}
+
 /** The image as a PNG: the panes' elements painted as on screen, and the chart canvases over them as they are drawn now
  * (traces, axes, cursors, markers). */
 async function imagePng(g: ImageRegion, scale: number): Promise<Uint8Array> {
@@ -5850,7 +5862,7 @@ async function imagePng(g: ImageRegion, scale: number): Promise<Uint8Array> {
   c.scale(scale, scale);
   c.fillStyle = imageBg();
   c.fillRect(0, 0, g.w, g.h);
-  paintDom(stackEl, origin, new CanvasPainter(c, images), skip, true);
+  unselected(() => paintDom(stackEl, origin, new CanvasPainter(c, images), skip, true));
   imageCharts(c, g);
   (window as unknown as { __tlmImage?: HTMLCanvasElement }).__tlmImage = out;
   return new Promise((ok, no) =>
@@ -5909,7 +5921,7 @@ function imageSvg(g: ImageRegion): string {
   const span = Number(state.t1 - state.t0);
   const painter = new SvgPainter('k');
   painter.fill({ x: 0, y: 0, w: g.w, h: g.h }, 0, imageBg());
-  paintDom(stackEl, { x: g.x, y: g.y }, painter, imageSkip(g.panes), true);
+  unselected(() => paintDom(stackEl, { x: g.x, y: g.y }, painter, imageSkip(g.panes), true));
   const parts: string[] = [...painter.out];
   const c = center.getBoundingClientRect();
   g.panes.filter((i) => hasPlot(i)).forEach((i, k) => {

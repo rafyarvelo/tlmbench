@@ -71,7 +71,7 @@ run(
       const g = document.querySelector('#stack [data-pane="1"] [data-gw] svg').getBoundingClientRect();
       const x0 = Math.min(...r.map((q) => q.left));
       const y0 = Math.min(...r.map((q) => q.top));
-      return { w: Math.max(...r.map((q) => q.right)) - x0, h: Math.max(...r.map((q) => q.bottom)) - y0, gauge: { x: g.left - x0, y: g.top - y0, w: g.width, h: g.height }, beside: r[1].left - x0 };
+      return { x0, y0, w: Math.max(...r.map((q) => q.right)) - x0, h: Math.max(...r.map((q) => q.bottom)) - y0, gauge: { x: g.left - x0, y: g.top - y0, w: g.width, h: g.height }, beside: r[1].left - x0 };
     });
     const openImage = async () => {
       await p.click('#b-export');
@@ -95,6 +95,20 @@ run(
       return seen.size;
     }, { gauge: want.gauge, scale });
     check('and the Gauges pane is drawn where it sits (a widget\'s pixels are not blank)', inked > 8, inked);
+    // the selected pane's accent bar is the screen's, not the picture's (audit, Dec 11)
+    const accent = await p.evaluate(() => {
+      const el = document.querySelector('#stack section.pane.sel');
+      return el ? { pane: +el.dataset.pane, rgb: getComputedStyle(el).borderLeftColor.match(/\d+/g).slice(0, 3).map(Number), x: el.getBoundingClientRect().left, y: el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2 } : null;
+    });
+    check('(set up: a pane is selected, its bar in the accent)', !!accent && accent.rgb.join() !== '0,0,0', accent);
+    const bar = await p.evaluate(({ a, x0, y0, scale }) => {
+      const d = window.__tlmImage.getContext('2d').getImageData(Math.round((a.x - x0) * scale), Math.round((a.y - y0) * scale), Math.round(2 * scale), 1).data;
+      let near = 0;
+      for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k] - a.rgb[0]) + Math.abs(d[k + 1] - a.rgb[1]) + Math.abs(d[k + 2] - a.rgb[2]) < 40) near++;
+      return near;
+    }, { a: accent, x0: want.x0, y0: want.y0, scale });
+    check('the image leaves the selection out: no accent bar on the selected pane', bar === 0, bar);
+    check('and the screen keeps it', await p.evaluate((n) => document.querySelector('#stack section.pane.sel')?.dataset.pane === String(n), accent.pane));
     await openImage();
     await p.selectOption('#imFormat', 'svg');
     await fake(() => (window.__tlmFake.savePick = '/out/layout.svg'));
