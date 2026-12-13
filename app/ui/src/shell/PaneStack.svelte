@@ -225,28 +225,50 @@
   }
   /** A width grip being dragged: the row's columns (first panes), their widths when it started, and which grip. */
   let wgrip: null | { firsts: number[]; widths: number[]; k: number; x: number } = null;
-  function wgripDown(e: PointerEvent, row: number[]) {
-    if (lk) return;
-    const g = e.currentTarget as HTMLElement;
+  /** The row's columns (first panes), their widths now and which edge grip `g` is (null when it can't move). */
+  function wgripOf(g: HTMLElement, row: number[]) {
     const cols = [...(g.parentElement?.querySelectorAll<HTMLElement>(':scope > .pcol') ?? [])];
     const firsts = columns(row).map((c) => c[0]);
     const k = firsts.indexOf(Number(g.dataset.wgrip));
-    if (k < 1 || cols.length !== firsts.length) return;
-    wgrip = { firsts, widths: cols.map((c) => c.getBoundingClientRect().width), k, x: e.clientX };
-    g.setPointerCapture(e.pointerId);
-    e.preventDefault();
+    if (k < 1 || cols.length !== firsts.length) return null;
+    return { firsts, widths: cols.map((c) => c.getBoundingClientRect().width), k };
   }
-  function wgripMove(e: PointerEvent) {
-    if (!wgrip) return;
-    const { widths, k } = wgrip;
-    // the two panes either side trade width, ~200 px each at least; the others keep theirs
+  /** Moves the edge between columns `k - 1` and `k` by `dx` px from `widths`: the two trade width, ~200 px each at
+   *  least; the others keep theirs. */
+  function wgripTo(firsts: number[], widths: number[], k: number, dx: number) {
     const pair = widths[k - 1] + widths[k];
-    const left = Math.max(200, Math.min(pair - 200, widths[k - 1] + e.clientX - wgrip.x));
+    const left = Math.max(200, Math.min(pair - 200, widths[k - 1] + dx));
     const next = widths.slice();
     next[k - 1] = left;
     next[k] = pair - left;
     const total = next.reduce((a, b) => a + b, 0);
-    setGrow(wgrip.firsts, next.map((w) => (w / total) * next.length));
+    setGrow(firsts, next.map((w) => (w / total) * next.length));
+  }
+  function wgripDown(e: PointerEvent, row: number[]) {
+    if (lk) return;
+    const g = e.currentTarget as HTMLElement;
+    const at = wgripOf(g, row);
+    if (!at) return;
+    wgrip = { ...at, x: e.clientX };
+    g.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function wgripMove(e: PointerEvent) {
+    if (wgrip) wgripTo(wgrip.firsts, wgrip.widths, wgrip.k, e.clientX - wgrip.x);
+  }
+  /** ← → move the edge a step, as ↑ ↓ do on a height grip (audit, Dec 11). */
+  function wgripKey(e: KeyboardEvent, row: number[]) {
+    if (lk || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const at = wgripOf(e.currentTarget as HTMLElement, row);
+    if (at) wgripTo(at.firsts, at.widths, at.k, e.key === 'ArrowRight' ? 10 : -10);
+  }
+  /** The share of the two panes' width left of grip `first` (0–100), for a screen reader. */
+  function wgripNow(row: number[], first: number): number {
+    const firsts = columns(row).map((c) => c[0]);
+    const k = firsts.indexOf(first);
+    const g = (j: number) => stack.panes[firsts[j]]?.grow ?? 1;
+    return k < 1 ? 50 : Math.round((100 * g(k - 1)) / (g(k - 1) + g(k)));
   }
   function gripMove(e: PointerEvent) {
     if (grip) setPlotH(grip.i, grip.h + e.clientY - grip.y);
@@ -572,7 +594,7 @@
       {#each columns(row) as col, ci (stack.panes[col[0]])}
         {#if ci > 0}
           <!-- the grip between two panes of a row: drag to share the width, double-click for equal widths (owner, Dec 3) -->
-          <div class="wgrip" role="separator" aria-orientation="vertical" aria-label="Width of the panes either side" tabindex="-1" data-wgrip={col[0]} data-tip={lk ? 'Unlock to resize panes' : 'Drag to resize the panes either side (double-click: equal widths)'} onpointerdown={(e) => wgripDown(e, row)} onpointermove={wgripMove} onpointerup={() => (wgrip = null)} ondblclick={() => !lk && setGrow(columns(row).map((c) => c[0]), null)}></div>
+          <div class="wgrip" role="slider" aria-orientation="horizontal" aria-label="Width of the panes either side" aria-valuemin={0} aria-valuemax={100} aria-valuenow={wgripNow(row, col[0])} aria-disabled={lk} tabindex="0" data-wgrip={col[0]} data-tip={lk ? 'Unlock to resize panes' : 'Drag or use ← → to resize the panes either side (double-click: equal widths)'} onpointerdown={(e) => wgripDown(e, row)} onpointermove={wgripMove} onpointerup={() => (wgrip = null)} onkeydown={(e) => wgripKey(e, row)} ondblclick={() => !lk && setGrow(columns(row).map((c) => c[0]), null)}></div>
         {/if}
         <div class="pcol" style:flex-grow={stack.panes[col[0]].grow ?? 1}>
           {#each col as i (stack.panes[i])}
@@ -848,7 +870,8 @@
     border-radius: 4px;
   }
   .wgrip:hover,
-  .wgrip:active {
+  .wgrip:active,
+  .wgrip:focus-visible {
     background: var(--accent-line);
   }
   .pcol {

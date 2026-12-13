@@ -1,5 +1,6 @@
 // Draggable widths in a row (owner, Dec 3): a grip between two panes of a row shares the width between them (~200 px
-// each at least), kept with the layout and after a reload; a double-click makes the widths equal again.
+// each at least), kept with the layout and after a reload; a double-click makes the widths equal again; Tab and ← →
+// move it by keyboard (audit, Dec 11).
 import { run } from './lib.js';
 
 run('widths', async ({ p, check, until, settingsLS }) => {
@@ -34,4 +35,16 @@ run('widths', async ({ p, check, until, settingsLS }) => {
   await p.dblclick('#stack .prow:first-of-type > .wgrip');
   const w3 = await widths();
   check('a double-click makes them equal again', Math.max(...w3) - Math.min(...w3) <= 2, w3);
+
+  // by keyboard, as the height grips (audit, Dec 11): Tab reaches it, ← → move the share a step
+  const grip = '#stack .prow:first-of-type > .wgrip';
+  check('the grip takes Tab', await p.$eval(grip, (e) => e.tabIndex === 0));
+  await p.focus(grip);
+  for (let k = 0; k < 5; k++) await p.keyboard.press('ArrowRight');
+  const w4 = await widths();
+  check('→ widens the left pane a step at a time, the third keeps its width', w4[0] - w3[0] >= 40 && w4[0] - w3[0] <= 60 && w3[1] - w4[1] >= 40 && Math.abs(w4[2] - w3[2]) <= 3, [w3, w4]);
+  check('and says where it is', +(await p.$eval(grip, (e) => e.getAttribute('aria-valuenow'))) > 50, await p.$eval(grip, (e) => e.getAttribute('aria-valuenow')));
+  for (let k = 0; k < 5; k++) await p.keyboard.press('ArrowLeft');
+  const w5 = await widths();
+  check('← gives it back', Math.abs(w5[0] - w3[0]) <= 3, [w3, w5]);
 }, { viewport: { width: 1400, height: 900 } });
