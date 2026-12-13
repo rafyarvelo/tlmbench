@@ -1,5 +1,6 @@
 //! Shared configuration: `.tlmbench/` folders read, compared, shared, pulled and exported.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use tlmbench_store::config::{self, Category, Kind, Own, Recording, State, TimeMapFile, Widget};
@@ -324,4 +325,31 @@ fn folder_events_match_a_recording_opened_by_a_path_that_isnt_resolved() {
     assert_eq!(got.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["Takeoff"]);
     // a file outside the folder has no name there
     assert_eq!(config::relative_name(&real, tmp.path()), None);
+}
+
+/// Your copy of a subfolder's descriptor isn't offered to a folder above it (its Share would land beside the folder's
+/// and change nothing); the folder that holds the descriptor gets it, to write over (owner, rc.7 14.16).
+#[test]
+fn a_copy_of_a_subfolders_descriptor_is_shared_only_where_it_came_from() {
+    let cache = tempfile::tempdir().unwrap();
+    let top = tempfile::tempdir().unwrap();
+    let sub = top.path().join("other").join(".tlmbench").join("decoders");
+    fs::create_dir_all(&sub).unwrap();
+    let toml = concat!(
+        "schema = 1\nname = \"Bench records\"\nfiles = [\"*.bin\"]\nrecord_size = 12\n",
+        "[time]\nsource = \"field\"\nfield = \"t\"\nunit = \"us\"\n",
+        "[[fields]]\nname = \"t\"\ntype = \"u32\"\noffset = 0\n",
+        "[[fields]]\nname = \"altitude\"\ntype = \"f32\"\noffset = 4\nunit = \"m\"\n",
+    );
+    fs::write(sub.join("bench.toml"), toml).unwrap();
+    let theirs = tlmbench_decode::descriptor::Descriptor::load(&sub.join("bench.toml")).unwrap();
+    let mut mine = theirs.clone();
+    mine.fields[1].unit = Some("ft".into());
+    tlmbench_decode::descriptor::save_as(&mine, &sub.join("bench.toml"), cache.path()).unwrap();
+    let items = config::cache_items(cache.path(), &Own::default());
+    assert!(items.iter().any(|i| i.kind == Kind::Decoders), "your copy is in the cache");
+    let above = config::for_folder(cache.path(), &top.path().join(".tlmbench"), items.clone());
+    assert!(!above.iter().any(|i| i.kind == Kind::Decoders), "not offered to the folder above");
+    let here = config::for_folder(cache.path(), &top.path().join("other").join(".tlmbench"), items);
+    assert!(here.iter().any(|i| i.kind == Kind::Decoders), "offered where it came from");
 }

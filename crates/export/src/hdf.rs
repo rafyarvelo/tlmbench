@@ -1,7 +1,8 @@
 //! The HDF5 and MAT v7.3 writers. MAT v7.3 is HDF5 underneath, so one writer serves both.
 //!
 //! - **HDF5**: a 1-D dataset per channel at the root, named by the channel (`/` becomes `_`), with its unit in a
-//!   `unit` attribute; the time in `time_ns` (int64; ISO asks for the same) or `time_s` (f64 seconds).
+//!   `unit` attribute; the time in `time_s` (f64 seconds: Seconds, and Exact for times from the start) or `time_ns`
+//!   (int64: Nanoseconds and ISO, and Exact for dates).
 //! - **MAT v7.3**: the file opens in MATLAB with `load`: a column vector per channel, named as a MATLAB variable
 //!   (letters, digits and `_`, starting with a letter, up to 63 characters, made unique), and `time_ns` or `time`.
 //!   Units and the original names are in `<name>.channels.csv`. The 512-byte header MATLAB reads comes first.
@@ -94,7 +95,9 @@ impl<'a> HdfSink<'a> {
         let file =
             if mat { File::with_options().with_fcpl(|p| p.userblock(512)).create(path) } else { File::create(path) }
                 .map_err(err)?;
-        let seconds = plan.time == Some(TimeFormat::Seconds);
+        // Exact (the default) is f64 seconds for times from the start, as MATLAB and h5py users read them (exact to the
+        // nanosecond for about 100 days; owner, Dec 13); dates stay int64 nanoseconds, which f64 would round
+        let seconds = plan.time == Some(TimeFormat::Seconds) || (plan.time == Some(TimeFormat::Auto) && !plan.absolute);
         let time_name = match (seconds, mat) {
             (true, true) => "time",
             (true, false) => "time_s",

@@ -3011,7 +3011,7 @@ async fn config_scan(
     spawn_blocking(move || {
         let dir = tlm_dir(&folder);
         let (theirs, problems) = tlmbench_store::config::read_folder(&dir);
-        let mine = tlmbench_store::config::cache_items(&root, &own);
+        let mine = tlmbench_store::config::for_folder(&root, &dir, tlmbench_store::config::cache_items(&root, &own));
         let _ = tlmbench_store::config::save_mirror(&root, &own);
         ConfigScan {
             rows: tlmbench_store::config::compare(&mine, &theirs),
@@ -3069,9 +3069,12 @@ async fn config_share(
                 w.by = by.clone();
             }
         }
-        let items: Vec<_> =
-            tlmbench_store::config::cache_items(&root, &own).into_iter().filter(|i| wanted(&keys, i)).collect();
         let dir = tlm_dir(&folder);
+        let items: Vec<_> =
+            tlmbench_store::config::for_folder(&root, &dir, tlmbench_store::config::cache_items(&root, &own))
+                .into_iter()
+                .filter(|i| wanted(&keys, i))
+                .collect();
         tlmbench_store::config::share(&dir, &items).map_err(|e| format!("can't write to {}: {e}", dir.display()))
     })
     .await

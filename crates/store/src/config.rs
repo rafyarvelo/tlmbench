@@ -603,6 +603,18 @@ fn sorted_rows(mut v: Vec<EventRow>) -> Vec<EventRow> {
     v
 }
 
+/// What Share… offers a folder (`dir`, its `.tlmbench/`) of `items`: your copy of a folder's descriptor (the cache
+/// keeps a `<id>.base` beside it) only where that descriptor is, so sharing it writes over the original; a copy of a
+/// subfolder's descriptor shared from a folder above landed beside it and changed nothing (owner, rc.7 14.16).
+pub fn for_folder(root: &Path, dir: &Path, mut items: Vec<Item>) -> Vec<Item> {
+    items.retain(|i| {
+        let Some((file, _)) = i.files.first().filter(|_| i.kind == Kind::Decoders) else { return true };
+        let id = file.trim_start_matches("decoders/").trim_end_matches(".toml");
+        !root.join("decoders").join(format!("{id}.base")).exists() || dir.join(file).exists()
+    });
+    items
+}
+
 /// A widget folder (`widget.toml` and its entry) read as a [`Widget`].
 /// Every object the cache (under `root`) and `own` hold, in the form a folder holds them.
 pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {

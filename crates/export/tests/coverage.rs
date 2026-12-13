@@ -308,6 +308,18 @@ fn hdf5_and_mat_keep_types_name_columns_apart_and_say_how_time_is_written() {
     let note: hdf5::types::VarLenUnicode = f.attr("tlmbench").unwrap().read_scalar().unwrap();
     assert!(note.as_str().starts_with("resampled to 4 Hz"), "{}", note.as_str());
     assert_eq!(f.dataset("time_ns").unwrap().read_raw::<i64>().unwrap().len(), 5);
+    // Exact, the default, writes times from the start as f64 seconds (owner, Dec 13: what MATLAB and h5py users read)
+    let mut auto = o.clone();
+    auto.time = TimeFormat::Auto;
+    let secs = tmp.path().join("secs.h5");
+    export(rec.as_ref(), &auto, &secs).unwrap();
+    let g = hdf5::File::open(&secs).unwrap();
+    assert_eq!(g.dataset("time_s").unwrap().read_raw::<f64>().unwrap(), [0.0, 0.25, 0.5, 0.75, 1.0]);
+    assert!(g.dataset("time_ns").is_err());
+    auto.format = Format::Mat;
+    let secs = tmp.path().join("secs.mat");
+    export(rec.as_ref(), &auto, &secs).unwrap();
+    assert_eq!(hdf5::File::open(&secs).unwrap().dataset("time").unwrap().read_raw::<f64>().unwrap().len(), 5);
     let names = f.member_names().unwrap();
     assert!(
         names.contains(&"a_b".to_owned()) && names.contains(&"a_b (2)".to_owned()) && names.len() == 3,
