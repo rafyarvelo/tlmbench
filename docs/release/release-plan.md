@@ -263,6 +263,11 @@ Gauges card update (S5.4-12), live latency tried again (D-live-10: view requests
 with the upload; gate 3 app rerun and reported), one-pass reading for `convert` and `check` (D-cli-04) and for checks'
 cold cost (D-perf-03). D-cli-12 is signed off and turns Done when R9 publishes the wheels.
 
+**Owner, Dec 12 night (rc.7 test notes, all as recommended):** a file row's right-click gets **One pane each ▸**
+(stacked, in a row, in a grid) for all its channels, in rc.8 (14.10, built); the Values pane loses its "at the end of
+the view" line as Gauges did (14.11, built; the toolbar says it); widgets and tiles keep their size in a taller pane
+(14.11, as designed); import settings for one file apart from its header's go after v1 (14.4, `post-v1.md`).
+
 ### UI audits with the apple-design skill
 
 The `anthropic-skills:apple-design` skill reviews interface design and motion: feedback, spatial consistency, restraint,

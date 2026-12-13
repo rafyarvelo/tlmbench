@@ -24,7 +24,7 @@
   let sel = $state<string | null>(null);
   /** Channels picked together (Ctrl/Cmd-click, Shift-click a range, Ctrl+A); `sel` is the one last clicked. */
   let picked = $state<number[]>([]);
-  let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean; paths?: string[] }>(null);
+  let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean; each?: boolean; paths?: string[] }>(null);
   /** The right-click menu of several channels picked together (one channel's is the app's channel menu). */
   let smenu = $state<null | { at: { x: number; y: number }; chs: number[] }>(null);
   /** A folder row's right-click menu. */
@@ -504,7 +504,19 @@
       { label: `Add all ${n} channel${n === 1 ? '' : 's'} to pane ${stack.sel + 1}`, data: { fm: 'addall' }, disabled: !stack.panes.length, run: () => addChannels(chs) },
       { label: 'Open them in a new chart', data: { fm: 'newchart' }, run: () => newPaneBelowSelected(chs) },
       { label: 'Open them in a new table', data: { fm: 'newtable' }, run: () => newPaneBelowSelected(chs, 'table') },
+      // every channel of the file in a pane of its own, without picking them first (owner, rc.7 14.10)
+      { label: 'One pane each ▸', data: { fm: 'each' }, disabled: n < 2, keep: true, run: () => (fmenu = { ...fmenu!, each: true }) },
       { sep: true },
+    ];
+  };
+  /** One pane each ▸ for a file's channels: stacked, in a row or in a grid, in Explorer's order (over 16 asks first). */
+  const eachItems = (path: string): MenuItem[] => {
+    const chs = inOrder(chansOf(path));
+    return [
+      { label: 'Back', data: { fm: 'each-back' }, run: () => (fmenu = { ...fmenu!, each: false }) },
+      { label: 'Stacked', note: 'a chart for each', data: { fm: 'each-stacked' }, run: () => newPaneEach(chs) },
+      { label: 'In a row', note: 'side by side, four at most a row', data: { fm: 'each-row' }, run: () => newPaneEach(chs, 'row') },
+      { label: 'In a grid', note: 'left to right, then down', data: { fm: 'each-grid' }, run: () => newPaneEach(chs, 'grid') },
     ];
   };
   const fileItemsAll = (path: string): MenuItem[] => [
@@ -721,7 +733,7 @@
   <Menu class="filemenu" label={dmenu?.path} at={dmenu?.at} onclose={() => (dmenu = null)} items={dmenu ? dirItems(dmenu.path) : []} />
 {/if}
 {#if fmenu}
-  <Menu class="filemenu" label={fmenu?.path} at={fmenu?.at} onclose={() => (fmenu = null)} items={fmenu ? (fmenu.paths ? (fmenu.layouts ? manyLayoutItems(fmenu.paths) : manyItems(fmenu.paths)) : fmenu.layouts ? layoutItems(fmenu.path) : fileItems(fmenu.path)) : []} />
+  <Menu class="filemenu" label={fmenu?.path} at={fmenu?.at} onclose={() => (fmenu = null)} items={fmenu ? (fmenu.paths ? (fmenu.layouts ? manyLayoutItems(fmenu.paths) : manyItems(fmenu.paths)) : fmenu.layouts ? layoutItems(fmenu.path) : fmenu.each ? eachItems(fmenu.path) : fileItems(fmenu.path)) : []} />
 {/if}
 
 {#snippet file(path: string, name: string, depth: number)}

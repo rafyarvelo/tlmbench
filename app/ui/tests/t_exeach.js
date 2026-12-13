@@ -1,6 +1,7 @@
 // Explorer: several channels each in a pane of its own (Windows test plan note 2): "One pane each" in the right-click
 // menu of a picked channel (not in the selection bar since Dec 1: the bar is the prototype's, t_exselbar); a chart pane per channel below the selected pane, in
-// Explorer's order (not the order they were picked), the last selected, one step of Undo; refused while locked.
+// Explorer's order (not the order they were picked), the last selected, one step of Undo; refused while locked. A file
+// row's menu has One pane each ▸ for all of the file's channels.
 import { run } from './lib.js';
 
 run(
@@ -57,6 +58,16 @@ run(
     check('the grid\'s note offers another width', /2 across/.test(await text('#wsNote')) && /3 across/.test(await p.$eval('#wsNote button.tbtn', (b) => b.textContent).catch(() => '')), await text('#wsNote'));
     await p.click('#wsNote button.tbtn');
     check('...which lays them out again, 3 across, and is remembered', await until(() => JSON.stringify(window.__tlmApp.rows()) === '[[0],[1,2,3],[4]]') && (await p.evaluate(() => JSON.parse(localStorage.getItem('tlmbench.settings') || '{}').eachAcross)) === 3, await app('rows'));
+    await p.keyboard.press('ControlOrMeta+z');
+
+    // a file row's right-click: One pane each ▸ for all its channels, no picking first (owner, rc.7 14.10)
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }]));
+    await p.click('#explorer .row.file[data-path="/data/flight.tlm"]', { button: 'right' });
+    await p.click('.filemenu [data-fm="each"]');
+    check('the file menu offers One pane each ▸ stacked, in a row, in a grid', (await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.dataset.fm))).join() === 'each-back,each-stacked,each-row,each-grid', await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.dataset.fm)));
+    await p.click('.filemenu [data-fm="each-row"]');
+    check("in a row: every channel of the file, in Explorer's order", await until(() => JSON.stringify(window.__tlmApp.rows()) === '[[0],[1,2,3],[4,5]]'), await app('rows'));
+    check('...each its own channel', JSON.stringify(await app('panes')) === '[[0],[0],[1],[2],[3],[4]]', await app('panes'));
     await p.keyboard.press('ControlOrMeta+z');
 
     // locked: refused, as other pane edits are

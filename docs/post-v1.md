@@ -103,3 +103,5 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   stack, tables and dialogs), contrast in both themes, focus order. Keyboard use was covered by R3.4.
 - **Every file's stats side by side (owner, Dec 12).** One table, a row per file of a folder or a set of tabs, the
   stat tiles' numbers across; after the v1 Stats pane and stat tiles.
+- **Import settings for one file (owner, Dec 12, rc.7 14.4).** Settings are kept per header, so every CSV with the same
+  columns imports the same way; Import settings… could offer "Just this file", kept in the app cache.
