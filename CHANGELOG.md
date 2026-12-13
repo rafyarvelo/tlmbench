@@ -14,6 +14,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   HTML export shows each as it was when exported.
 - Open each with layout: right-click several selected files in Explorer › Open each with layout ▸ a layout opens one tab per
   file, each laid out with it (more than 8 files ask first).
+- A file's right-click in Explorer has One pane each ▸ (stacked, in a row, in a grid) for all its channels.
+- The Export menu has Share with this folder… too.
 
 **Changed**
 
@@ -27,6 +29,14 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   second file's row in Explorer keeps its name readable; with reduced motion the table still marks the column it went to.
 - The import dialog speaks of arrays for HDF5 and MAT files (not columns and a header), says "1 value", dims every field
   of a left-out array, and Derive's import-profile option names the arrays.
+- A click on a table row places no cursor (no other pane does it); A and B over a row, or on the row with focus, and
+  the row's right-click menu still do.
+- Values and Gauges panes leave out the line saying where they read (the toolbar says it).
+- The import dialog's offer of a similar file's settings names the profile and the columns only one of them has.
+- With no file open, your layouts say "open a file first"; a layout shared in the folder opens from the start page.
+- HDF5 and MAT exports write times from the start as seconds (`time_s` in HDF5, `time` in MAT) when Times as is Exact,
+  as MATLAB and h5py users read them; dates stay int64 nanoseconds.
+- Settings' cache size follows what the cache gains while Settings shows.
 - A folder's colours in `channels.toml` and `categories.toml` must be `#rrggbb` or a palette slot 1 to 8; a file with any
   other colour is reported as a problem and left out (security review).
 
@@ -38,6 +48,17 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   the others before it starts, and saves only the settings it changed.
 - `tlmbench info` on an HDF5 or MAT file gives each left-out array its own reason once ("gain (1 value, not 600)",
   "pilot (text)"); it added "(text)" after the whole list and said "1 values".
+
+- Share, Rules and checks, Derive and Connect scroll between their header and buttons in a short window: Share's
+  list didn't scroll at all, so its buttons could be out of reach.
+- Compare and Open together follow the folder's alignment rule: Compare lined every pair up at their starts, and a
+  pair opened together before the rule kept its old default (the app's default is no longer kept as a time map).
+- An HDF5 or MAT file reopened with other import settings uses them: it kept the old settings' timeline, failed, and
+  offered "Describe flight.mat" as if it were an unknown binary file. A CSV, Parquet, HDF5 or MAT file that fails to
+  open now says why.
+- Share… no longer offers your copy of a subfolder's descriptor to a folder above it (it wrote a second copy beside
+  nothing it decodes); share it from the folder that holds it, or from the descriptor form.
+- A disabled text button looks disabled in every dialog (Share's Apply looked clickable after sharing).
 
 **Under the hood**
 
