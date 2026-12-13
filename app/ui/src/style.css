@@ -199,8 +199,14 @@ small {
   font-size: 12px;
 }
 
-.tbtn:hover {
+.tbtn:hover:not(:disabled) {
   border-color: var(--accent-line);
+}
+
+/* a text button that can't be used looks it, in every dialog (owner, rc.7 14.14: Share's Apply looked clickable) */
+.tbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* an icon in a text button (Settings' Delete, + Add): sized here, as a component's own style may not reach it */

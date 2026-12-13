@@ -74,6 +74,10 @@ run(
     await p.click('#shareGo');
     await poll(async () => (await calls('share')).length === 1);
     const sh = (await calls('share'))[0];
+    // once it's done there is nothing left to apply, and the button looks it (owner, rc.7 14.14: Apply looked clickable)
+    await poll(() => p.$eval('#shareGo', (b) => b.disabled && !!document.querySelector('#shareDone')));
+    const go = await p.$eval('#shareGo', (b) => [b.textContent.trim(), b.disabled, +getComputedStyle(b).opacity]);
+    check('after sharing, Apply is disabled and looks it', go[1] && go[2] <= 0.6, go);
     check('only the picked rows are written', [...sh.keys].sort().join() === 'recipes:recipes/power.toml,views:views/flight-review.tlmview.json', sh.keys);
     check(
       'with the app\'s own settings: layouts by file name, categories',
