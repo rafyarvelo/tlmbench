@@ -1304,9 +1304,12 @@ fn settings_get<R: tauri::Runtime>(app: AppHandle<R>) -> Option<String> {
 /// The shared settings `old` (the saved file's text, if any) with `changes` (a JSON object of the settings a window
 /// changed) written over them, key by key: two windows that change different settings at once keep both.
 fn merge_settings(old: Option<&str>, changes: &str) -> Result<String, String> {
-    let changes: serde_json::Map<String, serde_json::Value> = serde_json::from_str(changes).map_err(|e| format!("the settings to save aren't a JSON object: {e}"))?;
+    let changes: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(changes).map_err(|e| format!("the settings to save aren't a JSON object: {e}"))?;
     // a file that isn't an object (a hand edit gone wrong) is started over, as reading it gives the defaults
-    let mut all = old.and_then(|t| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(t).ok()).unwrap_or_default();
+    let mut all = old
+        .and_then(|t| serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(t).ok())
+        .unwrap_or_default();
     all.extend(changes);
     serde_json::to_string(&serde_json::Value::Object(all)).map_err(|e| e.to_string())
 }
@@ -1317,7 +1320,11 @@ static SETTINGS_SAVE: Mutex<()> = Mutex::new(());
 /// Saves the shared settings a window changed (only those: another window's change it hasn't heard of yet stays), and
 /// tells the other windows, which apply them at once.
 #[tauri::command]
-fn settings_save<R: tauri::Runtime>(changes: String, window: tauri::Window<R>, app: AppHandle<R>) -> Result<(), String> {
+fn settings_save<R: tauri::Runtime>(
+    changes: String,
+    window: tauri::Window<R>,
+    app: AppHandle<R>,
+) -> Result<(), String> {
     let path = settings_path(&app)?;
     let _one = SETTINGS_SAVE.lock().unwrap_or_else(|e| e.into_inner());
     let text = merge_settings(std::fs::read_to_string(&path).ok().as_deref(), &changes)?;

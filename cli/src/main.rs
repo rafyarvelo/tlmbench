@@ -976,7 +976,8 @@ fn print_info(info: &RecordingInfo, gaps: Option<&GapsJson>, derived: &[tlmbench
     if !info.skipped.is_empty() {
         // HDF5 and MAT name each array's reason ("gain (1 value, not 600)"); a CSV's or Parquet's are text columns
         let own_reason = matches!(info.format.as_str(), "HDF5" | "MAT");
-        let list: Vec<String> = info.skipped.iter().map(|n| if own_reason { n.clone() } else { format!("{n} (text)") }).collect();
+        let list: Vec<String> =
+            info.skipped.iter().map(|n| if own_reason { n.clone() } else { format!("{n} (text)") }).collect();
         println!("  Skipped   {}", list.join(", "));
     }
     for n in &info.notes {
