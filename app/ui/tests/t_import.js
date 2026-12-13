@@ -85,7 +85,8 @@ run(
     await fake((d) => window.__tlmFake.drop([d]), D);
     check('a near header asks', await until(() => !!document.querySelector('#importDlg')));
     check('a text column with more than 256 texts says it will be left out', /Left out: more than 256 different texts/.test(await text('[data-h=note]')), await text('[data-h=note]'));
-    check('the similar profile is offered', /similar file/.test((await text('#impNear')) ?? ''), await text('#impNear'));
+    check('the similar profile is offered', /saved for a file like this\? 4 of 5 columns match/.test((await text('#impNear')) ?? ''), await text('#impNear'));
+    check('...saying how its columns differ (owner, rc.7 14.6)', (await text('[data-neardiff]')) === 'Only in this file: temp_out_2. Only in the saved one: temp_out.', await text('[data-neardiff]'));
     check('its choices are not applied yet', (await p.inputValue('[data-h=Speed] .impnm')) === 'Speed' && !(await visible('#impApplied')));
     await p.click('[data-useprof]');
     check('Apply takes its choices for the columns they share', (await p.inputValue('[data-h=Speed] .impnm')) === 'v' && (await p.inputValue('[data-h=Speed] .impun')) === 'km/h');

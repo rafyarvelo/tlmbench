@@ -60,6 +60,13 @@
     job.rateMode = m;
     if (m === 'fixed' && job.insp.rate_hz && !(job.rate > 0)) job.rate = job.insp.rate_hz;
   }
+  /** How the similar file's header differs from this one's, so the choice can be made (owner, rc.7 14.6). */
+  const nearDiff = $derived.by(() => {
+    const saved = job.near?.[1].header ?? [];
+    const mine = job.cols.map((c) => c.source);
+    return { here: mine.filter((c) => !saved.includes(c)), there: saved.filter((c) => !mine.includes(c)) };
+  });
+  const few = (l: string[]) => (l.length > 3 ? `${l.slice(0, 3).join(', ')} and ${l.length - 3} more` : l.join(', '));
   function useNear() {
     if (job.near) applyProfile(job, job.near[1].profile, 'a similar file');
   }
@@ -117,8 +124,9 @@
           <div class="impprof" id="impApplied">Using settings from {job.applied}.</div>
         {:else if job.near}
           <div class="impprof ask" id="impNear">
-            Use the settings of a similar file? {Math.round(job.near[0] * Math.max(job.cols.length, job.near[1].header.length))} of {Math.max(job.cols.length, job.near[1].header.length)} columns match.
+            Use the settings {job.near[1].profile.name ? `"${job.near[1].profile.name}"` : 'saved for a file like this'}? {Math.round(job.near[0] * Math.max(job.cols.length, job.near[1].header.length))} of {Math.max(job.cols.length, job.near[1].header.length)} columns match.
             <button class="tbtn" data-useprof onclick={useNear}>Apply</button>
+            {#if nearDiff.here.length || nearDiff.there.length}<span class="impdiff" data-neardiff>{nearDiff.here.length ? `Only in this file: ${few(nearDiff.here)}.` : ''}{nearDiff.here.length && nearDiff.there.length ? ' ' : ''}{nearDiff.there.length ? `Only in the saved one: ${few(nearDiff.there)}.` : ''}</span>{/if}
           </div>
         {/if}
 
@@ -494,6 +502,11 @@
     border-radius: 8px;
     background: var(--raised);
     font-size: 13px;
+  }
+  .impdiff {
+    flex-basis: 100%;
+    color: var(--fg-muted);
+    font-size: 12px;
   }
   .impprof.ask {
     border-color: var(--accent-line);
