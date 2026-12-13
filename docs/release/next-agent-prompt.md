@@ -25,6 +25,10 @@ and any F from the owner's checkout, **Sonnet** for the simpler UI findings and 
   5-14 after the first part, `553ab98`). `git diff docs/release/test-plan-*.md`: commit their results as theirs, then
   fix each F (cause first, a test that fails without the fix), ranked, before the list below. Notes (yes/no answers)
   are decisions: record them.
+- **Small, with the next Rust build:** `tlmbench info` on a MAT file prints `Skipped  pilot (text), gain (1 values, not
+  600) (text)`: `cli/src/main.rs:977` appends "(text)" to the whole list (right for a CSV's text columns, wrong for
+  arrays that carry their own reason), and `arrays.rs` 53 and 81 say "1 values" (the app's dialog was fixed Dec 11).
+  A test each (`cli/tests`), CHANGELOG.
 - **Open, for the next run (in this order):**
   1. **`t_browser` failed once on CI (48924702570; it passed on the next two pushes).** Diagnosis by reading, not yet
      reproduced: a new window's startup saves (`saveSession` → `saveWindow` → `setSetting('windows')`, `app.ts`

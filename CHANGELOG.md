@@ -9,6 +9,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   run past the pane's edge and through the selected pane's bar.
 - A MATLAB v7.3 `.mat` file (and an HDF5 file with a user block) opens again: the import dialog looked for its HDF5
   signature too early in the file and said it was "not an HDF5 or MAT file" (since rc.6; found by the coverage pass).
+- The import dialog speaks of arrays for HDF5 and MAT files (not columns and a header), says "1 value", dims every field
+  of a left-out array, and Derive's import-profile option names the arrays (UI audit).
 - A folder's colours in `channels.toml` and `categories.toml` must be `#rrggbb` or a palette slot 1 to 8; a file with any
   other colour is reported as a problem and left out (security review).
 - Dependencies updated for security advisories, among them the WebAssembly runtime for plugins (wasmtime 50.0.4).

@@ -442,3 +442,11 @@ deleted at the release tag (R8).
   build a layout whose records start with a hidden time field. It was always named `time`, so since rc.6 (a CSV's time
   column is a channel too) replaying a CSV whose time column is `time` failed with "field \"time\" appears twice". The
   field now takes a name no channel has (`time`, else `time_ns`, `time_ns_2`…). In rc.6's build: fixed for v1.0.0.
+- **Dec 11-12, behaviour changes for the design doc (v1.0.0, after rc.7).** (1) A folder's colours in `channels.toml`
+  and `categories.toml` must be `#rrggbb` or a palette slot 1 to 8; any other text makes the file a problem and it is
+  left out (security review: colours go into CSS, and browser-only mode has no CSP). (2) Starter charts leave out the
+  file's time column (a channel too since rc.6), unless it is the only channel (owner, rc.7 pass). (3) The charts'
+  left gutter widens to the widest value label in the tab, for every pane, and is back to 52 px for the next tab
+  (owner, rc.7 pass: 0.0000152 ran through the selected pane's bar). (4) The HDF5/MAT import dialog reads a file's
+  first 4 KiB, as opening does (MAT v7.3 was refused). (5) Owner, Dec 12: Quiet interface stays off by default; the
+  Stats pane, stat tiles, a check tile and Open each with layout are v1 (`release-plan.md`, "v1 additions, Dec 12").
