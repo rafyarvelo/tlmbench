@@ -175,7 +175,7 @@ Gate 3's display-latency criterion (D-live-10) has still never passed.
 | `just gate4` | pass: the format and convert matrix with no failures; the 10 GB packet file's first open and build 80.2 s, cached reopen whole view 0.16 s |
 | `just gate4 app` | pass: every file of the matrix reads the same in the app |
 | `just gate5` | pass: the 2 h flight's Full export, 119.3 MB; first chart view 338 ms, no page errors |
-| Soak | **not run**: it needs about 120 GB free on a drive that writes 35 MB/s or more (see rc.6); none is attached |
+| Soak | **15 min, not the hour** (owner, Dec 13: no drive that can take the hour's 120 GB is at hand; see rc.6), run Dec 13 on the release build of `509b3eb` (D-live-10's latency fix), internal disk, 37 GB free at the start and 10 GB at the end: `ci/gate3.py --app --shape 32 --seconds 900`, a live tab on 32 × 125 kHz (4M samples/s) over TCP. Pass on every check: 112.5M records sent, recorded and verified, none dropped or missing, the ring under half full; 6 of 53,926 frames missed (longest 51 ms), 59.8 data updates a second; latency p50 35 ms, p95 39 ms (pixel, with the frame allowance); round trip p95 7 ms, core reduce p95 5.2 ms, join and upload p95 1 and 2 ms. App memory 147 to 897 MB, mean 650 MB in the first quarter and 373 MB in the last (no growth); WebKit 76 to 112 MB. The app's decoded scratch (16 GB in the cache's `live/`) stays after the gate quits the app, until the next start's sweep |
 
 ### 1.0.0-rc.6 (Dec 6, 2026, `a3f130b`; tagged on `abc1d04`, which changes only a test)
 
