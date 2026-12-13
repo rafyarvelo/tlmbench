@@ -223,16 +223,22 @@ into view show that time too. Result:
 ## 8. Live
 
 **8.1** In a terminal: `python3 make.py send`. In the app: Connect › TCP, `127.0.0.1:5555`, descriptor
-`other/.tlmbench/decoders/bench.toml`, Reconnect on, Connect. The strip says LIVE, charts follow. Result:
+`other/.tlmbench/decoders/bench.toml`, Reconnect on, Connect. The strip says LIVE, charts follow. Result: Pass. But related request, when a source is stopped, should it offer an option to reconnect
 
-**8.2** Scroll back, then press End: it follows live again. Result:
+**8.2** Scroll back, then press End: it follows live again. Result: Pass
 
 **8.3** Stop the sender (Ctrl+C) and start it again: RECONNECTING, then LIVE; the chart goes on from the new start.
-Result:
+Result: Pass
 
-**8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result:
+**8.4** Live tail: `python3 make.py grow live.csv` in a terminal, open `live.csv` as a growing file: it follows. Result: Pass, but had to make a manual fix to grow.py. Got this error in the first try:
 
-**8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result:
+python grow.py live.csv
+  File "grow.py", line 6
+    with open(path, "w", encoding="utf-8", newline="
+                                                   ^
+SyntaxError: EOL while scanning string literal
+
+**8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result: Pass, but FAIL because check trees are n
 
 **8.6** While following (8.1), watch the right end of each chart for a minute: the line runs on without breaks, steps,
 or doubled stretches. Zoom in with the wheel, then End: it follows again at the new zoom, the line still whole.
@@ -361,53 +367,53 @@ adds the channel to it. Result: Pass
 **14.3** Open both together again, Save the layout (Save as…), then Share… (the folder's ⋯ menu): the layout's row
 and the two recipes it plots are offered; Share them. Quit, rename `flight-2.csv` to `flight-2-x.csv`, open the app:
 a note says "flight-2.csv isn't where it was, so its tab of 2 files didn't open", with **Open flight-1.csv**, which opens
-it with `alt_ft`. Quit, rename the file back. Result:
+it with `alt_ft`. Quit, rename the file back. Result: Pass. but an interesting difference between "Your Layouts" and "Shared in this folder" is that the folder layouts open the files automatically and the "your layouts" require the user to open files first. It makes sense to me because the main layouts can be applied to any files with the same import profile (right?) but maybe a user might think it's a bug. Should consider if this is OK or needs to be addressed. Also FAIL on an unrelated test where selecting flight-1.csv and flight-2.csv and doing "Open with Layout" only opens the last selected file which feels like a bug when multiple files are selected.
 
 **CSVs, Open together, descriptors**
 
 **14.4** Copy `flights/flight-gap.csv` to `flights/flight-t.csv`, open the copy in a text editor and change the first
 line's `time` to `t`; save. Open `flight-t.csv`: the import dialog's Time column has **Also keep it as a channel**,
 ticked. Open: `t` is in Explorer as a channel and can be
-plotted; untick it (right-click the file › Import settings…) and it goes. Result:
+plotted; untick it (right-click the file › Import settings…) and it goes. Result: Pass, but raises a question... what happens if I have a file with the same header that I want to have a different import profile for? How do I handle that?
 
 **14.5** Right-click `other/bench.bin` › Format descriptor…: the time field's **Also keep it as a channel** is ticked;
-the file opens with the time as a channel too. Cancel without saving. Result:
+the file opens with the time as a channel too. Cancel without saving. Result: Pass
 
 **14.6** Make two more copies as in 14.4 with new headers: `flight-u.csv` (`temp` changed to `temp_c`) and
 `flight-v.csv` (`speed` changed to `spd`). Select `flight-1.csv`, `flight-2.csv`, `flight-bad.csv`, `flight-u.csv` and
 `flight-v.csv` (⌘/Ctrl-click) › Open together: the import dialog asks about each new header, one at a time, before the
-tab opens. The first layout has eight channels at most (a few panes), not a pane for every channel. Result:
+tab opens. The first layout has eight channels at most (a few panes), not a pane for every channel. Result: Pass. but the "Use the settings of a similar file?" option don't show what file or give the user any information to help their decision.
 
 **14.7** In that tab, Explorer shows each file as a row that folds; inside each, its channels are grouped by category
 as for one file (Show categories on). Delete the three copies afterwards (`make.py` doesn't). Each category folds on its own; Collapse all and Expand all reach them; the
-filter box finds channels inside them. Result:
+filter box finds channels inside them. Result: Pass
 
 **Panes**
 
 **14.8** Select six channels in Explorer, right-click › **One pane each, in a row**: two rows of three side by side.
 ⌘Z / Ctrl+Z, then **One pane each, in a grid**: about √6 across, left to right then down. Undo, then **One pane each,
-stacked**: one under another. Each is one undo step. Result:
+stacked**: one under another. Each is one undo step. Result: Pass
 
 **14.9** In a row of panes, point at the gap between two: a grip shows; drag it: the widths change (not below about
 200 px). Double-click the grip: equal widths again. Close a pane of the row: the others keep their proportions. Quit
-and reopen: the widths are kept. Result:
+and reopen: the widths are kept. Result: Pass
 
 **14.10** Open `wide/wide-58M.bin`, select every channel (click the first, ⇧-click the last), right-click › One pane
 each, stacked: a note asks first (over 16 panes). Go on: the panes appear in a few seconds at most, and scrolling the
 stack draws panes as they come near; the window never stops responding. Write how long it took in the note. Result:
-Note (seconds):
+Note (seconds): Pass... sort of, it took about a second for coarse and maybe 12 seconds in total for the coarse to go away but it's not a valid test because there is a build running on the mac right now. Note this would have been easier if there was "one pane each" options for all channels in the file rows right click menu instead of having to shift click all the channels
 
 **14.11** A Gauges pane and a Values pane each have a height grip under them, like a chart's: drag to resize, and the
-height is kept on reopen (rc.5's 7.5 F). Result:
+height is kept on reopen (rc.5's 7.5 F). Result: Maybe Pass? The panes have a height grip and are resizeable but the actual value / gauges widgets are fixed height, is that expected? Also the "at the pointer" and "at the end of the view" text label in the gauges is redundant with what's shown in the toolbar, I don't think it's necessary.
 
 **14.12** Add panes until the stack scrolls, scroll halfway down, and drag a chip onto a pane that is partly above the
 top edge: the drop outline appears over the part you can see, and the drop lands where the outline was (above, beside,
-below or into the pane). Result:
+below or into the pane). Result: Pass
 
 **14.13** A Table pane beside a chart: scroll the table; a blue band on the chart marks the rows in view. Point at the
 band: a small tag "Pane N · rows" appears and the table's pane is outlined; click the tag: that table is selected and
 scrolled into view. With two tables, only one band shows (the selected table's, else the last scrolled). Close the
-table, change it to a chart, switch tab: the band goes each time. Result:
+table, change it to a chart, switch tab: the band goes each time. Result: Pass. An unrelated request to remove the setting of Cursor A when left clicking a table row. It already works with right click and when pressing "a" or "b" on the keyboard, the left click is mostly just inconsistent with other panes and annoying
 
 **Alignment and the folder's settings**
 
@@ -415,7 +421,7 @@ table, change it to a chart, switch tab: the band goes each time. Result:
 Alignment section pick **Same clock**, then click **Use for new files in this folder** (it then reads **Stop using for
 new files**). Add `flight-gap.csv` to the tab: its Alignment says "From your rule for new files in this folder" and uses
 Same clock, with no Keep or Undo to answer. Share… offers **Alignment of new files**; Share it: `flights/.tlmbench/
-alignment.toml` appears. Then click **Stop using for new files** and delete that file again. Result:
+alignment.toml` appears. Then click **Stop using for new files** and delete that file again. Result: Fail. Works for "Add to this tab" but not for "Open Together" or "Compare". Also after sharing the "Share configuration" dialog shows "Apply" and allows the user to keep just clicking it over and over again.
 
 **14.15** Channels shared by the folder. On `flight-1.csv`, battery_v's chip › Display: give it colour 5; Limits: warn
 at or below 14. Share… offers **Channel units, limits and looks**; Share it: `flights/.tlmbench/channels.toml` lists
@@ -423,12 +429,12 @@ battery_v. Open that file in a text editor and change `warn_low = 14.0` to `warn
 the folder again (Open folder… › `flights`): battery_v's Limits tab shows 15, greyed, with "From the folder's
 channels.toml" and **Use mine instead**; the chart's warn line is at 15. Click **Use mine instead**: your 14 applies
 and the boxes can be edited; **Use the folder's** goes back to 15. On the Display tab, colour 5 is still yours. Last,
-delete `channels.toml` and open the folder again (later items expect no file there). Result:
+delete `channels.toml` and open the folder again (later items expect no file there). Result: Pass
 
 **14.16** Right-click `other/bench.bin` › Format descriptor…, change a field's unit, **Save** (your copy). In a text editor
 change something in `other/.tlmbench/decoders/bench.toml` (e.g. a field's unit) and save. Open the form again: it says
 "The folder's bench.toml changed since you saved yours", with **Show the folder's** and **Use the folder's**; Use the
-folder's drops your copy and the folder's opens the file. Run `make.py` again afterwards to restore the file. Result:
+folder's drops your copy and the folder's opens the file. Run `make.py` again afterwards to restore the file. Result: Pass, but an interesting edge case where I opened "~/tlmbench-testdata" and the app found "~/tlmbench-testdata/other/.tlmbench/decoders/bench.toml" and correctly showed the diffs but saving wrote to "./.tlmbench/decoders/bench.toml"
 
 **New formats and the licences**
 
@@ -438,20 +444,20 @@ folder's drops your copy and the folder's opens the file. Run `make.py` again af
 and `volts`, timed by `log.time` (60 s). The status line notes "left out: pilot (text), gain (1 values, not 600)".
 Open `flight.mat` again from Explorer in a new window or after closing its tab: no dialog, the same channels. Right-click
 it in Explorer › **Import settings…**: the dialog again with your choices; set **Time array** to None and
-**No time: assume** 100 Hz, Open: the file reopens with 6 s of samples. Result:
+**No time: assume** 100 Hz, Open: the file reopens with 6 s of samples. Result: Fail, doing this on first open works. But modifying the import settings in the right click menu after the first open creates a second "Describe flight.mat" dialog that incorrectly treats the file as a fixed width binary format expecting a toml descriptor.
 
 **14.18** Export data on `flight-1.csv` to **HDF5** and to **MAT**. Open each exported file in the app (Open recording…):
-the import dialog shows with the export's time as the **Time array**; click **Open**: the same channels and times as the CSV. (With MATLAB or Python's h5py at hand, the files also load there.) Result:
+the import dialog shows with the export's time as the **Time array**; click **Open**: the same channels and times as the CSV. (With MATLAB or Python's h5py at hand, the files also load there.) Result: Fail - The export unconditionally changes the time to nanoseconds. Is that required? Also unrelated note that with "~/tlmbench-testdata" open, exporting files to "flights" subdirectory were never caught by the apps file watcher even after multiple refreshes. The only way to get the new parquet file to show up was to open the "flights" folder directly.
 
 **14.19** Help › Third-party licences opens `THIRD_PARTY_LICENSES.md` (in a text viewer or the file manager); it
-includes the HDF5 library's licence. Result:
+includes the HDF5 library's licence. Result: Pass
 
 **Live**
 
 **14.21** Connect with nothing listening: with `make.py send` *not* running, Connect › TCP `127.0.0.1:5555`, descriptor
 `bench.toml`, **Reconnect automatically** ticked: the tab opens at once, RECONNECTING. Now start `python3 make.py send`:
 within a few seconds it goes LIVE and data draws. Stop the sender. Connect again with Reconnect unticked: within about
-3 s the dialog says "nothing is listening at 127.0.0.1:5555" and no tab opens. Result:
+3 s the dialog says "nothing is listening at 127.0.0.1:5555" and no tab opens. Result: Pass
 
 **14.22** Retest rc.5's open items on Windows: **2.6** (the Parquet file: run `py -m pip install pyarrow`, then `make.py`
 again), **3.9** (masks per tab, with the second tab as written there), **10.4** (Save image). Write the result on each
