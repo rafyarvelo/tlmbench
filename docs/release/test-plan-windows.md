@@ -528,11 +528,15 @@ close the tab and open the layout again: the check tiles are back. Result:
 **Open each with layout**
 
 **15.15** Save a layout on `flight-1.csv` (a few panes, e.g. battery_v and temp; Save as… "compare"). In Explorer select
-`flight-1.csv`, `flight-2.csv` and `flight-bad.csv`, right-click › **Open each with layout ▸ compare**. Three tabs open, one
-per file, each laid out the same, each showing its own file's data. (Open together would give one tab; this gives three.) Result:
+`flight-1.csv`, `flight-2.csv` and `flight-bad.csv` (⌘-click or Ctrl-click), then right-click one of the three: the menu
+offers **Open**, **Open together** and **Open each with layout ▸**. Choose the last, then **compare** (your layouts are
+listed under "Your layouts", the folder's shared ones under "Shared in this folder"; **Back** returns). Three tabs open,
+one per file, each named "compare" and laid out the same, each showing its own file's data, and the selection clears.
+(Open together would give one tab; this gives three.) A file that already has a "compare" tab is not opened again. Result:
 
-**15.16** Select all four flights' files and the `flight-gap.csv`, then try it with more than about 8 files if you have them
-(copy a file a few times): it asks before opening that many tabs; Cancel opens none. Result:
+**15.16** Select nine or more files (the four flights, `flight-gap.csv` and copies of a file), right-click › **Open each
+with layout ▸** › a layout. The app asks **Open 9 tabs?** ("Open each of the 9 files in a tab of its own, laid out with
+"compare"?") with **Open** and **Cancel**; Cancel opens none, Open opens one tab per file. Eight files or fewer do not ask. Result:
 
 **Since rc.7**
 

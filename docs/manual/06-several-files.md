@@ -16,6 +16,8 @@ In Explorer the channel tree gains a file level. Each file's row shows its slot 
 
 **Open together.** Select two or more files in Explorer (⌘-click or Shift-click on a Mac; Ctrl-click or Shift-click on Windows and Linux), then press **Open together** in the selection bar. The first file is the primary; the others go on its timeline. The new tab is named after its files ("flight-1 + flight-2"). If any of them is a CSV, HDF5 or MAT file the app hasn't seen before, the import dialog asks about it first. The tab starts light, like a starter layout: at most eight channels in four panes, the channels the files share first (each pane holding every file's copy), then channels only one file has.
 
+**Open each with layout.** To look at several runs the same way, select the files in Explorer, right-click one of them and choose **Open each with layout ▸**, then a saved layout (yours, then the folder's shared ones). Each file opens in a tab of its own, laid out with that layout; **Open together** puts them in one tab instead. With more than eight files the app asks "Open N tabs?" first. A file that already has a tab with that layout is not opened again.
+
 **Add to this tab.** With a file already open, right-click another file in Explorer and choose **Add to this tab**. If the files were logged in one session (their recording clocks overlap) they start on **Same clock**; otherwise they start on **Align starts**.
 
 **Compare runs.** Select exactly two files and press **Compare**, or right-click a file and choose **Compare with** the file in front. It opens a tab with the starts aligned and one pane per channel both files have (the first of each group, up to four). **Save as…** keeps it as a layout.

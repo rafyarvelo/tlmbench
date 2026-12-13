@@ -4,6 +4,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+- Open each with layout: right-click several selected files in Explorer › Open each with layout ▸ a layout opens one tab per
+  file, each laid out with it (more than 8 files ask first).
 - `tlmbench info` on an HDF5 or MAT file gives each left-out array its own reason once ("gain (1 value, not 600)",
   "pilot (text)"); it added "(text)" after the whole list and said "1 values".
 - A window that opened while another changed a setting could miss the change and then undo it (seen once in the browser

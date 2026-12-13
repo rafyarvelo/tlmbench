@@ -107,6 +107,7 @@ A tab can show more than one file on one timeline. The first file is the **prima
 
 - **Add to this tab**: right-click a file in Explorer. It joins the tab in front.
 - **Open together**: select several files in Explorer, then click **Open together**. They open in one new tab.
+- **Open each with layout**: select several files, right-click one and choose **Open each with layout ▸** and a saved layout. Each file gets a tab of its own, laid out with it.
 - The import dialog's **Where the files go** does the same for files you are importing.
 - **Make primary** (on a file's slot in Explorer, or its right-click menu) changes which file is first.
 

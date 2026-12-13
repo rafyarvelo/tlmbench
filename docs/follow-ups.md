@@ -453,3 +453,4 @@ deleted at the release tag (R8).
 - **Dec 12, Derive's default name (owner, rc.7 test plan 14.1).** The name follows Start from until the user types one
   (clearing it lets it follow again); Custom expression gives "<channel> derived" ("Derived" with no channel). Before,
   Custom kept the last template's name and a typed name was replaced on every template change.
+- **Dec 12, Open each with layout (D-ui-92).** Right-click on several picked files in Explorer › Open each with layout ▸ a layout: one tab per file, each laid out with it (Open together makes one tab); more than 8 files ask "Open N tabs?" first. The design doc can list it beside Open together.
