@@ -12,8 +12,8 @@
   import { readoutTime } from '../axes';
   import { settings } from '../settings.svelte';
   import { cfg } from '../share.svelte';
-  import { fmtMeasure, setWidget, stack, valueMap, type WidgetCfg } from '../stack.svelte';
-  import { ui } from '../ui.svelte';
+  import { fmtMeasure, setWidget, stack, tileStatItems, tileStatOf, valueMap, type WidgetCfg } from '../stack.svelte';
+  import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeXy } from '../wire';
   import Menu, { type MenuItem } from './Menu.svelte';
@@ -183,9 +183,12 @@
     for (const [ch, L] of lay) [ch, L.ref?.ch, ...(L.members ?? []).map((x) => x.ch)].forEach((c) => c != null && add(c));
     return m;
   });
+  /** A card that shows a statistic (D-ui-90): its number and text instead of the reading. */
+  const statOf = (ch: number) => (pane ? tileStatOf(pane, ch) : null);
   const ctxOf = (ch: number, short = ''): Ctx => {
     const mt = metas.get(ch)!;
-    const v = readings[ch]?.value ?? NaN;
+    const st = statOf(ch);
+    const v = st ? (st.n ?? NaN) : (readings[ch]?.value ?? NaN);
     const rd = readings[ch];
     const ok = Number.isFinite(v);
     const lvl = levelOf(mt.lim, ok ? v : null);
@@ -204,7 +207,7 @@
       col: lvl && lvl !== 'ok' ? LVL_COLOR[lvl] : mt.css,
       zones: mt.zones,
       // the channel's decimals, with at least three significant digits (0.0004 read 0.000; owner, Dec 3)
-      txt: ok ? (label ?? (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString() : fmtMeasure(file, ch, v))) : '—',
+      txt: st ? st.text : ok ? (label ?? (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString() : fmtMeasure(file, ch, v))) : '—',
       label,
       dec: mt.dec,
       hold: rd?.min != null && rd.max != null ? [rd.min, rd.max] : null,
@@ -446,6 +449,7 @@
       if (sib.length) out.push({ label: `Bar group, with ${sib.length} similar`, run: () => (sib.forEach((o) => set({ type: undefined }, o.name)), set({ type: 'group' })) });
     }
     out.push({ sep: true });
+    if (L.type !== 'group' && L.type !== 'bullet' && L.type !== 'xy') out.push(...(tileStatItems(i, ch) as MenuItem[]), { sep: true });
     if (HOLD_TYPES[L.type]) out.push({ label: 'Min/max in view', checked: cfg.hold !== false, data: { wt: 'hold' }, run: () => set({ hold: cfg.hold === false ? undefined : false }) });
     out.push({ heading: 'Size' });
     for (const [k, t] of SIZES) out.push({ label: t, checked: (cfg.size ?? undefined) === k, data: { size: k ?? 'M' }, run: () => set({ size: k }) });
@@ -497,13 +501,13 @@
         tabindex="0"
         role="button"
         aria-label="{chName(ch)}: click to set limits"
-        onclick={(ev) => !(ev.target as HTMLElement).closest('[data-gwt]') && openChannelEditor(ch, 'limits')}
+        onclick={(ev) => !(ev.target as HTMLElement).closest('[data-gwt]') && (statOf(ch)?.t ? actions.cursorAAt(statOf(ch)!.t!) : openChannelEditor(ch, 'limits'))}
         oncontextmenu={(ev) => (ev.preventDefault(), (menu = { ch, anchor: null, at: { x: ev.clientX, y: ev.clientY } }))}
         onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && !(ev.target as HTMLElement).closest('[data-gwt]') && (ev.preventDefault(), openChannelEditor(ch, 'limits'))}
       >
         <div class="gwh">
           <i style="background: {chCss(ch)}"></i>
-          <span class="gwn">{L.type === 'group' ? `${groupKey(ui.channels[ch]?.name ?? '')} ` : chName(ch)}{#if L.type === 'group'}<span class="muted">×{L.members?.length}</span>{:else if L.type === 'bullet' || L.type === 'xy'}<span class="muted">+ {c.r?.name}</span>{/if}</span>
+          <span class="gwn">{L.type === 'group' ? `${groupKey(ui.channels[ch]?.name ?? '')} ` : chName(ch)}{#if L.type === 'group'}<span class="muted">×{L.members?.length}</span>{:else if L.type === 'bullet' || L.type === 'xy'}<span class="muted">+ {c.r?.name}</span>{:else if statOf(ch)}<span class="muted" data-gstat> · {statOf(ch)!.word}{statOf(ch)!.at ? ` at ${statOf(ch)!.at}` : ''}</span>{/if}</span>
           <button class="gwt" data-gwt={ui.channels[ch]?.name} aria-haspopup="menu" aria-label="Widget for {chName(ch)}" data-tip="Choose the widget, or set its range" onclick={(ev) => (menu = menu?.ch === ch ? null : { ch, anchor: ev.currentTarget as HTMLElement })}>⋯</button>
         </div>
         <div class="gwb">

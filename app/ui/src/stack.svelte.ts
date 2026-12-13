@@ -873,6 +873,19 @@ export function tileStatOf(p: Pane, ch: number): null | { text: string; n: numbe
   return { text: r[cfg.show], n: r.n[cfg.show] ?? null, word: words, at, t };
 }
 
+/** The Show and Over items of a tile's menu (Values and Gauges): what it shows, and over what span. */
+export function tileStatItems(i: number, ch: number): ({ heading: string } | { label: string; checked: boolean; radio: true; disabled?: boolean; data: Record<string, string>; run: () => void })[] {
+  const cfg = stack.panes[i]?.tileStat?.[ch] ?? { show: 'value' as StatShow };
+  const over = cfg.over ?? 'view';
+  const spanless = cfg.show === 'value' || cfg.show === 'atA' || cfg.show === 'atB' || cfg.show === 'delta';
+  return [
+    { heading: 'Show' },
+    ...SHOW_WORDS.map(([k, word]) => ({ label: word, checked: cfg.show === k, radio: true as const, data: { tshow: k }, run: () => setTileStat(i, ch, { show: k, over }) })),
+    { heading: 'Over' },
+    ...OVER_WORDS.map(([k, word]) => ({ label: word, checked: !spanless && over === k, radio: true as const, disabled: spanless, data: { tover: k }, run: () => setTileStat(i, ch, { show: cfg.show, over: k }) })),
+  ];
+}
+
 export function setWidget(i: number, name: string, patch: Partial<WidgetCfg>): void {
   edit(() => {
     const p = stack.panes[i];

@@ -7,6 +7,8 @@
   import { ICON } from '../icons';
   import { chCss, chLimits, chName, chUnit, limitText, openChannelEditor, twinIn } from '../display.svelte';
   import {
+    tileStatItems,
+    tileStatOf,
     addChannels,
     clearPane,
   newPaneBeside,
@@ -93,6 +95,8 @@
   /** The pane's menu (its ⋯, a right-click on its title or body); `pre`: what a right-click on a chart's plot adds at the
    *  pointer's time, above the pane's own items. */
   let menu = $state<null | { i: number; anchor?: HTMLElement; at?: { x: number; y: number }; pre?: MenuItem[] }>(null);
+  /** A value tile's menu: what it shows (D-ui-90). */
+  let tileMenu = $state<null | { i: number; ch: number; anchor?: HTMLElement; at?: { x: number; y: number } }>(null);
   let views = $state<null | { i: number; anchor: HTMLElement }>(null);
   let axes = $state<null | { i: number; x: number; y: number }>(null);
   const VIEWS = [
@@ -552,10 +556,19 @@
                 <div class="tiles" data-tiles style:height={p.mode === 'values' && p.h ? `${p.h}px` : undefined} style:flex={p.mode === 'values' && p.h ? 'none' : undefined}>
                   <div class="twhere" data-where-line>{ui.valuesAt}</div>
                   {#each p.channels as ch (ch)}
-                    {@const lvl = stack.values[ch] != null ? stack.levels[ch] : stack.restingLevels[ch]}
-                    <div class="tile {lvl ?? ''}" style="--c: {chCss(ch)}" data-tile={ch} data-level={lvl ?? ''} role="button" tabindex="0" data-tip="Warn and alarm limits" onclick={() => openChannelEditor(ch, 'limits')} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openChannelEditor(ch, 'limits'))}>
-                      <span class="tname">{chName(ch)}</span>
-                      <span class="tval">{stack.values[ch] ?? stack.resting[ch] ?? '–'}</span>
+                    {@const st = tileStatOf(p, ch)}
+                    {@const lvl = st ? undefined : stack.values[ch] != null ? stack.levels[ch] : stack.restingLevels[ch]}
+                    {@const pi = stack.panes.indexOf(p)}
+                    <!-- a tile shows the value, or one statistic (D-ui-90): a min or max says where, and a click puts A there -->
+                    <div class="tile {lvl ?? ''}" class:stat={!!st} style="--c: {chCss(ch)}" data-tile={ch} data-level={lvl ?? ''} data-tstat={st ? (p.tileStat?.[ch]?.show ?? '') : undefined} role="button" tabindex="0"
+                      data-tip={st?.t ? `At ${st.at} · click to put cursor A there` : 'Warn and alarm limits'}
+                      onclick={(e) => !(e.target as HTMLElement).closest('[data-tmore]') && (st?.t ? actions.cursorAAt(st.t) : openChannelEditor(ch, 'limits'))}
+                      oncontextmenu={(e) => (e.preventDefault(), e.stopPropagation(), (tileMenu = { i: pi, ch, at: { x: e.clientX, y: e.clientY } }))}
+                      onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && !(e.target as HTMLElement).closest('[data-tmore]') && (e.preventDefault(), st?.t ? actions.cursorAAt(st.t) : openChannelEditor(ch, 'limits'))}>
+                      <span class="tname">{chName(ch)}{#if st}<span class="tstat" data-tstatword> · {st.word}</span>{/if}</span>
+                      <button class="tmore" data-tmore={ch} aria-haspopup="menu" aria-label="What the {chName(ch)} tile shows" data-tip="Show the value or a statistic" onclick={(e) => (tileMenu = { i: pi, ch, anchor: e.currentTarget as HTMLElement })}>{@html ICON.more}</button>
+                      <span class="tval">{st ? st.text : (stack.values[ch] ?? stack.resting[ch] ?? '–')}</span>
+                      {#if st?.at}<span class="tat" data-tat>at {st.at}</span>{/if}
                       {#if chUnit(ch)}<span class="tunit">{chUnit(ch)}</span>{/if}
                       <!-- the hint shows on the tile under the pointer in the selected pane only (many tiles: owner, Windows
                            test plan note 4); a limit's text stays; the quiet interface leaves the hint out -->
@@ -782,6 +795,10 @@
   <!-- in the stack, as the prototype's: it scrolls with the panes, and a channel dropped on it makes a new pane -->
   <AddPane />
 </div>
+
+{#if tileMenu}
+  <Menu class="tilemenu" label="Tile of {ui.channels[tileMenu.ch]?.name ?? 'channel'}" anchor={tileMenu.anchor} at={tileMenu.at} onclose={() => (tileMenu = null)} items={tileStatItems(tileMenu.i, tileMenu.ch)} />
+{/if}
 
 {#if views}
   <Menu
@@ -1348,6 +1365,43 @@
   .tname {
     font-size: 11.5px;
     color: var(--fg-muted);
+  }
+  .tile {
+    position: relative;
+  }
+  /* what the tile shows: the ⋯ appears on hover or focus, as other row actions */
+  .tmore {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: none;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fg-muted);
+  }
+  .tmore :global(svg) {
+    width: 14px;
+    height: 14px;
+  }
+  .tile:hover .tmore,
+  .tile:focus-within .tmore {
+    display: inline-grid;
+    place-items: center;
+  }
+  .tmore:hover {
+    background: var(--raised);
+    color: var(--fg);
+  }
+  .tstat {
+    color: var(--fg-muted);
+  }
+  .tat {
+    color: var(--fg-muted);
+    font: 11px var(--font-data);
   }
   .tval {
     font-family: var(--font-data);
