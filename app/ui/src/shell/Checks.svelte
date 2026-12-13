@@ -188,7 +188,7 @@
                 {@const o = r.outcomes[i]}
                 {@const kk = pre + key(s.name, i)}
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
-                <div class="crow v-{o?.verdict ?? 'na'}" class:sel={checks.sel === kk} class:off={!k.enabled} role="button" tabindex="0" aria-pressed={checks.sel === kk} data-tip={tip(k, o)} onclick={() => pick(kk, o)} ondblclick={() => actions.checkEditor(s.name, i)} oncontextmenu={(e) => rowMenu(e, s.name, i, kk, o)} onkeydown={(e) => e.key === 'Enter' && pick(kk, o)}>
+                <div class="crow v-{o?.verdict ?? 'na'}" class:sel={checks.sel === kk} class:off={!k.enabled} role="button" tabindex="0" aria-pressed={checks.sel === kk} data-tip={tip(k, o)} draggable={k.kind === 'check' && !ui.viewer} ondragstart={(e) => e.dataTransfer?.setData('application/x-tlm-check', JSON.stringify({ set: s.name, check: k.name }))} onclick={() => pick(kk, o)} ondblclick={() => actions.checkEditor(s.name, i)} oncontextmenu={(e) => rowMenu(e, s.name, i, kk, o)} onkeydown={(e) => e.key === 'Enter' && pick(kk, o)}>
                   <span class="cv {o?.verdict ?? 'na'}">{k.kind === 'rule' && o?.verdict !== 'off' ? '⚑' : ICONCH[o?.verdict ?? 'na']}</span>
                   <span class="ckn">{k.name}</span>
                   <span class="ckd muted">{o ? outcomeText(o, at, secs) : ''}</span>

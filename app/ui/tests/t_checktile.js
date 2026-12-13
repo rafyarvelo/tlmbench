@@ -1,5 +1,5 @@
 // The check tile (owner, Dec 12; D-ui-91): a Gauges pane's ⋯ › Add check tile ▸ lists the checks that ran on the file
-// (rules left out); a tile shows the check's name, verdict (its border in the verdict's colour), key number and
+// (rules left out), or a check dragged from Rules & checks; a tile shows the check's name, verdict (its border in the verdict's colour), key number and
 // violations, and a click goes to the first violation; × takes it out; kept in a saved layout; an HTML export gets a
 // snapshot of each tile's result (owner: no checks run in the page).
 import { run } from './lib.js';
@@ -54,6 +54,12 @@ run(
     await p.click('#htmlGo');
     const sent = await until(() => (window.__tlmFake.htmlExports ?? []).length > 0) && (await fake(() => window.__tlmFake.htmlExports.at(-1).layout.panes[0].checkTiles));
     check('an HTML export carries a snapshot of each tile\'s result', sent?.[0]?.snap?.verdict === 'fail' && sent[0].snap.count === 2 && sent[0].snap.first?.length === 2 && sent[1]?.snap?.key === 'max 9500 · limit 9000', sent);
+
+    // a check dragged from Rules & checks onto the pane becomes a tile
+    await p.click('[data-rail="checks"]');
+    await until(() => [...document.querySelectorAll('#checksBody .crow')].some((r) => /Battery above 21 V/.test(r.textContent)));
+    await p.locator('#checksBody .crow', { hasText: 'Battery above 21 V' }).dragTo(p.locator('#stack section.pane').first());
+    check('a check dragged onto the pane becomes a tile', await until(() => !!document.querySelector('#stack [data-cktile="Flight acceptance/Battery above 21 V"]')));
 
     // × takes a tile out
     await p.hover(tile);

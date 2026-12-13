@@ -200,7 +200,10 @@
     const f = (e.clientX - r.left) / r.width;
     return f < 0.22 ? 'left' : f > 0.78 ? 'right' : null;
   }
+  /** A check dragged from Rules & checks: a Gauges pane takes it as a check tile (D-ui-91). */
+  const isCheck = (e: DragEvent, to: number) => !!e.dataTransfer?.types.includes('application/x-tlm-check') && stack.panes[to]?.mode === 'gauges';
   function overChans(e: DragEvent, to: number) {
+    if (isCheck(e, to)) return void (e.preventDefault(), e.stopPropagation(), (chanOver = to), (chanSide = null));
     if (!isChans(e) && !isChip(e)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -209,6 +212,18 @@
     if (to >= 0) seen(e, to);
   }
   function dropChans(e: DragEvent, to: number) {
+    if (isCheck(e, to)) {
+      e.preventDefault();
+      e.stopPropagation();
+      chanOver = null;
+      try {
+        const c = JSON.parse(e.dataTransfer?.getData('application/x-tlm-check') ?? 'null');
+        if (c?.set && c?.check) addCheckTile(to, c.set, c.check);
+      } catch {
+        /* not ours */
+      }
+      return;
+    }
     if (isChip(e)) return dropChip(e, to);
     if (!isChans(e)) return;
     e.preventDefault();
