@@ -42,7 +42,8 @@ const browser = await chromium.launch();
 try {
   let answer = csv;
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-  page.on('dialog', (d) => d.accept(answer));
+  let asked = 0;
+  page.on('dialog', (d) => (asked++, d.accept(answer)));
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   const until = async (p, fn, ms = 10000) => {
@@ -55,9 +56,13 @@ try {
   };
   await page.goto(url);
   await page.waitForSelector('#wsTabs');
-  await page.keyboard.press('ControlOrMeta+o');
-  // a CSV goes through the import dialog first
-  await until(page, () => !!document.getElementById('impGo'));
+  // a CSV goes through the import dialog first. A press before the page binds its shortcuts is lost (CI, Dec 13: no prompt, no
+  // dialog): press again only while nothing asked for the file; once it asked, the core may just be slow, so wait longer
+  for (let i = 0; i < 3 && !asked; i++) {
+    await page.keyboard.press('ControlOrMeta+o');
+    await until(page, () => !!document.getElementById('impGo'), 10000);
+  }
+  check('Open asks for the file and shows the import dialog', asked === 1 && (await until(page, () => !!document.getElementById('impGo'), 60000)), { asked });
   await page.click('#impGo');
   check('the CSV opens in the real app', await until(page, () => /bench run/.test(document.querySelector('#wsTabs .wstab')?.textContent ?? '')));
   await page.click('#b-export');
