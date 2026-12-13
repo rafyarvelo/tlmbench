@@ -31,6 +31,15 @@ from the owner's rc.8 pass; **Sonnet** for small UI notes; **Sonnet subagents** 
 - **First, every run: the owner's rc.8 results** in `docs/release/test-plan-macos.md` (section 15 first, then the rest).
   Commit them as theirs (`--author`), then fix each F (cause first, a test that fails without the fix). Notes are
   decisions: record them. `tools/testplan.py` now keeps results that run over several paragraphs.
+- **Ask the owner first (Dec 13): should any browser-only "after v1" items move into v1?** The list is in
+  `docs/manual/18-browser-only.md` ("What the browser builds don't do"), the build notes in `docs/post-v1.md`. They were
+  placed after v1 by the owner's scope calls (Nov 15, Dec 7), not because they're blocked. Rough cost: the import dialog
+  and a folder's `channels.toml` are small (the WASM core already has `csv::inspect`/`arrays::inspect` and
+  `config_core`); derived channels and scale/offset/missing values small to medium (`adjust_apply` into WASM);
+  events, rules and checks, saved layouts medium each (browser-side storage and wiring); several files in one tab
+  medium (the viewer already wires groups), big if every alignment method must run (`align_estimate` is in the store
+  crate, not WASM); the phone layout medium. Recommend the two small ones. Ask with AskUserQuestion (multi-select)
+  before starting the perf rows, and move what the owner picks into the ledger and the release plan.
 - **Open, for the next run (in this order):**
   1. **The perf rows the owner wants fixed before v1 (Dec 12), each measured on the release build before Done:**
      S4.2-17 (wide tables in WebKit), S5.4-12 (Gauges card update: 17 fps with 25 cards), D-live-10 (try again: view

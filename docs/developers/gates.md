@@ -159,6 +159,24 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.0.0-rc.8 (Dec 13, 2026, `c2c85f8`; tagged on `7e5703c`, which changes only CI's link checker, a test and docs)
+
+MacBook Air M1, 8 GB, 59 Hz; every gate on the release build of `c2c85f8`, under `caffeinate -d -i -u`, run overnight
+after CI was green (owner, Dec 12: gates before the tag, the owner tests the published build). No gates ran for rc.7.
+Gate 3's display-latency criterion (D-live-10) has still never passed.
+
+| Gate | Result |
+| --- | --- |
+| `just testdata big` | written |
+| `just gate` | pass: 2 of 1,798 frames missed; round trip p95 5 ms |
+| `just gate2` | pass: reopen first paint 85 ms (coarse), exact 0.43 s; the 20-trace sweep 0 of 1,801 frames missed, longest 1.4 periods, zoomed reduce p95 0.88 ms. First-ever open: first paint 142 ms, build 5.9 s (1,701 MB/s) |
+| `just gate3 core` | pass: 4 × 1 MHz (60M records) and 32 × 125 kHz (7.5M) over TCP, every record identical, none missing, ring at most 0.88%; UDP and CSV tails reported |
+| `just gate3 app` | **fail on display latency only**: 4 × 1 MHz 3 of 3,527 frames missed, latency p50 39 ms, p95 61 ms; 32 × 125 kHz 0 of 3,535 missed, p50 35 ms, p95 54 ms. Full rate, none dropped or missing, ring under half in both |
+| `just gate4` | pass: the format and convert matrix with no failures; the 10 GB packet file's first open and build 80.2 s, cached reopen whole view 0.16 s |
+| `just gate4 app` | pass: every file of the matrix reads the same in the app |
+| `just gate5` | pass: the 2 h flight's Full export, 119.3 MB; first chart view 338 ms, no page errors |
+| Soak | **not run**: it needs about 120 GB free on a drive that writes 35 MB/s or more (see rc.6); none is attached |
+
 ### 1.0.0-rc.6 (Dec 6, 2026, `a3f130b`; tagged on `abc1d04`, which changes only a test)
 
 MacBook Air M1, 8 GB; the release build of `a3f130b`, run at risk after the tag on automated results only (owner, Dec
