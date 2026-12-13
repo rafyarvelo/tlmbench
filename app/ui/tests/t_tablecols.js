@@ -35,6 +35,16 @@ run('tablecols', async ({ p, check, text, until, settingsLS }) => {
   check('Hide all leaves Sample and Time', await until(() => document.querySelectorAll('[data-table] .thead [data-col]').length === 2), await heads());
   await p.click('.colpop [data-colgo="1"]');
   check('a name shows its column again', await until(() => document.querySelectorAll('[data-table] .thead [data-col]').length === 3), await heads());
+  // the column it went to is marked a moment: a flash, or with reduced motion a still highlight (apple-design audit, Dec 12)
+  const lit = () => p.evaluate(() => [...document.querySelectorAll('[data-table] .thead .tth.flash')].map((e) => getComputedStyle(e).backgroundColor !== getComputedStyle(e.parentElement).backgroundColor && getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)'));
+  check('the column it went to is marked', (await p.$$('[data-table] .thead .tth.flash')).length === 1);
+  await p.click('.colpop [data-none]');
+  await until(() => document.querySelectorAll('[data-table] .thead [data-col]').length === 2);
+  await p.emulateMedia({ reducedMotion: 'reduce' });
+  await p.click('.colpop [data-colgo="1"]');
+  await until(() => !!document.querySelector('[data-table] .thead .tth.flash'));
+  check('with reduced motion it is still marked, without the animation', (await lit()).join() === 'true', await lit());
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
   await p.click('.colpop [data-all]');
   check('Show all', (await until(() => document.querySelectorAll('[data-table] .thead [data-col]').length === 4)) && !(await layout()).hideCols, await heads());
   await p.click('.colpop [data-done]');

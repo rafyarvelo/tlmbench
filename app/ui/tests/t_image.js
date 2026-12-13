@@ -82,8 +82,12 @@ run(
     await p.selectOption('#imFormat', 'png');
     await p.selectOption('#imWhat', 'all');
     await fake(() => (window.__tlmFake.savePick = '/out/layout.png'));
+    // while it saves, the button says so (apple-design audit, Dec 12: a tall layout takes a moment)
+    await fake(() => ((window.__tlmFake.slow ??= {}).save_file = 600));
     await p.click('#imGo');
+    check('the button says Saving… while it works', await until(() => document.querySelector('#imGo')?.textContent === 'Saving…'), await text('#imGo'));
     await until(() => window.__tlmFake.saved_files.length === 4);
+    await fake(() => delete window.__tlmFake.slow.save_file);
     const png = await p.evaluate(() => ({ w: window.__tlmImage.width, h: window.__tlmImage.height }));
     const scale = (await settingsLS()).exportImage?.scale ?? 2;
     check('the PNG is the panes\' area as laid out: two rows, not three panes stacked', Math.abs(png.w - want.w * scale) <= 2 * scale && Math.abs(png.h - want.h * scale) <= 2 * scale, [png, want, scale]);

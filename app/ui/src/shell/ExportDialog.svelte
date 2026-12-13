@@ -139,6 +139,6 @@
     </div>
     <footer><span class="muted">You choose where</span><span class="spacer"></span>
       <button class="tbtn" onclick={actions.imageClose}>{img.result ? 'Close' : 'Cancel'}</button>
-      <button class="tbtn primary" id="imGo" disabled={!img.panes || img.busy} onclick={actions.imageGo}>Save…</button></footer>
+      <button class="tbtn primary" id="imGo" disabled={!img.panes || img.busy} onclick={actions.imageGo}>{img.busy ? 'Saving…' : 'Save…'}</button></footer>
   </div>
 {/if}

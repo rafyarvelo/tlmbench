@@ -1376,6 +1376,13 @@
       background: color-mix(in srgb, var(--accent) 35%, var(--plot-bg));
     }
   }
+  /* reduced motion: the column it went to is still marked, without the fade (apple-design audit, Dec 12) */
+  @media (prefers-reduced-motion: reduce) {
+    .tth.flash,
+    .trw > span.flash {
+      background: color-mix(in srgb, var(--accent) 22%, var(--plot-bg));
+    }
+  }
   .tcur {
     margin-left: 4px;
     white-space: nowrap;

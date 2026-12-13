@@ -397,3 +397,33 @@ in saved images; the second file's Explorer row by the file rows' rule.
 6. **The Explorer row of a second file in a tab** squeezes its name to "g…" while "time channel" and "Make primary"
    wrap on two lines when selected (`dark-align-folderrule.png`); the Nov 22 fix covered file rows, not this one.
    Recommendation: the same rule (the method word gives way first, on one line).
+
+## Dec 12, 2026: apple-design audit of the rc.5 and rc.6 additions, motion and reduced motion (Opus)
+
+Scope: the same additions as the Dec 11 pass, read against the apple-design skill (response, direct manipulation,
+interruptibility, spatial consistency, feedback, reduced motion, restraint), the CSS and the drag code, with the tests
+run under `prefers-reduced-motion: reduce` where motion matters.
+
+### Fixed in this pass
+
+1. **Reduced motion: the table's "here it is" flash vanished.** Go to column (and a cell's flash) mark the column with
+   a 0.9 s fade; the global reduced-motion rule turns animations off, so nothing marked it. Now a still highlight for
+   the same 0.9 s, as the check badge's outline does (`Table.svelte`; `t_tablecols` under `reducedMotion: 'reduce'`).
+2. **Feedback: Save image gave no status while it worked**, only a greyed button, and a tall layout takes a moment at
+   2×. The button says "Saving…" (`ExportDialog.svelte`; `t_image`).
+
+### Checked, no change
+
+- **Width and height grips:** respond on pointer-down (the accent line on `:active`), track 1:1 from where they were
+  grabbed with pointer capture, and stop at 200 px a pane / 60 to 800 px as a desktop split view does (a rubber band
+  suits touch, not a splitter); the keyboard steps (Dec 11 finding 2) are instant.
+- **Reduced motion app-wide:** one rule in `style.css` stops every animation and transition; the view's zoom glide
+  (`app.ts`) and the tab strip's smooth scroll check the setting too; the indeterminate progress bar turns into a full
+  bar and the pulsing dots stand still. Nothing loops slower than 0.6 Hz.
+- **Dialogs** (the import dialog for HDF5 and MAT among them) rise 8 px and fade in, the same for all; they close at once,
+  which keeps Escape and Cancel immediate. Menus scale from 0.96, no overshoot anywhere: right for a desktop tool.
+- **Table band tag:** the pane it names is outlined while the pointer is on the tag (the mapping is visible before the
+  click), and the click selects and scrolls to it without animation.
+- **Connect's "nothing is listening"** is inline and keeps the form as typed (an error, said where it happened).
+- **One pane each** in a row or grid, Save image of a scrolled layout (painted in one task, so the stack never shows
+  the scrolling), the channel editor's folder values and Help › Third-party licences have no motion to review.
