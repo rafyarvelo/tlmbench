@@ -125,8 +125,6 @@ export const ui = $state({
   /** A Report tab is in front: the set it reports (S5.3-15); no file is then. */
   /** The Report tab in front: its key (`reportKey`, its sets one per line). */
   report: null as null | { set: string },
-  /** What a values pane's tiles are read at: the pointer, cursor A or the end of the view. */
-  valuesAt: '',
   /** The time widgets and tiles read at (ns): the pointer, the playhead, cursor A or the end of the view; null with no file. */
   readAt: null as string | null,
   /** The pointer's time over a chart (ns), for panes that mark it (XY). */

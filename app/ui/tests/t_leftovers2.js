@@ -19,13 +19,12 @@ run('leftovers2', async ({ p, check, text, wait, until, paneCount }) => {
   await view(0, 'values');
   const after = await p.$eval('#stack [data-pane="0"] [data-vmenu]', (e) => e.innerHTML);
   check('the view button shows the current view\'s icon', before !== after && /svg/.test(after), [before.length, after.length]);
-  check('the values pane says where it reads', /at the end of the view · /.test(await text('#stack [data-pane="0"] [data-where-line]')), await text('#stack [data-pane="0"] [data-where-line]'));
+  check('no line in the values pane says where it reads: the toolbar does (owner, rc.7 14.11)', !(await p.$('#stack [data-pane="0"] [data-where-line]')));
   const c = await p.evaluate(() => { const r = document.querySelector('#stack [data-pane="1"] .plot').getBoundingClientRect(); return { x: r.left + 200, y: r.top + 50 }; });
   await p.mouse.move(c.x, c.y);
   await p.keyboard.press('a');
   await p.mouse.move(20, 400);
   await wait(400);
-  check('…and at cursor A once it is placed', /at cursor A · /.test(await text('#stack [data-pane="0"] [data-where-line]')), await text('#stack [data-pane="0"] [data-where-line]'));
   check('the values pane takes only the room it needs', await p.evaluate(() => document.querySelector('#stack [data-pane="0"]').getBoundingClientRect().height < document.querySelector('#stack [data-pane="1"]').getBoundingClientRect().height));
   await view(0, 'chart');
 

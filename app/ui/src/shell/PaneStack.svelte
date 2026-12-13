@@ -586,7 +586,6 @@
 
 {#snippet tileGrid(p: (typeof stack.panes)[number])}
                 <div class="tiles" data-tiles style:height={p.mode === 'values' && p.h ? `${p.h}px` : undefined} style:flex={p.mode === 'values' && p.h ? 'none' : undefined}>
-                  <div class="twhere" data-where-line>{ui.valuesAt}</div>
                   {#each p.channels as ch (ch)}
                     {@const st = tileStatOf(p, ch)}
                     {@const lvl = st ? undefined : stack.values[ch] != null ? stack.levels[ch] : stack.restingLevels[ch]}
@@ -1318,11 +1317,6 @@
   .pane.sel :is(.xysel, .xyb),
   .phead :is(.xysel, .xyb):focus-visible {
     visibility: visible;
-  }
-  .twhere {
-    flex: 1 0 100%;
-    color: var(--fg-muted);
-    font-size: 11.5px;
   }
   .vchev {
     display: inline-flex;

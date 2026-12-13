@@ -42,7 +42,7 @@ Point at a plot. A line follows the pointer across every pane, each channel chip
 
 If **Quiet interface** is on, chip values show only while you point at a plot.
 
-For tiles instead of chips, switch a pane to **Values** or **Chart and values** from its view button. The tiles show the values at the pointer; with the pointer away, at cursor A, or at the end of the view. A line under the tiles says which. A tile shows a channel's warn and alarm level as a colour and its limits as text ("alarm ≥ 35"), and a click on it opens its limits. A tile without limits says **Click to set limits** only while you point at it in the selected pane.
+For tiles instead of chips, switch a pane to **Values** or **Chart and values** from its view button. The tiles show the values at the pointer; with the pointer away, at cursor A, or at the end of the view, as the toolbar says. A tile shows a channel's warn and alarm level as a colour and its limits as text ("alarm ≥ 35"), and a click on it opens its limits. A tile without limits says **Click to set limits** only while you point at it in the selected pane.
 
 **A tile can show a statistic instead.** Point at a tile and press its **⋯** (or right-click it). Under **Show**, pick **Min**, **Max**, **Mean**, **Std**, **Count** or **Missing**, and under **Over**, **Whole file**, **In view** or **A–B**; or **At A**, **At B** or **A–B change**. The tile's name says what it shows ("Max · in view"). A min or max tile says where it occurred ("at 00:01:23.5"), and a click on it puts cursor A there. **Value** puts the live value back. The choice is kept with the layout, so a layout of such tiles is a summary you can open on any file.
 

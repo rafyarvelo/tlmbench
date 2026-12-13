@@ -1611,14 +1611,9 @@ function renderOverviewHead(): void {
   slot.append(wrap);
 }
 
-/** Words for where values are read: under the pointer, at cursor A, or at the end of the view. */
+/** The time widgets and tiles read at: under the pointer, the playhead, cursor A, or the end of the view. */
 function setValuesAt(): void {
   const f = state.file;
-  const span = Number(state.t1 - state.t0);
-  if (!f) ui.valuesAt = '';
-  else if (state.hoverT != null) ui.valuesAt = `at the pointer · ${readoutTime(state.hoverT, span)}`;
-  else if (state.A != null) ui.valuesAt = `at cursor A · ${readoutTime(state.A, span)}`;
-  else ui.valuesAt = `at the end of the view · ${readoutTime(state.t1 > f.last ? f.last : state.t1, span)}`;
   // widgets also follow the playhead, after the pointer
   const at = f ? (state.hoverT ?? (play.open ? playNs() : null) ?? state.A ?? (state.t1 > f.last ? f.last : state.t1)) : null;
   const s = at == null ? null : at.toString();
