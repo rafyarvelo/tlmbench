@@ -309,11 +309,15 @@ derived-bench:
     py="python3"; [ -x .venv/bin/python3 ] && py=".venv/bin/python3"
     $py ci/derived_bench.py --bin target/release
 
+# Checks the relative links (and anchors) in the Markdown files; `just linkcheck --external` also checks http(s) links
+linkcheck *args:
+    python3 ci/linkcheck.py {{args}}
+
 # Everything the Linux CI job runs (inside the CI image)
 # viewer before test: the CLI's tests of exports and check reports need the embedded viewer
 # app-build before app-test: the tests that run the real app (t_browser, t_watchreal, t_sharero…) need its binary, and
 # CI sets STRICT_SKIP so none of them passes by skipping (owner, Dec 7)
-ci-linux: lint manual viewer test bench-smoke proto-test app-build app-test ro-test fuzz-smoke app-selftest
+ci-linux: lint linkcheck manual viewer test bench-smoke proto-test app-build app-test ro-test fuzz-smoke app-selftest
 
 # Everything the macOS and Windows CI jobs run
 ci-native: lint test app-build app-selftest

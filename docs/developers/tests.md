@@ -18,6 +18,7 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 | Fuzzing | `just fuzz-smoke [secs]`, `just fuzz <crate> <target>` | `crates/*/fuzz` |
 | Nothing written next to the data | `just ro-test`, `just ro-test-mac` | `ci/ro_check.py` |
 | The ledger | `python3 ci/ledger_check.py` | `docs/release/ledger.md` |
+| Links in the Markdown files (files, folders, `#anchors`; `--external` also checks http(s)) | `just linkcheck` | `ci/linkcheck.py` |
 | Benchmarks | `just bench`, `bench-record`, `bench-compare` | `crates/*/benches`, `bench/history.json` |
 
 `just ci-linux` and `just ci-native` run everything a CI job runs.
