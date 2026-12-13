@@ -19,6 +19,7 @@ run(
     await p.fill('#chEditor [data-d="unit"]', 'm/s²');
     await p.dispatchEvent('#chEditor [data-d="unit"]', 'change');
     check('the unit label shows on the chip', await until(() => /m\/s²/.test(document.querySelector('#stack .chip[data-ch="0"] .unit')?.textContent ?? '')));
+    check("and in the editor's title, as the unit in force (audit, Dec 11)", (await text('#chEditor header [data-unit]')) === 'm/s²', await text('#chEditor header [data-unit]'));
 
     await p.click('#chEditor [data-sw="5"]');
     check('a palette colour is used by the chip', await until(() => document.querySelector('#stack .chip[data-ch="0"]').getAttribute('style').includes('--trace-5')));

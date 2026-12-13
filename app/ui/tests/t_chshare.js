@@ -10,7 +10,7 @@ const files = { [A]: { channels: ['rpm', 'mode'], samples: 2000, rate: 100 } };
 
 run(
   'chshare',
-  async ({ p, check, fake, until, settingsLS }) => {
+  async ({ p, check, fake, until, settingsLS, text }) => {
     await fake((d) => {
       const F = window.__tlmFake;
       F.pickFolder = d;
@@ -43,6 +43,7 @@ run(
     check("the Limits tab shows the folder's, says so and offers yours", (await p.inputValue('#chEditor [data-lim="ah"]')) === '7600' && (await p.isDisabled('#chEditor [data-lim="ah"]')) && !!(await p.$('#chEditor [data-chsrc="folder"] [data-usemine]')));
     check('a field from the folder looks disabled, dimmed (audit, Dec 11)', (await p.$eval('#chEditor [data-lim="ah"]', (e) => getComputedStyle(e).opacity)) === '0.6', await p.$eval('#chEditor [data-lim="ah"]', (e) => getComputedStyle(e).opacity));
     await p.click('#chEditor [data-tab="display"]');
+    check("the title gives the unit in force, the folder's (audit, Dec 11)", (await text('#chEditor header [data-unit]')) === 'krpm', await text('#chEditor header [data-unit]'));
     check("unit and decimals are the folder's too", (await p.inputValue('#chEditor [data-d="unit"]')) === 'krpm' && (await p.inputValue('#chEditor [data-d="dec"]')) === '1' && (await p.isDisabled('#chEditor [data-d="unit"]')));
     check('the two notes under the looks are two sentences, with a space (audit, Dec 11)', /set them\. Saved in settings/.test(await p.$eval('#chEditor [data-chsrc="shared"]', (e) => e.parentElement.textContent)), await p.$eval('#chEditor [data-chsrc="shared"]', (e) => e.parentElement.textContent));
     check("the folder's colour is the default", !!(await p.$('#chEditor [data-sw="3"].on')) && !!(await p.$('#chEditor [data-chsrc="shared"]')));

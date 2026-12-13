@@ -71,7 +71,7 @@
 {#if info}
   <div class="scrim" role="presentation" onclick={closeChannelEditor}></div>
   <div class="dlg chdlg" id="chEditor" role="dialog" aria-label="Channel {info.name}">
-    <header><b>{info.name}</b><span class="dsub">{info.unit ?? ''}</span><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={closeChannelEditor}>{@html ICON.close}</button></header>
+    <header><b>{info.name}</b><span class="dsub" data-unit>{d.unit || info.unit || ''}</span><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={closeChannelEditor}>{@html ICON.close}</button></header>
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="display" aria-selected={editor.tab === 'display'} onclick={() => (editor.tab = 'display')}>Display</button>
       <button role="tab" data-tab="limits" aria-selected={editor.tab === 'limits'} onclick={() => (editor.tab = 'limits')}>Limits</button>
