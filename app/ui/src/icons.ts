@@ -31,6 +31,7 @@ export const ICON = {
   vgauges: s('<path d="M4 17a8 8 0 0116 0"/><path d="M12 17l4-5"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'),
   vxy: s('<path d="M4 4v16h16"/><path d="M7 16c2-6 4-2 6-6s3-1 5-4"/><circle cx="18" cy="6" r="1.6" fill="currentColor"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'),
   vspectrum: s('<path d="M4 4v16h16"/><path d="M7 19v-5M10 19V8M13 19v-9M16 19v-4M19 19v-2"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'),
+  vstats: s('<path d="M4 6h4M4 12h4M4 18h4"/><path d="M12 6h8M12 12h5M12 18h7"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'),
   vvalues: s('<rect x="3" y="5" width="8" height="6" rx="1.2"/><rect x="13" y="5" width="8" height="6" rx="1.2"/><rect x="3" y="13" width="8" height="6" rx="1.2"/><rect x="13" y="13" width="8" height="6" rx="1.2"/>'),
   more: s('<circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>', 'fill="currentColor"'),
   /** the top bar's ⋯ */

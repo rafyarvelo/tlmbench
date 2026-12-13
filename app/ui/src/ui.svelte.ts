@@ -324,6 +324,10 @@ export const actions = {
   clearCursors: () => {},
   /** Fills Measure's panels again (one was just shown or moved). */
   refreshMeasure: () => {},
+  /** Cursor A at a time the core gave (a statistic's min or max). */
+  cursorAAt: (_t: string) => {},
+  /** Asks again for the Stats panes' and stat tiles' numbers, a moment later. */
+  paneStatsSoon: () => {},
   /** Places cursor A or B at a time (a table row). */
   placeCursor: (_which: 'A' | 'B', _t: bigint) => {},
   /** The pane and time under the pointer on a chart's plot (its right-click menu); null off every plot. */

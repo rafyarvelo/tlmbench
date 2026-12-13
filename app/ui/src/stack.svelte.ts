@@ -9,7 +9,34 @@ import { dispOf, labelsOf } from './display.svelte';
 
 /** How a pane shows its channels: the chart (the default, left out of saved layouts), a table of the samples in
  * view, the chart with its table below, or value tiles. */
-export type PaneMode = 'chart' | 'table' | 'both' | 'values' | 'spectrum' | 'checks' | 'gauges' | 'xy' | 'cv';
+export type PaneMode = 'chart' | 'table' | 'both' | 'values' | 'spectrum' | 'checks' | 'gauges' | 'xy' | 'cv' | 'stats';
+
+/** What a statistic is taken over: the whole file, the time view, or between cursors A and B. */
+export type StatOver = 'file' | 'view' | 'ab';
+/** What a Values or Gauges tile shows (D-ui-90): the live value, or one statistic. */
+export type StatShow = 'value' | 'min' | 'max' | 'mean' | 'std' | 'count' | 'missing' | 'atA' | 'atB' | 'delta';
+export interface TileStat {
+  show: StatShow;
+  over?: StatOver;
+}
+/** One channel's statistics as shown (formatted), with where its min and max are (raw times, and as read). */
+export interface StatRow {
+  count: string;
+  min: string;
+  max: string;
+  mean: string;
+  std: string;
+  missing: string;
+  /** The raw numbers, for a gauge's needle. */
+  n: Partial<Record<'count' | 'min' | 'max' | 'mean' | 'std' | 'missing', number>>;
+  minT: string | null;
+  maxT: string | null;
+  minAt: string;
+  maxAt: string;
+}
+/** The menu's words for what a tile shows and what it is taken over. */
+export const SHOW_WORDS: [StatShow, string][] = [['value', 'Value'], ['min', 'Min'], ['max', 'Max'], ['mean', 'Mean'], ['std', 'Std'], ['count', 'Count'], ['missing', 'Missing'], ['atA', 'At A'], ['atB', 'At B'], ['delta', 'A–B change']];
+export const OVER_WORDS: [StatOver, string][] = [['file', 'Whole file'], ['view', 'In view'], ['ab', 'A–B']];
 
 /** One of a pane's value axes (design: Pane axes); what's left out is the default (fit the view, auto decimals). */
 export interface AxisSettings {
@@ -61,6 +88,10 @@ export interface Pane {
   xyView?: [number, number, number, number];
   beside?: boolean;
   under?: boolean;
+  /** A Stats pane's span (D-ui-89; in view when left out). */
+  over?: StatOver;
+  /** Tiles that show a statistic instead of the value, by channel (D-ui-90). */
+  tileStat?: Record<string, TileStat>;
 }
 
 /** What a person chose for one channel's widget; what's left out is automatic. */
@@ -96,6 +127,10 @@ export const stack = $state({
   restingLevels: {} as Record<number, string>,
   /** Panes drawn from summaries for now (labelled "coarse" until the exact view comes). */
   coarse: [] as boolean[],
+  /** Exact statistics for the Stats panes and stat tiles, by span: its words, length and the channels' rows. */
+  stats: {} as Partial<Record<StatOver, { span: string; rows: Record<number, StatRow> }>>,
+  /** The values at cursors A and B and their change, for tiles that show them. */
+  statsAt: { A: {} as Record<number, string>, B: {} as Record<number, string>, delta: {} as Record<number, string>, n: {} as Record<string, number> },
 });
 
 /** Decimals each channel's values show, by `file:channel`, learned from the first axis range that drew it. */
@@ -737,7 +772,7 @@ export function dropPane(from: number, to: number, zone: Zone, copy = false): vo
 }
 
 /** The views "every pane as…" leaves as they are, by the name a note gives them. */
-const KEEPS: Partial<Record<PaneMode, string>> = { values: 'values', spectrum: 'spectrum', checks: 'checks', gauges: 'gauges', xy: 'XY' };
+const KEEPS: Partial<Record<PaneMode, string>> = { values: 'values', spectrum: 'spectrum', checks: 'checks', gauges: 'gauges', xy: 'XY', stats: 'stats' };
 /** Every pane with channels as a chart, a table or both (panes of values keep their view, and a note says so: owner,
  * Windows test plan note 7). */
 export function setAllModes(mode: 'chart' | 'table' | 'both'): void {
@@ -753,7 +788,7 @@ export function setAllModes(mode: 'chart' | 'table' | 'both'): void {
 
 /** The view every pane shares, when they do (else null). */
 export function allMode(): null | 'chart' | 'table' | 'both' {
-  const ms = new Set(stack.panes.filter((p) => p.channels.length && p.mode !== 'values' && p.mode !== 'spectrum' && p.mode !== 'checks').map((p) => p.mode ?? 'chart'));
+  const ms = new Set(stack.panes.filter((p) => p.channels.length && p.mode !== 'values' && p.mode !== 'spectrum' && p.mode !== 'checks' && p.mode !== 'stats').map((p) => p.mode ?? 'chart'));
   return ms.size === 1 ? ([...ms][0] as 'chart' | 'table' | 'both') : null;
 }
 
@@ -797,6 +832,47 @@ export function setFold(i: number, key: string, folded: boolean): void {
 }
 
 /** Changes what pane `i` shows for channel `name`'s widget (undefined values go back to automatic). */
+/** A Stats pane's span (kept with the layout). */
+export function setStatsOver(i: number, over: StatOver): void {
+  edit(() => {
+    const p = stack.panes[i];
+    if (!p) return;
+    if (over === 'view') delete p.over;
+    else p.over = over;
+  });
+}
+
+/** What channel `ch`'s tile in pane `i` shows: a statistic, or (null, or Value) its value again. */
+export function setTileStat(i: number, ch: number, cfg: TileStat | null): void {
+  edit(() => {
+    const p = stack.panes[i];
+    if (!p) return;
+    const all = { ...(p.tileStat ?? {}) };
+    if (!cfg || cfg.show === 'value') delete all[ch];
+    else all[ch] = { show: cfg.show, ...(cfg.over && cfg.over !== 'view' ? { over: cfg.over } : {}) };
+    if (Object.keys(all).length) p.tileStat = all;
+    else delete p.tileStat;
+  });
+}
+
+/** A tile's statistic as shown, and its raw number (for a gauge), or null while it shows the value. */
+export function tileStatOf(p: Pane, ch: number): null | { text: string; n: number | null; word: string; at: string | null; t: string | null } {
+  const cfg = p.tileStat?.[ch];
+  if (!cfg || cfg.show === 'value') return null;
+  const word = SHOW_WORDS.find(([k]) => k === cfg.show)![1];
+  if (cfg.show === 'atA' || cfg.show === 'atB' || cfg.show === 'delta') {
+    const m = cfg.show === 'atA' ? stack.statsAt.A : cfg.show === 'atB' ? stack.statsAt.B : stack.statsAt.delta;
+    return { text: m[ch] ?? '–', n: stack.statsAt.n[`${cfg.show}:${ch}`] ?? null, word, at: null, t: null };
+  }
+  const over = cfg.over ?? 'view';
+  const r = stack.stats[over]?.rows[ch];
+  const words = `${word} · ${OVER_WORDS.find(([k]) => k === over)![1].toLowerCase()}`;
+  if (!r) return { text: '–', n: null, word: words, at: null, t: null };
+  const at = cfg.show === 'min' ? r.minAt : cfg.show === 'max' ? r.maxAt : null;
+  const t = cfg.show === 'min' ? r.minT : cfg.show === 'max' ? r.maxT : null;
+  return { text: r[cfg.show], n: r.n[cfg.show] ?? null, word: words, at, t };
+}
+
 export function setWidget(i: number, name: string, patch: Partial<WidgetCfg>): void {
   edit(() => {
     const p = stack.panes[i];
@@ -866,7 +942,7 @@ export function setTable(i: number, patch: Partial<Pick<Pane, 'widths' | 'tableH
 
 const unitOf = (ch: number) => ui.channels[ch]?.unit ?? '';
 /** Whether pane `i` draws a chart. */
-export const hasChart = (i: number) => !['values', 'table', 'spectrum', 'checks', 'gauges', 'xy'].includes(stack.panes[i]?.mode ?? 'chart');
+export const hasChart = (i: number) => !['values', 'table', 'spectrum', 'checks', 'gauges', 'xy', 'stats'].includes(stack.panes[i]?.mode ?? 'chart');
 /** Pane `i`'s units, an axis each: the first on the left, the second on the right (any more share the left). */
 export const units = (i: number): string[] => [...new Set((stack.panes[i]?.channels ?? []).map(unitOf))].slice(0, 2);
 /** The axis channel `ch` is drawn against in pane `i`. */

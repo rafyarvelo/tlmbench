@@ -2,7 +2,7 @@
 // them, so it applies to any recording that has them; yours are kept in the app's settings, never beside the data.
 // The format is the one shared views use (`.tlmbench/views/*.tlmview.json`).
 
-import type { AxisKey, AxisSettings, Pane, PaneMode, WidgetCfg } from './stack.svelte';
+import type { AxisKey, AxisSettings, Pane, PaneMode, StatOver, TileStat, WidgetCfg } from './stack.svelte';
 
 export interface WsPane {
   channels: string[];
@@ -30,6 +30,10 @@ export interface WsPane {
   x?: string;
   xyEqual?: boolean;
   xyView?: [number, number, number, number];
+  /** A Stats pane's span (D-ui-89). */
+  over?: StatOver;
+  /** Tiles that show a statistic, by channel name (D-ui-90). */
+  tileStat?: Record<string, TileStat>;
 }
 
 /** How a shared view's file lines up with the primary: the method and what it found (the knots are the map itself, so the
@@ -99,6 +103,9 @@ export function toWorkspace(name: string, panes: Pane[], names: string[]): Works
       if (p.x != null && names[p.x] != null) w.x = names[p.x];
       if (p.xyEqual != null) w.xyEqual = p.xyEqual;
       if (p.xyView) w.xyView = [...p.xyView];
+      if (p.over) w.over = p.over;
+      const ts = Object.entries(p.tileStat ?? {}).flatMap(([k, v]) => (names[Number(k)] != null ? [[names[Number(k)], { ...v }]] : []));
+      if (ts.length) w.tileStat = Object.fromEntries(ts);
       return w;
     }),
   };
@@ -144,6 +151,9 @@ export function fromWorkspace(ws: Workspace, names: string[]): { panes: Pane[]; 
     if (w.x != null && index.has(w.x)) p.x = index.get(w.x);
     if (w.xyEqual != null) p.xyEqual = w.xyEqual;
     if (w.xyView) p.xyView = [...w.xyView];
+    if (w.over === 'file' || w.over === 'ab') p.over = w.over;
+    const ts = Object.entries(w.tileStat ?? {}).flatMap(([n, v]) => (index.has(n) && v && typeof v.show === 'string' ? [[String(index.get(n)), { ...v }]] : []));
+    if (ts.length) p.tileStat = Object.fromEntries(ts);
     return p;
   });
   return { panes, missing: [...missing] };

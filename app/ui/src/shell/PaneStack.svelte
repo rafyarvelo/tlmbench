@@ -54,6 +54,7 @@
   import ChecksPane from './ChecksPane.svelte';
   import Gauges from './Gauges.svelte';
   import XY from './XY.svelte';
+  import StatsPane from './StatsPane.svelte';
   import Spectrum from './Spectrum.svelte';
   import Table from './Table.svelte';
 
@@ -102,10 +103,11 @@
     { mode: 'values', label: 'Values', hint: 'Value tiles at the pointer, cursor A or the end of the view' },
     { mode: 'gauges', label: 'Gauges', hint: 'One widget per channel: gauges, bars, rings, a compass, a horizon and more' },
     { mode: 'xy', label: 'XY plot', hint: 'One channel against another: a GPS track, current against throttle' },
+    { mode: 'stats', label: 'Stats', hint: 'Count, min, max, mean, std and missing for each channel, exact' },
     { mode: 'spectrum', label: 'Spectrum', hint: 'The frequency content of each channel over the time view' },
     ...(ui.browserOnly ? [] : [{ mode: 'checks' as const, label: 'Checks', hint: 'What the rules and checks found: the sets, their groups and verdicts' }]),
   ] as const;
-  const VIEW_ICON = { chart: ICON.vchart, table: ICON.vtable, both: ICON.vboth, cv: ICON.vboth, values: ICON.vvalues, spectrum: ICON.vspectrum, checks: ICON.vchecks, gauges: ICON.vgauges, xy: ICON.vxy } as const;
+  const VIEW_ICON = { chart: ICON.vchart, table: ICON.vtable, both: ICON.vboth, cv: ICON.vboth, values: ICON.vvalues, spectrum: ICON.vspectrum, checks: ICON.vchecks, gauges: ICON.vgauges, xy: ICON.vxy, stats: ICON.vstats } as const;
   const viewName = (i: number) => VIEWS.find((v) => v.mode === (stack.panes[i]?.mode ?? 'chart'))!.label;
   /** A channel dragged from Explorer: the pane it would land in (-1: a new pane). */
   let chanOver = $state<number | null>(null);
@@ -730,6 +732,9 @@
                 {@render heightGrip(i, p.h ?? 150, 'Values height', 'Drag to resize the values (double-click resets, ↑ ↓ step)')}
               {:else if p.mode === 'table'}
                 <Table {i} alone height={p.tableH ?? null} />
+              {:else if p.mode === 'stats'}
+                <StatsPane {i} locked={lk} />
+                {@render heightGrip(i, p.h ?? 180, 'Stats height', 'Drag to resize the statistics (double-click resets, ↑ ↓ step)')}
               {:else if p.mode === 'spectrum'}
                 <Spectrum {i} />
               {:else if p.mode === 'checks'}

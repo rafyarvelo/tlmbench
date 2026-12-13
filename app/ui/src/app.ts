@@ -66,6 +66,8 @@ import {
   undoLayout,
   units,
   rows as paneRows,
+  type StatOver,
+  type StatRow,
 } from './stack.svelte';
 import { blankFor, checkSize, dsc, editing, fieldsEnd, type Frames, type Known, namePattern, normalizeDescriptor, type Preview } from './descriptors.svelte';
 import { filterExpr } from './filterrule';
@@ -718,6 +720,7 @@ function setView(t0: bigint, t1: bigint, remember = false): void {
   void requestView();
   if (state.hoverT == null) void requestResting();
   if (state.A == null || state.B == null) scheduleMeasure();
+  if (stack.stats.view || stack.panes.some((p) => p.mode === 'stats')) schedulePaneStats();
 }
 
 // ---------- Play: a playhead moves through the file and the view follows it ----------
@@ -1668,6 +1671,7 @@ async function layoutChanged(): Promise<void> {
   renderPanes();
   overviewChanged();
   if (state.A != null && state.B != null) void refreshMeasure();
+  else schedulePaneStats();
   void requestResting();
 }
 
@@ -1744,6 +1748,103 @@ function defaultPanes(count: number): Pane[] {
 // ---------- Measure ----------
 
 let measureSeq = 0;
+// ---------- the Stats pane (D-ui-89) and stat tiles (D-ui-90): exact stats from the core's stats query, as Measure ----------
+
+let paneStatsSeq = 0;
+let paneStatsTimer = 0;
+/** A moment after the view, the cursors or the panes change. */
+function schedulePaneStats(): void {
+  clearTimeout(paneStatsTimer);
+  paneStatsTimer = window.setTimeout(() => void refreshPaneStats(), 120);
+}
+
+/** The span a statistic is taken over (A–B needs both cursors), end exclusive. */
+function overSpan(over: StatOver, f: OpenFile): [bigint, bigint] | null {
+  if (over === 'file') return [f.first, f.last + 1n];
+  if (over === 'view') return [state.t0, state.t1];
+  if (state.A == null || state.B == null) return null;
+  const [a, b] = state.A <= state.B ? [state.A, state.B] : [state.B, state.A];
+  return [a, b + 1n];
+}
+
+async function refreshPaneStats(): Promise<void> {
+  const f = state.file;
+  const seq = ++paneStatsSeq;
+  if (!f) {
+    stack.stats = {};
+    return;
+  }
+  // what the panes ask for: each span's channels, and the channels whose tiles show a value at A or B
+  const want: Partial<Record<StatOver, Set<number>>> = {};
+  const at = new Set<number>();
+  for (const p of stack.panes) {
+    if (p.mode === 'stats') for (const ch of p.channels) (want[p.over ?? 'view'] ??= new Set()).add(ch);
+    if (p.mode !== 'values' && p.mode !== 'cv' && p.mode !== 'gauges') continue;
+    for (const [k, cfg] of Object.entries(p.tileStat ?? {})) {
+      const ch = Number(k);
+      if (!p.channels.includes(ch)) continue;
+      if (cfg.show === 'atA' || cfg.show === 'atB' || cfg.show === 'delta') at.add(ch);
+      else (want[cfg.over ?? 'view'] ??= new Set()).add(ch);
+    }
+  }
+  const spanNs = Number(state.t1 - state.t0);
+  const fm = (ch: number, v: number | null | undefined) => (v == null ? '–' : fmtMeasure(f.id, ch, v));
+  const where = (t: string | null) => (t == null ? '' : readoutTime(BigInt(t), spanNs));
+  const one = async (over: StatOver, chs: number[]) => {
+    const sp = overSpan(over, f);
+    if (!sp) return [over, { span: 'Place cursors A and B', rows: {} }] as const;
+    const [t0, t1] = sp;
+    const withMissing = chs.filter((ch) => f.missing.some((m) => m.channel === ch));
+    const [st, mi] = await Promise.all([
+      invoke<ChannelStats[] | null>('stats', { file: f.id, tab: tabs.active, channels: chs, span: { t0: t0.toString(), t1: t1.toString() } }).catch(() => null),
+      withMissing.length ? invoke<MissingInfo[]>('missing_between', { file: f.id, channels: withMissing, t0: t0.toString(), t1: (t1 - 1n).toString() }).catch(() => [] as MissingInfo[]) : Promise.resolve([] as MissingInfo[]),
+    ]);
+    const rows: Record<number, StatRow> = {};
+    for (const s of st ?? []) {
+      const missing = mi.find((m) => m.channel === s.channel)?.count ?? 0;
+      rows[s.channel] = {
+        count: s.count.toLocaleString('en-US'),
+        min: fm(s.channel, s.min),
+        max: fm(s.channel, s.max),
+        mean: fm(s.channel, s.mean),
+        std: fm(s.channel, s.std),
+        missing: missing.toLocaleString('en-US'),
+        n: { count: s.count, missing, ...(s.min != null ? { min: s.min } : {}), ...(s.max != null ? { max: s.max } : {}), ...(s.mean != null ? { mean: s.mean } : {}), ...(s.std != null ? { std: s.std } : {}) },
+        minT: s.minT,
+        maxT: s.maxT,
+        minAt: where(s.minT),
+        maxAt: where(s.maxT),
+      };
+    }
+    const words = { file: 'Whole file', view: 'In view', ab: 'A–B' }[over];
+    return [over, { span: `${words} · ${duration(Number(t1 - t0))}${st == null ? ' · reading…' : ''}`, rows }] as const;
+  };
+  const values = (t: bigint | null) => (t != null && at.size ? invoke<Nearest[]>('values_at', { file: f.id, tab: tabs.active, channels: [...at], t: t.toString() }).catch(() => [] as Nearest[]) : Promise.resolve([] as Nearest[]));
+  const [got, va, vb] = await Promise.all([Promise.all((Object.entries(want) as [StatOver, Set<number>][]).map(([o, chs]) => one(o, [...chs]))), values(state.A), values(state.B)]);
+  if (seq !== paneStatsSeq) return;
+  stack.stats = Object.fromEntries(got);
+  const A: Record<number, string> = {};
+  const B: Record<number, string> = {};
+  const delta: Record<number, string> = {};
+  const n: Record<string, number> = {};
+  for (const ch of at) {
+    const a = va.find((x) => x.channel === ch)?.value ?? null;
+    const b = vb.find((x) => x.channel === ch)?.value ?? null;
+    A[ch] = fm(ch, a);
+    B[ch] = fm(ch, b);
+    delta[ch] = a != null && b != null ? fm(ch, b - a) : '–';
+    if (a != null) n[`atA:${ch}`] = a;
+    if (b != null) n[`atB:${ch}`] = b;
+    if (a != null && b != null) n[`delta:${ch}`] = b - a;
+  }
+  stack.statsAt = { A, B, delta, n };
+}
+
+/** Cursor A at a time the core gave (a statistic's min or max). */
+function cursorAAt(t: string): void {
+  placeCursor('A', BigInt(t));
+}
+
 /** The channel the Stats panel is about, and which Measure panels are open (kept across redraws). */
 let measureCh: number | null = null;
 let measureTimer = 0;
@@ -1757,6 +1858,7 @@ function scheduleMeasure(): void {
 async function refreshMeasure(): Promise<void> {
   const f = state.file;
   const seq = ++measureSeq;
+  schedulePaneStats();
   scheduleSessionSave();
   ui.anyCursor = state.A != null || state.B != null;
   ui.cursors = state.A != null && state.B != null;
@@ -3498,6 +3600,7 @@ function onProgress(file: number, p: Progress): void {
     state.ovStale = true;
     void requestView('exact');
     if (done && state.A != null && state.B != null) void refreshMeasure();
+    else if (done) schedulePaneStats();
   }
   scheduleDraw();
 }
@@ -7002,6 +7105,8 @@ Object.assign(actions, {
   back,
   clearCursors,
   refreshMeasure: () => void refreshMeasure(),
+  cursorAAt,
+  paneStatsSoon: schedulePaneStats,
   placeCursor,
   timeAt: timeAtPointer,
   timeText: (t: bigint) => readoutTime(t, Number(state.t1 - state.t0)),
@@ -7258,6 +7363,7 @@ export const gateApi = {
   setCursor: (which: 'A' | 'B', t: string) => {
     state[which] = BigInt(t);
     scheduleDraw();
+    void refreshMeasure();
   },
   /** Reads the events of the tab in front again (after a test gave the fake core some). */
   loadEvents: () => loadEvents(),
