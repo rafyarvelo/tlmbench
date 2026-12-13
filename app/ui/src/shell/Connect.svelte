@@ -261,7 +261,7 @@
     flex-direction: column;
     width: min(680px, calc(100vw - 32px));
     max-height: 84vh;
-    overflow-y: auto;
+    overflow: hidden;
     padding: 0;
     border-radius: 12px;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
@@ -281,9 +281,13 @@
     width: 120px;
     flex: none;
   }
+  /* the body scrolls between the header and the buttons (a short window) */
   .lvdlg {
     display: grid;
+    flex: 1;
     grid-template-columns: 190px minmax(0, 1fr);
+    min-height: 0;
+    overflow-y: auto;
   }
   @media (max-width: 600px) {
     .lvdlg {

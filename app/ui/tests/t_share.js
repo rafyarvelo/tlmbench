@@ -68,6 +68,13 @@ run(
     check('the button says what it will do', (await text('#shareGo')) === 'Share 1, use 2', await text('#shareGo'));
     await p.check('#shareSame');
     check('the ones that are the same can be shown', (await rowsOf()).length === 6);
+    // a short window: the dialog fits it and its list scrolls, the buttons in view (owner, rc.7: MAJOR, it didn't scroll)
+    const size = p.viewportSize();
+    await p.setViewportSize({ width: size.width, height: 320 });
+    await p.waitForTimeout(100);
+    const fit = await p.evaluate(() => { const d = document.querySelector('#shareDlg').getBoundingClientRect(), b = document.querySelector('#shareDlg .sbody'), go = document.querySelector('#shareGo').getBoundingClientRect(); return [d.bottom <= innerHeight + 1, b.scrollHeight > b.clientHeight, getComputedStyle(b).overflowY, go.bottom <= innerHeight + 1]; });
+    check('in a short window the dialog fits, its list scrolls and its buttons show', fit[0] && fit[1] && fit[2] === 'auto' && fit[3], fit);
+    await p.setViewportSize(size);
 
     // pick the recipe to share too, then Apply
     await p.selectOption('[data-share-row="recipes:recipes/power.toml"] select', 'share');

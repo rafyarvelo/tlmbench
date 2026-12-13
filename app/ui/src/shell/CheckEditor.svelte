@@ -435,8 +435,10 @@
   }
   .ckbody {
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 10px;
+    min-height: 0;
     max-height: 70vh;
     padding: 10px 14px;
     overflow: auto;

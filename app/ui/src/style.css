@@ -901,6 +901,13 @@ kbd {
   width: min(320px, calc(100vw - 32px));
 }
 
+/* a dialog whose body scrolls: a column, so the body takes what the header and buttons leave in a short window
+   (owner, rc.7: Share didn't scroll; Rules and checks and Derive spilled too) */
+.dlg:is(.recdlg, .sharedlg) {
+  display: flex;
+  flex-direction: column;
+}
+
 .dlg header {
   display: flex;
   align-items: baseline;

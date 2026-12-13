@@ -21,7 +21,7 @@ const OPENERS = [
 run(
   'dialogs',
   async ({ p, check, until }) => {
-    for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 640 }]) {
+    for (const vp of [{ width: 1440, height: 900 }, { width: 1024, height: 640 }, { width: 1024, height: 420 }]) {
       await p.setViewportSize(vp);
       for (const [name0, sel, openIt] of OPENERS) {
         const name = `${name0} (${vp.width}×${vp.height})`;

@@ -86,7 +86,10 @@
 {/if}
 
 <style>
+  /* a column: the body scrolls between the header and the buttons in a short window (owner, rc.7: it didn't scroll) */
   .sharedlg {
+    display: flex;
+    flex-direction: column;
     width: min(680px, calc(100vw - 32px));
   }
   .sbody {
