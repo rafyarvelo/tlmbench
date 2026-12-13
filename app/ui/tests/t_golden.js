@@ -148,6 +148,8 @@ run(
     files: { [DEFAULT_FILE]: {} },
     launchArgs: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--font-render-hinting=none'],
     viewport: { width: 1440, height: 900 },
+    // the panes at the width the images were stored at: the Measure panel would open beside them with both cursors
+    settings: { measureAuto: false },
     // the app's quads (a GPU's lines), unless the sensitivity check asks for one-pixel lines
     setup: () => (window.__tlmLines = localStorage.getItem('golden.lines') || 'quads'),
   },
