@@ -76,7 +76,10 @@ def check_external(url):
 
 def main():
     external = "--external" in sys.argv[1:]
-    files = subprocess.check_output(["git", "ls-files", "*.md"], cwd=ROOT, text=True).split("\n")
+    files = subprocess.check_output(
+        # the CI container runs as another user than owns the checkout: git refuses it unless told it's safe
+        ["git", "-c", "safe.directory=*", "ls-files", "*.md"], cwd=ROOT, text=True
+    ).split("\n")
     files = [ROOT / f for f in files if f and (ROOT / f).is_file()]
     cache, bad, total = {}, [], 0
 

@@ -6,56 +6,38 @@ This prompt is only a hand-off. **Where each step stands is the status table in 
 row holds rc.6's story); what is done is `docs/release/ledger.md`.** If this prompt and those disagree, they win, and you
 fix this prompt.
 
-Rewritten Dec 12 after the Opus run that finished the pre-v1 audits (security, coverage, cleanup, the UI findings asked).
-**Recommended model: Opus** for the next run (`t_browser`'s race, the width grip and focus trap, the apple-design audit)
-and any F from the owner's checkout, **Sonnet** for the simpler UI findings and routine runs of the checklist, with **Sonnet subagents** for routine work, one at a time (Dec 2: agents in parallel ran out the usage limit).
+Rewritten Dec 13 after the Opus run that built rc.8 (the owner's rc.7 pass, the Dec 11 findings, the four v1 additions)
+and tagged it. **Recommended model: Opus** for the perf fixes below (each needs a release-build measurement) and any F
+from the owner's rc.8 pass; **Sonnet** for small UI notes; **Sonnet subagents** for routine work, one at a time.
 
 ## Where things stand
 
-- **Dec 11–12 (Opus): the pre-v1 audits are done and pushed** (CI on `1c9219c`: see the RC row; if it isn't green,
-  that comes first). UI pass (`170aec9`), security delta (`05bac12`, `6290966`), cleanup (`fbeb64a`), coverage refresh
-  (`4234ab5`, 87.95%, `coverage.md`). The coverage pass **found a bug in rc.6 and rc.7: the import dialog refused
-  MATLAB v7.3 `.mat` files** (it read 136 bytes; the HDF5 signature is at 512), fixed in `7249a19` with its test.
-  rc.7 (`dd5659e`) is what the owner tests; everything since is for v1.0.0.
-- **Dec 12, the owner's macOS pass of rc.7, first part** (`553ab98`; sections 1-4 and 9.6, all P): their findings
-  are done on `main`: starter charts leave the time column out (`26a1eff`), long axis labels widen the shared left
-  gutter (`9c8b4dc`), 4.13 was the plan's wording (`4c650da`), Quiet interface stays off by default. The owner goes on
-  with sections 5-14 later: commit their results as theirs, as before.
-- **First, every run: the owner's rc.7 results.** The owner is filling in `docs/release/test-plan-macos.md` (sections
-  5-14 after the first part, `553ab98`). `git diff docs/release/test-plan-*.md`: commit their results as theirs, then
-  fix each F (cause first, a test that fails without the fix), ranked, before the list below. Notes (yes/no answers)
-  are decisions: record them.
-- **Small, with the next Rust build:** `tlmbench info` on a MAT file prints `Skipped  pilot (text), gain (1 values, not
-  600) (text)`: `cli/src/main.rs:977` appends "(text)" to the whole list (right for a CSV's text columns, wrong for
-  arrays that carry their own reason), and `arrays.rs` 53 and 81 say "1 values" (the app's dialog was fixed Dec 11).
-  A test each (`cli/tests`), CHANGELOG.
+- **rc.8** (see the RC row for the tag, CI and the gates): everything from the Dec 12 hand-off is done: `t_browser`'s
+  settings race (`f40c253`, reproduced first in `t_settingsrace`), the CLI's MAT skipped list, the six Dec 11 UI
+  findings, the apple-design audit, the link checker (`just linkcheck`), the four v1 additions (Stats pane, stat tiles,
+  check tiles with a snapshot in HTML exports, Open each with layout), test plan 15 in line with the app.
+- **The owner's rc.7 pass, 14.3 to 14.19** (`081dc05`), fixed with tests: alignment rule in Compare and in pairs opened
+  together before the rule (the default alignment is no longer kept as a time map); Share's Apply; Share and three more
+  dialogs scroll in a short window (owner: MAJOR); Import settings… on a `.mat` (the core reused the old settings'
+  pyramid: `1588781`; and a read format that fails never offers the descriptor form); Share… no longer offers a copy of
+  a subfolder's descriptor to a folder above; HDF5/MAT exports in seconds by default (owner's choice); requests built
+  (no cursor on a table row's click, no "where it reads" line in Values/Gauges, One pane each ▸ on a file, the
+  similar-file offer names the columns, "open a file first", Share in the Export menu, cache size refresh). Test plan
+  15.21-15.26 checks them on rc.8.
+- **Open from the rc.7 pass, not reproduced:** 14.18's second note: an export into `flights/` didn't show in Explorer
+  with the top folder open (expanded, no filter, Refresh didn't help), but did with `flights` opened directly. The
+  watcher is recursive and `list_tree` reads 8 levels; Explorer's "only open files" note would have said so. Ask the
+  owner to retest on rc.8 (15.24); `TLMBENCH_DEBUG_WATCH=1` prints the watcher's events.
+- **First, every run: the owner's rc.8 results** in `docs/release/test-plan-macos.md` (section 15 first, then the rest).
+  Commit them as theirs (`--author`), then fix each F (cause first, a test that fails without the fix). Notes are
+  decisions: record them. `tools/testplan.py` now keeps results that run over several paragraphs.
 - **Open, for the next run (in this order):**
-  1. **`t_browser` failed once on CI (48924702570; it passed on the next two pushes).** Diagnosis by reading, not yet
-     reproduced: a new window's startup saves (`saveSession` → `saveWindow` → `setSetting('windows')`, `app.ts`
-     ~2605-2623) write the window's whole shared settings as it loaded them, and its `settings-changed` subscription
-     (`followOtherWindows`, `main.ts:23`) isn't awaited. A setting changed in another window between this window's
-     `settings_get` and its subscription is missed, then overwritten by the startup save: both of the test's failed
-     checks. Likely fix: `followOtherWindows` awaits `listen`, then reads `settings_get` again and applies it, before
-     `app.ts` starts (and consider saving only the changed keys). **Write a test that fails without the fix first**
-     (the fake core can hold the subscription back); then fix. Opus.
-  2. **The owner's six UI findings (Dec 11, all as recommended; `ui-audits.md`, memory owner-decisions-dec11):**
-     disabled `input.sel`/`textarea.sel` at 0.6; the width grip by keyboard (Tab, ← →, as the height grips); focus held
-     in every open dialog, in one place; the channel editor's title in the unit in force; no selection accent in Save
-     image; the second file's Explorer row by the file rows' rule. A test each. Sonnet can do 1, 4, 5, 6; Opus 2 and 3.
-  3. **The apple-design audit of the rc.5–rc.6 additions** with motion and reduced motion (release plan, "UI audits
-     with the apple-design skill", the Dec 11 row), alongside 2. Opus.
-  4. **The v1 additions (owner, Dec 12; `release-plan.md`, "v1 additions, Dec 12")**: the Stats pane, stat tiles (one
-     statistic in a Values/Gauges tile), the check tile (settle its HTML export with the owner first), Open each with
-     layout. Opus for 1-3, Sonnet can do 4.
-  5. **Before v1 (R9 allows only Done or signed-off rows): six Partial ledger rows need the owner's decision**, each
-     with its measured figures: S4.2-17 (table at 60 fps), S5.4-12 (100 widgets in 2 ms), D-live-10 (live latency,
-     accepted "for now" Dec 6), D-cli-04 (convert at disk speed), D-perf-03 (checks' cost), D-cli-12 (PyPI wheels:
-     Done once published at the tag). Ask once, one question each, with a recommendation.
-  6. **Test plan section 15 (rc.8, `ff23504`) was written before items 2-4 were built**, from the release plan: as each
-     is built, make its items say what the app does (menu names, wording: 15.20's problem text, 15.16's 8-file
-     threshold are guesses), then `python3 tools/testplan.py` (keeps results). A link checker for CI (R9): a working
-     script was run Dec 12 (all links fine); add one as `ci/linkcheck.py` with a `just` recipe.
-  7. Then the UI suite and CI; **rc.8 is the owner's call** (tags stay the owner's), and an owner pass on it.
+  1. **The perf rows the owner wants fixed before v1 (Dec 12), each measured on the release build before Done:**
+     S4.2-17 (wide tables in WebKit), S5.4-12 (Gauges card update: 17 fps with 25 cards), D-live-10 (try again: view
+     requests on the frame, overlap the reduce and upload; rerun `gate3 app`), D-cli-04 with D-perf-03 (one-pass
+     reading for convert and check; cold checks). D-cli-12 is Done when R9 publishes the wheels (signed off).
+  2. The owner's rc.8 results as they come.
+  3. Then R8 (the owner syncs `docs/design.md` from `follow-ups.md`) and R9.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice: Dec 12, `hdf.rs`
   read as 1,025 lines). Measured with one build job it takes hours on this Mac; a full instrumented run of the tests
   alone is ~7 min once built. Timing tests can fail under it from load: three did (the writer counts records after the
@@ -108,7 +90,7 @@ and any F from the owner's checkout, **Sonnet** for the simpler UI findings and 
 
 The "Open, for the next run" list above, in its order. Also:
 
-- The owner's results on rc.7 as they come: commit them as theirs; fix Fs with tests that fail without the fix.
+- The owner's results on rc.8 as they come: commit them as theirs; fix Fs with tests that fail without the fix.
 - Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from `follow-ups.md`)
   and R9.
 - Still owed from rc.6 (no owner request since): One pane each on `wide/wide-58M.bin` timed on a release build; the
