@@ -201,8 +201,8 @@ impl Store {
         *self.expr_env.write().unwrap() = env;
     }
 
-    /// The same store, applying `profile` to every CSV file it opens (each profile has its own column cache and
-    /// pyramid; other formats ignore it).
+    /// The same store, applying `profile` to every CSV, HDF5 and MAT file it opens (each profile has its own column
+    /// cache and pyramid; other formats ignore it).
     #[cfg(feature = "native")]
     pub fn with_profile(mut self, profile: Option<ImportProfile>) -> Self {
         self.profile = profile.filter(|p| !p.is_default()).map(Arc::new);
@@ -302,7 +302,9 @@ impl Store {
 
     #[cfg(feature = "native")]
     fn wrap(&self, path: &Path, rec: Box<dyn Recording>) -> Result<Opened> {
-        let profile = self.profile.as_deref().filter(|_| rec.info().format == "CSV");
+        // the formats an import profile applies to: their pyramids are their settings' own (a MAT file reopened with
+        // other settings took the old settings' pyramid; owner, rc.7 14.17)
+        let profile = self.profile.as_deref().filter(|_| matches!(rec.info().format.as_str(), "CSV" | "HDF5" | "MAT"));
         let fingerprint = tlmbench_decode::cache::fingerprint_with(path, profile)?;
         self.wrap_keyed(rec, fingerprint)
     }

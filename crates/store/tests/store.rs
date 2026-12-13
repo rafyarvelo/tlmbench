@@ -573,3 +573,39 @@ fn xy_points_pair_by_time_reduce_on_a_grid_and_follow_the_zoom() {
     let m = opened.xy_points(&XyReq { max_points: 50, ..q.clone() });
     assert!(m.sampled && m.series[0].x.len() <= 60);
 }
+
+/// A MAT file opened again with other import settings (no time array, an assumed rate) is decoded with them: its
+/// cache entries are its settings' own, as a CSV's are (owner, rc.7 14.17: Import settings… on a .mat failed).
+#[test]
+fn a_mat_file_opened_with_other_import_settings_uses_them() {
+    use tlmbench_decode::profile::{ImportProfile, RateChoice, TimeChoice};
+    use tlmbench_export::{Format, Options, TimeFormat};
+    let data = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let csv = data.path().join("run.csv");
+    let mut text = String::from("time,volts\n");
+    for i in 0..600 {
+        text.push_str(&format!("{},{}\n", i as f64 / 10.0, i));
+    }
+    fs::write(&csv, text).unwrap();
+    let mat = data.path().join("run.mat");
+    {
+        let src = Store::new(Some(cache.path())).open(&csv, None).unwrap();
+        let mut o = Options::new(Format::Mat, vec![0], 0, usize::MAX);
+        o.raw = true;
+        o.time = TimeFormat::Seconds;
+        tlmbench_export::export(src.recording(), &o, &mat).unwrap();
+    }
+    let span = |profile: ImportProfile| {
+        let opened = Store::new(Some(cache.path())).with_profile(Some(profile)).open(&mat, None).unwrap();
+        // other settings are another pyramid: never the one built for the settings before
+        assert_eq!(opened.status(), Status::Missing, "a pyramid of its own");
+        opened.build(&mut |_, _| {}).unwrap();
+        let info = opened.recording().info().clone();
+        (info.t_last.unwrap() - info.t_first.unwrap(), info.channels.len())
+    };
+    let timed = ImportProfile { time: TimeChoice::Column { name: "time".into(), unit: Some("s".into()) }, ..Default::default() };
+    assert_eq!(span(timed).0, 59_900_000_000, "timed by its time array: 59.9 s");
+    let assumed = ImportProfile { time: TimeChoice::None, rate: RateChoice::Assume { hz: 100.0 }, ..Default::default() };
+    assert_eq!(span(assumed).0, 5_990_000_000, "no time, 100 Hz assumed: 5.99 s");
+}
