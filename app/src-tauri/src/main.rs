@@ -1486,8 +1486,10 @@ fn close_now(file: u32, files: &Files) {
     }
 }
 
-/// How often a live source's file is read again (new samples folded into its pyramid).
-const LIVE_REFRESH: Duration = Duration::from_millis(10);
+/// How often a live source's file is read again (new samples folded into its pyramid). A view sees samples only from
+/// then, so this is part of a sample's time to the screen (D-live-10: at 10 ms, p95 52 ms; at 3 ms, 42 ms, for about a
+/// tenth more of the app's CPU while 4 M samples/s stream in, Dec 13).
+const LIVE_REFRESH: Duration = Duration::from_millis(3);
 
 /// How a live source is connected.
 #[derive(Deserialize)]

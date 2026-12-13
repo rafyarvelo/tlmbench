@@ -463,17 +463,21 @@ function joinTail(old: Reply, tail: Reply, since: bigint, t0: bigint): Reply | n
 async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
   const f = state.file;
   if (!f || !stack.panes.length) return;
+  // following a live source, each frame asks for the view (followLive): once a frame, and a frame that finds one on its
+  // way leaves it (the next frame asks again) rather than queueing one more mid-frame. Other asks while following wait
+  // at least 16 ms after the last (the design's display rate, 30 to 60 Hz); frames in between re-project the last reply
+  const onFrame = live.on && live.following && liveDriving;
   if (state.inflight) {
-    state.pending = true;
+    if (!onFrame) state.pending = true;
     return;
   }
-  // following a live source, views are asked for at most every 16 ms (the design's display rate, 30 to 60 Hz); frames
-  // in between re-project the last reply
-  const wait = live.on && live.following ? LIVE_VIEW_EVERY_MS - (performance.now() - lastViewAt) : 0;
+  const wait = live.on && live.following && !onFrame ? LIVE_VIEW_EVERY_MS - (performance.now() - lastViewAt) : 0;
   if (wait > 0) {
     if (!viewTimer) viewTimer = window.setTimeout(() => ((viewTimer = 0), void requestView(precision)), wait);
     return;
   }
+  // this frame's ask covers one a timer was holding
+  if (viewTimer) viewTimer = (clearTimeout(viewTimer), 0);
   lastViewAt = performance.now();
   state.inflight = true;
   state.pending = false;
@@ -694,8 +698,11 @@ function setView(t0: bigint, t1: bigint, remember = false): void {
     state.history.push([state.t0, state.t1]);
     state.future = [];
   }
-  // the view stays inside the recording, as in the prototype: at most all of it, and a pan stops at either end
-  const [lo, hi] = [f.first, f.last + 1n];
+  // the view stays inside the recording, as in the prototype: at most all of it, and a pan stops at either end. Following
+  // live, it may end past the last poll's end (followLive moves it on by the time since): the core answers with every
+  // sample it holds by then, so the poll's period isn't part of a sample's time to the screen (D-live-10)
+  const ahead = live.on && live.following && liveDriving && t1 > f.last + 1n;
+  const [lo, hi] = [f.first, ahead ? t1 : f.last + 1n];
   let span = t1 - t0;
   const minSpan = 1000n; // 1 µs
   const maxSpan = hi - lo;
@@ -2536,13 +2543,18 @@ async function pollCards(): Promise<void> {
 setInterval(() => void pollCards(), 500);
 
 /** Each frame while following: the view's end at now (the last recorded time, moved on by the time since it was
- * asked, at most 0.15 s), over the window. */
+ * asked, at most 0.15 s, and a lead), over the window. */
+// the core answers a view with the samples up to its end, and the last poll's end is already a few ms old when it is
+// read: the view ends this much later still, so no sample the core holds is left out (D-live-10: samples drawn were
+// 30 ms old at the median with the end at the poll's, where a frame and the round trip are about 20). A strip this
+// wide stays empty at the right edge (25 ms of a 10 s window is 3 px in 1,000)
+const LIVE_LEAD_MS = 25;
 function followLive(now: number): void {
   liveRaf = 0;
   const f = state.file;
   if (!live.on || !live.following || !f) return;
   if (live.health?.ended || live.health?.paused) return followTo(f.last + 1n);
-  const ahead = BigInt(Math.round(Math.min(150, Math.max(0, now - livePolledAt)) * 1e6));
+  const ahead = BigInt(Math.round((Math.min(150, Math.max(0, now - livePolledAt)) + LIVE_LEAD_MS) * 1e6));
   followTo(f.last + 1n + ahead);
   liveRaf = requestAnimationFrame(followLive);
 }

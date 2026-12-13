@@ -1035,7 +1035,7 @@
         const traces = e.channels
           .filter((ch) => ch < r.chans.length)
           .map((ch) => ({ channel: ch, coarse, fromPyramid: true, reduceUs: 5, ...tail(e, gaps(r, e, reduce(r, ch, e, r.done || 0))) }));
-        fake.views.push({ id: e.id, channels: e.channels.length, since: e.since ?? null, t0: e.t0, t1: e.t1, widthPx: e.widthPx, points: traces.reduce((a, t) => a + t.t.length, 0) });
+        fake.views.push({ id: e.id, channels: e.channels.length, since: e.since ?? null, t0: e.t0, t1: e.t1, widthPx: e.widthPx, points: traces.reduce((a, t) => a + t.t.length, 0), at: performance.now(), polledEnd: fake.polledEnd ?? null });
         if (fake.views.length > 400) fake.views.shift();
         return [e.id, encode(generation, e, builtUntil, traces)];
       });
@@ -1682,9 +1682,12 @@
       const lv = cmd === 'live_state' ? { at: performance.now(), done: 0 } : null;
       if (lv) (fake.livePolls ??= []).push(lv);
       // `fake.slow[cmd]`: that command takes this many ms (the busy line and the tab placeholder)
-      await new Promise((ok) => setTimeout(ok, fake.slow?.[cmd] ?? 1));
+      // `fake.slowIf(cmd, args)`: ms for one call in particular (t_tableband: one table's rows come late)
+      await new Promise((ok) => setTimeout(ok, fake.slowIf?.(cmd, args ?? {}) || fake.slow?.[cmd] || 1));
       const out = f(args ?? {});
       if (lv) lv.done = performance.now();
+      // the end the last poll told the page (t_livetail: a view following live may end past it)
+      if (lv && out?.range) fake.polledEnd = out.range[1];
       return out;
     },
     transformCallback(cb, once = false) {

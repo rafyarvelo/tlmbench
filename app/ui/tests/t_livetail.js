@@ -25,6 +25,21 @@ run('livetail', async ({ p, check, until, fake, wait }) => {
   const joins = await p.evaluate(() => window.__tlmApp.liveTail().filter((x) => x.pane === 0));
   check('...and each one joins what the pane holds', joins.length >= 5 && joins.every((x) => x.joined), joins.slice(-5));
 
+  // D-live-10: the view asked for while following ends past the end the last poll saw (moved on by the time since), so
+  // the core answers with every sample it holds and the poll's period isn't part of the time to the screen; and it is
+  // asked on each frame, about once a frame, not on a timer of its own. Judged against the page's frames over the same
+  // time (the suite's load stretches them). Some, not all: the fake notes the newest poll's end as it replies, before
+  // the page has read it, so a view asked in between ends before it; with the end held at the last poll's, none did
+  const k0 = await fake(() => window.__tlmFake.views.length);
+  const frames = await p.evaluate(() => new Promise((ok) => { const ts = []; const f = (t) => (ts.push(t), ts.length < 40 ? requestAnimationFrame(f) : ok(ts)); requestAnimationFrame(f); }));
+  const asked = (await fake((k) => window.__tlmFake.views.slice(k), k0)).filter((v) => v.id === 0 && v.since != null);
+  const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  const fms = median(frames.slice(1).map((t, i) => t - frames[i]));
+  const gap = median(asked.slice(1).map((v, i) => v.at - asked[i].at));
+  const past = asked.filter((v) => v.polledEnd != null && BigInt(v.t1) > BigInt(v.polledEnd) + 1n).length;
+  check('following, the view asked for ends past the last poll\'s end', asked.length >= 5 && past >= 3, { asked: asked.length, past });
+  check('...and is asked for about once a frame', asked.length >= 5 && gap >= 0.6 * fms && gap <= 2.5 * fms, { gapMs: gap && Math.round(gap), frameMs: Math.round(fms), asked: asked.length });
+
   // what each pane holds is the whole view of the same data, from the view's first bucket up to the newest one it holds;
   // read when every pane holds a reply (a pane holds nothing while a whole view it asked for is on its way: CI
   // 46494403634 read in that gap on a loaded runner and found nothing to compare)
