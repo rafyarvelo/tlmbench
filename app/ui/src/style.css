@@ -220,6 +220,12 @@ input.sel {
   color: var(--fg);
 }
 
+/* a field you can't type in looks it, everywhere (a disabled select gets the browser's own dimming; audit, Dec 11) */
+input.sel:disabled,
+textarea.sel:disabled {
+  opacity: 0.6;
+}
+
 .btn:hover,
 .ibtn:hover {
   border-color: var(--accent-line);

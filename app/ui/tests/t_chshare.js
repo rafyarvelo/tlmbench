@@ -41,6 +41,7 @@ run(
     await p.click('#stack [data-tile="0"]');
     await until(() => document.querySelector('#chEditor [data-tab="limits"]')?.getAttribute('aria-selected') === 'true');
     check("the Limits tab shows the folder's, says so and offers yours", (await p.inputValue('#chEditor [data-lim="ah"]')) === '7600' && (await p.isDisabled('#chEditor [data-lim="ah"]')) && !!(await p.$('#chEditor [data-chsrc="folder"] [data-usemine]')));
+    check('a field from the folder looks disabled, dimmed (audit, Dec 11)', (await p.$eval('#chEditor [data-lim="ah"]', (e) => getComputedStyle(e).opacity)) === '0.6', await p.$eval('#chEditor [data-lim="ah"]', (e) => getComputedStyle(e).opacity));
     await p.click('#chEditor [data-tab="display"]');
     check("unit and decimals are the folder's too", (await p.inputValue('#chEditor [data-d="unit"]')) === 'krpm' && (await p.inputValue('#chEditor [data-d="dec"]')) === '1' && (await p.isDisabled('#chEditor [data-d="unit"]')));
     check('the two notes under the looks are two sentences, with a space (audit, Dec 11)', /set them\. Saved in settings/.test(await p.$eval('#chEditor [data-chsrc="shared"]', (e) => e.parentElement.textContent)), await p.$eval('#chEditor [data-chsrc="shared"]', (e) => e.parentElement.textContent));
@@ -53,7 +54,7 @@ run(
     await p.click('#chEditor [data-tab="limits"]');
     await p.click('#chEditor [data-usemine]');
     check('Use mine instead remembers the channel for this folder', await until(async () => true) && JSON.stringify((await settingsLS()).chMine?.[DIR]) === '["rpm"]', (await settingsLS()).chMine);
-    check('...your limits show, editable', await until(() => !document.querySelector('#chEditor [data-lim="ah"]').disabled) && (await p.inputValue('#chEditor [data-lim="wh"]')) === '100' && (await p.inputValue('#chEditor [data-lim="ah"]')) === '' && !!(await p.$('#chEditor [data-chsrc="mine"] [data-usefolder]')));
+    check('...your limits show, editable and not dimmed', await until(() => !document.querySelector('#chEditor [data-lim="ah"]').disabled && getComputedStyle(document.querySelector('#chEditor [data-lim="ah"]')).opacity === '1') && (await p.inputValue('#chEditor [data-lim="wh"]')) === '100' && (await p.inputValue('#chEditor [data-lim="ah"]')) === '' && !!(await p.$('#chEditor [data-chsrc="mine"] [data-usefolder]')));
     check('...and expressions get yours', await until(() => !window.__tlmFake.exprEnv.limits.some((l) => l.channel === 'rpm' && l.hi === 7600)), (await env()).limits);
     await p.click('#chEditor [data-usefolder]');
     check("Use the folder's brings its limits back", await until(() => document.querySelector('#chEditor [data-lim="ah"]')?.value === '7600') && !(await settingsLS()).chMine?.[DIR]);
