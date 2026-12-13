@@ -485,6 +485,7 @@ impl Channels for FixedWidth {
     }
 
     /// Reads the records' pages with positioned reads on several threads (faults on one map would come one by one).
+    /// A stretch already in memory is skipped: copying it again costs more than it saves (D-perf-03).
     fn prefetch(&self, ranges: &[std::ops::Range<usize>]) {
         if !matches!(self.bytes, Bytes::Mapped(_)) {
             return;
@@ -493,7 +494,8 @@ impl Channels for FixedWidth {
         let stride = self.desc.record_size as usize;
         ranges.par_iter().for_each_init(Vec::new, |buf, r| {
             let (a, b) = (r.start.min(self.records), r.end.min(self.records));
-            if a < b {
+            let at = |i: usize| self.header_len + i * stride;
+            if a < b && crate::bytes::resident_share(&self.bytes[at(a)..at(b)]).is_none_or(|s| s < 0.9) {
                 buf.resize((b - a) * stride, 0);
                 let _ = read_exact_at(&f, buf, (self.header_len + a * stride) as u64);
             }

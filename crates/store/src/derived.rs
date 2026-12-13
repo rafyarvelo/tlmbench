@@ -74,6 +74,8 @@ pub struct RecEnv<'a> {
     limits: HashMap<(String, bool), (Option<f64>, Option<f64>)>,
     /// Channels of other files in the tab, by the name the tab gives them (`Close·2`).
     foreign: HashMap<&'a str, &'a Foreign>,
+    /// The samples last fetched into memory ahead of a read (see [`RecEnv::fetch`]).
+    fetched: std::sync::Mutex<Range<usize>>,
 }
 
 /// A channel of another file of a tab, read through the file's time map onto this recording's timeline.
@@ -98,7 +100,15 @@ impl<'a> RecEnv<'a> {
             .iter()
             .flat_map(|c| c.labels.iter().enumerate().map(|(k, l)| ((c.name.clone(), l.clone()), k as f64)))
             .collect();
-        Self { rec, idx, t_first: info.t_first.unwrap_or(0), labels, limits: HashMap::new(), foreign: HashMap::new() }
+        Self {
+            rec,
+            idx,
+            t_first: info.t_first.unwrap_or(0),
+            labels,
+            limits: HashMap::new(),
+            foreign: HashMap::new(),
+            fetched: Default::default(),
+        }
     }
 
     /// Channels of the tab's other files, to be named in expressions. Each is held at its last sample (or
@@ -120,6 +130,23 @@ impl<'a> RecEnv<'a> {
                 Grid::Stamps(t.iter().map(|&t| (t - self.t_first) as f64 / 1e9).collect::<Vec<_>>().into())
             }
         }
+    }
+
+    /// Brings samples `a..b` into memory with the decoder's parallel reads before a channel of them is read: a cold
+    /// file's pages would otherwise fault in one by one (D-perf-03). Each stretch is fetched once for all channels.
+    fn fetch(&self, a: usize, b: usize) {
+        const MIN: usize = 1 << 16;
+        if b - a < MIN {
+            return;
+        }
+        let mut done = self.fetched.lock().unwrap();
+        if done.start <= a && b <= done.end {
+            return;
+        }
+        let step = (b - a).div_ceil(16).max(MIN);
+        let parts: Vec<Range<usize>> = (a..b).step_by(step).map(|x| x..(x + step).min(b)).collect();
+        self.rec.prefetch(&parts);
+        *done = a..b;
     }
 
     fn read_foreign(&self, f: &Foreign, a: usize, b: usize) -> Series {
@@ -166,6 +193,7 @@ impl Env for RecEnv<'_> {
             return Some(self.read_foreign(f, a, b));
         }
         let c = *self.idx.get(name)?;
+        self.fetch(a, b);
         let (scale, offset) = self.rec.scale_offset(c);
         let v = self.rec.read(c, a, b).to_f64(scale, offset);
         Some(Series::new(v, self.own_grid(a, b)))
