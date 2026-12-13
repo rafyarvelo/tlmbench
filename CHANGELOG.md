@@ -2,7 +2,9 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0-rc.8
+
+**New**
 
 - A Stats pane view: Count, Min, Max, Mean, Std and Missing for each of a pane's channels, exact, over the whole file,
   the view or A–B; a min or max says where and a click puts cursor A there; in HTML exports.
@@ -10,29 +12,39 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   the whole file, the view or A–B; the value at A or B; the A–B change), kept with the layout.
 - Check tiles in a Gauges pane: one check's verdict, key number and violations; a click goes to the first violation; an
   HTML export shows each as it was when exported.
-- Disabled fields look disabled everywhere; the width grip between panes takes Tab and ← →; focus stays inside an open
-  dialog; the channel editor's title gives the unit in force; Save image leaves the selection out and says Saving…; a
-  second file's row in Explorer keeps its name readable; with reduced motion the table still marks the column it went to.
 - Open each with layout: right-click several selected files in Explorer › Open each with layout ▸ a layout opens one tab per
   file, each laid out with it (more than 8 files ask first).
-- `tlmbench info` on an HDF5 or MAT file gives each left-out array its own reason once ("gain (1 value, not 600)",
-  "pilot (text)"); it added "(text)" after the whole list and said "1 values".
-- A window that opened while another changed a setting could miss the change and then undo it (seen once in the browser
-  test on CI): a window now follows the others before it starts, and saves only the settings it changed.
-- Derive's name follows Start from until you type one: Custom expression names it "<channel> derived" (it kept the
-  last template's name, often "<channel> delta"), and a name you typed stays when the template changes (owner, rc.7).
+
+**Changed**
+
 - Starter charts leave out the time column (a channel too since rc.6), which charted time against time.
 - A value axis with long labels (0.0000152, -10.000) widens the left margin for every pane, so the labels no longer
   run past the pane's edge and through the selected pane's bar.
-- A MATLAB v7.3 `.mat` file (and an HDF5 file with a user block) opens again: the import dialog looked for its HDF5
-  signature too early in the file and said it was "not an HDF5 or MAT file" (since rc.6; found by the coverage pass).
+- Derive's name follows Start from until you type one: Custom expression names it "<channel> derived" (it kept the
+  last template's name, often "<channel> delta"), and a name you typed stays when the template changes.
+- Disabled fields look disabled everywhere; the width grip between panes takes Tab and ← →; focus stays inside an open
+  dialog; the channel editor's title gives the unit in force; Save image leaves the selection out and says Saving…; a
+  second file's row in Explorer keeps its name readable; with reduced motion the table still marks the column it went to.
 - The import dialog speaks of arrays for HDF5 and MAT files (not columns and a header), says "1 value", dims every field
-  of a left-out array, and Derive's import-profile option names the arrays (UI audit).
+  of a left-out array, and Derive's import-profile option names the arrays.
 - A folder's colours in `channels.toml` and `categories.toml` must be `#rrggbb` or a palette slot 1 to 8; a file with any
   other colour is reported as a problem and left out (security review).
+
+**Fixed**
+
+- A MATLAB v7.3 `.mat` file (and an HDF5 file with a user block) opens again: the import dialog looked for its HDF5
+  signature too early in the file and said it was "not an HDF5 or MAT file" (since rc.6).
+- A window that opened while another changed a setting could miss the change and then undo it: a window now follows
+  the others before it starts, and saves only the settings it changed.
+- `tlmbench info` on an HDF5 or MAT file gives each left-out array its own reason once ("gain (1 value, not 600)",
+  "pilot (text)"); it added "(text)" after the whole list and said "1 values".
+
+**Under the hood**
+
 - Dependencies updated for security advisories, among them the WebAssembly runtime for plugins (wasmtime 50.0.4).
 - The licence notices and the software bill of materials list the IBM Plex fonts (SIL OFL 1.1) and the Svelte
   runtime bundled into the interface, and every build carries the fonts' licence next to them.
+- CI checks every link in the documentation.
 
 ## 1.0.0-rc.7
 
