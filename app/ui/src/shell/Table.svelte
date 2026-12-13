@@ -700,10 +700,6 @@
     if (near[0]) scrollToRow(Math.max(0, Math.min(count - 1, near[0].index - start)));
   }
 
-  function click(e: MouseEvent, r: number) {
-    const x = row(r);
-    if (x) actions.placeCursor(e.shiftKey ? 'B' : 'A', x.t);
-  }
   function dblclick(r: number) {
     const x = row(r);
     if (x) actions.centreOn(x.t);
@@ -1040,7 +1036,6 @@
               data-row={r}
               data-t={x ? String(x.t) : undefined}
               data-wait={x ? undefined : ''}
-              onclick={(e) => click(e, r)}
               ondblclick={() => dblclick(r)}
               onpointerenter={() => x && actions.hoverAt(x.t)}
               oncontextmenu={(e) => {
@@ -1048,7 +1043,6 @@
                 e.preventDefault();
                 rowMenu = { at: { x: e.clientX, y: e.clientY }, t: x.t };
               }}
-              onkeydown={(e) => e.key === 'Enter' && click(e as unknown as MouseEvent, r)}
             >
               {#each drawn as { h, col }, c (col.id)}
                 {@const v = col.ch != null ? x?.v(col.ch) : undefined}

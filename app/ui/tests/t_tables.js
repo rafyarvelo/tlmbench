@@ -1,5 +1,6 @@
 // Table panes: the view menu's Table and Chart and table; rows read a window at a time as the table scrolls, the
-// view moving them; a row click placing cursor A (Shift: B), double-click centring the view, Go to A; column widths
+// view moving them; A and B keys over a row placing the cursors (a click places nothing: owner, rc.7 14.13), double-click
+// centring the view, Go to A; column widths
 // and the table's height under a chart saved with the layout.
 import { run } from './lib.js';
 
@@ -18,7 +19,7 @@ run('tables', async ({ p, check, text, until, settingsLS, wait, fake }) => {
 
   await viewMenu(0);
   const items = await p.$$eval('.viewmenu [data-vm]', (b) => b.map((x) => x.dataset.vm));
-  check('the view menu', items.join() === 'chart,table,both,cv,values,gauges,xy,spectrum,checks', items);
+  check('the view menu', items.join() === 'chart,table,both,cv,values,gauges,xy,stats,spectrum,checks', items);
   await p.click('.viewmenu [data-vm="table"]');
   check('pane 1 is a table, no plot', (await app('modes'))[0] === 'table' && !!(await p.$(T)) && !(await p.$('#stack [data-pane="0"] .plot')));
   const chans = (await app('panes'))[0];
@@ -41,12 +42,17 @@ run('tables', async ({ p, check, text, until, settingsLS, wait, fake }) => {
   const row = await p.$$eval(`${T} [data-row]`, (rs) => Number(rs.find((r) => r.querySelector('span').textContent === '100,000').dataset.row));
   check('its value matches the channel', (await cell(row, 3)) !== '' && (await cell(row, 3)) !== '—', await cell(row, 3));
 
-  // a click places cursor A, Shift-click B
+  // a click places nothing (owner, rc.7 14.13: no other pane does it); A and B over a row place the cursors there
   await p.click(`${T} [data-row="${row}"]`);
-  check('click places A on the row', (await app('cursors')).A === timeOf(100000), await app('cursors'));
+  await p.click(`${T} [data-row="${row + 1}"]`, { modifiers: ['Shift'] });
+  check('a click or Shift-click on a row places no cursor', (await app('cursors')).A == null && (await app('cursors')).B == null, await app('cursors'));
+  await p.hover(`${T} [data-row="${row}"]`);
+  await p.keyboard.press('a');
+  check('A over a row places cursor A there', await until((t) => window.__tlmApp.cursors().A === t, timeOf(100000)), await app('cursors'));
   check('and marks it', await until((r) => document.querySelector(`[data-table] [data-row="${r}"]`)?.classList.contains('ca'), row));
-  await p.click(`${T} [data-row="${row + 5}"]`, { modifiers: ['Shift'] });
-  check('Shift-click places B', (await app('cursors')).B === timeOf(100005), await app('cursors'));
+  await p.hover(`${T} [data-row="${row + 5}"]`);
+  await p.keyboard.press('b');
+  check('B over a row places cursor B there', await until((t) => window.__tlmApp.cursors().B === t, timeOf(100005)), await app('cursors'));
 
   // double-click centres the view on the row (zoomed in: a view of the whole file can't move); the table follows the view
   const whole = await app('view');
@@ -81,10 +87,12 @@ run('tables', async ({ p, check, text, until, settingsLS, wait, fake }) => {
   };
   check('the rows are the samples in [t0, t1)', await until(rowsMatch), [await rowsInView(), await app('view')]);
 
-  // Go to A brings A's row into sight
+  // Go to A brings A's row into sight (A placed in the view's last quarter, the table scrolled to its top)
+  await p.evaluate(() => { const v = window.__tlmApp.view(); window.__tlmApp.setCursor('A', String(BigInt(v.t1) - (BigInt(v.t1) - BigInt(v.t0)) / 4n)); });
   await p.$eval(`${T} .tscroll`, (e) => (e.scrollTop = 0));
+  check('A is off the rows in sight', await until(() => !document.querySelector('[data-table] .trw.ca')));
   await p.click(`${T} [data-go="A"]`);
-  check('Go to A', await until((t) => !!document.querySelector('[data-table] .trw.ca'), null), await app('cursors'));
+  check('Go to A', await until((t) => !!document.querySelector('[data-table] .trw.ca'), null), [await app('cursors'), await app('view')]);
 
   // a column's width is saved with the layout
   const h = await p.$eval(`${T} .tth[data-col="t"] .trsz`, (e) => { const b = e.getBoundingClientRect(); return { x: b.x + 3, y: b.y + b.height / 2 }; });

@@ -6890,8 +6890,9 @@ window.addEventListener('keydown', (e) => {
   // the letter keys below are for the charts: typing in a field (a layout's name) keeps them (owner, Dec 3: an "a" in
   // a name placed cursor A)
   if (inField) return;
-  // A and B over a table row place the cursors at that row's time
-  const row = (k === 'a' || k === 'b') && state.file ? document.querySelector<HTMLElement>('[data-row][data-t]:hover') : null;
+  // A and B over a table row (or on the row with focus) place the cursors at that row's time; a click places nothing
+  // (owner, rc.7 14.13)
+  const row = (k === 'a' || k === 'b') && state.file ? (document.querySelector<HTMLElement>('[data-row][data-t]:hover') ?? document.querySelector<HTMLElement>('[data-row][data-t]:focus')) : null;
   if (row) return placeCursor(k === 'a' ? 'A' : 'B', BigInt(row.dataset.t!));
   // A and B over a plot place the cursors there; elsewhere B is Box zoom
   const hit = lastPointer && paneAt(lastPointer);

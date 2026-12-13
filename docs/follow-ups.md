@@ -462,4 +462,7 @@ deleted at the release tag (R8).
   name; an HTML export carries each tile's result as a snapshot taken at export (owner, Dec 12: no checks run in the page).
 - **Dec 12, the Dec 11 UI findings as built.** Focus is held in every dialog that has a scrim (now `aria-modal`), by one
   window-level trap; the width grip is a slider (Tab, ← → 10 px a step); the rest as the audit says.
+- **Dec 12, rc.7 test notes as built.** A click on a table row no longer places cursor A (Shift: B): A and B over a row,
+  or on the focused row, and the row's right-click menu do it (owner, rc.7 14.13; design §Tables "Link to charts" says
+  a click places A). Compare follows a pair's time map or the folder's alignment rule before lining runs up at their starts.
 

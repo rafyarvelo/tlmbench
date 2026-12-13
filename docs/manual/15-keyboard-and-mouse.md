@@ -44,7 +44,7 @@ These work when a file is open and no text field has the focus.
 | `B` | **Box zoom** mode |
 | `P` | **Pan** mode |
 | `C` | **Cursors** mode |
-| `A`, `B` | While the pointer is over a chart or a table row: place cursor A or B at the pointer's time (`B` is **Box zoom** anywhere else) |
+| `A`, `B` | While the pointer is over a chart or a table row (or a table row has focus): place cursor A or B at that time (`B` is **Box zoom** anywhere else) |
 | `E` | **Event markers**, on or off |
 | `L` | **Lock the time view** (**Lock the view**), on or off |
 | `T` | **Switch theme** |
