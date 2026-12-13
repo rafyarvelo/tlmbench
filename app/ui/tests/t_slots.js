@@ -33,6 +33,15 @@ run(
     check('the Open list names both files', (await p.$$eval('#openFiles .ofile .ofnm', (e) => e.map((x) => x.textContent))).join() === 'flight.tlm,gps.tlm' && /Open · 2/.test(await p.$eval('.exoh', (e) => e.textContent)), await p.$$eval('#openFiles .ofile .ofnm', (e) => e.map((x) => x.textContent)));
     check('slot 1 is the primary', (await text('#explorer .row.slot[data-slot="1"] [data-primary]')) === 'primary');
     check('files logged on one clock: Same clock', /same clock/.test(await text('#explorer .row.slot[data-slot="2"] [data-asum]')));
+    // the row on hover: the method word gives way first, on one line, as file rows do (audit, Dec 11: "g…" with "time
+    // channel" and "Make primary" on two lines each)
+    await p.hover('#explorer .row.slot[data-slot="2"]');
+    const row = await p.$eval('#explorer .row.slot[data-slot="2"]', (r) => {
+      const h = (s) => r.querySelector(s)?.getBoundingClientRect().height ?? 0;
+      const lh = parseFloat(getComputedStyle(r.querySelector('[data-asum]')).fontSize) * 1.6;
+      return { nm: r.querySelector('.nm').getBoundingClientRect().width, em: parseFloat(getComputedStyle(r.querySelector('.nm')).fontSize), asum: h('[data-asum]'), mp: h('[data-makeprimary]'), lh };
+    });
+    check('the hovered row keeps the name readable and every word on one line', row.nm >= 3 * row.em - 1 && row.asum <= row.lh && row.mp <= row.lh + 8, row);
     check('slot 2 channels sit under it', (await p.$$eval('#explorer .row.chan .nm', (r) => r.map((x) => x.textContent))).slice(-3).join() === 'lat,lon,accel_x');
     check('still one tab', (await p.$$('#wsTabs .wstab')).length === 1);
 

@@ -1141,8 +1141,21 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .row.file .nm {
+  .row.file .nm,
+  .row.slot .nm {
     min-width: 3em;
+  }
+  /* a second file's row in a tab of several: the same rule, and its actions on one line (audit, Dec 11) */
+  .row.slot .meta {
+    min-width: 0;
+    flex-shrink: 100;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .slotact {
+    flex: none;
+    white-space: nowrap;
   }
   .unit {
     margin-left: auto;
