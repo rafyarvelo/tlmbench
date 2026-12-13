@@ -52,6 +52,14 @@ run(
     await p.dblclick(`#explorer .row.file[data-path="${A}"]`);
     await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'flight.tlm');
 
+    // the Export menu offers it too (owner, Dec 13: Share… was hard to find)
+    await p.click('#b-export');
+    check('the Export menu has Share with this folder…', await until(() => !!document.querySelector('.exportmenu [data-xm="share"]:not([disabled])')));
+    await p.click('.exportmenu [data-xm="share"]');
+    check('...which opens Share', await until(() => !!document.querySelector('#shareDlg')));
+    await p.keyboard.press('Escape');
+    await until(() => !document.querySelector('#shareDlg'));
+
     // Share… from the folder menu
     await openShare();
     check('Share… opens the dialog', true);

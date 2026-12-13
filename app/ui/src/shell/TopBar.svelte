@@ -515,6 +515,13 @@
               { label: 'Export data…', tip: 'CSV, Parquet, HDF5, MAT or Arrow, for other tools', data: { xm: 'data' }, run: actions.exportOpen },
             ]),
         { label: 'Save the view as an image…', tip: 'PNG or SVG of the panes', data: { xm: 'image' }, disabled: !stack.panes.length, run: actions.imageOpen },
+        // Share… is Explorer's too; here as well, where people look for it (owner, Dec 13: it was hard to find)
+        ...(ui.browserOnly
+          ? []
+          : [
+              { sep: true } as const,
+              { label: 'Share with this folder…', tip: ui.folder ? "Write your recipes, rules, layouts and the rest to the folder's .tlmbench/" : 'Open a folder first: Share writes into it', data: { xm: 'share' }, disabled: !ui.folder, run: actions.shareOpen },
+            ]),
       ]}
     />
   {/if}

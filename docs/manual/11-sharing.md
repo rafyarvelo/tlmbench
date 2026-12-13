@@ -30,7 +30,7 @@ The `examples/recordings/.tlmbench/` folder in the repository shows each kind of
 
 ## Share…
 
-Open the folder in Explorer, then choose **Share…**: in the Explorer's folder menu, or in **Settings** under **Shared configuration**. It is greyed until a folder is open.
+Open the folder in Explorer, then choose **Share…**: in the Explorer's folder menu, as **Share with this folder…** in the toolbar's **Export** menu, or in **Settings** under **Shared configuration**. It is greyed until a folder is open.
 
 The dialog lists everything you have, grouped by kind: **Layouts**, **Events you added**, **Rules & check sets**, **Event categories**, **Recipes**, **Import profiles**, **Decoders**, **Widgets**, **Icons**, **Time maps (alignment)**, **Alignment of new files** and **Channel units, limits and looks**. Each row says how it stands against the folder:
 
