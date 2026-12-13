@@ -5,7 +5,7 @@ roadmap's steps 4.1 to 5.10 (`S<step>-NN`), each Accepted or Modified design dec
 text) that no roadmap row covers (`D-<section>-NN`), each accepted difference (`A-NN`), and what only a real window
 shows (`X-win-NN`). IDs are stable: later steps cite them and never renumber. `ci/ledger_check.py` checks this file.
 
-Counts: **Done** 381 · **Partial** 6 · **Missing** 10 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (418 rows).
+Counts: **Done** 387 · **Partial** 6 · **Missing** 4 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (418 rows).
 
 How to read the evidence. A row added or moved after R1 says the date its evidence was run. Otherwise a test named here was run in the review and passed on Nov 11, 2026 (macOS, M1): the Rust
 tests with `cargo nextest run --workspace --no-fail-fast` (269 passed, 1 skipped), the app's UI tests one at a time
@@ -363,12 +363,12 @@ where each step stands, and nothing else records either.
 | D-ui-80 | owner, Dec 3 | Open together asks about CSV headers it hasn't seen, and lays out at most eight channels; each file of a several-file tab groups its channels by category; derived channels in such a tab come back on reopening. | Done | `t_togetherimport`, `t_together`, `t_slotcats`, `t_groupreopen` (Dec 6, rc.6) | |
 | D-ui-81 | owner, rc.5 Windows 11.2 | Windows and Linux: File › Exit (Ctrl+Q) quits with every window kept for the next run. | Owner pass | menu built in `app/src-tauri/src/menu.rs` | Test plan 14.20 on Windows and Linux |
 | D-ui-82 | R7 licences (Dec 6) | Help › Third-party licences opens the notices installed with the app; the Python wheels and sdist carry the licences. | Done | `t_osopen`, `python3 tools/third_party.py --check` (Dec 6, rc.6) | |
-| D-ui-83 | owner, Dec 11 UI audit 1 | Disabled text fields look disabled app-wide (`input.sel`, `textarea.sel` at 0.6), as a disabled select does. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
-| D-ui-84 | owner, Dec 11 UI audit 2 | The width grip between panes in a row takes Tab and steps with ← →, as the height grips do. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
-| D-ui-85 | owner, Dec 11 UI audit 3 | Focus stays inside an open dialog (Tab and Shift+Tab wrap), app-wide, in one place. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
-| D-ui-86 | owner, Dec 11 UI audit 4 | The channel editor's title shows the unit in force (the folder's or yours), not the recorded one. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
-| D-ui-87 | owner, Dec 11 UI audit 5 | Save image leaves out the selected pane's accent. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
-| D-ui-88 | owner, Dec 11 UI audit 6 | A second file's Explorer row keeps its name on one line, the method word giving way first, as file rows do. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
+| D-ui-83 | owner, Dec 11 UI audit 1 | Disabled text fields look disabled app-wide (`input.sel`, `textarea.sel` at 0.6), as a disabled select does. | Done | `t_chshare` (the folder's limit field at 0.6, yours at 1; Dec 12) | |
+| D-ui-84 | owner, Dec 11 UI audit 2 | The width grip between panes in a row takes Tab and steps with ← →, as the height grips do. | Done | `t_widths` (Tab, ← → a 10 px step, the third pane keeps its width, aria-valuenow; Dec 12) | |
+| D-ui-85 | owner, Dec 11 UI audit 3 | Focus stays inside an open dialog (Tab and Shift+Tab wrap), app-wide, in one place. | Done | `t_dialogs` (Tab and Shift+Tab round eight dialogs stay inside; `focustrap.ts` for every `aria-modal` dialog; Dec 12) | |
+| D-ui-86 | owner, Dec 11 UI audit 4 | The channel editor's title shows the unit in force (the folder's or yours), not the recorded one. | Done | `t_chshare` (krpm from the folder), `t_display` (your unit; Dec 12) | |
+| D-ui-87 | owner, Dec 11 UI audit 5 | Save image leaves out the selected pane's accent. | Done | `t_image` (no accent pixels at the selected pane's edge in the PNG; the screen keeps it; Dec 12) | |
+| D-ui-88 | owner, Dec 11 UI audit 6 | A second file's Explorer row keeps its name on one line, the method word giving way first, as file rows do. | Done | `t_slots` (the hovered row: name at least 3em, words on one line; Dec 12) | |
 | D-ui-89 | owner, Dec 12 (v1 additions 1) | A Stats pane view: the pane's channels with count, min, max, mean, std and missing over the whole file, the view or A–B (kept with the layout), exact, in HTML exports. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
 | D-ui-90 | owner, Dec 12 (v1 additions 2) | Stat tiles: a Values or Gauges tile shows one statistic (min, max, mean, std, count, missing, at A, at B, A–B change) over the whole file, the view or A–B; min and max say where. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |
 | D-ui-91 | owner, Dec 12 (v1 additions 3) | A check tile in a Gauges pane: one check's name, verdict, key number and violations; a click goes to the first violation. | Missing | | release-plan.md, "v1 additions, Dec 12" or the Dec 11 UI findings (`ui-audits.md`); rc.8 |

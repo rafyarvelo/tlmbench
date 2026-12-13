@@ -380,6 +380,7 @@ rings.
 **Owner, Dec 11: all six as recommended, to build for v1.0.0** (not rc.7): disabled fields dimmed; the width grip by
 keyboard; focus held in every open dialog, in one place; the channel editor's title in the unit in force; no selection
 in saved images; the second file's Explorer row by the file rows' rule.
+**Built Dec 12** (`git log --grep 'Dec 11 UI finding'`), each with a test that fails without it: 1 `t_chshare`; 2 `t_widths`; 3 `focustrap.ts` with the 17 dialogs that have a scrim marked `aria-modal`, `t_dialogs`; 4 `t_chshare`, `t_display`; 5 `t_image`; 6 `t_slots`.
 
 1. **Disabled text fields look editable app-wide.** `input.sel` has no disabled style (a disabled `select` gets the
    browser's 0.7), so the channel editor's Unit label and limits from the folder's `channels.toml` look like fields you
