@@ -9,11 +9,13 @@ const A = `${DIR}/flight.tlm`;
 const B = `${DIR}/gps.tlm`;
 const C = `${DIR}/imu.tlm`;
 const D = `${DIR}/baro.tlm`;
+const E = `${DIR}/gps2.tlm`;
 const files = {
   [A]: { channels: ['gps_time', 'rpm'], samples: 20000, rate: 100 },
   [B]: { channels: ['GPS_TOW', 'lat'], samples: 20000, rate: 100 },
   [C]: { channels: ['GPS_TOW', 'accel'], samples: 20000, rate: 100 },
   [D]: { channels: ['pressure'], samples: 20000, rate: 100 },
+  [E]: { channels: ['GPS_TOW', 'lat'], samples: 20000, rate: 100 },
 };
 
 run(
@@ -62,6 +64,28 @@ run(
     check("a rule that doesn't fit says why", await until(() => /alignment rule didn't fit baro\.tlm: No time channel/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote').catch(() => ''));
     await p.click('#explorer .row.slot[data-slot="4"]');
     check('...and the default applies, not marked as a rule', await until(() => ['clock', 'starts'].includes(document.querySelector('[data-falign="4"]')?.value)) && !(await p.$('.align[data-align="4"] [data-rule]')), await p.inputValue('[data-falign="4"]'));
+
+    // Open together and Compare follow the rule too (owner, rc.7 14.14 F: only Add to this tab did)
+    await fake(() => (window.__tlmFake.alignResults = { timesource: { knots: [['0', '5000000000']], quality: 0.97, channel: 'gps_time' } }));
+    const closeAll = async () => {
+      await p.click(`#explorer .row.file[data-path="${A}"]`, { button: 'right' });
+      await p.click('.filemenu [data-fm="closeall"]');
+      await until(() => !document.querySelector('#wsTabs [role=tab]'));
+    };
+    await closeAll();
+    await p.click(`#explorer .row.file[data-path="${B}"]`);
+    await p.click(`#explorer .row.file[data-path="${C}"]`, { modifiers: ['ControlOrMeta'] });
+    await p.click('[data-fsel="together"]');
+    await until(() => document.querySelectorAll('#explorer .row.slot').length === 2);
+    await p.click('#explorer .row.slot[data-slot="2"]');
+    check("Open together lines a new pair up by the folder's rule", await until(() => document.querySelector('.align[data-align="2"] [data-rule="folder"]')) && (await p.inputValue('[data-falign="2"]')) === 'timesrc', await p.inputValue('[data-falign="2"]').catch(() => null));
+    await closeAll();
+    await p.dblclick(`#explorer .row.file[data-path="${B}"]`);
+    await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'gps.tlm');
+    await p.click(`#explorer .row.file[data-path="${E}"]`, { button: 'right' });
+    await p.click('.filemenu [data-fm="compare"]');
+    await until(() => document.querySelectorAll('#explorer .row.slot').length === 2 && /vs/.test(document.querySelector('#wsTabs [aria-selected=true]')?.textContent ?? ''));
+    check("Compare lines a new pair up by the folder's rule, not by their starts", await until(() => /time channel/.test(document.querySelector('#explorer .row.slot[data-slot="2"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="2"]'));
   },
   { files },
 );

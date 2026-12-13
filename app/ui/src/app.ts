@@ -5174,14 +5174,16 @@ async function groupRecipes(): Promise<void> {
 /** Whether recipe `name` reads another file of a tab (`"speed·2"`): opened alone, a file doesn't say it can't have it. */
 const readsOtherFiles = (name: string) => exprNames(recipes.list.find((r) => r.name === name)?.expr ?? '').some((t) => /·\d+(\||$)/.test(t.name));
 
-async function addToTab(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<void> {
-  await addToTabNow(path, saved, part);
+async function addToTab(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<boolean> {
+  const aligned = await addToTabNow(path, saved, part);
   if (!addingBatch) await groupRecipes();
+  return aligned;
 }
 
-async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<void> {
+/** Adds a file to the tab in front; true when its alignment came from a session, a time map or a folder rule (not the default). */
+async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<boolean> {
   const f = state.file;
-  if (!f || live.on) return void note('Files join a live tab as sources: use + Add source on its strip.');
+  if (!f || live.on) return (note('Files join a live tab as sources: use + Add source on its strip.'), false);
   const have = membersOf(f);
   const already = have.find((m) => m.path === path && (m.part ?? null) === (part ?? null));
   // a session's packet type comes back with its file (S4.3-08): only its alignment is the session's
@@ -5190,9 +5192,9 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
     already.align = { ...already.align, method: saved.method as AlignMethod, seconds: saved.seconds, channel: saved.channel, plugin: saved.plugin, params: saved.params, locked: saved.locked, pairs: saved.pairs, ...mapFacts(saved.knots, already.own[0]) };
     await groupApply(f, have);
     publishSlots(f);
-    return;
+    return true;
   }
-  if (already) return void note(`${tabName(path, part)} is in this tab already.`);
+  if (already) return (note(`${tabName(path, part)} is in this tab already.`), false);
   try {
     const m = await openMember(path, part);
     const order = [...have, m];
@@ -5201,7 +5203,7 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
       m.align = { ...m.align, method: 'clock' };
       await groupApply(f, order);
       publishSlots(f);
-      return;
+      return true;
     }
     if (saved) {
       // a session's file comes back with the alignment it had, knots and all
@@ -5209,7 +5211,7 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
       m.align = { ...m.align, method: saved.method as AlignMethod, seconds: saved.seconds, channel: saved.channel, plugin: saved.plugin, params: saved.params, locked: saved.locked, pairs: saved.pairs, ...mapFacts(saved.knots, m.own[0]) };
       await groupApply(f, order);
       publishSlots(f);
-      return;
+      return true;
     }
     await groupApply(f, order);
     // a pair aligned before (yours, or the folder's .tlmbench/timemaps) opens as it was left
@@ -5219,13 +5221,13 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
       m.align = { ...m.align, method: found.method as AlignMethod, seconds: found.seconds, channel: found.channel || undefined, inTarget: found.in_target || undefined, plugin: found.plugin || undefined, params: found.params || undefined, locked: found.locked, pairs: found.pairs, ...mapFacts(found.knots, m.own[0]) };
       await groupApply(f, order);
       publishSlots(f);
-      return;
+      return true;
     }
     // a rule for new pairs from this folder (yours, else the folder's alignment.toml; owner, Dec 3); one that doesn't
     // fit this pair says why and the default applies
     const mine = settings.alignRules[settings.folder];
     const rule = mine ?? cfg.alignRule;
-    if (rule && (await alignSet(order.length, rule.method, { channel: rule.channel || undefined, inTarget: rule.in_target || undefined, plugin: rule.plugin || undefined, params: rule.params || undefined, rule: mine ? 'yours' : 'folder' }))) return;
+    if (rule && (await alignSet(order.length, rule.method, { channel: rule.channel || undefined, inTarget: rule.in_target || undefined, plugin: rule.plugin || undefined, params: rule.params || undefined, rule: mine ? 'yours' : 'folder' }))) return true;
     const why = rule ? m.align.note : undefined;
     // files logged in one session share a clock; separate runs line up at their starts
     await alignSet(order.length, overlaps(order[0].own, m.own) ? 'clock' : 'starts');
@@ -5233,6 +5235,7 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
   } catch (e) {
     note(`Couldn't add ${nameOf(path)}: ${e}`);
   }
+  return false;
 }
 
 /** A packet file's types in one tab (`flight.bin`): the first type is the primary, the others slots 2, 3, … on the same
@@ -5334,9 +5337,10 @@ async function compareRuns(a: string, b: string): Promise<void> {
   await openTogether([a]);
   const f = state.file;
   if (!f || f.info.path !== a) return;
-  await addToTab(b);
+  // a pair aligned before, or a folder rule for new pairs, wins; else separate runs line up at their starts (owner, rc.7 14.14)
+  const aligned = await addToTab(b);
   if (!f.members || f.members.length < 2) return;
-  await alignSet(2, 'starts');
+  if (!aligned) await alignSet(2, 'starts');
   const panes = compareLayout(f);
   if (!panes.length) return void note(`${nameOf(a)} and ${nameOf(b)} have no channel in common: they are open together.`);
   stack.panes = panes;
