@@ -8,6 +8,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 - Play pressed again after Stop at paused on an event could pause on that event again.
 - The charts' band of a table's rows could go to a table whose rows came in late instead of the table scrolled last.
+- The checks badge on a tab that wasn't in front opened Rules & checks on the file in front: it now brings its own
+  tab to the front first (and Explorer's badge opens its file).
 - A shared or saved layout kept its panes' widths but not their heights: a chart's, or a Values, Stats, Checks, Gauges
   or XY pane's height dragged to fit now comes with it.
 

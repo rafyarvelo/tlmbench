@@ -1,10 +1,11 @@
-<!-- ✓ / ! / ✗ and a count: what the checks that ran on a file found. Hover lists the groups that failed; a click opens
-     the Rules & checks panel. -->
+<!-- ✓ / ! / ✗ and a count: what the checks that ran on a file found. Hover lists the groups that failed; a click shows
+     that file (`show`: its tab, or the file opened) and opens the Rules & checks panel on it, which shows the file in
+     front (owner, testing rc.8: a badge on another tab opened the panel on the file in front). -->
 <script lang="ts">
   import { summary } from '../checks.svelte';
   import { setSetting } from '../settings.svelte';
 
-  let { path, open = true }: { path: string; open?: boolean } = $props();
+  let { path, open = true, show }: { path: string; open?: boolean; show?: () => void } = $props();
   const s = $derived(open || path ? summary(path) : null);
   const text = $derived(s ? (s.failed ? `✗ ${s.failed}` : s.warned ? `! ${s.warned}` : `✓ ${s.passed}`) : '');
   /** A check that starts failing while the badge is up (a live file's checks run again and again) flashes it (D-check-04). */
@@ -24,7 +25,7 @@
 </script>
 
 {#if s}
-  <button class="cbadge" class:bad={s.failed > 0} class:warn={!s.failed && s.warned > 0} class:flash data-flash={flash || undefined} data-cn={text} data-chkfile={path} data-tip={tip} aria-label="Checks: {text}" onclick={(e) => (e.stopPropagation(), setSetting('leftPanel', 'checks'))}>{text}</button>
+  <button class="cbadge" class:bad={s.failed > 0} class:warn={!s.failed && s.warned > 0} class:flash data-flash={flash || undefined} data-cn={text} data-chkfile={path} data-tip={tip} aria-label="Checks: {text}" onclick={(e) => (e.stopPropagation(), show?.(), setSetting('leftPanel', 'checks'))}>{text}</button>
 {/if}
 
 <style>

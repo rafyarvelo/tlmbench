@@ -78,6 +78,14 @@ run(
     check('Explorer marks channels used by a failing check', await until(() => !!document.querySelector('#explorer .row.chan [data-chkdot]')));
     check('chips of failing channels are marked', await until(() => !!document.querySelector('#stack .chip [data-chkdot]')));
 
+    // a badge on a tab that isn't in front shows that tab first, so the panel is about its file (owner, testing rc.8)
+    await p.evaluate(() => window.__tlmApp.openPaths(['/data/other.tlm']));
+    await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'other.tlm');
+    await rail('explorer');
+    await p.click('#wsTabs .wstab:has(.nm:text-is("flight.tlm")) [data-chkfile]');
+    check("a tab's badge brings its tab to the front", await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'flight.tlm'), await p.$eval('#wsTabs [aria-selected=true] .nm', (e) => e.textContent));
+    check('...and opens Rules & checks on its file', await until(() => !!document.querySelector('#checksBody')) && /Flight acceptance/.test(await body()), await body());
+
     // Check events
     await rail('events');
     const sum = await until(() => document.querySelector('#evSum')?.textContent.includes('from checks') && document.querySelector('#evSum').textContent, null, 5000);
@@ -291,7 +299,7 @@ run(
     check('...filled with a check for each limit: Fail for the alarm limit, Warn for the warn limit', JSON.stringify(lim) === JSON.stringify([['motor_rpm within alarm limits', 'fail'], ['motor_rpm within warn limits', 'warn']]), lim);
   },
   {
-    files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] } },
+    files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] }, '/data/other.tlm': { channels: ['motor_rpm'] } },
     // its panes as these tests read them (its channels are in no group, so starter charts would chart motor_rpm alone)
     settings: { layouts: { '/data/flight.tlm': [{ channels: [0, 1] }, { channels: [2, 3] }, { channels: [4] }] } },
     setupArg: [SET, RULES, PARTIAL],
