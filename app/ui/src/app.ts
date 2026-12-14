@@ -7424,7 +7424,7 @@ export const gateApi = {
   /** The SVG sanitiser shared widgets and icons go through, in the app and in exports (R6's security review). */
   sanitizeSvg: (src: string) => sanitizeSvg(src),
   /** What the folder's .tlmbench/ gave: its dir, categories and widgets (tests of shared configuration). */
-  sharedConfig: () => ({ dir: cfg.dir, categories: JSON.parse(JSON.stringify(cfg.categories)), widgets: cfg.widgets.map((w) => ({ id: w.id, name: w.name, svg: !!w.svg, code: !!w.code })) }),
+  sharedConfig: () => ({ dir: cfg.dir, categories: JSON.parse(JSON.stringify(cfg.categories)), widgets: cfg.widgets.map((w) => ({ id: w.id, name: w.name, svg: !!w.svg, code: !!w.code })), channels: JSON.parse(JSON.stringify(cfg.channels)) }),
   /** Adds a file to the tab in front, on its timeline (what the import dialog's "This tab" does). */
   addToTab: (path: string) => addToTab(path),
   /** Save as… on the tab in front, and the view Share… would write for it (its files, panes and recipes). */

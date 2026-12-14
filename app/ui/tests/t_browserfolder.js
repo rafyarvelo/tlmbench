@@ -85,6 +85,8 @@ try {
         await put(hid, 'secret.toml', 'a = 1');
         // shared configuration (D-brow-10): a category, a widget, and a descriptor for *.esc files
         await put(hid, 'categories.toml', 'schema = 1\n[[category]]\nid = "warn"\nname = "Warnings"\ncolor = "#ff8800"\n');
+        // and its channels.toml (owner, Dec 14: in v1, D-brow-13): what the folder says rpm means
+        await put(hid, 'channels.toml', 'schema = 1\n\n[channels.rpm]\nunit = "1/min"\ndecimals = 1\nwarn_high = 9000.0\n');
         const wd = await (await hid.getDirectoryHandle('widgets', { create: true })).getDirectoryHandle('dial', { create: true });
         await put(wd, 'widget.toml', 'schema = 1\nname = "Dial"\nkind = "svg"\nentry = "dial.svg"\n');
         await put(wd, 'dial.svg', '<svg viewBox="0 0 10 10"><text>{{value}}</text></svg>');
@@ -145,7 +147,9 @@ try {
     check('a file the folder\'s descriptor names lists as openable, with no "no descriptor"', await until(() => !!document.querySelector('#explorer .row.file[data-path="local://runs/bench.esc"]')) && !/no descriptor/.test(await p.$eval('#explorer .row.file[data-path="local://runs/bench.esc"]', (e) => e.textContent)));
     check('a binary file none names says "no descriptor"', /no descriptor/.test(await p.$eval('#explorer .row.file[data-path="local://runs/blob.bin"]', (e) => e.textContent).catch(() => '')));
     await p.dblclick('#explorer .row.file[data-path="local://runs/bench.esc"]');
-    check('it opens through the folder\'s descriptor', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.esc')) && (await until(() => [...document.querySelectorAll('#explorer .tree .row.chan')].map((r) => r.textContent.trim().replace(/pane \d+/, '')).join() === 'rpm,ampsA')), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())));
+    check('it opens through the folder\'s descriptor', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'bench.esc')) && (await until(() => [...document.querySelectorAll('#explorer .tree .row.chan')].map((r) => r.textContent.trim().replace(/pane \d+/, '')).join() === 'rpm1/min,ampsA')), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())));
+    check("the folder's channels.toml is read (D-brow-13)", sc.channels?.rpm?.unit === '1/min' && sc.channels.rpm.warn_high === 9000, sc.channels);
+    check('and its unit shows on the channel, over the recording\'s', await until(() => [...document.querySelectorAll('#explorer .tree .row.chan')].some((r) => /^rpm1\/min/.test(r.textContent.trim()))), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())));
     await p.dblclick('#explorer .row.file[data-path="local://runs/blob.bin"]');
     check('the descriptor form lists the folder\'s descriptor as shared', await until(() => [...document.querySelectorAll('#dscPick option')].some((o) => /ESC.*\(shared\)/.test(o.textContent))), await p.$$eval('#dscPick option', (o) => o.map((x) => x.textContent)).catch(() => null));
     await p.keyboard.press('Escape');

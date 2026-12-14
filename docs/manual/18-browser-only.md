@@ -19,7 +19,7 @@ The parse runs in a Worker, so a big file doesn't freeze the tab. What was read 
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts, events and `channels.toml` in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
 
 ## What the browser builds don't do
 
@@ -46,7 +46,7 @@ After v1 (owner, Nov 15, 2026):
 - **Rules and checks**: Rules & checks in the rail, the Checks view of a pane, Mark when… and Add check…, the Report.
 - **Saved layouts**: Layouts in the rail, Save as…, the + menu's layouts; a folder's shared views. A tab keeps the panes its file opened with.
 - **Scale, offset and missing values** in a channel's settings (the stored values are shown as read).
-- **A folder's recipes, check sets, layouts, events and `channels.toml`** in its `.tlmbench/` (its categories, widgets, icons, decoders and plugins are used).
+- **A folder's recipes, check sets, layouts and events** in its `.tlmbench/` (its categories, widgets, icons, `channels.toml`, decoders and plugins are used).
 - **A phone layout**: the page works on a phone, laid out as on a computer.
 
 ### The HTML export viewer

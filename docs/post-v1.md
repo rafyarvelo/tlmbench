@@ -21,8 +21,6 @@ is the one list (owner, Nov 28). Notes for whoever builds them:
 - A phone layout: the prototype's `t_phone` (release review decision 8).
 - The import dialog (owner, Dec 7: after v1; Dec 14: into v1, ledger D-brow-12): `import_inspect` isn't in `browser-only.ts`, so `openWithImport` opens a
   CSV or MAT file with the automatic choices. The WASM core already has `csv::inspect` and `arrays::inspect`.
-- A folder's `channels.toml` (owner, Dec 7: after v1; Dec 14: into v1, ledger D-brow-13): `config_use` in `browser-only.ts` returns only categories,
-  widgets and icons; the app's also returns `channels` (`tlmbench_store::config_core`).
 
 ## Distribution (owner, Nov 15)
 
