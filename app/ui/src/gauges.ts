@@ -245,9 +245,29 @@ export function patch<T extends object>(dst: T, last: T, src: T): void {
     }
     const a = l[k];
     if (a === b) continue;
-    if (typeof b === 'object' && b !== null && a != null && !(Array.isArray(b) && b.length > 32) && JSON.stringify(a) === JSON.stringify(b)) continue;
+    if (typeof b === 'object' && b !== null && a != null && !(Array.isArray(b) && b.length > 32) && same(a, b, 4)) continue;
     d[k] = b;
   }
+}
+
+/** Whether plain values `a` and `b` are equal, field by field (`depth` levels down; deeper counts as changed). Stricter
+ * than comparing their JSON, which a Gauges frame did for every card's small arrays and objects (S5.4-12): it may write a
+ * field JSON would have skipped (NaN against null), never the reverse. */
+export function same(a: unknown, b: unknown, depth: number): boolean {
+  if (a === b) return true;
+  if (typeof a === 'number' && typeof b === 'number') return Number.isNaN(a) && Number.isNaN(b);
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null || depth <= 0) return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i], depth - 1)) return false;
+    return true;
+  }
+  const x = a as Record<string, unknown>;
+  const y = b as Record<string, unknown>;
+  const kx = Object.keys(x);
+  if (kx.length !== Object.keys(y).length) return false;
+  for (const k of kx) if (!(k in y) || !same(x[k], y[k], depth - 1)) return false;
+  return true;
 }
 
 /** Everything a widget needs about one channel at the reading time. */

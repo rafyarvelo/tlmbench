@@ -129,6 +129,23 @@ run(
     });
     check('text is written at most about ten times a second under a fast change', burst.frames > 30 && burst.writes >= 3 && burst.writes <= 7, burst);
     check('and the last value always lands', burst.shown === burst.wanted, burst);
+
+    // a frame compares each card's small arrays and objects field by field (S5.4-12: was by their JSON): equal ones are
+    // not written, and any difference is, NaN included
+    const fields = await p.evaluate(() => {
+      const patch = window.__tlmGauges.patch;
+      const written = [];
+      const dst = new Proxy({}, { set: (t, k, v) => ((written.push(k), (t[k] = v)), true) });
+      const last = { hold: [1, 2], xy: { view: [], trail: [[1, 2]], now: null, geo: false }, zones: [[0, 1, 'red']], gap: [NaN], deep: { a: { b: { c: { d: [1] } } } } };
+      const src = { hold: [1, 2], xy: { view: [], trail: [[1, 2]], now: null, geo: false }, zones: [[0, 1, 'red']], gap: [NaN], deep: { a: { b: { c: { d: [1] } } } } };
+      patch(dst, last, src);
+      const same = written.join();
+      written.length = 0;
+      patch(dst, src, { hold: [1, 3], xy: { view: [], trail: [[1, 2]], now: [0, 0], geo: false }, zones: [[0, 1, 'red'], [1, 2, 'amber']], gap: [null], deep: src.deep });
+      return { same, changed: written.join() };
+    });
+    check('equal small arrays and objects are not written again; one nested too deep to compare is', fields.same === 'deep', fields);
+    check('a changed number, a new field value, a longer list and NaN turned null are written', fields.changed === 'hold,xy,zones,gap', fields);
   },
   {
     files: { '/data/flight.tlm': { channels: names, units } },

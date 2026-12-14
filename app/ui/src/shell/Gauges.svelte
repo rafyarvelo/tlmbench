@@ -27,7 +27,7 @@
 
   const pane = $derived(stack.panes[i]);
   const customs = $derived(new Map([...cfg.widgets, ...settings.customWidgets].map((w) => [w.id, w])));
-  const gchan = (ch: number): GChan => ({ ch, name: ui.channels[ch]?.name ?? '', unit: ui.channels[ch]?.unit ?? '', labelled: Object.keys(valueMap(ui.channels[ch]?.name ?? '') ?? {}).length });
+  const gchan = (ch: number): GChan => ({ ch, name: ui.channels[ch]?.name ?? '', unit: ui.channels[ch]?.unit ?? '', labelled: Object.keys(valueMap(ui.channels[ch]?.name ?? '', ch) ?? {}).length });
   const chans = $derived((pane?.channels ?? []).map(gchan));
   const lay = $derived(layoutOf(chans, pane?.widgets));
   const cfgOf = (ch: number): WidgetCfg => pane?.widgets?.[ui.channels[ch]?.name ?? ''] ?? {};
@@ -178,7 +178,7 @@
       const cfg = cfgOf(ch);
       const lim = chLimits(ch);
       const [lo, hi] = rangeOf(ranges[ch] ?? null, lim, cfg);
-      m.set(ch, { name: chName(ch), unit: chUnit(ch), lim, lo, hi, zones: zonesFor(lim, lo, hi), dec: dispOf(name).dec, css: chCss(ch), labels: valueMap(name), cfg });
+      m.set(ch, { name: chName(ch), unit: chUnit(ch), lim, lo, hi, zones: zonesFor(lim, lo, hi), dec: dispOf(name).dec, css: chCss(ch), labels: valueMap(name, ch), cfg });
     };
     for (const [ch, L] of lay) [ch, L.ref?.ch, ...(L.members ?? []).map((x) => x.ch)].forEach((c) => c != null && add(c));
     return m;
@@ -625,6 +625,13 @@
     cursor: pointer;
     text-align: left;
     color: var(--fg);
+    /* a card's needle or number changing lays out and paints that card only, not the grid (S5.4-12: WebKit spent
+       most of a frame of 100 cards on style, layout and paint) */
+    contain: layout paint style;
+  }
+  /* inside the card, which clips what it paints */
+  .gw:focus-visible {
+    outline-offset: -2px;
   }
   .gw:hover {
     border-color: var(--fg-muted);

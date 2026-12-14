@@ -625,6 +625,9 @@ export async function runGatePerf(api: GateApi, path: string, modeArg: string): 
     cards_with_svg: cards.filter((c) => c.querySelector('svg')).length,
     // the page's time to bring every card up to a frame (derive the cards, patch the DOM), one entry per frame the core answered
     widget_frame_ms: rs,
+    // of which the pane's own pass (build the cards, patch them), and building them alone; the rest is the widgets' DOM
+    widget_derive_ms: stats(((w as unknown as { deriveMs?: number[] }).deriveMs ?? []).slice(-rs.n)),
+    widget_build_ms: stats(((w as unknown as { buildMs?: number[] }).buildMs ?? []).slice(-rs.n)),
     frames: j,
     draw_ms: stats(api.drawMs.slice(-j.frames)),
     // the script's own time in each frame (set the view, draw); the rest of the interval is the webview's style, layout and paint

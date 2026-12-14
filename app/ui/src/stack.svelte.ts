@@ -157,9 +157,12 @@ export function learnDecimals(file: number, ch: number, lo: number, hi: number):
   decs[k] = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
 }
 
-/** A channel's value labels: the person's value map over the file's own texts (a CSV text column, D-ingest-12). */
-export function valueMap(name: string): Record<string, string> | undefined {
-  const own = ui.channels.find((c) => c.name === name)?.labels;
+/** A channel's value labels: the person's value map over the file's own texts (a CSV text column, D-ingest-12). `at`,
+ *  the channel's index when the caller has it, saves looking for it by name (a Gauges frame formats every card's value:
+ *  the look-up was half its time, S5.4-12). */
+export function valueMap(name: string, at?: number): Record<string, string> | undefined {
+  const c = at != null && ui.channels[at]?.name === name ? ui.channels[at] : ui.channels.find((x) => x.name === name);
+  const own = c?.labels;
   const mine = labelsOf(name);
   if (!own?.length) return mine;
   return { ...Object.fromEntries(own.map((l, k) => [String(k), l])), ...mine };
@@ -168,7 +171,7 @@ export function valueMap(name: string): Record<string, string> | undefined {
 /** A channel's value in its decimals (about six significant digits until they're known). */
 export function fmtCh(file: number | null, ch: number, v: number | null | undefined): string {
   const name = ui.channels[ch]?.name ?? '';
-  const label = v == null ? undefined : valueMap(name)?.[String(v)];
+  const label = v == null ? undefined : valueMap(name, ch)?.[String(v)];
   if (label != null) return label;
   const d = dispOf(name).dec ?? (file == null ? undefined : decs[`${file}:${ch}`]);
   if (d == null || v == null || !Number.isFinite(v)) return value(v);

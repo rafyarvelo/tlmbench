@@ -37,6 +37,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   stretch at a time: three rows over a 10 GB file that isn't in memory take 7 s, were 192 s; same results.
 - A live tab draws a sample about 21 ms after it arrives (42 ms at the 95th percentile, with the screen's refresh), was
   37 to 58 ms (61 at the 95th).
+- A Gauges pane brings its cards up to a new reading in less time (60 cards on screen: 2.6 ms a frame, was 3.4 ms):
+  a card's value no longer looks its channel up among all the channels.
 - `tlmbench convert --resample` picks its samples in parallel stretches: all 20 channels of a 10 GB file in 12 to 15 s,
   was 27 s; same output.
 
