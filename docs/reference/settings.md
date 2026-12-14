@@ -11,6 +11,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `zoomSpeed` | `ZoomSpeed` | `'normal'` |  |
 | `dblFit` | `boolean` | `true` |  |
 | `eachAcross` | `number` | `0` | One pane each in a grid: how many across (2, 3 or 4; 0 picks about √N, at least ~320 px a pane). |
+| `eachArrange` | `Arrange` | `'grid'` | What the selection bar's One pane each button makes (its right-click menu offers all three). |
 | `locked` | `boolean` | `false` | The time view can't be changed by gestures; cursors still work unless `lockCursors` is off. |
 | `lockCursors` | `boolean` | `true` |  |
 | `lockLayout` | `boolean` | `true` | A locked view also refuses edits of the panes. |
@@ -45,6 +46,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `tipsSeen` | `Record<string, number>` | `{}` |  |
 | `showStart` | `boolean` | `true` | The start page shows at launch, and the recordings opened last (newest first). |
 | `recent` | `string[]` | `[]` |  |
+| `recentFolders` | `string[]` | `[]` | The folders opened last, newest first (the start page's Recent folders). |
 | `recentInfo` | `Record<string, { channels: number` | `{}` | What the start page says under each recent recording: its channel count and length in seconds. |
 | `importWhere` | `'tabs' \| 'shared' \| 'current' \| 'none'` | `'tabs'` | Where files go after the import dialog: each in a tab, or just into Explorer. |
 | `exportData` | `ExportOpts` | `{ format: 'csv', range: 'view', channels: 'tab', layout: 'wide', resample: false, hz: 100, time: 'auto', raw: false }` | Export data…: what was chosen last, and Save the view as an image…. |
