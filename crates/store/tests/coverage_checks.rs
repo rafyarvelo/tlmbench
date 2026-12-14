@@ -505,6 +505,26 @@ fn a_read_only_library_and_results_folder_are_errors_not_silence() {
 /// for every shape of row, at steps that split warm-ups, scope and violations (one sample, a few, past a window), and
 /// with filters (run whole: the sweep's windows are the whole run's, never a live filter's).
 #[test]
+fn a_result_read_back_from_the_cache_is_bit_for_bit_the_one_computed() {
+    // results are cached as JSON; without serde_json's float_roundtrip some numbers came back a bit off (a 10 GB
+    // file's When held 12497.300000000001 s, and 12497.3 s once read from the cache: Dec 14)
+    for x in [
+        12497.300000000001_f64,
+        0.1 + 0.2,
+        1.0 / 3.0,
+        59.74499999999996,
+        2.2250738585072014e-308,
+        1.7976931348623157e308,
+    ] {
+        let o = Outcome { scope_secs: Some(x), worst: Some(-x), value: Some(x / 7.0), ..Outcome::default() };
+        let back: Outcome = serde_json::from_str(&serde_json::to_string(&o).unwrap()).unwrap();
+        for (a, b) in [(back.scope_secs, o.scope_secs), (back.worst, o.worst), (back.value, o.value)] {
+            assert_eq!(a.map(f64::to_bits), b.map(f64::to_bits), "{x}");
+        }
+    }
+}
+
+#[test]
 fn a_swept_check_gives_what_a_whole_run_gives_for_every_shape_of_row() {
     let mut rows = every_shape();
     rows.push(check("filtered", "lowpass(wave, 2) < 8"));
@@ -516,6 +536,8 @@ fn a_swept_check_gives_what_a_whole_run_gives_for_every_shape_of_row() {
         ..check("settled rule", "temp > 70")
     });
     rows.push(Check { grace: 0.6, ..check("grace", "temp < 71") });
+    // a When that holds many times: its total time is summed span by span in the same order either way
+    rows.push(Check { when: Some("wave > 2".into()), ..check("a When of many spans", "temp < 74") });
     let g = rec();
     for step in [1, 3, 17, 49, 50, 51, 173, 1000, 4999, N - 1, N, 2 * N] {
         for k in &rows {

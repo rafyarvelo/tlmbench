@@ -24,7 +24,7 @@ serialport = { version = "4.10.1", default-features = false }
 socket2 = "0.6.5"
 thiserror = "2.0.21"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 blake3 = "1.8.7"
 bytemuck = "1.25.2"
 csv-core = "0.1.13"
