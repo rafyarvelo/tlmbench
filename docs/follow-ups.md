@@ -473,3 +473,9 @@ deleted at the release tag (R8).
   is in): its own layout no longer draws first, and no tab of the file stays beside the view's. A file already open in
   its own tab keeps it, and the view opens in a tab beside it as before. For the design's Files, workspaces and sharing
   section ("Shared views appear…").
+- **Dec 13, One pane each in Explorer's selection bar (owner, testing rc.8).** With two or more channels selected the bar
+  has a One pane each icon (after the chart and table icons), whose arrangement is a setting: Settings › Files › One
+  pane each, In a grid (default), In a row or Stacked; the icon shows which. The right-click menu still offers all three.
+  Remove (from pane N) is an icon now (a pane with a minus), so the bar keeps its one row (owner, Dec 13). Replaces
+  "One pane each stays in the right-click menu" (owner, Dec 1). For the design's Explorer section (selection
+  bar) and the Settings table.

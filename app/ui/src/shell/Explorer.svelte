@@ -379,6 +379,8 @@
     const at = (ch: number) => (shownChans.includes(ch) ? shownChans.indexOf(ch) : shownChans.length + ch);
     return [...chs].sort((a, b) => at(a) - at(b));
   };
+  /** The selection bar's One pane each button, by the arrangement Settings picks. */
+  const EACH_TIP = { grid: 'One pane each, in a grid', row: 'One pane each, in a row', stacked: 'One pane each, stacked' } as const;
   /** The file a channel belongs to in a tab of several files (its slot), else the one file. */
   const fileOfCh = (ch: number) => ui.slots.find((s) => ch >= s.first && ch < s.first + s.count)?.slot ?? 1;
   /** Whether these are one or two channels of the same file (the bar offers Derive… for them, as the prototype's). */
@@ -668,15 +670,19 @@
   {:else if targets.length && (pickedCats.length || picked.length > 1 || sel?.startsWith('ch:'))}
     <div class="selbar" id="selBar" role="toolbar" aria-label="Selected channels">
       <span class="cap">{pickedCats.length === 1 ? `${pickedCats[0]} · ${targets.length} channel${targets.length === 1 ? '' : 's'}` : pickedCats.length ? `${pickedCats.length} categories · ${targets.length} channels` : targets.length === 1 ? ui.channels[targets[0]]?.name : `${targets.length} selected`}</span><span class="spacer"></span>
-      <!-- the prototype's bar (selActions): Add to pane N, Chart, Table, Remove (from pane N, when some are in it),
-           Derive… (one or two channels of one file); the rest (One pane each, Remove from every pane) in the right-click menu -->
+      <!-- the prototype's bar (selActions): Add to pane N, Chart, Table, One pane each (two or more), Remove (from pane N,
+           when some are in it), Derive… (one or two channels of one file); the rest (every way of One pane each, Remove
+           from every pane) in the right-click menu -->
       {#if stack.panes.length}
         <button class="tbtn primary" data-sel="add" disabled={targets.every(inSel)} data-tip={targets.every(inSel) ? `Already in pane ${stack.sel + 1}` : undefined} onclick={() => addChannels(targets)}>Add to pane {stack.sel + 1}</button>
       {/if}
       <!-- Chart and Table as the rows' icons, so five actions fit one row of the default sidebar (owner, Dec 1) -->
       <button class="tbtn ico" class:primary={!stack.panes.length} data-sel="chart" aria-label="New chart" data-tip="New chart" onclick={() => newPaneBelowSelected(targets)}>{@html ICON.vchart}</button>
       <button class="tbtn ico" data-sel="table" aria-label="New table" data-tip="New table" onclick={() => newPaneBelowSelected(targets, 'table')}>{@html ICON.vtable}</button>
-      {#if targets.some(inSel)}<button class="tbtn" data-sel="remove" data-tip="Remove from pane {stack.sel + 1}" onclick={() => removeChannelsFrom(stack.sel, targets)}>Remove</button>{/if}
+      <!-- One pane each, as Settings › Files picks (owner, testing rc.8); the right-click menu has every arrangement -->
+      {#if targets.length > 1}<button class="tbtn ico" data-sel="each" aria-label={EACH_TIP[settings.eachArrange]} data-tip={EACH_TIP[settings.eachArrange]} onclick={() => newPaneEach(inOrder(targets), settings.eachArrange)}>{@html ICON[`each${settings.eachArrange}`]}</button>{/if}
+      <!-- Remove as an icon too, so the bar keeps one row with One pane each (owner, Dec 13) -->
+      {#if targets.some(inSel)}<button class="tbtn ico" data-sel="remove" aria-label="Remove from pane {stack.sel + 1}" data-tip="Remove from pane {stack.sel + 1}" onclick={() => removeChannelsFrom(stack.sel, targets)}>{@html ICON.unpane}</button>{/if}
       {#if !ui.browserOnly && !pickedCats.length && deriveFits(targets)}<button class="tbtn" data-sel="derive" data-tip={targets.length === 2 ? 'A new channel computed from these two' : 'A new channel computed from this one'} onclick={() => actions.deriveOpen(targets)}>Derive…</button>{/if}
       <button class="ibtn" data-selclear aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => ((picked = []), (pickedCats = []), (sel = null))}>{@html ICON.close}</button>
     </div>

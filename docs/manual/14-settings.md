@@ -55,6 +55,7 @@ Settings are app-wide and apply to every window at once. The exceptions are layo
 | **Files opened for the first time** (Basic) | **Starter charts** (a chart for each of the first three groups of channels, up to two channels of one unit each, the time column left out; channels with no shared prefix get a chart each for the first three; six channels at most), **Starter charts + tables**, **One table, every channel** (twice the usual height; drag its bottom edge to resize), **One values pane**, or **Nothing plotted**. | Starter charts |
 | **Clicking a row** (Basic) | **Select first**: one click selects a file or channel, double-click (or `Enter`) opens a file, the checkbox plots a channel. **Act at once**: one click opens or plots. | Select first |
 | **Click a column header to sort** | Off: a click selects the column (`Shift`-click a range, `Ctrl` or `⌘`-click to add) and sorting is in each header's **▾** menu. | Off |
+| **One pane each** | What the **One pane each** icon in Explorer's selection bar makes for the selected channels: a chart each **In a grid** (left to right, then down), **In a row** (side by side, four at most a row) or **Stacked**. Right-clicking the channels offers all three. | In a grid |
 | **New pane from a dragged channel** | Dropping a channel where a new pane goes makes a **Chart**, or **Same view as where it came from** (a channel dragged out of a table makes another table). | Chart |
 
 ## Event categories

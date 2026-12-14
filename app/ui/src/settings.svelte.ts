@@ -7,7 +7,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import type { TimeFormat } from './axes';
 import type { Limits } from './display.svelte';
-import type { Pane } from './stack.svelte';
+import type { Arrange, Pane } from './stack.svelte';
 import type { Workspace } from './workspaces';
 import type { CustomWidget } from './widgets';
 
@@ -190,6 +190,8 @@ export interface Settings {
   dblFit: boolean;
   /** One pane each in a grid: how many across (2, 3 or 4; 0 picks about √N, at least ~320 px a pane). */
   eachAcross: number;
+  /** What the selection bar's One pane each button makes (its right-click menu offers all three). */
+  eachArrange: Arrange;
   /** The time view can't be changed by gestures; cursors still work unless `lockCursors` is off. */
   locked: boolean;
   lockCursors: boolean;
@@ -352,6 +354,7 @@ export const DEFAULTS: Settings = {
   zoomSpeed: 'normal',
   dblFit: true,
   eachAcross: 0,
+  eachArrange: 'grid',
   locked: false,
   lockCursors: true,
   lockLayout: true,

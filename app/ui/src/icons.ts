@@ -25,6 +25,12 @@ export const ICON = {
   /** The lock with its shackle open, as the prototype draws an unlocked view. */
   unlock: s('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 017.75-1.4"/>'),
   vchart: s('<path d="M4 4v16h16"/><path d="M7 15l3.5-5 3 3 4.5-6"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'),
+  /** One pane each (the selection bar): in a grid, side by side in a row, or stacked one under another. */
+  eachgrid: s('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
+  eachrow: s('<rect x="3.5" y="5" width="4.5" height="14" rx="1.25"/><rect x="9.75" y="5" width="4.5" height="14" rx="1.25"/><rect x="16" y="5" width="4.5" height="14" rx="1.25"/>'),
+  eachstacked: s('<rect x="5" y="3.5" width="14" height="4.5" rx="1.25"/><rect x="5" y="9.75" width="14" height="4.5" rx="1.25"/><rect x="5" y="16" width="14" height="4.5" rx="1.25"/>'),
+  /** Remove from the selected pane (the selection bar): a pane with a minus. */
+  unpane: s('<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M8.5 12h7"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'),
   vtable: s('<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15"/>'),
   vboth: s('<path d="M4 3.5v8h16"/><path d="M7 9l3-3 3 2 4-4"/><rect x="3.5" y="14" width="17" height="6.5" rx="1"/><path d="M3.5 17.25h17"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'),
   vchecks: s('<path d="M4 6h16M4 12h16M4 18h16"/><path d="M6 6l1 1 2-2M6 12l1 1 2-2M6 18l1 1 2-2"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'),

@@ -4,6 +4,12 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+**New**
+
+- Explorer's selection bar has a One pane each icon for two or more channels: a chart each, in a grid, in a row or
+  stacked, as Settings › Files › One pane each picks (in a grid to start with). Remove is an icon there now, so the
+  bar keeps one row.
+
 **Fixed**
 
 - Play pressed again after Stop at paused on an event could pause on that event again.
