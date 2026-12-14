@@ -15,7 +15,7 @@ const REVIEW = {
   by: 'a.chen',
   files: [{ path: 'flights/a.tlm', slot: 1 }],
   view: [10, 20],
-  panes: [{ channels: ['accel_x'] }, { channels: ['roll'], view: 'table' }],
+  panes: [{ channels: ['accel_x'], h: 260 }, { channels: ['roll'], view: 'table' }],
 };
 
 run(
@@ -39,6 +39,9 @@ run(
     await p.click('.addmenu [data-shopen="flight-review.tlmview.json"]');
     check('a tab for the view, on its file', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Flight review') && (await names()).join() === 'a.tlm,Flight review*', await names());
     check('its layout', JSON.stringify(await app('panes')) === '[[0],[2]]' && (await app('modes')).join() === 'chart,table', [await app('panes'), await app('modes')]);
+    // a pane's height comes with its layout (owner, rc.8: a shared layout kept widths but not heights)
+    const gripH = () => p.$eval('#stack .pane .hgrip', (g) => +g.getAttribute('aria-valuenow'));
+    check('its pane heights', await until(() => +document.querySelector('#stack .pane .hgrip')?.getAttribute('aria-valuenow') === 260), await gripH());
     const v = await app('view');
     check('its time range', v.t0 === String(T0 + 10000000000n) && v.t1 === String(T0 + 20000000000n), v);
     await tabMenu();
@@ -81,6 +84,9 @@ run(
     // Share with this folder…
     await p.click('#wsTabs .wstab[data-tip="/rec/flights/a.tlm"]');
     await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'a.tlm');
+    await p.focus('#stack .pane .hgrip');
+    for (let k = 0; k < 3; k++) await p.keyboard.press('ArrowDown');
+    const hNow = await gripH();
     await tabMenu();
     await p.click('.tabmenu [data-ws="share"]');
     await p.fill('#wsName', 'Motors, first look');
@@ -89,6 +95,7 @@ run(
     const view = await fake(() => window.__tlmFake.views['/rec']['motors-first-look.tlmview.json']);
     check('written to .tlmbench/views/', shared && view.name === 'Motors, first look' && view.by === 'tester', view);
     check('with its file by path in the folder, and the time range', JSON.stringify(view.files) === '[{"path":"flights/a.tlm","slot":1}]' && view.view[0] === 0 && view.view[1] > 199, view);
+    check('with the height a pane was dragged to', hNow > 150 && view.panes[0].h === hNow, [hNow, view.panes]);
     check('the note says where', /Shared as \.tlmbench\/views\/motors-first-look\.tlmview\.json/.test(await noteText()), await noteText());
 
     // a folder that can't be written: Export file… instead

@@ -16,6 +16,8 @@ export interface WsPane {
   /** Table column widths: 'n' and 't' for sample and time, 'c:<channel name>' for a channel. */
   widths?: Record<string, number>;
   tableH?: number;
+  /** The pane's height in px, where dragged (a chart's plot, or a Values, Stats, Checks, Gauges or XY pane). */
+  h?: number;
   /** Its column's share of a row's width, where dragged (1 each by default). */
   grow?: number;
   /** Table sort and filters, with columns named as `widths` does. */
@@ -95,6 +97,7 @@ export function toWorkspace(name: string, panes: Pane[], names: string[]): Works
       if (p.axis) w.axis = JSON.parse(JSON.stringify(p.axis));
       if (p.widths) w.widths = Object.fromEntries(Object.entries(p.widths).map(([k, v]) => [k.startsWith('c') ? `c:${names[Number(k.slice(1))]}` : k, v]));
       if (p.tableH != null) w.tableH = p.tableH;
+      if (p.h != null) w.h = p.h;
       if (p.grow != null) w.grow = p.grow;
       const colName = (c: string) => (c.startsWith('c') ? `c:${names[Number(c.slice(1))]}` : c);
       if (p.sort?.length) w.sort = p.sort.map((k) => ({ col: colName(k.col), desc: k.desc }));
@@ -141,6 +144,7 @@ export function fromWorkspace(ws: Workspace, names: string[]): { panes: Pane[]; 
       if (Object.keys(widths).length) p.widths = widths;
     }
     if (w.tableH != null) p.tableH = w.tableH;
+    if (typeof w.h === 'number' && Number.isFinite(w.h)) p.h = Math.round(Math.max(60, Math.min(800, w.h)));
     if (w.grow != null && w.grow > 0) p.grow = w.grow;
     const colId = (c: string) => (c.startsWith('c:') ? (index.has(c.slice(2)) ? `c${index.get(c.slice(2))}` : null) : c);
     const sort = (w.sort ?? []).flatMap((k) => (colId(k.col) ? [{ col: colId(k.col)!, desc: !!k.desc }] : []));
