@@ -507,3 +507,49 @@ fn a_tabs_mask_leaves_derived_channels_rules_and_the_recording_whole() {
     let n = eval_chunked(&parse("count(a)").unwrap(), &env, usize::MAX).unwrap().number().unwrap();
     assert_eq!(n as usize, N - 50, "every sample but the file's own gap");
 }
+
+/// A recording's channels read for checks and recipes come through blocks decoded once for every channel read so far
+/// (D-cli-04): whatever the order, the channel, the range and the thread, a read is what the file holds there.
+#[test]
+fn reads_through_shared_blocks_are_what_the_file_holds() {
+    use tlmbench_expr::Env;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = recording(tmp.path());
+    let store = Store::new(Some(&tmp.path().join("cache")));
+    let base = store.open(&src, None).unwrap();
+    let rec = base.recording();
+    let want = [column(&base, 0), column(&base, 1)];
+    let env = RecEnv::new(rec);
+    let block = 1 << 20;
+    // a block at a time as checks read, then back to the start (past the blocks kept), shorter and unaligned reads,
+    // a read across two blocks and to past the end
+    let mut reads: Vec<(&str, usize, usize)> = Vec::new();
+    for k in 0..N.div_ceil(block) {
+        reads.push(("a", k * block, (k + 1) * block));
+        reads.push(("b", k * block, (k + 1) * block));
+    }
+    reads.extend([
+        ("b", 0, block),
+        ("a", 12_345, 12_345 + 70_000),
+        ("b", 100, 300),
+        ("a", block - 5_000, block + 80_000),
+        ("b", N - 70_000, N + 10),
+    ]);
+    let check = |&(name, a, b): &(&str, usize, usize)| {
+        let s = env.read(name, a..b).unwrap();
+        let c = usize::from(name == "b");
+        let b = b.min(N);
+        let got = &s.v;
+        assert_eq!(got.len(), b - a, "{name} {a}..{b}");
+        assert!(got.iter().zip(&want[c][a..b]).all(|(x, y)| x == y || (x.is_nan() && y.is_nan())), "{name} {a}..{b}");
+    };
+    reads.iter().for_each(check);
+    // rows run together on threads
+    std::thread::scope(|s| {
+        for t in 0..3 {
+            let reads = &reads;
+            let check = &check;
+            s.spawn(move || reads.iter().skip(t).step_by(2).for_each(check));
+        }
+    });
+}

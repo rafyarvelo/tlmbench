@@ -15,6 +15,7 @@ use std::{
 
 #[cfg(feature = "native")]
 use rayon::prelude::*;
+use tlmbench_core::chunks::{Held, chunk_of};
 use tlmbench_core::timemap::TimeMap;
 use tlmbench_core::{Recording, TimeSource};
 #[cfg(feature = "native")]
@@ -76,6 +77,16 @@ pub struct RecEnv<'a> {
     foreign: HashMap<&'a str, &'a Foreign>,
     /// The samples last fetched into memory ahead of a read (see [`RecEnv::fetch`]).
     fetched: std::sync::Mutex<Range<usize>>,
+    /// Blocks decoded for every channel read so far (see [`RecEnv::held`]).
+    blocks: std::sync::Mutex<Blocks>,
+}
+
+/// The last few blocks of chunks decoded, each for the channels read by then, and those channels.
+#[derive(Debug, Default)]
+struct Blocks {
+    seen: Vec<usize>,
+    /// Oldest first: the chunks each spans, its channels and their chunks (`held[i]` of `channels[i]`).
+    kept: std::collections::VecDeque<(Range<usize>, Vec<usize>, Vec<Held>)>,
 }
 
 /// A channel of another file of a tab, read through the file's time map onto this recording's timeline.
@@ -108,6 +119,7 @@ impl<'a> RecEnv<'a> {
             limits: HashMap::new(),
             foreign: HashMap::new(),
             fetched: Default::default(),
+            blocks: Default::default(),
         }
     }
 
@@ -134,6 +146,55 @@ impl<'a> RecEnv<'a> {
 
     /// Brings samples `a..b` into memory with the decoder's parallel reads before a channel of them is read: a cold
     /// file's pages would otherwise fault in one by one (D-perf-03). Each stretch is fetched once for all channels.
+    /// Channel `c`'s chunks over samples `a..b`, decoded with those of every other channel read so far: the records
+    /// of a block are read once for all of them, where reading each channel from the map read the block again for each
+    /// (D-cli-04). The last [`KEPT`] blocks are kept for the rows that run together (each a few blocks from the others).
+    /// None for a short read or a channel read in place (not chunked).
+    fn held(&self, c: usize, a: usize, b: usize) -> Option<Held> {
+        /// Blocks kept: the rows run within four reads of one another.
+        const KEPT: usize = 6;
+        if b - a < 1 << 16 || !self.rec.chunked(c) {
+            return None;
+        }
+        let ks = chunk_of(a)..chunk_of(b - 1) + 1;
+        let mut g = self.blocks.lock().unwrap();
+        let found = |g: &Blocks| {
+            g.kept.iter().find_map(|(k, chans, held)| {
+                (k.start <= ks.start && ks.end <= k.end)
+                    .then(|| chans.iter().position(|&x| x == c).map(|i| held[i].clone()))
+                    .flatten()
+            })
+        };
+        if let Some(h) = found(&g) {
+            return Some(h);
+        }
+        if !g.seen.contains(&c) {
+            g.seen.push(c);
+        }
+        let chans = g.seen.clone();
+        // decode without the lock: while it waits on the pool, rayon can run another of this thread's jobs here, and
+        // that job may read too (a lock held across the wait deadlocked the derived channels' build)
+        drop(g);
+        // two reads at a time: more compete for the disk (a cold 10 GB check, one rule: 12 to 14 s with two, 14 with
+        // one, 17 with eight; Dec 13, M1 internal SSD)
+        static READS: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
+        let pool = READS.get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(2).build().ok());
+        let decode = || self.rec.decode_chunks(&chans, ks.clone());
+        let held: Vec<Held> = pool
+            .as_ref()
+            .map_or_else(decode, |p| p.install(decode))
+            .into_iter()
+            .map(|cs| Held { first: ks.start, chunks: cs.into_iter().map(|k| Some(Arc::new(k))).collect() })
+            .collect();
+        let mine = held[chans.iter().position(|&x| x == c).expect("just added")].clone();
+        let mut g = self.blocks.lock().unwrap();
+        g.kept.push_back((ks, chans, held));
+        if g.kept.len() > KEPT {
+            g.kept.pop_front();
+        }
+        Some(mine)
+    }
+
     fn fetch(&self, a: usize, b: usize) {
         const MIN: usize = 1 << 16;
         if b - a < MIN {
@@ -193,9 +254,15 @@ impl Env for RecEnv<'_> {
             return Some(self.read_foreign(f, a, b));
         }
         let c = *self.idx.get(name)?;
-        self.fetch(a, b);
         let (scale, offset) = self.rec.scale_offset(c);
-        let v = self.rec.read(c, a, b).to_f64(scale, offset);
+        let v = match self.held(c, a, b) {
+            Some(held) => self.rec.read_held(c, a, b, &held),
+            None => {
+                self.fetch(a, b);
+                self.rec.read(c, a, b)
+            }
+        }
+        .to_f64(scale, offset);
         Some(Series::new(v, self.own_grid(a, b)))
     }
 

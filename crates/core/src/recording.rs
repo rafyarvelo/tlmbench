@@ -196,6 +196,13 @@ pub trait Recording: Send + Sync + Debug {
     /// Stored values of samples `start..end` of channel `channel` (before scale and offset), in their own type.
     fn read(&self, channel: usize, start: usize, end: usize) -> Column;
 
+    /// [`Recording::read`] through `held` where it holds the samples (chunks decoded once for several channels, see
+    /// [`Recording::decode_chunks`]); a recording that holds no chunks reads in place.
+    fn read_held(&self, channel: usize, start: usize, end: usize, held: &Held) -> Column {
+        let _ = held;
+        self.read(channel, start, end)
+    }
+
     /// Times of samples `start..end`.
     fn read_times(&self, start: usize, end: usize) -> Vec<Timestamp>;
 
@@ -231,6 +238,19 @@ pub trait Recording: Send + Sync + Debug {
     /// See [`Channels::missing_mask`].
     fn missing_mask(&self, _channel: usize) -> Mask {
         Mask::default()
+    }
+}
+
+/// A channel's stored values of samples `.0` to `.1` (end excluded), in their own type ([`Recording::read`]).
+struct ReadOp(usize, usize);
+
+impl ChannelOp for ReadOp {
+    type Out = Column;
+    fn run<T: Times + ?Sized, S: Samples + ?Sized>(self, _: &T, values: &S) -> Column {
+        match values.slice(self.0, self.1) {
+            Some(s) => Value::column(s.to_vec()),
+            None => Value::column(values.range(self.0, self.1).collect()),
+        }
     }
 }
 
@@ -360,17 +380,11 @@ impl<C: Channels> Recording for C {
     }
 
     fn read(&self, channel: usize, start: usize, end: usize) -> Column {
-        struct Op(usize, usize);
-        impl ChannelOp for Op {
-            type Out = Column;
-            fn run<T: Times + ?Sized, S: Samples + ?Sized>(self, _: &T, values: &S) -> Column {
-                match values.slice(self.0, self.1) {
-                    Some(s) => Value::column(s.to_vec()),
-                    None => Value::column(values.range(self.0, self.1).collect()),
-                }
-            }
-        }
-        self.dispatch(channel, Op(start, end))
+        self.dispatch(channel, ReadOp(start, end))
+    }
+
+    fn read_held(&self, channel: usize, start: usize, end: usize, held: &Held) -> Column {
+        self.dispatch_held(channel, held, ReadOp(start, end))
     }
 
     fn read_times(&self, start: usize, end: usize) -> Vec<Timestamp> {
