@@ -6,49 +6,80 @@ This prompt is only a hand-off. **Where each step stands is the status table in 
 row holds rc.6's story); what is done is `docs/release/ledger.md`.** If this prompt and those disagree, they win, and you
 fix this prompt.
 
-Rewritten Dec 13 after the Opus run that built rc.8 (the owner's rc.7 pass, the Dec 11 findings, the four v1 additions)
-and tagged it. **Recommended model: Opus** for the perf fixes below (each needs a release-build measurement) and any F
-from the owner's rc.8 pass; **Sonnet** for small UI notes; **Sonnet subagents** for routine work, one at a time.
+Rewritten Dec 13, late evening, by the Opus run after rc.8 (perf rows, the owner's first rc.8 notes from testing on
+macOS, the gates' soak). The owner is testing rc.8 on Windows and asleep: work through the list below without asking,
+except where it says to. **Recommended model: Opus** (the merged check pass needs care and a release-build
+measurement); Sonnet subagents for the small UI item, one at a time.
 
-## Where things stand
+## Where things stand (Dec 13 night)
 
-- **rc.8** (see the RC row for the tag, CI and the gates): everything from the Dec 12 hand-off is done: `t_browser`'s
-  settings race (`f40c253`, reproduced first in `t_settingsrace`), the CLI's MAT skipped list, the six Dec 11 UI
-  findings, the apple-design audit, the link checker (`just linkcheck`), the four v1 additions (Stats pane, stat tiles,
-  check tiles with a snapshot in HTML exports, Open each with layout), test plan 15 in line with the app.
-- **The owner's rc.7 pass, 14.3 to 14.19** (`081dc05`), fixed with tests: alignment rule in Compare and in pairs opened
-  together before the rule (the default alignment is no longer kept as a time map); Share's Apply; Share and three more
-  dialogs scroll in a short window (owner: MAJOR); Import settings… on a `.mat` (the core reused the old settings'
-  pyramid: `1588781`; and a read format that fails never offers the descriptor form); Share… no longer offers a copy of
-  a subfolder's descriptor to a folder above; HDF5/MAT exports in seconds by default (owner's choice); requests built
-  (no cursor on a table row's click, no "where it reads" line in Values/Gauges, One pane each ▸ on a file, the
-  similar-file offer names the columns, "open a file first", Share in the Export menu, cache size refresh). Test plan
-  15.21-15.26 checks them on rc.8.
-- **Open from the rc.7 pass, not reproduced:** 14.18's second note: an export into `flights/` didn't show in Explorer
-  with the top folder open (expanded, no filter, Refresh didn't help), but did with `flights` opened directly. The
-  watcher is recursive and `list_tree` reads 8 levels; Explorer's "only open files" note would have said so. Ask the
-  owner to retest on rc.8 (15.24); `TLMBENCH_DEBUG_WATCH=1` prints the watcher's events.
-- **First, every run: the owner's rc.8 results** in `docs/release/test-plan-macos.md` (section 15 first, then the rest).
-  Commit them as theirs (`--author`), then fix each F (cause first, a test that fails without the fix). Notes are
-  decisions: record them. `tools/testplan.py` now keeps results that run over several paragraphs.
+- **Pushed since the rc.8 tag** (CHANGELOG "Unreleased" lists them): D-live-10 fixed and Done (`509b3eb`: gate 3 app
+  p95 42 ms both shapes); Play never steps back (`7d3eda7`) and the table band (`c1dd1d4`), both from Linux CI races;
+  checks run rows together, fetch blocks ahead, and decode each block once for every channel (`3c8fe28`..`049909e`:
+  cold 10 GB three rows 192 s → 18.8 s, one rule 10.8–13.5 s, plain read 3.8 s: D-cli-04/D-perf-03 still Partial);
+  resample in parallel stretches; pane heights kept in shared and saved layouts (`4cb226a`); the rc.8 gates' soak,
+  15 min on the internal disk by the owner's call (no drive for the hour's 120 GB), pass (`gates.md`).
+- **Committed tonight, NOT pushed yet** (the owner's notes from testing rc.8 on macOS, each with a test
+  that fails without it; manual, CHANGELOG and `follow-ups.md` updated): shared views, Open with layout and Open each
+  with layout open in one tab (`e5d9c99`, `openLaidOut` in `app.ts`); the checks badge on another tab brings that tab
+  forward first (`72c8b26`); One pane each in Explorer's selection bar with Settings › Files › One pane each (grid,
+  row, stacked; grid default) and Remove as an icon so the bar keeps one row (`0ca35e9`, owner's choice). Their UI
+  tests pass one by one; the full UI suite hasn't run on them. **Uncommitted:** `crates/store/src/checks.rs`, step one
+  of the merged check pass (see 2 below): compiles and is `cargo fmt`ed, its tests haven't run. First thing: run
+  `cargo nextest run -p tlmbench-store`, commit it if it passes (fix it if not), run `just app-test` (the whole UI
+  suite), then push (rules below) and watch CI.
+- **The owner has a macOS build of `8b5e93f`** (`target/owner-test/TelemetryBench-8b5e93f_aarch64.dmg`) and tests
+  rc.8 on Windows. Their results go in the test plans as before.
+- **CI:** `049909e`'s run failed on Linux only, in the UI suite: `t_resetreal` ("the first open asks how to import —
+  got undefined", then a 30 s wait for `#impGo`), the test that drives the real core. macOS and Windows passed. That
+  commit changed only how checks read (`crates/store/src/derived.rs`, `crates/core/src/recording.rs`), so a link is
+  unlikely but not ruled out. Your first push starts a new run.
+- **Don't build a git worktree into this checkout's `target/`** (Dec 13: it left stale artifacts and build-script
+  paths: a perf run measured an old CLI and the export embedded empty viewer packs). If it happens: `touch` the changed
+  sources and delete `target/release/build/<crate>-*` and `.fingerprint/<crate>-*` for every crate whose `output`
+  names the worktree. The local `target/release/tlmbench-app` is stale; build it before trusting `t_livecsv` and
+  `t_browser` locally.
+
+## Open, in this order
+
+1. **Push and CI first** (see "Uncommitted" above). Read the run for your push. If `t_resetreal` fails on Linux again, find the cause (it passed on
+   `6832ce3`; `just ci-linux` runs CI's Linux image in Docker here) and fix it with a test; a flake gets its cause
+   found, not a retry.
+2. **The merged check pass (owner, Dec 13: approved, with tests that prove the same verdicts; drop it if it's under
+   about 25% faster).** A whole-file check runs the live path (`LiveCheck`, `crates/store/src/checks.rs`) over the file
+   in `tlmbench_expr::CHUNK` steps, so When, the expectation and the worst value read each block once while it is
+   decoded. Step one is committed: `LiveCheck::step` no longer copies When's scope each step (spans go straight on and
+   are taken back when a step stops short) and `Masked` starts at the first span that matters (`partition_point`).
+   Still owed for step one: a test with a When that flips every few samples over a long recording, checking live
+   outcomes match `run_set` and that a step's time doesn't grow with the scope. Step two: `run_check` through
+   `LiveCheck` over a prefix env (like the tests' `Grow`: `samples()` = n, reads clipped to n), falling back to
+   `run_check` when the plan is `whole` or a step returns `Ok(false)`/`Err`; used in `run_set_workers` (the only caller
+   in the product is `run_set_together` at `checks.rs` ~1266); keep `run_set` as the reference. Tests: the sweep
+   against `run_set` for every row shape in `a_live_check_follows_a_growing_recording…` and
+   `coverage_checks.rs`'s `live_rows_of_every_shape…`, at step sizes that split warm-ups and violations (a
+   `#[doc(hidden)]` step argument). Then the 10 GB before/after: `target/release/tlmbench-gen --size 10G --channels 20
+   --format tlm --out <dir> --name p10g` (internal disk: 41 GB free after cleanup; delete it after), `python3
+   ci/evict.py` before each run, `tlmbench check <file> --sets-from <dir> --set Perf --cache <fresh dir>` with three rows
+   (a check `signal_0 < 0.99`; a check `signal_2 > -2` with When `signal_1 > 0`; a rule `abs(signal_3) > 0.999`; all
+   `grace = 0`, `settle = 0`) and one rule alone; `cmp` the outputs of the two builds, twice each. Update the ledger rows
+   and CHANGELOG with the numbers.
+3. **Recent folders on the start page (owner, Dec 13: in v1).** Beside recent recordings: the last few folders opened
+   (keep them in settings like `recent`), each opening the folder in Explorer with its saved session (`settings.sessions`
+   is keyed by folder); one that is gone says so and can be removed. A test in the start page's test, the manual
+   (`docs/manual/01-getting-started.md` and chapter 02's start page), CHANGELOG, a `follow-ups.md` note for the design's
+   start page. Sonnet can build it.
+4. **The other perf rows (owner, Dec 12: before v1), each measured on the release app:** S5.4-12 (Gauges: 17 fps with
+   25 cards; `python3 ci/perf_app.py gauges`), S4.2-17 (wide tables in WebKit; `python3 ci/perf_app.py table --zoom
+   all`).
+5. The owner's rc.8 results as they come, in `docs/release/test-plan-*.md` (section 15 first): commit them as theirs
+   (`--author`), fix each F with a test that fails without the fix; notes are decisions, record them. Then R8 and R9.
 - **Ask the owner first (Dec 13): should any browser-only "after v1" items move into v1?** The list is in
   `docs/manual/18-browser-only.md` ("What the browser builds don't do"), the build notes in `docs/post-v1.md`. They were
   placed after v1 by the owner's scope calls (Nov 15, Dec 7), not because they're blocked. Rough cost: the import dialog
   and a folder's `channels.toml` are small (the WASM core already has `csv::inspect`/`arrays::inspect` and
-  `config_core`); derived channels and scale/offset/missing values small to medium (`adjust_apply` into WASM);
-  events, rules and checks, saved layouts medium each (browser-side storage and wiring); several files in one tab
-  medium (the viewer already wires groups), big if every alignment method must run (`align_estimate` is in the store
-  crate, not WASM); the phone layout medium. Recommend the two small ones. Ask with AskUserQuestion (multi-select)
-  before starting the perf rows, and move what the owner picks into the ledger and the release plan.
-- **Open, for the next run (in this order):**
-  1. **The perf rows the owner wants fixed before v1 (Dec 12), each measured on the release build before Done:**
-     S4.2-17 (wide tables in WebKit), S5.4-12 (Gauges card update: 17 fps with 25 cards), D-cli-04 with D-perf-03
-     (Dec 13: rows run together, blocks fetched ahead, resample in parallel stretches: 10 GB cold check 192 s → 24 s,
-     still Partial; owner, Dec 13: decoding each block once for every channel in use is OK; collapsing a check's
-     When/expectation/worst passes only if tests show the same verdicts). D-live-10 Done Dec 13 (gate 3 app p95
-     42 ms). D-cli-12 is Done when R9 publishes the wheels (signed off).
-  2. The owner's rc.8 results as they come.
-  3. Then R8 (the owner syncs `docs/design.md` from `follow-ups.md`) and R9.
+  `config_core`); derived channels and scale/offset/missing values small to medium (`adjust_apply` into WASM); events,
+  rules and checks, saved layouts medium each; several files in one tab medium (big if every alignment method must
+  run); the phone layout medium. Recommend the two small ones. Ask in your report (the owner is asleep).
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice: Dec 12, `hdf.rs`
   read as 1,025 lines). Measured with one build job it takes hours on this Mac; a full instrumented run of the tests
   alone is ~7 min once built. Timing tests can fail under it from load: three did (the writer counts records after the
@@ -99,7 +130,7 @@ from the owner's rc.8 pass; **Sonnet** for small UI notes; **Sonnet subagents** 
 
 ## Next
 
-The "Open, for the next run" list above, in its order. Also:
+The "Open, in this order" list above. Also:
 
 - The owner's results on rc.8 as they come: commit them as theirs; fix Fs with tests that fail without the fix.
 - Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from `follow-ups.md`)
