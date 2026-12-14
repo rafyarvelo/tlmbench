@@ -578,8 +578,72 @@ fn rows_run_together_give_what_they_give_one_after_another() {
     rows.push(Check { severity: Severity::Warn, ..check("wave warn", "wave > -9.9") });
     let s = set(rows, &[]);
     let one_by_one = run_set(&env, &s, 0, &[]);
-    let together = run_set_workers(&env, &s, 0, &[], 3, tlmbench_expr::CHUNK / 3);
+    let together = run_set_workers(&env, &s, 0, &[], 3, tlmbench_expr::CHUNK / 3, 0);
     assert_eq!(together, one_by_one);
+    // and each row swept a stretch at a time (the merged pass), by several workers and by one
+    for sweep in [tlmbench_expr::CHUNK / 7, tlmbench_expr::CHUNK] {
+        assert_eq!(run_set_workers(&env, &s, 0, &[], 3, tlmbench_expr::CHUNK / 3, sweep), one_by_one, "{sweep}");
+        assert_eq!(run_set_workers(&env, &s, 0, &[], 1, tlmbench_expr::CHUNK / 3, sweep), one_by_one, "{sweep}");
+    }
     assert!(one_by_one.outcomes.iter().any(|o| o.verdict == Verdict::Fail && o.count > 1), "{one_by_one:?}");
     assert_eq!(run_set_together(&env, &s, 0, &[]), one_by_one);
+}
+
+/// The first `n` samples of a [`Long`] recording, as a live source sees it.
+struct Prefix<'a> {
+    inner: &'a Long,
+    n: std::cell::Cell<usize>,
+}
+
+impl Env for Prefix<'_> {
+    fn series(&self, n: &str) -> Option<Series> {
+        self.read(n, 0..self.n.get())
+    }
+    fn read(&self, n: &str, r: Range<usize>) -> Option<Series> {
+        self.inner.read(n, r.start.min(self.n.get())..r.end.min(self.n.get()))
+    }
+    fn samples(&self) -> Option<usize> {
+        Some(self.n.get())
+    }
+    fn hz(&self) -> Option<f64> {
+        Some(HZ)
+    }
+}
+
+/// A When that flips every few samples over a long recording has hundreds of thousands of spans: live outcomes stay
+/// the ones a whole run gives, and a step's time doesn't grow with the scope gathered before it (a step copied the
+/// scope, and a missing value that fails looked through every span).
+#[test]
+fn a_when_that_flips_often_keeps_live_steps_short_and_outcomes_whole() {
+    let n = 2 * tlmbench_expr::CHUNK;
+    let f = |g: &dyn Fn(usize) -> f64| Series::rate((0..n).map(g).collect(), HZ);
+    let mut ch = HashMap::new();
+    ch.insert("flip", f(&|i| ((i / 3) % 2) as f64));
+    ch.insert("wave", f(&|i| (i as f64 / 997.0).sin() * 10.0));
+    ch.insert("gappy", f(&|i| if i % 5 == 0 { f64::NAN } else { (i % 11) as f64 }));
+    let long = Long { ch, n };
+    let rows = vec![
+        Check { when: Some("flip > 0".into()), ..check("wave when flip", "wave < 9.9") },
+        Check { when: Some("flip > 0".into()), missing: Missing::Fail, ..check("gappy when flip", "gappy < 10") },
+        Check { when: Some("flip > 0".into()), kind: Kind::Rule, ..check("peaks when flip", "abs(wave) > 9.99") },
+    ];
+    let s = set(rows, &[]);
+    let g = Prefix { inner: &long, n: std::cell::Cell::new(0) };
+    let mut state = LiveSet::default();
+    let steps = 400;
+    let mut times = Vec::with_capacity(steps);
+    for k in 1..=steps {
+        g.n.set(n * k / steps);
+        let t = std::time::Instant::now();
+        let live = run_set_live(&g, &s, 0, &[], &mut state, "");
+        times.push(t.elapsed().as_secs_f64());
+        if k % 100 == 0 || k == 1 || k == 7 {
+            let whole = run_set(&g, &s, 0, &[]);
+            assert_eq!(live, whole, "at {} samples", g.n.get());
+        }
+    }
+    // the outcome itself sums the scope once a call; the steps' own work stays flat
+    let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
+    let (early, late) = (mean(&times[10..60]), mean(&times[steps - 50..]));
+    assert!(late < 4.0 * early + 0.002, "a step took {early:.4} s early and {late:.4} s late");
 }

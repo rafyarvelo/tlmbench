@@ -215,9 +215,9 @@ fn the_worst_value_is_the_furthest_across_runs_and_for_checks_that_hold_above() 
     assert!(o.count > 3, "{}", o.count);
 }
 
-/// Live rows that fall back to a whole run, or can't run: each matches what a whole run says at every step.
-#[test]
-fn live_rows_of_every_shape_match_a_whole_run_at_each_step() {
+/// Rows of every shape a live or swept check meets: off, empty, unknown names and labels, a broken expression, a
+/// When that fails or is one number, a running total, no data, rules, scope, grace, missing values that fail, windows.
+fn every_shape() -> Vec<Check> {
     let mut off = check("off", "temp < 70");
     off.enabled = false;
     let mut when_bad = check("when bad", "temp < 70");
@@ -243,7 +243,7 @@ fn live_rows_of_every_shape_match_a_whole_run_at_each_step() {
     gaps_scoped.when = Some("armed > 0".into());
     let mut scoped_window = check("scoped window", "rolling_mean(gappy, 50) < 30");
     scoped_window.when = Some("rolling_mean(gappy, 20) > 5".into());
-    let rows = vec![
+    vec![
         off,
         check("empty", ""),
         check("no such label", "mode == 'Bogus'"),
@@ -270,7 +270,13 @@ fn live_rows_of_every_shape_match_a_whole_run_at_each_step() {
         check("tail down", "temp > gappy"),
         check("gappy window", "rolling_mean(gappy, 50) < 30"),
         scoped_window,
-    ];
+    ]
+}
+
+/// Live rows that fall back to a whole run, or can't run: each matches what a whole run says at every step.
+#[test]
+fn live_rows_of_every_shape_match_a_whole_run_at_each_step() {
+    let rows = every_shape();
     let all = set("Live", rows);
     let g = rec();
     let mut state = LiveSet::default();
@@ -493,4 +499,34 @@ fn a_read_only_library_and_results_folder_are_errors_not_silence() {
     let e = store.run_checks(&o, &s, &[]);
     std::fs::set_permissions(d.path().join("cache/checks-results"), std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(e.is_err());
+}
+
+/// The merged check pass (D-cli-04): a row swept through the file a stretch at a time gives what a whole run gives,
+/// for every shape of row, at steps that split warm-ups, scope and violations (one sample, a few, past a window), and
+/// with filters (run whole: the sweep's windows are the whole run's, never a live filter's).
+#[test]
+fn a_swept_check_gives_what_a_whole_run_gives_for_every_shape_of_row() {
+    let mut rows = every_shape();
+    rows.push(check("filtered", "lowpass(wave, 2) < 8"));
+    rows.push(Check { when: Some("ema(gappy, 0.1) > 5".into()), ..check("scoped by a filter", "temp < 70") });
+    rows.push(Check {
+        kind: Kind::Rule,
+        when: Some("armed > 0".into()),
+        settle: 1.5,
+        ..check("settled rule", "temp > 70")
+    });
+    rows.push(Check { grace: 0.6, ..check("grace", "temp < 71") });
+    let g = rec();
+    for step in [1, 3, 17, 49, 50, 51, 173, 1000, 4999, N - 1, N, 2 * N] {
+        for k in &rows {
+            let whole = run_check(&g, k, T0, &[]);
+            let swept = run_check_swept(&g, k, T0, &[], step);
+            assert_eq!(swept, whole, "{} in steps of {step}", k.name);
+        }
+    }
+    // and a recording shorter than it was: the sweep stops at its end
+    g.n.set(N / 3 + 7);
+    for k in &rows {
+        assert_eq!(run_check_swept(&g, k, T0, &[], 100), run_check(&g, k, T0, &[]), "{} on a third", k.name);
+    }
 }

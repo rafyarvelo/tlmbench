@@ -344,7 +344,8 @@ impl Env for Masked<'_> {
     }
     fn read(&self, name: &str, r: Range<usize>) -> Option<Series> {
         let mut s = self.inner.read(name, r)?;
-        let mut at = 0;
+        // the first span that ends after the first sample: a read of a long recording's end doesn't walk every span
+        let mut at = if s.is_empty() { 0 } else { self.scope.partition_point(|&(_, b)| b <= s.time(0)) };
         for i in 0..s.len() {
             let t = s.time(i);
             while at < self.scope.len() && self.scope[at].1 <= t {
@@ -512,7 +513,10 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
     let mut cur: Option<(f64, f64)> = None;
     // a missing value breaks a check that says so, inside its scope (outside it, When masks samples to missing too)
     let missing_fails = k.missing == Missing::Fail && !mark;
-    let in_scope_at = |t: f64| !scoped || scope.iter().any(|&(a, b)| a <= t && t < b);
+    // the spans are in time order and don't overlap: only the first that ends after t can hold it (a When that flips
+    // often has hundreds of thousands of spans, and this runs for every masked sample)
+    let in_scope_at =
+        |t: f64| !scoped || scope.get(scope.partition_point(|&(_, b)| b <= t)).is_some_and(|&(a, _)| a <= t);
     let got = stream(&expect, env, &mut |s| {
         for i in 0..s.len() {
             let v = s.v[i];
@@ -629,6 +633,8 @@ pub struct LiveCheck {
     done: usize,
     /// When's closed scope (seconds from the start) and the run that is still open: its first and last true samples.
     scope: Vec<(f64, f64)>,
+    /// The closed scope's length in seconds (summed as it grows: the outcome doesn't add up every span each call).
+    scope_secs: f64,
     open: Option<(f64, f64)>,
     in_scope: usize,
     runs: Vec<LiveRun>,
@@ -643,6 +649,9 @@ struct LivePlan {
     lhs: Option<(Expr, bool)>,
     /// The row runs whole each time.
     whole: bool,
+    /// Filters run forward only (a live recording). A sweep of a whole file isn't causal: it takes only element-wise
+    /// rows, and the others run whole.
+    causal: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -657,11 +666,14 @@ struct LiveRun {
 
 /// Samples `r` of `e` alone: element by element, or after its warm-up. `None` when it needs the whole recording, is
 /// one number, or a gap left a window short.
-fn live_range(e: &Expr, env: &dyn Env, r: Range<usize>) -> std::result::Result<Option<Series>, String> {
+fn live_range(e: &Expr, env: &dyn Env, r: Range<usize>, causal: bool) -> std::result::Result<Option<Series>, String> {
+    let hz = env.hz().unwrap_or(1.0);
     let got = if tlmbench_expr::is_stateless(e) {
         tlmbench_expr::eval_range(e, env, r).map(Some)
+    } else if !causal {
+        return Ok(None);
     } else {
-        match tlmbench_expr::warm_rows_live(e, env.hz().unwrap_or(1.0)) {
+        match tlmbench_expr::warm_rows_live(e, hz) {
             Some(warm) => tlmbench_expr::eval_warm_live(e, env, r, warm),
             None => return Ok(None),
         }
@@ -684,7 +696,7 @@ impl LiveCheck {
             *self = LiveCheck { key, ..LiveCheck::default() };
         }
         if self.plan.is_none() {
-            self.plan = Some(Self::plan(env, k, recipes));
+            self.plan = Some(Self::plan(env, k, recipes, true));
         }
         let plan = self.plan.as_ref().expect("planned");
         if plan.whole {
@@ -701,8 +713,8 @@ impl LiveCheck {
         }
     }
 
-    fn plan(env: &dyn Env, k: &Check, recipes: &[Recipe]) -> LivePlan {
-        let whole = |e: Expr| LivePlan { expect: e, when: None, lhs: None, whole: true };
+    fn plan(env: &dyn Env, k: &Check, recipes: &[Recipe], causal: bool) -> LivePlan {
+        let whole = |e: Expr| LivePlan { expect: e, when: None, lhs: None, whole: true, causal };
         if !k.enabled || k.expect.trim().is_empty() {
             return whole(Expr::Num(0.0));
         }
@@ -722,13 +734,30 @@ impl LiveCheck {
             _ => None,
         };
         let hz = env.hz().unwrap_or(1.0);
-        let follows = |e: &Expr| tlmbench_expr::is_stateless(e) || tlmbench_expr::warm_rows_live(e, hz).is_some();
+        // a sweep of a whole file takes element-wise rows only: a window or filter there would restart from its warm-up
+        // each step, where the whole run carries its sums along, and a value's last digits could differ
+        let follows =
+            |e: &Expr| tlmbench_expr::is_stateless(e) || (causal && tlmbench_expr::warm_rows_live(e, hz).is_some());
         let ok = follows(&expect) && when.as_ref().is_none_or(follows) && lhs.as_ref().is_none_or(|(l, _)| follows(l));
-        LivePlan { expect, when, lhs, whole: !ok }
+        LivePlan { expect, when, lhs, whole: !ok, causal }
     }
 
-    /// Looks at samples `done..n`; false when they can't be looked at alone this time.
+    /// Looks at samples `done..n`; false when they can't be looked at alone this time, and then nothing it kept
+    /// changes.
     fn step(&mut self, env: &dyn Env, k: &Check, n: usize) -> std::result::Result<bool, String> {
+        let (spans, secs, open) = (self.scope.len(), self.scope_secs, self.open);
+        let got = self.step_new(env, k, n);
+        if !matches!(got, Ok(true)) {
+            self.scope.truncate(spans);
+            self.scope_secs = secs;
+            self.open = open;
+        }
+        got
+    }
+
+    /// [`LiveCheck::step`]'s work: When's new spans go straight onto the scope (a step doesn't copy it: a When that
+    /// flips often has millions of spans over a long recording), and the caller takes them back if it stops short.
+    fn step_new(&mut self, env: &dyn Env, k: &Check, n: usize) -> std::result::Result<bool, String> {
         let (a, plan) = (self.done, self.plan.as_ref().expect("planned"));
         if n <= a {
             return Ok(true);
@@ -736,10 +765,10 @@ impl LiveCheck {
         let dt = 1.0 / env.hz().filter(|h| *h > 0.0).unwrap_or(1.0);
         let mark = k.kind == Kind::Rule;
         // When first: the scope of the new samples is then known
-        let mut scope = self.scope.clone();
+        let scope = &mut self.scope;
         let mut open = self.open;
         if let Some(w) = &plan.when {
-            let Some(s) = live_range(w, env, a..n)? else { return Ok(false) };
+            let Some(s) = live_range(w, env, a..n, plan.causal)? else { return Ok(false) };
             for i in 0..s.len() {
                 let t = s.time(i);
                 if truthy(s.v[i]) {
@@ -748,19 +777,38 @@ impl LiveCheck {
                     let (x, y) = (first + k.settle - dt / 2.0, last + dt / 2.0);
                     if y > x {
                         scope.push((x, y));
+                        self.scope_secs += y - x;
                     }
                 }
             }
         }
-        let mut mask = scope.clone();
-        if let Some((first, _)) = open {
-            mask.push((first + k.settle - dt / 2.0, f64::INFINITY));
+        self.open = open;
+        // the mask: the scope, and the run of When that is still open (taken off again below)
+        let opened = open.map(|(first, _)| (first + k.settle - dt / 2.0, f64::INFINITY));
+        scope.extend(opened);
+        let got = self.mask_step(env, k, n, a, mark);
+        if opened.is_some() {
+            self.scope.pop();
         }
-        let masked = Masked { inner: env, scope: &mask };
+        got
+    }
+
+    /// The expectation and its left side over samples `a..n`, masked to the scope `self.scope` holds now.
+    fn mask_step(
+        &mut self,
+        env: &dyn Env,
+        k: &Check,
+        n: usize,
+        a: usize,
+        mark: bool,
+    ) -> std::result::Result<bool, String> {
+        let plan = self.plan.as_ref().expect("planned");
+        let mask = &self.scope;
+        let masked = Masked { inner: env, scope: mask };
         let env: &dyn Env = if plan.when.is_some() { &masked } else { env };
-        let Some(s) = live_range(&plan.expect, env, a..n)? else { return Ok(false) };
+        let Some(s) = live_range(&plan.expect, env, a..n, plan.causal)? else { return Ok(false) };
         let lhs = match &plan.lhs {
-            Some((l, _)) => match live_range(l, env, a..n)? {
+            Some((l, _)) => match live_range(l, env, a..n, plan.causal)? {
                 Some(v) => Some(v),
                 None => return Ok(false),
             },
@@ -771,7 +819,9 @@ impl LiveCheck {
             |v: f64, w: Option<(f64, f64)>| !v.is_nan() && w.is_none_or(|(x, _)| if up { v > x } else { v < x });
         let missing_fails = k.missing == Missing::Fail && !mark;
         let scoped = plan.when.is_some();
-        let in_scope_at = |t: f64| !scoped || mask.iter().any(|&(x, y)| x <= t && t < y);
+        // the spans are in time order and don't overlap: the one that ends after t is the only one that can hold it
+        let in_scope_at =
+            |t: f64| !scoped || mask.get(mask.partition_point(|&(_, y)| y <= t)).is_some_and(|&(x, _)| x <= t);
         let (mut in_scope, mut runs, mut cur) = (self.in_scope, std::mem::take(&mut self.runs), self.cur.take());
         for i in 0..s.len() {
             let (t, v) = (s.time(i), s.v[i]);
@@ -808,7 +858,7 @@ impl LiveCheck {
                 r.tail = Some((l, t));
             }
         }
-        (self.scope, self.open, self.in_scope, self.runs, self.cur, self.done) = (scope, open, in_scope, runs, cur, n);
+        (self.in_scope, self.runs, self.cur, self.done) = (in_scope, runs, cur, n);
         Ok(true)
     }
 
@@ -835,18 +885,12 @@ impl LiveCheck {
             out.message = msg.into();
             out
         };
-        let mut scope = self.scope.clone();
-        if let Some((first, last)) = self.open {
-            let (x, y) = (first + k.settle - dt / 2.0, last + dt / 2.0);
-            if y > x {
-                scope.push((x, y));
-            }
-        }
+        let open = self.open.map(|(first, last)| last + dt / 2.0 - (first + k.settle - dt / 2.0)).filter(|s| *s > 0.0);
         if plan.when.is_some() {
-            if scope.is_empty() {
+            if self.scope.is_empty() && open.is_none() {
                 return na(out, "its When never held");
             }
-            out.scope_secs = Some(scope.iter().map(|(a, b)| b - a).sum());
+            out.scope_secs = Some(self.scope_secs + open.unwrap_or(0.0));
         }
         if self.in_scope == 0 {
             return na(out, if plan.when.is_some() { "its When never held" } else { "no samples" });
@@ -907,10 +951,11 @@ pub fn run_set(env: &dyn Env, set: &CheckSet, t_first: i64, recipes: &[Recipe]) 
 /// outcomes are the ones [`run_set`] gives: only the order of the reads changes.
 pub fn run_set_together(env: &(dyn Env + Sync), set: &CheckSet, t_first: i64, recipes: &[Recipe]) -> SetResult {
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-    run_set_workers(env, set, t_first, recipes, cores, 4 * tlmbench_expr::CHUNK)
+    run_set_workers(env, set, t_first, recipes, cores, 4 * tlmbench_expr::CHUNK, tlmbench_expr::CHUNK)
 }
 
-/// [`run_set_together`] with `workers` at most and a worker held back past `window` samples ahead (for tests).
+/// [`run_set_together`] with `workers` at most, a worker held back past `window` samples ahead, and each row swept
+/// `sweep` samples a step ([`run_check_swept`]; 0 runs each row whole, as [`run_set`]) (for tests).
 #[doc(hidden)]
 pub fn run_set_workers(
     env: &(dyn Env + Sync),
@@ -919,11 +964,14 @@ pub fn run_set_workers(
     recipes: &[Recipe],
     workers: usize,
     window: usize,
+    sweep: usize,
 ) -> SetResult {
     let rows = set.checks.len();
     let workers = workers.min(rows);
     if workers <= 1 {
-        return run_set(env, set, t_first, recipes);
+        let outcomes: Vec<Outcome> =
+            set.checks.iter().map(|k| run_check_swept(env, k, t_first, recipes, sweep)).collect();
+        return SetResult { set: set.name.clone(), rollup: rollup(set, &outcomes), outcomes };
     }
     let gate = Lockstep::new(workers, window);
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -938,7 +986,7 @@ pub fn run_set_workers(
                     if i >= rows {
                         break;
                     }
-                    let out = run_check(&gated, &set.checks[i], t_first, recipes);
+                    let out = run_check_swept(&gated, &set.checks[i], t_first, recipes, sweep);
                     *found[i].lock().unwrap() = Some(out);
                 }
                 gate.done(id);
@@ -947,6 +995,63 @@ pub fn run_set_workers(
     });
     let outcomes: Vec<Outcome> = found.into_iter().map(|o| o.into_inner().unwrap().expect("every row ran")).collect();
     SetResult { set: set.name.clone(), rollup: rollup(set, &outcomes), outcomes }
+}
+
+/// [`run_check`] in one sweep of the recording, `step` samples at a time: When, the expectation and its worst value
+/// read each stretch while it is decoded, instead of a pass over the file each (D-cli-04). The row is followed as a
+/// live one is ([`LiveCheck`]). Only element-wise rows are swept, so every value is the one a whole run computes; a
+/// row with a window, a filter, a summary or a running total, one that fails while it runs, a recording on several
+/// grids, or a `step` of 0, runs whole. The outcome is the one [`run_check`] gives.
+#[doc(hidden)]
+pub fn run_check_swept(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe], step: usize) -> Outcome {
+    let whole = || run_check(env, k, t_first, recipes);
+    let Some(n) = env.samples().filter(|n| *n > 0 && step > 0) else { return whole() };
+    if env.grid(0..n).is_some() {
+        return whole();
+    }
+    let plan = LiveCheck::plan(env, k, recipes, false);
+    if plan.whole {
+        return whole();
+    }
+    let mut live = LiveCheck { plan: Some(plan), ..LiveCheck::default() };
+    let upto = Upto { inner: env, n: std::cell::Cell::new(0) };
+    let mut m = 0;
+    while m < n {
+        m = (m + step).min(n);
+        upto.n.set(m);
+        if !matches!(live.step(&upto, k, m), Ok(true)) {
+            return whole();
+        }
+    }
+    live.outcome(env, k, t_first)
+}
+
+/// A recording's first `n` samples: what a sweep has reached (a window's warm-up reads before it, never past it).
+struct Upto<'a> {
+    inner: &'a dyn Env,
+    n: std::cell::Cell<usize>,
+}
+
+impl Env for Upto<'_> {
+    fn series(&self, name: &str) -> Option<Series> {
+        self.read(name, 0..self.n.get())
+    }
+    fn read(&self, name: &str, r: Range<usize>) -> Option<Series> {
+        let n = self.n.get();
+        self.inner.read(name, r.start.min(n)..r.end.min(n))
+    }
+    fn samples(&self) -> Option<usize> {
+        Some(self.n.get())
+    }
+    fn hz(&self) -> Option<f64> {
+        self.inner.hz()
+    }
+    fn label(&self, c: &str, t: &str) -> Option<f64> {
+        self.inner.label(c, t)
+    }
+    fn limits(&self, c: &str, alarm: bool) -> Option<(Option<f64>, Option<f64>)> {
+        self.inner.limits(c, alarm)
+    }
 }
 
 /// Where each worker of [`run_set_together`] reads: its sweep over the recording and the sample it is at. A read
