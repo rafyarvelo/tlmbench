@@ -59,6 +59,8 @@ export async function open(opts = {}) {
   // the page is up once the app's hook is there and the file it launches with has its tab: under the suite's parallel
   // load that took longer than any fixed wait (t_descriptor, t_zones on CI). Neither is a failure here: a test that
   // expects otherwise says so itself
+  // `ready: false`: the test watches the start itself (t_startkeys holds it)
+  if (opts.ready === false) return { b, p, errs, server };
   await p.waitForFunction(() => !!window.__tlmApp, null, { timeout: 30000 }).catch(() => {});
   if (launch && !opts.query) await p.waitForFunction(() => document.querySelectorAll('#wsTabs .wstab').length > 0 && document.querySelectorAll('#stack section.pane').length > 0, null, { timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(opts.wait ?? 600);

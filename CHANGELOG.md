@@ -18,6 +18,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   tab to the front first (and Explorer's badge opens its file).
 - A shared or saved layout kept its panes' widths but not their heights: a chart's, or a Values, Stats, Checks, Gauges
   or XY pane's height dragged to fit now comes with it.
+- A shortcut pressed while the window was starting (⌘O before the app had loaded) did nothing: it now runs once the
+  app is in.
 
 **Changed**
 
