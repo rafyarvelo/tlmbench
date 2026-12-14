@@ -39,9 +39,14 @@ run('widths', async ({ p, check, until, settingsLS }) => {
   // by keyboard, as the height grips (audit, Dec 11): Tab reaches it, ← → move the share a step
   const grip = '#stack .prow:first-of-type > .wgrip';
   check('the grip takes Tab', await p.$eval(grip, (e) => e.tabIndex === 0));
+  // a view inside the recording, so an arrow that also panned would show (owner, rc.8 15.2)
+  await p.evaluate(() => { const v = window.__tlmApp.view(); const [a, b] = [BigInt(v.t0), BigInt(v.t1)]; window.__tlmApp.setView(String(a + (b - a) / 4n), String(a + (b - a) / 2n)); });
+  const view = await p.evaluate(() => window.__tlmApp.view());
   await p.focus(grip);
   for (let k = 0; k < 5; k++) await p.keyboard.press('ArrowRight');
   const w4 = await widths();
+  const after = await p.evaluate(() => window.__tlmApp.view());
+  check('→ on the grip leaves the charts where they were (no pan)', after.t0 === view.t0 && after.t1 === view.t1, [view, after]);
   check('→ widens the left pane a step at a time, the third keeps its width', w4[0] - w3[0] >= 40 && w4[0] - w3[0] <= 60 && w3[1] - w4[1] >= 40 && Math.abs(w4[2] - w3[2]) <= 3, [w3, w4]);
   check('and says where it is', +(await p.$eval(grip, (e) => e.getAttribute('aria-valuenow'))) > 50, await p.$eval(grip, (e) => e.getAttribute('aria-valuenow')));
   for (let k = 0; k < 5; k++) await p.keyboard.press('ArrowLeft');

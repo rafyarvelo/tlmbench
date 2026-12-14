@@ -20,6 +20,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   or XY pane's height dragged to fit now comes with it.
 - A shortcut pressed while the window was starting (⌘O before the app had loaded) did nothing: it now runs once the
   app is in.
+- ← → on a focused width grip, and ↑ ↓ on a height grip, also panned or zoomed the charts: they only resize now.
 
 **Changed**
 

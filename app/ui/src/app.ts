@@ -6931,6 +6931,8 @@ window.addEventListener('keydown', (e) => {
     if (k === 't') return toggleTheme();
     if (k === 'l') return setLocked(!isLocked());
   }
+  // the arrows on a focused grip or slider resize there; they don't also pan, zoom or go back (owner, rc.8 15.2)
+  if (e.key.startsWith('Arrow') && (e.target as HTMLElement).closest('[role="slider"], [role="separator"]')) return;
   // ⌥← ⌥→ in a field move by a word there, not the view back or forward (owner, Dec 3)
   const inField = !!(e.target as HTMLElement).closest('input, select, textarea, [contenteditable]');
   if (!inField && ((e.altKey && e.key === 'ArrowLeft') || e.key === 'Backspace')) return back();

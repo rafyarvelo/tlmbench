@@ -479,3 +479,7 @@ deleted at the release tag (R8).
   Remove (from pane N) is an icon now (a pane with a minus), so the bar keeps its one row (owner, Dec 13). Replaces
   "One pane each stays in the right-click menu" (owner, Dec 1). For the design's Explorer section (selection
   bar) and the Settings table.
+- **Dec 14, keys while the window starts, and arrows on grips (Linux CI; owner, rc.8 15.2).** A shortcut pressed before
+  the app has loaded (the shell shows first) is held and runs once it has, instead of being lost. The arrows on a
+  focused width or height grip (any slider or separator) only resize there: they no longer also pan, zoom, or go back.
+  For the design's Keyboard section, if it lists where the arrows pan.
