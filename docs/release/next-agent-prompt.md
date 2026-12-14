@@ -52,9 +52,9 @@ measured on the release app); Sonnet subagents for small UI items, one at a time
    carries only drawn columns?), try `contain` on `.trw` (sticky pinned cells: check they still pin), measure.
 4. The owner's rc.8 results as they come, in `docs/release/test-plan-*.md`: commit them as theirs (`--author`), fix each
    F with a test that fails without the fix; notes are decisions, record them. Then R8 and R9.
-- **Questions put to the owner Dec 14 (answers may be in the test plans or the next message):** browser-only items into
-  v1 (recommended: the import dialog and a folder's `channels.toml`, both small); how to judge S5.4-12's "100 widgets"
-  (recommended: 100 cards updating with as many on screen as fit at zoom 1, the budget per card).
+- **Owner, Dec 14:** the browser-only import dialog and a folder's `channels.toml` move into v1 (ledger D-brow-12 and
+  D-brow-13, Missing; build notes in `docs/post-v1.md`; the manual's chapter 18 lists them as not done until built).
+  S5.4-12 is good enough as it is (Done by the owner's call): step 2 below is optional polish, not a v1 blocker.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice). Timing tests can
   fail under its load.
 - **Machine:** 8 GB Mac; `export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0
