@@ -9,8 +9,24 @@ use std::sync::Mutex;
 
 static BUILDING: Mutex<()> = Mutex::new(());
 
-fn run(name: &str, extra: &[&str]) -> PathBuf {
+/// Builds the plugin and returns a copy of `artifact` (relative to its folder) of this process's own. nextest runs each
+/// test in a process of its own, and another process's `cargo build`, even one with nothing to do, may link the
+/// output again while this one loads it ("no such file" from dlopen, Dec 14): a lock file shared by the processes
+/// keeps builds and copies apart, and the copy is never touched again.
+fn built(name: &str, extra: &[&str], artifact: &str) -> PathBuf {
     let _g = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
+    let lock =
+        std::fs::File::create(std::env::temp_dir().join(format!("tlmbench-tests-{name}.lock"))).expect("lock file");
+    lock.lock().expect("lock");
+    let from = run(name, extra).join(artifact);
+    let dir = std::env::temp_dir().join(format!("tlmbench-tests-{}", std::process::id())).join(name);
+    std::fs::create_dir_all(&dir).expect("a folder for the copies");
+    let to = dir.join(Path::new(artifact).file_name().expect("a file name"));
+    std::fs::copy(&from, &to).unwrap_or_else(|e| panic!("copying {}: {e}", from.display()));
+    to
+}
+
+fn run(name: &str, extra: &[&str]) -> PathBuf {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins").join(name);
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args(["build", "--release", "--quiet"])
@@ -27,11 +43,11 @@ fn run(name: &str, extra: &[&str]) -> PathBuf {
 
 /// A WASM plugin: `plugins/<name>/target/wasm32-wasip2/release/<wasm>`.
 pub fn build(name: &str, wasm: &str) -> PathBuf {
-    run(name, &["--target", "wasm32-wasip2"]).join("target/wasm32-wasip2/release").join(wasm)
+    built(name, &["--target", "wasm32-wasip2"], &format!("target/wasm32-wasip2/release/{wasm}"))
 }
 
 /// A native plugin for this machine: `plugins/<name>/target/release/<lib>`.
 pub fn build_native(name: &str, lib: &str) -> PathBuf {
     let file = format!("{}{lib}{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
-    run(name, &[]).join("target/release").join(file)
+    built(name, &[], &format!("target/release/{file}"))
 }
