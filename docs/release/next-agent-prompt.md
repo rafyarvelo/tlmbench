@@ -52,9 +52,12 @@ measured on the release app); Sonnet subagents for small UI items, one at a time
    carries only drawn columns?), try `contain` on `.trw` (sticky pinned cells: check they still pin), measure.
 4. The owner's rc.8 results as they come, in `docs/release/test-plan-*.md`: commit them as theirs (`--author`), fix each
    F with a test that fails without the fix; notes are decisions, record them. Then R8 and R9.
-- **Owner, Dec 14:** the browser-only import dialog and a folder's `channels.toml` move into v1 (ledger D-brow-12 and
-  D-brow-13, Missing; build notes in `docs/post-v1.md`; the manual's chapter 18 lists them as not done until built).
-  S5.4-12 is good enough as it is (Done by the owner's call): step 2 below is optional polish, not a v1 blocker.
+- **Owner, Dec 14:** four browser-only gaps moved into v1 and are built (`612dd11`, `3db5682`): the import dialog
+  (D-brow-12), a folder's `channels.toml` (D-brow-13, already worked), derived channels (D-brow-14) and scale, offset and
+  missing values (D-brow-15), in the page's core (`crates/web/src/derive.rs`; recipes kept in localStorage); tests
+  `t_browserderive`, `t_browseronly`, `t_browserfolder`. Still after v1 in a tab: the manual's chapter 18 list (several
+  files, events, rules and checks, saved layouts, a folder's recipes and sets, a phone layout). S5.4-12 is good enough
+  as it is (Done by the owner's call): step 2 above is optional polish, not a v1 blocker.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice). Timing tests can
   fail under its load.
 - **Machine:** 8 GB Mac; `export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0
