@@ -89,7 +89,7 @@ A derived channel is computed from other channels by an expression. It behaves l
 
 ### Make one
 
-1. Select one or two channels in Explorer, then press **Derive…** in the selection bar (for channels of two files in one tab, right-click one of them). (With nothing selected, press **ƒ** in Explorer's header, or right-click a channel and choose **Derive…**.)
+1. Select one or two channels in Explorer, then press **ƒ** (Derive…) in the selection bar (for channels of two files in one tab, right-click one of them). (With nothing selected, press **ƒ** in Explorer's header, or right-click a channel and choose **Derive…**.)
 2. In **Start from**, pick a template, such as **Delta (change per sample)**, **Moving average (20 samples)** or **Drawdown %**. With two channels selected the templates are **A − B**, **A ÷ B**, **A × B** and **A + B**.
 3. Name it, and edit the **Expression**. Suggestions appear as you type for functions, channel names and, after `== '`, the channel's value labels. **Tab** or **Enter** accepts one.
 4. Read the line under the box: it says what the expression gives, or names the character where it goes wrong.

@@ -488,3 +488,7 @@ deleted at the release tag (R8).
   the app has loaded (the shell shows first) is held and runs once it has, instead of being lost. The arrows on a
   focused width or height grip (any slider or separator) only resize there: they no longer also pan, zoom, or go back.
   For the design's Keyboard section, if it lists where the arrows pan.
+- **Dec 14, Derive… in the selection bar is ƒ (owner, Dec 14).** The bar's last text button is now the ƒ of Explorer's
+  header (the mark derived channels carry), with the tip "Derive: a new channel computed from this one" (or "these
+  two"), so every action but Add to pane N is a glyph. The right-click menu still says Derive…. For the design's
+  Explorer section (selection bar).

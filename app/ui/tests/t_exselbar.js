@@ -27,6 +27,7 @@ run(
     // two, one of them in pane 1: Remove shows, and takes only that one out of pane 1
     await p.click(`${row(1)} .nm`, { modifiers: ['ControlOrMeta'] });
     check('two picked, one in pane 1: One pane each, Remove and Derive… show', (await acts()) === 'add,chart,table,each,remove,derive', await acts());
+    check('Derive… is the ƒ of Explorer’s header, its tip saying what it makes (owner, Dec 14)', (await p.textContent('#selBar [data-sel="derive"]')) === 'ƒ' && (await p.getAttribute('#selBar [data-sel="derive"]', 'data-tip')) === 'Derive: a new channel computed from these two');
     check('Remove is an icon that says which pane', (await p.getAttribute('#selBar [data-sel="remove"]', 'data-tip')) === 'Remove from pane 1' && (await p.getAttribute('#selBar [data-sel="remove"]', 'aria-label')) === 'Remove from pane 1' && !!(await p.$('#selBar [data-sel="remove"] svg')));
     check('the bar fits one row in the default sidebar width', await p.$$eval('#selBar .tbtn', (b) => new Set(b.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1));
     check('…and has a clear button on the caption row', await p.$eval('#selBar [data-selclear]', (x) => x.getBoundingClientRect().bottom <= document.querySelector('#selBar .tbtn').getBoundingClientRect().top));

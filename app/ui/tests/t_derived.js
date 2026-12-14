@@ -17,7 +17,7 @@ run(
     // ---- two channels selected: A − B
     await p.click(`${ch(0)} .nm`);
     await p.click(`${ch(1)} .nm`, { modifiers: ['ControlOrMeta'] });
-    check('the selection bar offers Derive…', /Derive…/.test(await text('#selBar')), await text('#selBar'));
+    check('the selection bar offers Derive… as the ƒ of the header', (await p.getAttribute('#selBar [data-sel="derive"]', 'aria-label')) === 'Derive…' && (await text('#selBar [data-sel="derive"]')) === 'ƒ', await text('#selBar'));
     await p.click('#selBar [data-sel="derive"]');
     check('the dialog opens', await until(() => !!document.querySelector('#deriveDlg')));
     check('with two channels the templates are A − B, A ÷ B, A × B, A + B', (await p.$$eval(`${dlg} [data-r="tpl"] option`, (o) => o.map((x) => x.textContent))).join('|') === 'A − B|A ÷ B|A × B|A + B');

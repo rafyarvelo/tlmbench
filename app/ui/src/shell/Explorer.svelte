@@ -681,9 +681,9 @@
       <button class="tbtn ico" data-sel="table" aria-label="New table" data-tip="New table" onclick={() => newPaneBelowSelected(targets, 'table')}>{@html ICON.vtable}</button>
       <!-- One pane each, as Settings › Files picks (owner, testing rc.8); the right-click menu has every arrangement -->
       {#if targets.length > 1}<button class="tbtn ico" data-sel="each" aria-label={EACH_TIP[settings.eachArrange]} data-tip={EACH_TIP[settings.eachArrange]} onclick={() => newPaneEach(inOrder(targets), settings.eachArrange)}>{@html ICON[`each${settings.eachArrange}`]}</button>{/if}
-      <!-- Remove as an icon too, so the bar keeps one row with One pane each (owner, Dec 13) -->
+      <!-- Remove as an icon and Derive… as the ƒ of Explorer's header, so the bar keeps one row with One pane each (owner, Dec 13 and 14) -->
       {#if targets.some(inSel)}<button class="tbtn ico" data-sel="remove" aria-label="Remove from pane {stack.sel + 1}" data-tip="Remove from pane {stack.sel + 1}" onclick={() => removeChannelsFrom(stack.sel, targets)}>{@html ICON.unpane}</button>{/if}
-      {#if !ui.browserOnly && !pickedCats.length && deriveFits(targets)}<button class="tbtn" data-sel="derive" data-tip={targets.length === 2 ? 'A new channel computed from these two' : 'A new channel computed from this one'} onclick={() => actions.deriveOpen(targets)}>Derive…</button>{/if}
+      {#if !ui.browserOnly && !pickedCats.length && deriveFits(targets)}<button class="tbtn ico" data-sel="derive" aria-label="Derive…" data-tip={targets.length === 2 ? 'Derive: a new channel computed from these two' : 'Derive: a new channel computed from this one'} onclick={() => actions.deriveOpen(targets)}>ƒ</button>{/if}
       <button class="ibtn" data-selclear aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => ((picked = []), (pickedCats = []), (sel = null))}>{@html ICON.close}</button>
     </div>
   {/if}
