@@ -13,6 +13,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 **Changed**
 
+- A shared view, or Open with layout ▸, on a file that has no tab of its own opens in one tab, the layout's: the file
+  no longer opens in a tab of its own first and draws its own layout while the layout loads.
 - `tlmbench check` (and Run checks in the app) runs a set's rows together and reads a file's blocks ahead in
   parallel, and decodes each block once for all the channels it reads: three rows over a 10 GB file that isn't in
   memory took 19 s, was 192 s; same results.

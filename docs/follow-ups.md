@@ -467,4 +467,9 @@ deleted at the release tag (R8).
   a click places A). Compare follows a pair's time map or the folder's alignment rule before lining runs up at their starts.
   The app's default alignment for a new pair (Same clock or Starts) is no longer kept as the pair's time map, so a
   rule made later applies when the pair opens again; a locked default, and every chosen method, are still kept.
-
+- **Dec 13, a shared view or Open with layout opens in one tab (owner, testing rc.8).** Opening a shared view, or a
+  file with Open with layout ▸ (and Open each with layout ▸), when the file has no tab of its own opens the file
+  straight into the layout's tab (named after the view from the start, with no panes until the layout
+  is in): its own layout no longer draws first, and no tab of the file stays beside the view's. A file already open in
+  its own tab keeps it, and the view opens in a tab beside it as before. For the design's Files, workspaces and sharing
+  section ("Shared views appear…").

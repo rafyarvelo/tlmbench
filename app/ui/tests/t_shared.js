@@ -36,8 +36,16 @@ run(
     check('shared views listed', rows.join() === "broken.tlmview.json:can't be read:true,Flight review:by a.chen:false", rows);
 
     // opening one: its file, its layout, its time range
+    // every tab name the bar shows while it opens
+    await p.evaluate(() => {
+      window.__seenTabs = new Set();
+      const look = () => document.querySelectorAll('#wsTabs .nm').forEach((n) => window.__seenTabs.add(n.textContent));
+      new MutationObserver(look).observe(document.querySelector('#wsTabs'), { subtree: true, childList: true, characterData: true });
+    });
     await p.click('.addmenu [data-shopen="flight-review.tlmview.json"]');
-    check('a tab for the view, on its file', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Flight review') && (await names()).join() === 'a.tlm,Flight review*', await names());
+    check('one tab for the view, on its file', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Flight review') && (await names()).join() === 'Flight review*', await names());
+    // its file had no tab: it opened straight into the view's (owner, testing rc.8: the file showed in a tab of its own first)
+    check('no tab of the file on its own on the way', !(await p.evaluate(() => window.__seenTabs.has('a.tlm'))), await p.evaluate(() => [...window.__seenTabs]));
     check('its layout', JSON.stringify(await app('panes')) === '[[0],[2]]' && (await app('modes')).join() === 'chart,table', [await app('panes'), await app('modes')]);
     // a pane's height comes with its layout (owner, rc.8: a shared layout kept widths but not heights)
     const gripH = () => p.$eval('#stack .pane .hgrip', (g) => +g.getAttribute('aria-valuenow'));
@@ -62,27 +70,31 @@ run(
 
     // a shared layout that plots a recipe you lack offers to add it (D-cfg-07)
     await fake((v) => (window.__tlmFake.views['/rec']['power.tlmview.json'] = v), { schema: 1, name: 'Power review', by: 'a.chen', files: [{ path: 'flights/a.tlm', slot: 1 }], panes: [{ channels: ['accel_x'] }, { channels: ['Power'] }], recipes: [{ name: 'Power', expr: 'accel_x * accel_y', unit: 'W', category: 'Derived', decimals: 1 }] });
+    // a file already open in a tab of its own keeps it: the view opens beside it
+    await p.evaluate((a) => window.__tlmApp.openPaths([a]), A);
+    await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'a.tlm');
     await p.click('#wsTabNew');
     await until(() => !!document.querySelector('.addmenu [data-shopen="power.tlmview.json"]'));
     await p.click('.addmenu [data-shopen="power.tlmview.json"]');
+    check('a file open in its own tab keeps it', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Power review') && (await names()).includes('a.tlm'), await names());
     check('opening it says which recipes you lack and offers to add them', await until(() => /plots a recipe this file doesn't have: Power/.test(document.querySelector('#wsNote .txt')?.textContent ?? '')) && /Add recipe/.test(await p.$eval('#wsNote button.tbtn', (e) => e.textContent).catch(() => '')), await noteText());
     await p.click('#wsNote button.tbtn');
     check('Add recipe puts it in the library', await until(() => window.__tlmFake.recipes.some((r) => r.name === 'Power' && r.expr === 'accel_x * accel_y' && !r.automatic)), await fake(() => window.__tlmFake.recipes));
     check('...and on the file it is plotted from, so the view shows it (owner, Dec 3)', await until(() => [...document.querySelectorAll('#explorer .row.chan[data-derived] .nm')].some((x) => x.textContent === 'Power')) && (await settingsLS()).fileRecipes?.['/rec/flights/a.tlm']?.includes('Power'), (await settingsLS()).fileRecipes);
-    await p.click('#wsTabs .wstab[data-tip="/rec/flights/a.tlm"]');
+    await p.click('#wsTabs .wstab:has(.nm:text-is("a.tlm"))');
 
     // a recording that was renamed or moved: the shared events are filed under its old name, and one click updates them (D-cfg-04)
     await fake(() => (window.__tlmFake.sharedRenames = [{ file: 'events/a.toml', from: 'old/a.tlm', to: 'flights/a.tlm' }]));
-    await p.click('#wsTabs .wstab[data-tip="/rec/flights/a.tlm"]');
+    await p.click('#wsTabs .wstab:has(.nm:text-is("a.tlm"))');
     await p.click('#wsTabs .wstab:not([aria-selected=true])');
-    await p.click('#wsTabs .wstab[data-tip="/rec/flights/a.tlm"]');
+    await p.click('#wsTabs .wstab:has(.nm:text-is("a.tlm"))');
     check('the folder\'s events under an old name are offered an update', await until(() => /filed under its old name, old\/a\.tlm/.test(document.querySelector('#wsNote .txt')?.textContent ?? '')) && /Update the folder/.test(await p.$eval('#wsNote button:not(.ibtn)', (e) => e.textContent).catch(() => '')), await noteText());
     await p.click('#wsNote button:not(.ibtn)');
     check('one click writes them, and says how many', await until(() => /Updated 1 shared events file/.test(document.querySelector('#wsNote .txt')?.textContent ?? '')) && (await fake(() => window.__tlmFake.renamesApplied.length)) === 1, await noteText());
     check('it asked about the open recordings by their path in the folder', JSON.stringify(await fake(() => window.__tlmFake.renamesApplied[0].recordings.map((r) => r.name))) === '["flights/a.tlm"]', await fake(() => window.__tlmFake.renamesApplied));
 
     // Share with this folder…
-    await p.click('#wsTabs .wstab[data-tip="/rec/flights/a.tlm"]');
+    await p.click('#wsTabs .wstab:has(.nm:text-is("a.tlm"))');
     await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'a.tlm');
     await p.focus('#stack .pane .hgrip');
     for (let k = 0; k < 3; k++) await p.keyboard.press('ArrowDown');

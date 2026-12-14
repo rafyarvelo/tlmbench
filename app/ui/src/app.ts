@@ -2173,12 +2173,15 @@ function openPath(path: string, part?: string): Promise<void> {
   return p;
 }
 
+/** A file opening straight into a shared view's tab: its tab has the view's name from the start. */
+let openingAs: { path: string; name: string } | null = null;
+
 async function openPathNow(path: string, part?: string): Promise<void> {
   // a file a workspace tab shows is open already: its file tab shares it
   const shown = tabs.list.find((t) => t.path === path && !t.live && (t.part ?? null) === (part ?? null));
   const again = shown ? fileOf(shown.key) : null;
   // a placeholder where its tab will be, once opening takes a moment (a quick one would flash)
-  const label = tabName(path, part);
+  const label = openingAs?.path === path && part == null ? openingAs.name : tabName(path, part);
   const placeholder = again ? 0 : setTimeout(() => ui.opening.push(label), 150);
   const unplace = () => {
     clearTimeout(placeholder);
@@ -2237,7 +2240,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
       live: null,
     });
     unplace();
-    tabs.list.push({ key, path: file.info.path, name: tabName(file.info.path, file.info.part), ...(file.info.part ? { part: file.info.part } : {}), rate: rateText(file) });
+    tabs.list.push({ key, path: file.info.path, name: label === tabName(path, part) ? tabName(file.info.path, file.info.part) : label, ...(file.info.part ? { part: file.info.part } : {}), rate: rateText(file) });
     ui.start = false;
     const recent = [file.info.path, ...settings.recent.filter((r) => r !== file.info.path)].slice(0, 8);
     setSetting('recent', recent);
@@ -3051,8 +3054,7 @@ function setWsName(from: string, to: string): void {
 async function openWithLayout(path: string, name: string, shared?: string): Promise<void> {
   const ws = shared ? ui.shared.find((v) => v.file === shared)?.ws : findWs(name);
   if (!ws) return void note(`The layout "${name}" is gone.`);
-  await openPath(path);
-  if (state.file && ui.path === path) await openLayout(ws);
+  await openLaidOut(path, ws);
 }
 
 /** Open each with layout (D-ui-92): one tab per file, each laid out with the layout (Open together puts them in one).
@@ -3064,13 +3066,7 @@ async function openEachWithLayout(paths: string[], name: string, shared?: string
   for (const p of paths) {
     // a file that has this layout's tab already is not opened again
     if (tabs.list.some((t) => t.path === p && t.ws === ws.name && t.shared === shared)) continue;
-    const had = tabs.list.some((t) => t.path === p && !t.ws);
-    await openPath(p);
-    if (!state.file || ui.path !== p) continue;
-    const plain = had ? undefined : tabs.list.find((t) => t.path === p && !t.ws);
-    await openLayout(ws, shared, true);
-    // one tab per file: the plain tab openPath made is not wanted next to the laid-out one
-    if (plain) await closeTab(plain.key);
+    await openLaidOut(p, ws, shared, true);
   }
 }
 
@@ -3227,20 +3223,61 @@ async function openShared(file: string): Promise<void> {
   const ws = ui.shared.find((v) => v.file === file)?.ws;
   if (!ws) return;
   const primary = ws.files?.find((f) => f.slot === 1);
-  if (primary) {
-    const s = sep(settings.folder);
-    const path = settings.folder.replace(/[\\/]$/, '') + s + primary.path.split('/').join(s);
-    await openPath(path);
-    if (state.file?.info.path !== path) return;
-  }
+  const s = sep(settings.folder);
   // the other files join the primary's timeline with the alignment the view was shared with
-  await addingFiles(async () => {
-    for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
-      const s = sep(settings.folder);
-      await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! });
+  const more = () =>
+    addingFiles(async () => {
+      for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
+        await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! });
+      }
+    });
+  if (!primary) {
+    await more();
+    return openLayout(ws, file);
+  }
+  await openLaidOut(settings.folder.replace(/[\\/]$/, '') + s + primary.path.split('/').join(s), ws, file, false, more);
+}
+
+/** Opens `path` with layout `ws` (and `more`, the files that join it, before the layout goes on). A file that has no
+ *  tab of its own opens straight into the layout's tab: its own layout doesn't show first, and no tab of the file stays
+ *  beside the layout's (owner, testing rc.8: shared views and Open with layout made two tabs); one already open keeps
+ *  its tab. `shared` and `picked` are [`openLayout`]'s. */
+async function openLaidOut(path: string, ws: Workspace, shared?: string, picked = false, more?: () => Promise<void>): Promise<void> {
+  const fresh = !tabs.list.some((t) => t.path === path && !t.ws && !t.live);
+  let into: number | null = null;
+  if (fresh) ui.assembling = `Opening ${ws.name}…`;
+  try {
+    if (fresh) openingAs = { path, name: ws.name };
+    try {
+      await openPath(path);
+    } finally {
+      openingAs = null;
     }
-  });
-  await openLayout(ws, file);
+    if (state.file?.info.path !== path) return;
+    if (fresh) into = tabs.active;
+    if (more) await more();
+    await openLayout(ws, shared, picked);
+  } finally {
+    if (fresh) ui.assembling = null;
+  }
+  if (into == null) return;
+  const view = frontTab();
+  if (view && view.key !== into && view.ws === ws.name) {
+    // the layout's tab takes the file tab's place, and the file tab goes (the layout's tab keeps the file open)
+    tabs.list.splice(tabs.list.indexOf(view), 1);
+    tabs.list.splice(tabs.list.findIndex((t) => t.key === into), 0, view);
+    await closeTab(into);
+  } else if (tabs.active === into && state.file && !stack.panes.length) {
+    // the layout didn't open (it waits for files to fill its slots, say): the file shows its own layout meanwhile
+    const f = state.file;
+    const t = frontTab();
+    if (t) t.name = tabName(f.info.path, f.info.part);
+    stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels.slice(0, f.info.channels.length - f.derived.length), timeName(f.info));
+    normalize();
+    await tick();
+    renderPanes();
+    void requestView('exact');
+  }
 }
 
 /** Tab `key`'s layout as a shared view: its files relative to the folder (with the alignment of each file after the
