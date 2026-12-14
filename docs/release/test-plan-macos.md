@@ -478,7 +478,7 @@ Settings and the import dialog too: no disabled box looks editable. Delete `chan
 
 **15.2** Open `flight-1.csv`; on a pane, ⋯ › **Split right**, so two panes sit side by side. Press Tab until the grip
 between them has the focus ring and its accent line (it comes after the left pane's own controls), then ← and →: the two
-widths change by a step each press, and the grip's tip says "Drag or use ← → to resize the panes either side". Result:
+widths change by a step each press, and the grip's tip says "Drag or use ← → to resize the panes either side". Result: Pass (sort of), it works but the arrow keys left and right still move the charts while resizing panes. The up and down arrows resize the panes and also zoom the charts
 
 **15.3** Open a CSV with no import settings yet (or a file's right-click › Import settings…): with the import dialog
 open, press Tab many times (and Shift+Tab): the focus goes round inside the dialog and never to the rail or panes behind
