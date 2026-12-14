@@ -106,8 +106,16 @@ try {
   const chooser = p.waitForEvent('filechooser');
   await p.click('#explorer .exnone button:last-of-type');
   await (await chooser).setFiles(csv);
+  // the import dialog, as in the app (owner, Dec 14: D-brow-12): its columns from the core in the page; a name and a unit
+  // chosen there are the channel's
+  check('a CSV asks how to import it first, as in the app (D-brow-12)', await until(() => !!document.getElementById('impGo') && /Speed/.test(document.getElementById('impCols')?.textContent ?? '')), await p.evaluate(() => document.getElementById('importDlg')?.textContent?.slice(0, 200)));
+  await p.fill('[data-h=temp] .impnm', 'bench temp');
+  await p.fill('[data-h=temp] .impun', 'degC');
+  await p.click('#impGo');
   check('the file opens in a tab, named as the file', await until(() => /bench run\.csv/.test(document.querySelector('#wsTabs .wstab')?.textContent ?? '')), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
   check('its channels list with the unit read from the header, its time column too', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3 && /Speed/.test(document.querySelector('#explorer .tree')?.textContent ?? '')), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent)));
+  check('with the name and unit chosen in the dialog', await until(() => [...document.querySelectorAll('#explorer .tree .row.chan')].some((r) => /^bench temp/.test(r.textContent.trim()) && /degC/.test(r.textContent))), await p.$$eval('#explorer .tree .row.chan', (r) => r.map((x) => x.textContent.trim())));
+  check('the choices are kept in this browser, by the header', await p.evaluate(() => JSON.parse(localStorage.getItem('tlmbench.importProfiles') ?? '[]').some((x) => x.header.join() === 'time,Speed,temp')), await p.evaluate(() => localStorage.getItem('tlmbench.importProfiles')));
   check('the first open parses the file', (await p.evaluate(() => window.__tlmCache)) === 'miss');
   check('in a Worker, not on the page\'s thread (R2.2)', (await p.evaluate(() => window.__tlmParse)) === 'worker', await p.evaluate(() => window.__tlmParse));
   check('time that goes backwards is flagged on opening, not reordered', await until(() => /Time goes backwards in 1 row \(first at data row 1501/.test(document.body.textContent ?? '')), await p.evaluate(() => document.querySelector('#note, .note')?.textContent ?? ''));
@@ -237,25 +245,25 @@ try {
   // the start page shows over the restored tabs at launch
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
   await until(() => !document.querySelector('#startPage.overlay'));
-  // a channel's display settings have no Scale, Offset or missing values: the page's core can't open a file again with them
-  // (they said "adjust_apply is not available here")
+  // a channel's display settings have Scale, Offset and missing values: the page's core makes them (owner, Dec 14; they
+  // were left out until then, as the core said "adjust_apply is not available here"); t_browserderive uses them
   await p.click('#stack [data-pane="0"] .chip');
-  check('a channel\'s settings leave out Scale, Offset and Treat as missing (after v1 in a tab)', await until(() => !!document.querySelector('#chEditor [data-d="unit"]')) && !(await p.$('#chEditor [data-d="scale"]')) && !(await p.$('#chEditor [data-m="vals"]')) && !(await p.$('#chEditor [data-m="when"]')));
+  check('a channel\'s settings offer Scale, Offset and Treat as missing (owner, Dec 14)', await until(() => !!document.querySelector('#chEditor [data-d="unit"]')) && !!(await p.$('#chEditor [data-d="scale"]')) && !!(await p.$('#chEditor [data-m="vals"]')) && !!(await p.$('#chEditor [data-m="when"]')));
   await p.keyboard.press('Escape');
   check('the rail has no Layouts, Rules & checks or Events (Explorer, Measure and Settings stay; owner, Nov 16)', (await none('[data-rail="layouts"]')) && (await none('[data-rail="checks"]')) && (await none('[data-rail="live"]')) && (await none('[data-rail="events"]')) && !!(await p.$('[data-rail="explorer"]')) && !!(await p.$('[data-rail="measure"]')) && !!(await p.$('[data-rail="settings"]')), await p.$$eval('[data-rail]', (e) => e.map((x) => x.dataset.rail)));
-  check('Explorer has no Derive button', await none('#exDerive'));
+  check('Explorer has the Derive button (ƒ)', !(await none('#exDerive')));
   await p.click('#explorer .tree .row.chan');
-  check('a channel selected offers Add, Chart, Table and Remove, but not Derive', !!(await p.$('#selBar [data-sel="add"]')) && (await none('#selBar [data-sel="derive"]')));
+  check('a channel selected offers Add, Chart, Table, Remove and Derive', !!(await p.$('#selBar [data-sel="add"]')) && !(await none('#selBar [data-sel="derive"]')));
   await p.click('#explorer .tree .row.chan', { button: 'right' });
   const cm = await p.$$eval('.chanmenu .mi', (e) => e.map((x) => x.textContent ?? ''));
-  check('a channel\'s right-click menu has no Mark when, Add check or Derive', cm.length > 0 && !cm.some((t) => /Mark when|Add check|Derive|recipe/i.test(t)), cm);
+  check('a channel\'s right-click menu has Derive but no Mark when or Add check', cm.length > 0 && !cm.some((t) => /Mark when|Add check/i.test(t)) && cm.some((t) => /^Derive/.test(t)), cm);
   await p.keyboard.press('Escape');
   await p.click('#explorer .row.file', { button: 'right' });
   const fm = await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent ?? ''));
   check('a file\'s menu has no Open with layout, Compare, Add to this tab, Make primary or Alignment', fm.length > 0 && !fm.some((t) => /layout|Compare|Add to this tab|primary|Alignment/i.test(t)) && fm.some((t) => /Close this file/.test(t)), fm);
   await p.keyboard.press('Escape');
   await p.click('#exMore');
-  check('Explorer\'s ⋯ has no Recipes…', !(await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent ?? ''))).some((t) => /Recipes/.test(t)));
+  check('Explorer\'s ⋯ has Recipes and profiles…', (await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent ?? ''))).some((t) => /Recipes and profiles/.test(t)));
   await p.keyboard.press('Escape');
   await p.evaluate(() => window.__tlmSettings.set('leftPanel', 'events'));
   check('a saved Events panel opens as Explorer', await until(() => !document.querySelector('[data-panel="events"]:not([hidden])') && !!document.querySelector('[data-panel="explorer"]:not([hidden]), #explorer')), await p.evaluate(() => window.__tlmSettings?.get?.('leftPanel')));
@@ -286,12 +294,13 @@ try {
   await p.click('[data-rail="settings"]');
   await p.click('#setResetApp');
   const rs = await p.$$eval('.rrow', (e) => e.map((x) => x.textContent ?? ''));
-  check('Reset app lists none of what comes after v1, nor import profiles (a tab keeps none)', !rs.some((t) => /Import profiles|Recipes|Rules and checks|Layouts|Your events|Alignments/.test(t)), rs);
+  check('Reset app lists none of what comes after v1, and the import profiles and recipes this browser keeps (D-brow-12, owner Dec 14)', !rs.some((t) => /Rules and checks|Layouts|Your events|Alignments/.test(t)) && rs.some((t) => /^Import profiles/.test(t)) && rs.some((t) => /^Recipes/.test(t)), rs);
   // what it starts with ticked resets with no error (rc.4 browser plan A1.2: "reset_app is not available here"); settings and
   // the cache left as they are for the rest of this test
   await p.click('#resetDlg [data-reset="settings"]');
   await p.click('#resetDlg [data-reset="cache"]');
   await p.click('#resetGo');
+  check('...and forgets the import profiles this browser keeps (D-brow-12)', await until(() => (localStorage.getItem('tlmbench.importProfiles') ?? '[]') === '[]' || localStorage.getItem('tlmbench.importProfiles') === null), await p.evaluate(() => localStorage.getItem('tlmbench.importProfiles')));
   check('...and Reset goes through with what it starts with ticked', await until(() => /^Reset:/.test(document.querySelector('#wsNote')?.textContent ?? '')), await p.$eval('#wsNote', (e) => e.textContent).catch(() => null));
 
   // a pane dragged in the browser shows a label of its own, not the browser's snapshot of the page (Chromium drew a
@@ -323,6 +332,8 @@ try {
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   const f0 = await p.evaluate(() => window.__frames);
+  await until(() => !!document.getElementById('impGo'), null, 30000);
+  await p.click('#impGo');
   check('a big CSV opens', await until(() => [...document.querySelectorAll('#wsTabs .wstab')].some((t) => /big\.csv/.test(t.textContent ?? '')), null, 60000));
   const f1 = await p.evaluate(() => window.__frames);
   check('and the page kept drawing frames while it was parsed', f1 - f0 >= 5, [f0, f1]);
@@ -334,6 +345,8 @@ try {
     window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
+  await until(() => !!document.getElementById('impGo'), null, 30000);
+  await p.click('#impGo');
   check('a file dropped on the page opens too', await until(() => [...document.querySelectorAll('#wsTabs .wstab')].some((t) => /dropped\.csv/.test(t.textContent ?? ''))), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
   await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /dropped\.csv/.test(t.textContent ?? ''))?.click());
   // the tab can still be rendering when it is first clicked (CI, Dec 7: big.csv stayed in front): click until it is
@@ -342,6 +355,14 @@ try {
     if (tab && tab.getAttribute('aria-selected') !== 'true') tab.click();
     return window.__tlmApp.fmt(2, 1) === 'Mission' && window.__tlmApp.fmt(2, 0) === 'Idle';
   }), await p.evaluate(() => [window.__tlmApp.fmt(2, 0), window.__tlmApp.fmt(2, 1), document.querySelector('#wsTabs [aria-selected=true]')?.textContent, [...document.querySelectorAll('#explorer .row.chan')].map((r) => r.textContent.trim())]));
+
+  // a file with a header that has choices opens with them, without asking
+  await p.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['t,v,mode\n0,4,Idle\n1,5,Idle\n'], 'dropped again.csv', { type: 'text/csv' }));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  check('a second file with the same header opens without asking', (await until(() => [...document.querySelectorAll('#wsTabs .wstab')].some((t) => /dropped again\.csv/.test(t.textContent ?? '')))) && !(await p.$('#impGo')), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
 
   // a .tlm: the decoder's own header and descriptor reader, in the page
   {
@@ -392,6 +413,8 @@ try {
   check('Settings leaves out what needs the app: browser access, live recording, shared configuration', await p.evaluate(() => !document.querySelector('#browserSet, #liveSet, #sharedSet')));
   check('and its Plugins take WASM plugins only, added to this browser (no plugins folder to open; t_browserplugin)', await p.evaluate(() => !!document.querySelector('#pluginSet #pluginsAdd') && !document.querySelector('#pluginsOpen')));
   check('and keeps the cache, which a tab has, with no cache folder to show', await p.evaluate(() => !!document.querySelector('#settings .cache, .cache') && !document.querySelector('#cacheOpen')));
+  await p.$eval('#profileSet', (e) => e.scrollIntoView());
+  check('Settings › Import profiles lists the choices this browser keeps, one a header (those since Reset app)', await until(() => [...document.querySelectorAll('#profileSet [data-profile]')].map((e) => e.dataset.profile).join('|') === 't,v,mode|time,a,b,c'), await p.evaluate(() => [document.querySelector('#profileSet')?.textContent?.slice(0, 200), localStorage.getItem('tlmbench.importProfiles')?.slice(0, 300)]));
   check('no page errors', errs.length === 0, errs);
 } catch (e) {
   bad++;

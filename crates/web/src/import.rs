@@ -10,30 +10,109 @@ use crate::backwards::{Backwards, clamp_backwards};
 use crate::csv::{self, Kind, TimeColumn};
 use crate::data::{Ds, Tm};
 use crate::descriptor::{DType, Descriptor, Endian, TimeSpec, counter_range};
+use crate::profile::{ImportProfile, RateChoice};
 use crate::strided::{CounterTimes, FieldTimes, decode, wrap_positions};
 use crate::{Reply, ops};
 use tlmbench_core::Times;
 
 /// Reads whatever the bytes are into file `k`: a tlmbench reference file by its magic, else a CSV.
-pub fn import_file(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8]) -> Result<Reply, String> {
+/// `profile`: the import dialog's choices for a CSV or MAT file (as the app's `OpenOptions::profile`).
+pub fn import_file(
+    st: &mut crate::data::State,
+    k: usize,
+    path: &str,
+    bytes: &[u8],
+    profile: Option<&ImportProfile>,
+) -> Result<Reply, String> {
     if bytes.starts_with(crate::reference::MAGIC) {
         import_tlm(st, k, path, bytes)
     } else if crate::arrays::looks_like_mat5(bytes) {
-        import_mat(st, k, path, bytes)
+        import_mat(st, k, path, bytes, profile)
     } else if crate::arrays::looks_like_mat73(bytes) || crate::arrays::looks_like_hdf5(bytes) {
         Err(format!("{path}: MAT v7.3 and HDF5 files open in the app; the page reads MAT v5 and v7 files"))
     } else {
-        import_csv(st, k, path, bytes)
+        import_csv(st, k, path, bytes, profile)
     }
 }
 
+/// What the import dialog shows about a file the page holds (as the app's `import_inspect`): a CSV's header and first
+/// rows, or a MAT file's arrays and their first values. HDF5 and MAT v7.3 open in the app only. A CSV may come as its
+/// first bytes only (`len` is then the whole file's): whole rows of them are read, as the app reads its first 4 MB.
+pub fn inspect(path: &str, bytes: &[u8], len: Option<u64>) -> Result<csv::Inspection, String> {
+    const SHOWN: usize = 8;
+    use crate::arrays;
+    if arrays::looks_like_mat5(bytes) {
+        let (vars, mut skipped) = arrays::read_mat5(bytes).map_err(|e| format!("{path}: MAT: {e}"))?;
+        let cols = arrays::columns_of(vars, &mut skipped);
+        let list: Vec<arrays::Array> = cols.iter().map(|c| c.0.clone()).collect();
+        let first: Vec<Vec<f64>> = cols.iter().map(|c| c.1.iter().take(SHOWN).copied().collect()).collect();
+        return Ok(arrays::inspect(&list, &first, "MAT"));
+    }
+    if arrays::looks_like_mat73(bytes) || arrays::looks_like_hdf5(bytes) {
+        return Err(format!("{path}: MAT v7.3 and HDF5 files open in the app; the page reads MAT v5 and v7 files"));
+    }
+    let len = len.unwrap_or(bytes.len() as u64);
+    let head = match memchr::memrchr(b'\n', bytes) {
+        Some(end) if (bytes.len() as u64) < len => &bytes[..end + 1],
+        _ => bytes,
+    };
+    csv::inspect(head, len).map_err(|e| e.to_string())
+}
+
+/// The saved profile for a header among `saved` (the browser's own list): exact, else the nearest (as the app's).
+pub fn profile_find(header: &Value, saved: &Value) -> Result<Value, String> {
+    let header: Vec<String> = serde_json::from_value(header.clone()).map_err(|e| e.to_string())?;
+    let saved: Vec<crate::profile::SavedProfile> = serde_json::from_value(saved.clone()).map_err(|e| e.to_string())?;
+    serde_json::to_value(crate::profile::find_in(saved, &header)).map_err(|e| e.to_string())
+}
+
+/// A profile's resample, in memory as the app's cache does it (`crates/decode/src/cache.rs` `resample`): an even grid
+/// at `hz` from the first time; each value linear between its neighbours, missing when either is or outside the data.
+/// Returns the first time and the number of rows.
+fn resample_mem(t: &[i64], cols: &mut [Vec<f64>], hz: f64) -> Result<(i64, usize), String> {
+    let (Some(&t0), Some(&t1)) = (t.first(), t.last()) else {
+        return Err("can't resample: the file has no rows".into());
+    };
+    let n = ((t1 - t0) as f64 * hz / 1e9).floor() as usize + 1;
+    if n > (1 << 28) {
+        return Err(format!("resampling at {hz} Hz would make {n} rows"));
+    }
+    let grid = RateTimes::from_rate(t0, hz, n);
+    for y in cols.iter_mut() {
+        let mut out = Vec::with_capacity(n);
+        let mut j = 0usize; // t[j] <= grid time < t[j + 1]
+        for k in 0..n {
+            let tk = grid.at(k);
+            while j + 1 < t.len() && t[j + 1] <= tk {
+                j += 1;
+            }
+            out.push(if t[j] == tk {
+                y[j]
+            } else if j + 1 < t.len() && t[j] < tk {
+                let f = (tk - t[j]) as f64 / (t[j + 1] - t[j]) as f64;
+                y[j] + (y[j + 1] - y[j]) * f
+            } else {
+                f64::NAN
+            });
+        }
+        *y = out;
+    }
+    Ok((t0, n))
+}
+
 /// Reads a CSV into file `k`, naming it `path`: the same `Opened` reply as an export's file (see `ops::opened`).
-pub fn import_csv(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8]) -> Result<Reply, String> {
-    let (schema, rows) = csv::parse_all(bytes).map_err(|e| e.to_string())?;
+pub fn import_csv(
+    st: &mut crate::data::State,
+    k: usize,
+    path: &str,
+    bytes: &[u8],
+    profile: Option<&ImportProfile>,
+) -> Result<Reply, String> {
+    let (schema, rows) = csv::parse_all_with(bytes, profile).map_err(|e| e.to_string())?;
     let numeric: Vec<_> = schema.numeric_columns().map(|(_, c)| c.clone()).collect();
-    let n = rows.rows;
+    let mut n = rows.rows;
     let mut t = rows.t;
-    let (time, tm, name) = match schema.time {
+    let (mut time, mut tm, name) = match schema.time {
         TimeColumn::Index => match schema.index_rate {
             Some(hz) => (TimeSource::Rate { hz }, Tm::Rate(RateTimes::from_rate(0, hz, n)), None),
             None => (TimeSource::Index, Tm::Rate(RateTimes::from_rate(0, 1.0, n)), None),
@@ -84,6 +163,11 @@ pub fn import_csv(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8
             Kind::Skip => skipped.push(c.name.clone()),
             Kind::Time | Kind::Number => {}
         }
+    }
+    if let Some(RateChoice::Resample { hz }) = profile.map(|p| p.rate) {
+        let Tm::Col(t) = &tm else { return Err(format!("{path}: can't resample: the file has no time column")) };
+        let (t0, rows) = resample_mem(t, &mut values, hz).map_err(|e| format!("{path}: {e}"))?;
+        (n, time, tm) = (rows, TimeSource::Rate { hz }, Tm::Rate(RateTimes::from_rate(t0, hz, rows)));
     }
     let mut d = Ds::new(path, "CSV", None, n, time, tm, channels);
     for (col, v) in d.cols.iter_mut().zip(values) {
@@ -483,8 +567,10 @@ pub fn dump(st: &crate::data::State, k: usize) -> Result<(Value, Vec<u8>), Strin
         }
     };
     let mut chans = Vec::new();
-    for (c, col) in d.info.channels.iter().zip(&d.cols) {
-        col.raw.slice(d.len).into_iter().flatten().for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
+    // the file's own channels with their own values: derived channels and adjustments are made again on load
+    for (i, (c, col)) in d.info.channels.iter().zip(&d.cols).enumerate().take(d.base) {
+        let values = d.plain.get(&i).map(Vec::as_slice).or_else(|| col.raw.slice(d.len));
+        values.into_iter().flatten().for_each(|v| out.extend_from_slice(&v.to_le_bytes()));
         chans.push(json!({ "name": c.name, "unit": c.unit, "category": c.category, "labels": c.labels }));
     }
     let meta = json!({
@@ -525,30 +611,55 @@ pub fn import_columns(
 }
 
 /// Reads a MAT v5/v7 file into file `k`, as the app reads it (see the decoder's `arrays.rs`).
-pub fn import_mat(st: &mut crate::data::State, k: usize, path: &str, bytes: &[u8]) -> Result<Reply, String> {
+pub fn import_mat(
+    st: &mut crate::data::State,
+    k: usize,
+    path: &str,
+    bytes: &[u8],
+    profile: Option<&ImportProfile>,
+) -> Result<Reply, String> {
     use crate::arrays;
     let (vars, mut skipped) = arrays::read_mat5(bytes).map_err(|e| format!("{path}: MAT: {e}"))?;
     let cols = arrays::columns_of(vars, &mut skipped);
     let list: Vec<arrays::Array> = cols.iter().map(|c| c.0.clone()).collect();
-    let pick = arrays::pick(&list);
+    let pick = arrays::pick_with(&list, profile);
     skipped.extend(pick.skipped.iter().cloned());
-    let mut bin: Vec<u8> = Vec::new();
-    let time = match pick.time {
-        Some((i, unit_ns)) => {
-            bin.extend(arrays::times(&cols[i].1, unit_ns).iter().flat_map(|t| t.to_le_bytes()));
-            json!({ "kind": "column", "name": list[i].name })
-        }
-        None => json!({ "kind": "rate", "t0": "0", "hz": 1.0 }),
+    let mut values: Vec<Vec<f64>> = pick.channels.iter().map(|&i| cols[i].1.clone()).collect();
+    let mut samples = pick.len;
+    let mut t: Option<Vec<i64>> = pick.time.map(|(i, unit_ns)| arrays::times(&cols[i].1, unit_ns));
+    let mut time = match (pick.time, pick.rate) {
+        (Some((i, _)), _) => json!({ "kind": "column", "name": list[i].name }),
+        (None, Some(hz)) => json!({ "kind": "rate", "t0": "0", "hz": hz }),
+        (None, None) => json!({ "kind": "rate", "t0": "0", "hz": 1.0 }),
     };
-    for &i in &pick.channels {
-        bin.extend(cols[i].1.iter().flat_map(|v| v.to_le_bytes()));
+    if let Some(hz) = pick.resample {
+        let Some(tt) = &t else { return Err(format!("{path}: can't resample: the file has no time array")) };
+        let (t0, rows) = resample_mem(tt, &mut values, hz).map_err(|e| format!("{path}: {e}"))?;
+        (samples, t, time) = (rows, None, json!({ "kind": "rate", "t0": t0.to_string(), "hz": hz }));
     }
+    let mut bin: Vec<u8> = Vec::new();
+    if let Some(t) = &t {
+        bin.extend(t.iter().flat_map(|t| t.to_le_bytes()));
+    }
+    for v in &values {
+        bin.extend(v.iter().flat_map(|v| v.to_le_bytes()));
+    }
+    // the dialog's names, units and categories over the file's (as the app's `hdf.rs` writes them)
+    let typed = |v: Option<&Option<String>>| v.and_then(|x| x.clone()).filter(|x| !x.trim().is_empty());
+    let channel = |i: usize| {
+        let c = profile.and_then(|p| p.column(&list[i].name));
+        json!({
+            "name": typed(c.map(|c| &c.name)).unwrap_or_else(|| list[i].name.clone()),
+            "unit": typed(c.map(|c| &c.unit)).or_else(|| list[i].unit.clone()),
+            "category": typed(c.map(|c| &c.category)),
+        })
+    };
     let meta = json!({
-        "samples": pick.len,
+        "samples": samples,
         "format": "MAT",
-        "index": pick.time.is_none(),
+        "index": pick.time.is_none() && pick.rate.is_none(),
         "time": time,
-        "channels": pick.channels.iter().map(|&i| json!({ "name": list[i].name, "unit": list[i].unit })).collect::<Vec<_>>(),
+        "channels": pick.channels.iter().map(|&i| channel(i)).collect::<Vec<_>>(),
         "notes": arrays::left_out_note(&skipped).into_iter().collect::<Vec<_>>(),
         "skipped": skipped,
     });
@@ -674,7 +785,7 @@ offset = 6
     fn a_tlm_reads_its_times_scaled_values_and_units() {
         let bytes = tlm(&[(0, 1000, 1), (500, -2000, 0), (1000, 0, 1)], FIELD_TIME);
         let mut st = State::default();
-        import_file(&mut st, 0, "local://x.tlm", &bytes).unwrap();
+        import_file(&mut st, 0, "local://x.tlm", &bytes, None).unwrap();
         let d = st.files[0].as_ref().unwrap();
         assert_eq!(d.len, 3);
         assert_eq!(d.info.format, "tlmbench reference");
@@ -694,7 +805,7 @@ offset = 6
     fn a_tlm_whose_time_goes_backwards_is_flagged_and_held() {
         let bytes = tlm(&[(10, 0, 0), (5, 0, 0), (20, 0, 0)], FIELD_TIME);
         let mut st = State::default();
-        import_file(&mut st, 0, "local://x.tlm", &bytes).unwrap();
+        import_file(&mut st, 0, "local://x.tlm", &bytes, None).unwrap();
         let d = st.files[0].as_ref().unwrap();
         let Tm::Col(t) = &d.tm else { panic!("a time field gives a time column") };
         assert_eq!(t, &[10_000, 10_000, 20_000]);
@@ -709,14 +820,14 @@ offset = 6
             .replace(r#"unit = "us""#, "clock_hz = 1000000.0\nwraps_at = 65536");
         let bytes = tlm(&[(65000, 0, 0), (200, 0, 0), (700, 0, 0)], &counter);
         let mut st = State::default();
-        import_file(&mut st, 0, "x.tlm", &bytes).unwrap();
+        import_file(&mut st, 0, "x.tlm", &bytes, None).unwrap();
         let Tm::Col(t) = &st.files[0].as_ref().unwrap().tm else { panic!() };
         assert_eq!(t, &[65_000_000, 65_736_000, 66_236_000], "{t:?}");
         let rate = FIELD_TIME
             .replace(r#"source = "field""#, "source = \"rate\"\nrate_hz = 100.0")
             .replace("field = \"t\"\nunit = \"us\"\n", "");
         let mut st = State::default();
-        import_file(&mut st, 0, "x.tlm", &tlm(&[(1, 2, 3), (4, 5, 6)], &rate)).unwrap();
+        import_file(&mut st, 0, "x.tlm", &tlm(&[(1, 2, 3), (4, 5, 6)], &rate), None).unwrap();
         let d = st.files[0].as_ref().unwrap();
         assert!(matches!(d.info.time, TimeSource::Rate { hz } if hz == 100.0));
         assert_eq!(d.info.channels.len(), 3, "with no time field every field is a channel");
@@ -731,23 +842,116 @@ offset = 6
         let bytes =
             crate::arrays::tests::mat5(&[("time", 4, 1, &t), ("volts", 4, 1, &v), ("gain", 1, 1, &[2.0])], true);
         let mut st = State::default();
-        import_file(&mut st, 0, "run.mat", &bytes).unwrap();
+        import_file(&mut st, 0, "run.mat", &bytes, None).unwrap();
         let d = st.files[0].as_ref().unwrap();
         let names: Vec<_> = d.info.channels.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["time", "volts"]);
         assert_eq!((d.info.format.as_str(), d.info.skipped.len()), ("MAT", 1));
         assert_eq!(d.info.notes, ["left out: gain (1 value, not 4)"]);
-        let err = import_file(&mut st, 1, "new.mat", b"MATLAB 7.3 MAT-file, Platform: x").err().unwrap();
+        let err = import_file(&mut st, 1, "new.mat", b"MATLAB 7.3 MAT-file, Platform: x", None).err().unwrap();
         assert!(err.contains("open in the app"), "{err}");
+    }
+
+    /// The import dialog in browser-only mode (owner, Dec 14: D-brow-12): a profile names, types and times a CSV's
+    /// columns as the app's does, and a resample puts the values on an even grid.
+    #[test]
+    fn a_csv_opens_with_the_import_dialogs_choices() {
+        use crate::profile::{ColumnChoice, ColumnKind, TimeChoice};
+        let csv = b"t,a,b,note\n0,1,10,x\n0.5,2,20,y\n1.5,4,40,x\n";
+        let mut st = State::default();
+        let col = |source: &str, name: Option<&str>, unit: Option<&str>, kind: Option<ColumnKind>| ColumnChoice {
+            source: source.into(),
+            name: name.map(Into::into),
+            unit: unit.map(Into::into),
+            kind,
+            category: (source == "a").then(|| "Power".into()),
+        };
+        let profile = ImportProfile {
+            time: TimeChoice::Column { name: "t".into(), unit: Some("s".into()) },
+            columns: vec![col("a", Some("amps"), Some("A"), None), col("b", None, None, Some(ColumnKind::Skip))],
+            ..Default::default()
+        };
+        import_file(&mut st, 0, "run.csv", csv, Some(&profile)).unwrap();
+        let d = st.files[0].as_ref().unwrap();
+        let chans: Vec<_> =
+            d.info.channels.iter().map(|c| (c.name.as_str(), c.unit.as_deref(), c.category.as_deref())).collect();
+        // the time column is a channel too (owner, Dec 6), as in the app
+        assert_eq!(chans, [("t", Some("s"), None), ("amps", Some("A"), Some("Power")), ("note", None, None)]);
+        assert_eq!(d.info.skipped, ["b"]);
+        // resampled at 2 Hz from the first time: 0, 0.5, 1.0 (between 0.5 and 1.5), 1.5
+        let profile = ImportProfile { rate: RateChoice::Resample { hz: 2.0 }, ..profile };
+        import_file(&mut st, 1, "run.csv", csv, Some(&profile)).unwrap();
+        let d = st.files[1].as_ref().unwrap();
+        assert_eq!(d.len, 4);
+        assert!(matches!(d.info.time, TimeSource::Rate { hz } if hz == 2.0));
+        let amps: Vec<f64> = (0..4).map(|i| d.cols[1].raw.get(i).unwrap()).collect();
+        assert_eq!(amps, [1.0, 2.0, 3.0, 4.0]);
+        // an assumed rate ignores the time column
+        let profile = ImportProfile { rate: RateChoice::Assume { hz: 10.0 }, columns: vec![], ..Default::default() };
+        import_file(&mut st, 2, "run.csv", csv, Some(&profile)).unwrap();
+        assert!(matches!(st.files[2].as_ref().unwrap().info.time, TimeSource::Rate { hz } if hz == 10.0));
+        // and with no profile, what it was
+        import_file(&mut st, 3, "run.csv", csv, None).unwrap();
+        assert_eq!(st.files[3].as_ref().unwrap().info.channels.len(), 4);
+    }
+
+    #[test]
+    fn a_mat_file_opens_with_the_import_dialogs_choices() {
+        use crate::profile::ColumnChoice;
+        let t = [0.0, 0.5, 1.5];
+        let v = [1.0, 2.0, 4.0];
+        let bytes = crate::arrays::tests::mat5(&[("time", 3, 1, &t), ("volts", 3, 1, &v)], true);
+        let profile = ImportProfile {
+            rate: RateChoice::Resample { hz: 2.0 },
+            columns: vec![ColumnChoice {
+                source: "volts".into(),
+                name: Some("bus".into()),
+                unit: Some("V".into()),
+                category: Some("Power".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut st = State::default();
+        import_file(&mut st, 0, "run.mat", &bytes, Some(&profile)).unwrap();
+        let d = st.files[0].as_ref().unwrap();
+        let c = &d.info.channels[1];
+        assert_eq!((c.name.as_str(), c.unit.as_deref(), c.category.as_deref()), ("bus", Some("V"), Some("Power")));
+        assert_eq!(d.len, 4);
+        assert_eq!((0..4).map(|i| d.cols[1].raw.get(i).unwrap()).collect::<Vec<_>>(), [1.0, 2.0, 3.0, 4.0]);
+    }
+
+    #[test]
+    fn the_page_inspects_a_file_for_the_import_dialog_and_finds_its_saved_profile() {
+        let i = inspect("run.csv", b"time,volts\n0,1\n1,2\n", None).unwrap();
+        // the first bytes of a longer file: whole rows only
+        let part = inspect("run.csv", b"time,volts\n0,1\n1,2\n2,3", Some(1 << 20)).unwrap();
+        assert_eq!(part.columns.len(), 2);
+        let header: Vec<String> = i.columns.iter().map(|c| c.source.clone()).collect();
+        assert_eq!(header, ["time", "volts"]);
+        let t = [0.0, 1.0];
+        let mat = crate::arrays::tests::mat5(&[("time", 2, 1, &t), ("volts", 2, 1, &t)], true);
+        assert_eq!(inspect("run.mat", &mat, None).unwrap().columns.len(), 2);
+        assert!(inspect("new.mat", b"MATLAB 7.3 MAT-file, Platform: x", None).unwrap_err().contains("open in the app"));
+        // the saved list as the page keeps it: the exact header wins; else one sharing 60% of the names is offered
+        let saved = json!([
+            { "header": ["time", "volts", "amps"], "profile": { "rate": { "type": "assume", "hz": 5.0 } } },
+            { "header": ["time", "volts"], "profile": { "rate": { "type": "assume", "hz": 7.0 } } },
+        ]);
+        let f = profile_find(&json!(header), &saved).unwrap();
+        assert_eq!(f["exact"]["rate"]["hz"], 7.0);
+        let f = profile_find(&json!(["time", "volts", "amps", "temp"]), &saved).unwrap();
+        assert!(f["exact"].is_null());
+        assert_eq!(f["near"][1]["header"], json!(["time", "volts", "amps"]));
     }
 
     #[test]
     fn what_is_not_a_tlm_is_read_as_csv_and_a_cut_header_is_an_error() {
         let mut st = State::default();
-        import_file(&mut st, 0, "a.csv", b"t,x\n0,1\n1,2\n").unwrap();
+        import_file(&mut st, 0, "a.csv", b"t,x\n0,1\n1,2\n", None).unwrap();
         assert_eq!(st.files[0].as_ref().unwrap().info.format, "CSV");
         let cut = &tlm(&[(0, 0, 0)], FIELD_TIME)[..20];
-        assert!(import_file(&mut st, 1, "b.tlm", cut).is_err());
+        assert!(import_file(&mut st, 1, "b.tlm", cut, None).is_err());
     }
 
     /// Zstandard frames (made by the `zstd` tool) of three records (t u16 ms, v i16): (0, 10), (10, 20), (20, 30); and

@@ -11,6 +11,12 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   bar keeps one row, and Derive… is the ƒ of Explorer's header.
 - The start page lists recent folders, each opening in Explorer with its session; one that is gone says so and can
   be removed.
+- Browser-only mode has the import dialog: a CSV or MAT file asks how to read it the first time its columns are seen,
+  and the choices are kept in the browser by its header (Import settings… changes them, Settings › Import profiles
+  lists them). A folder's `channels.toml` was already used there; the manual now says so.
+- Browser-only mode makes derived channels and a channel's scale, offset and missing values, as the app does: Derive…,
+  the recipe library (kept in the browser; Recipes and profiles… lists, exports and imports it) and the channel
+  settings' Scale, Offset, Treat as missing, Valid from, Valid to and Missing when.
 
 **Fixed**
 

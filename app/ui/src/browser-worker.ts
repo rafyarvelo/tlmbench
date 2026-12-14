@@ -11,11 +11,13 @@ interface Job {
   path: string;
   /** A binary file read through a descriptor the page keeps, and the packet type to read (or none). */
   described?: { descriptor: unknown; part: string | null };
+  /** The import dialog's choices for a CSV or MAT file (D-brow-12). */
+  profile?: unknown;
 }
 
 self.onmessage = async (e: MessageEvent<Job>) => {
   try {
-    const { wasm, parquetWasm, file, path, described } = e.data;
+    const { wasm, parquetWasm, file, path, described, profile } = e.data;
     const bytes = new Uint8Array(await file.arrayBuffer());
     let dump: ArrayBuffer;
     if (described) {
@@ -25,7 +27,7 @@ self.onmessage = async (e: MessageEvent<Job>) => {
     } else if (isParquet(bytes)) dump = await parquetDump(parquetWasm, bytes, path);
     else {
       const core = await loadCore(wasm);
-      core('import_file', { file: 0, path }, bytes);
+      core('import_file', { file: 0, path, profile: profile ?? null }, bytes);
       dump = core('dump', { file: 0 }) as ArrayBuffer;
     }
     (self as unknown as Worker).postMessage({ dump }, [dump]);

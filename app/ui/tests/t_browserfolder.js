@@ -117,6 +117,9 @@ try {
     if (!(await p.$('#explorer .row.file[data-path="local://runs/day 1/run a.csv"]'))) await p.click('#explorer [data-path="local-folder://runs/day 1"]');
     check('a file in the sub-folder is listed', await until(() => !!document.querySelector('#explorer .row.file[data-path="local://runs/day 1/run a.csv"]')));
     await p.dblclick('#explorer .row.file[data-path="local://runs/day 1/run a.csv"]');
+    // read from the folder's handle for the import dialog too (D-brow-12)
+    check('the import dialog reads the file from its handle', await until(() => !!document.getElementById('impGo'), null, 30000));
+    await p.click('#impGo');
     check('and opens from its handle, in a tab named for the file', await until(() => /run a\.csv/.test(document.querySelector('#wsTabs .wstab')?.textContent ?? '')), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
     check('with its channels, its time column too', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3));
     check('files the app cannot read are not listed unless asked', !(await p.$('#explorer [data-path="local://runs/notes.md"]')));
@@ -126,12 +129,13 @@ try {
       for await (const [n] of dir.entries()) names.push(n);
       return names.sort().join() === (window.__plugin ? '.tlmbench,bench.demo,bench.esc,blob.bin,day 1,empty,notes.md,readme.pdf' : '.tlmbench,bench.esc,blob.bin,day 1,empty,notes.md,readme.pdf');
     }));
-    check('the folder menu has no Share… and no Recipes…, no Show in Finder (a tab writes nothing, recipes come after v1)', await (async () => {
+    let folderMenu = [];
+    check('the folder menu has Recipes and profiles… but no Share… or Show in Finder (a tab writes nothing; recipes are in v1, owner Dec 14)', await (async () => {
       await p.click('#exFolder');
-      const t = await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent));
+      folderMenu = await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent));
       await p.keyboard.press('Escape');
-      return !t.some((x) => /Share|Recipes|Finder|File Explorer|file manager/.test(x)) && t.some((x) => /Refresh/.test(x));
-    })(), await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent)).catch(() => null));
+      return !folderMenu.some((x) => /Share|Finder|File Explorer|file manager/.test(x)) && folderMenu.some((x) => /Recipes and profiles/.test(x)) && folderMenu.some((x) => /Refresh/.test(x));
+    })(), folderMenu);
 
     await p.click('#explorer [data-path="local-folder://runs/day 1"]', { button: 'right' });
     check("a folder's right-click opens no menu (no file manager to show it in)", !(await p.$('.filemenu')));

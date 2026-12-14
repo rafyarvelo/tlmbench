@@ -51,12 +51,15 @@
                 {:else}<span class="muted">No recipes yet.</span>{/each}
               </div>
               <div class="act">
+                <!-- saved layouts come after v1 in a browser tab -->
+                {#if !ui.browserOnly}
                 <label class="chk">Opens with
                   <select class="sel" data-player value={sp.profile.layout ?? ''} onchange={(e) => actions.profileChange(h, { layout: e.currentTarget.value })}>
                     <option value="">Settings' choice</option>
                     {#each settings.workspaces as w (w.name)}<option value={w.name}>{w.name}</option>{/each}
                   </select></label>
                 <button class="linkbtn" data-ptab data-tip="Keep the panes of the tab in front as this profile's layout" onclick={() => actions.profileLayoutFromTab(h)}>Use the tab in front</button>
+                {/if}
                 <span class="spacer"></span>
                 <button class="linkbtn" data-pdel data-tip="Forget it: the import dialog comes back for files with these columns" onclick={() => actions.profileForget(h)}>Delete</button>
               </div>

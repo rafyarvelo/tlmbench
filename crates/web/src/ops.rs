@@ -64,13 +64,49 @@ fn summaries(bin: &[u8]) -> Vec<Summary> {
         .collect()
 }
 
+/// The optional `profile` argument: an import profile (the app's JSON form), validated.
+fn profile_arg(a: &Value) -> Result<Option<crate::profile::ImportProfile>, String> {
+    match a.get("profile").filter(|p| !p.is_null()) {
+        None => Ok(None),
+        Some(p) => {
+            let p: crate::profile::ImportProfile = serde_json::from_value(p.clone()).map_err(|e| e.to_string())?;
+            p.validate()?;
+            Ok(Some(p))
+        }
+    }
+}
+
 pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Reply, String> {
     match cmd {
         "open_export" => open_export(st, a),
         // browser-only mode: a CSV from the page, and the columns the page keeps in its private storage
-        "import_file" => crate::import::import_file(st, arg::<usize>(a, "file")?, &arg::<String>(a, "path")?, bin),
+        // `profile`: the import dialog's choices for the file's header, when it has some (D-brow-12)
+        "import_file" => crate::import::import_file(
+            st,
+            arg::<usize>(a, "file")?,
+            &arg::<String>(a, "path")?,
+            bin,
+            profile_arg(a)?.as_ref(),
+        ),
         "import_tlm" => crate::import::import_tlm(st, arg::<usize>(a, "file")?, &arg::<String>(a, "path")?, bin),
-        "import_csv" => crate::import::import_csv(st, arg::<usize>(a, "file")?, &arg::<String>(a, "path")?, bin),
+        "import_csv" => crate::import::import_csv(
+            st,
+            arg::<usize>(a, "file")?,
+            &arg::<String>(a, "path")?,
+            bin,
+            profile_arg(a)?.as_ref(),
+        ),
+        // the import dialog in browser-only mode: what a file holds, and the saved profile for its header
+        "import_inspect" => {
+            Ok(Reply::Json(json!(crate::import::inspect(&arg::<String>(a, "path")?, bin, a["len"].as_u64())?)))
+        }
+        "profile_find" => Ok(Reply::Json(crate::import::profile_find(&a["header"], &a["saved"])?)),
+        "profile_check" => {
+            let p: crate::profile::ImportProfile =
+                serde_json::from_value(a["profile"].clone()).map_err(|e| e.to_string())?;
+            p.validate()?;
+            Ok(Reply::Json(json!(p.key())))
+        }
         // a binary file laid out by a descriptor the page keeps: its packet types, then one file per type
         "described_parts" => Ok(Reply::Json(json!(crate::import::described_parts(&a["descriptor"])?))),
         // `plugin`: how many of the last bytes are a payload plugin's field values (see `payload_requests`)
@@ -188,6 +224,27 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
             a.get("knots").unwrap_or(&Value::Null),
         )?)),
         // the BLAKE3 of the bytes sent, as hex: the page checks each file it fetches against `export.json`
+        // derived channels and adjustments of a file opened in the page (the app's derive_apply and adjust_apply)
+        "apply" => {
+            let w: crate::derive::Wanted = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
+            Ok(Reply::Json(crate::derive::apply(st, arg(a, "file")?, &w)?))
+        }
+        "derive_check" => {
+            let env: crate::derive::ExprEnvIn =
+                serde_json::from_value(a.get("env").cloned().unwrap_or(json!({}))).map_err(|e| e.to_string())?;
+            Ok(Reply::Json(crate::derive::check(st, arg(a, "file")?, &arg::<String>(a, "expr")?, &env)?))
+        }
+        "missing_between" => {
+            let chans: Vec<usize> = arg(a, "channels")?;
+            let (t0, t1) = (time(&arg::<String>(a, "t0")?)?, time(&arg::<String>(a, "t1")?)?);
+            Ok(Reply::Json(crate::derive::missing_between(st, arg(a, "file")?, &chans, t0, t1)?))
+        }
+        "recipe_check" => Ok(Reply::Json(json!(crate::derive::recipe_check(&a["recipe"])?))),
+        "recipes_from_toml" => Ok(Reply::Json(json!(crate::derive::recipes_from_toml(&arg::<String>(a, "text")?)?))),
+        "recipes_to_toml" => {
+            let rs: Vec<tlmbench_expr::Recipe> = arg(a, "recipes")?;
+            Ok(Reply::Json(json!(crate::derive::recipes_to_toml(&rs))))
+        }
         "hash" => Ok(Reply::Json(Value::String(blake3::hash(bin).to_hex().to_string()))),
         "view" => view(st, a),
         "values_at" => values_at(st, a),

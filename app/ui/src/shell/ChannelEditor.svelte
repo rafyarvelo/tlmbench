@@ -122,8 +122,8 @@
         <label class="lvf"><span>Unit label</span>
           <input class="sel" data-d="unit" disabled={fwins && fch?.unit != null} value={d.unit ?? ''} placeholder={info.unit ?? 'none'} onchange={(e) => set({ unit: e.currentTarget.value.trim() })} /></label>
       </div>
-      <!-- scale, offset and missing values open the file again in the core: the browser builds' core can't (after v1) -->
-      {#if !ui.browserOnly && !ui.viewer}
+      <!-- scale, offset and missing values open the file again in the core (in a browser tab, the page's core); an export's viewer edits nothing -->
+      {#if !ui.viewer}
       <div class="lvrow">
         <label class="lvf"><span>Scale</span>
           <input class="sel" type="number" step="any" data-d="scale" value={d.scale ?? ''} placeholder="1" onchange={(e) => set({ scale: num(e.currentTarget.value) })} /></label>

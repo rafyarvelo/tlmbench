@@ -30,9 +30,9 @@ builds don't do" (the one list): a control left out there is expected to be miss
 **A1.1** The start page shows **Open recording…**; in Chromium also **Open folder…**; in Safari and Firefox it says once
 that this browser can't open folders. No Live, Layouts or Rules & checks in the rail. Result:
 
-**A1.2** Open recording… › `flights/flight-1.csv`: it opens straight away (a tab has no import dialog or import
-profiles: it reads the header as it is, as the manual's list says). Charts appear, the tab is named after the file, and
-no pane stays at "Reading 0%". Result:
+**A1.2** Open recording… › `flights/flight-1.csv`: the import dialog asks how to read it, as in the app (owner, Dec 14);
+rename a column there and press Open. Charts appear with that name, the tab is named after the file, and no pane stays at
+"Reading 0%". Open another file with the same columns: it opens without asking. Result:
 
 **A1.3** Drop `browser/bench.tlm` on the page: it opens in a tab of its own. Result:
 
@@ -69,6 +69,16 @@ they open in the app and it reads MAT v5 and v7 files; nothing else happens. Res
 **A2.7** Light and dark (Settings): readable in both; the charts, gauges and XY follow at once. Result:
 
 **A2.8** Add `?renderer=2d` to the address and reload: the same charts, drawn without WebGL. Result:
+
+**A2.9** Derived channels (owner, Dec 14): pick `battery_v`, click **ƒ** in the selection bar, type `battery_v * 1000`
+(a mistake such as `battery_v *` is named under the field), name it `mV`, choose **Any file that has these channels**,
+**Add and plot**: a ƒ `mV` channel is added and drawn, 1000 times the volts. Open another file with `battery_v`: it has
+`mV` too. Explorer's **⋯** › **Recipes and profiles…** lists it; **Export…** shows its text. Result:
+
+**A2.10** Scale and missing values: right-click a channel › **Display…**, set **Scale** `2`: the trace doubles, and
+`mV` follows. Set **Valid to** below the channel's top: those samples become gaps, Explorer's row shows ⌀ and the count,
+and Measure says how much is missing between the cursors. **Missing when** `nope > 1` is named as a mistake; clear the
+fields and the channel is as it was. Result:
 
 ### A3. Folders (Chromium only)
 

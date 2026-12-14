@@ -6609,7 +6609,7 @@ function channelMenu(ch: number, x: number, y: number, pane: number | null = nul
     { label: 'Value labels…', data: { cm: 'labels' }, run: () => openChannelEditor(ch, 'labels') },
     { label: 'Gap factor…', meta: `${gapFactor(ch)}×`, data: { gap: '' }, run: () => gapDialog(ch, x, y) },
     ...(ui.browserOnly ? [] : [{ sep: true } as const, { label: 'Mark when…', data: { cm: 'mark' }, run: () => checkFor(ch, true) }, { label: 'Add check…', data: { cm: 'check' }, run: () => checkFor(ch, false) }, { sep: true } as const]),
-    ...(ui.browserOnly ? [] : f.derived.some((d) => d.channel === ch)
+    ...(f.derived.some((d) => d.channel === ch)
       ? [
           { label: 'Edit recipe…', data: { cm: 'edit' }, run: () => deriveEdit(ch) },
           { label: 'Duplicate recipe…', data: { cm: 'dup' }, run: () => deriveDuplicate(ui.channels[ch]?.name ?? '') },

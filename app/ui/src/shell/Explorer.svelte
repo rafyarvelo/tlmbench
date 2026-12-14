@@ -397,7 +397,7 @@
     { label: 'One pane each, in a grid', note: 'left to right, then down', data: { sm: 'eachgrid' }, run: () => newPaneEach(inOrder(chs), 'grid') },
     { sep: true },
     { label: 'Move to a category…', data: { sm: 'cat' }, disabled: !chs.every((c) => fileOfCh(c) === fileOfCh(chs[0])), tip: chs.every((c) => fileOfCh(c) === fileOfCh(chs[0])) ? undefined : 'Pick channels of one file', run: () => actions.categoryDialog(chs, at.x, at.y) },
-    ...(ui.browserOnly ? [] : [{ label: 'Derive…', data: { sm: 'derive' }, disabled: chs.length > 2, tip: chs.length > 2 ? 'Pick one or two channels to derive from' : undefined, run: () => actions.deriveOpen(chs) }]),
+    { label: 'Derive…', data: { sm: 'derive' }, disabled: chs.length > 2, tip: chs.length > 2 ? 'Pick one or two channels to derive from' : undefined, run: () => actions.deriveOpen(chs) },
     ...(chs.some(inSel) ? [{ label: `Remove from pane ${stack.sel + 1}`, data: { sm: 'remove-pane' }, run: () => removeChannelsFrom(stack.sel, chs) }] : []),
     { label: 'Remove from every pane', data: { sm: 'remove' }, disabled: !chs.some(plottedAnywhere), run: () => removeChannels(chs) },
   ];
@@ -564,7 +564,7 @@
     <button class="phtog" id="exToggle" aria-expanded={!closed} aria-label="Explorer panel" data-tip="Collapse or expand this panel" onclick={() => setPanelOpen('explorer', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Explorer</button><span class="spacer"></span>
     <button class="ibtn exall" id="exAddShown" aria-label={addShownTip} disabled={!ui.file || !shownChans.length || viewLocked()} data-tip={viewLocked() ? 'Unlock to change panes' : addShownTip} onclick={() => addChannels(shownChans)}>{@html ICON.add}</button>
     <button class="ibtn exall" id="exCats" aria-label="Show categories" aria-pressed={settings.exCategories} data-tip={settings.exCategories ? 'Showing categories. Click for a flat list' : 'Showing a flat list. Click to group channels into categories'} onclick={() => setSetting('exCategories', !settings.exCategories)}>{@html ICON.cats}</button>
-    {#if !ui.browserOnly}<button class="ibtn exall" id="exDerive" aria-label="New derived channel" disabled={!ui.file || ui.viewer} data-tip={ui.viewer ? 'Derived channels are made in the app' : "New derived channel: compute one from this file's channels"} onclick={() => actions.deriveOpen(picked.length ? picked : sel?.startsWith('ch:') ? [+sel.slice(3)] : [])}>ƒ</button>{/if}
+    <button class="ibtn exall" id="exDerive" aria-label="New derived channel" disabled={!ui.file || ui.viewer} data-tip={ui.viewer ? 'Derived channels are made in the app' : "New derived channel: compute one from this file's channels"} onclick={() => actions.deriveOpen(picked.length ? picked : sel?.startsWith('ch:') ? [+sel.slice(3)] : [])}>ƒ</button>
     <span class="exsep" aria-hidden="true"></span>
     <button class="ibtn exall" id="onlyOpen" aria-label="Show only open files" aria-pressed={settings.exOnlyOpen} data-tip={settings.exOnlyOpen ? 'Showing only the open files. Click to list every file' : 'List only the open files'} onclick={() => setSetting('exOnlyOpen', !settings.exOnlyOpen)}>{@html ICON.onlyOpen}</button>
     <button class="ibtn exall" id="treeExpand" aria-label="Expand all" data-tip="Expand all folders and channel groups" onclick={() => (setSetting('exExpanded', allDirs(ui.folder)), setSetting('exFilesShut', []), setSetting('exCatClosed', settings.exCatClosed.filter((k) => !allCatKeys().includes(k))))}>{@html ICON.expand}</button>
@@ -683,7 +683,7 @@
       {#if targets.length > 1}<button class="tbtn ico" data-sel="each" aria-label={EACH_TIP[settings.eachArrange]} data-tip={EACH_TIP[settings.eachArrange]} onclick={() => newPaneEach(inOrder(targets), settings.eachArrange)}>{@html ICON[`each${settings.eachArrange}`]}</button>{/if}
       <!-- Remove as an icon and Derive… as the ƒ of Explorer's header, so the bar keeps one row with One pane each (owner, Dec 13 and 14) -->
       {#if targets.some(inSel)}<button class="tbtn ico" data-sel="remove" aria-label="Remove from pane {stack.sel + 1}" data-tip="Remove from pane {stack.sel + 1}" onclick={() => removeChannelsFrom(stack.sel, targets)}>{@html ICON.unpane}</button>{/if}
-      {#if !ui.browserOnly && !pickedCats.length && deriveFits(targets)}<button class="tbtn ico" data-sel="derive" aria-label="Derive…" data-tip={targets.length === 2 ? 'Derive: a new channel computed from these two' : 'Derive: a new channel computed from this one'} onclick={() => actions.deriveOpen(targets)}>ƒ</button>{/if}
+      {#if !pickedCats.length && deriveFits(targets)}<button class="tbtn ico" data-sel="derive" aria-label="Derive…" data-tip={targets.length === 2 ? 'Derive: a new channel computed from these two' : 'Derive: a new channel computed from this one'} onclick={() => actions.deriveOpen(targets)}>ƒ</button>{/if}
       <button class="ibtn" data-selclear aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => ((picked = []), (pickedCats = []), (sel = null))}>{@html ICON.close}</button>
     </div>
   {/if}
@@ -704,8 +704,10 @@
       { sep: true },
       { label: `Import all ${csvFiles.length} file${csvFiles.length === 1 ? '' : 's'}…`, data: { ex: 'import-all' }, disabled: !csvFiles.length, run: () => actions.importAll(csvFiles) },
       { sep: true },
-      // recipes and Share are not in a browser tab (D-brow-05: recipes come after v1, a tab writes nothing)
-      ...(ui.browserOnly ? [] : [{ label: 'Recipes and profiles…', data: { ex: 'recipes-f' }, run: actions.recipesOpen }, { label: 'Share…', data: { ex: 'share' }, disabled: !ui.folder, run: actions.shareOpen }, { sep: true } as const]),
+      // Share is not in a browser tab: a tab writes nothing beside the data
+      { label: 'Recipes and profiles…', data: { ex: 'recipes-f' }, run: actions.recipesOpen },
+      ...(ui.browserOnly ? [] : [{ label: 'Share…', data: { ex: 'share' }, disabled: !ui.folder, run: actions.shareOpen }]),
+      { sep: true },
       { label: 'Expand all folders', data: { ex: 'expand' }, disabled: !ui.folder, run: () => (setSetting('exExpanded', allDirs(ui.folder)), setSetting('exFilesShut', [])) },
       { label: 'Collapse all folders', data: { ex: 'collapse' }, disabled: !ui.folder, run: collapseAll },
       { sep: true },
@@ -727,7 +729,8 @@
       { label: 'Open them in a new table', data: { ex: 'new-table' }, disabled: !shownChans.length, run: () => newPaneBelowSelected(shownChans, 'table') },
       { sep: true },
       { label: `Show files that can't be opened${hidden ? ` (${hidden} hidden)` : ''}`, checked: settings.exShowAll, data: { ex: 'showall' }, run: () => setSetting('exShowAll', !settings.exShowAll) },
-      ...(ui.browserOnly ? [] : [{ sep: true } as const, { label: 'Recipes and profiles…', data: { ex: 'recipes' }, run: actions.recipesOpen }]),
+      { sep: true },
+      { label: 'Recipes and profiles…', data: { ex: 'recipes' }, run: actions.recipesOpen },
     ]}
   />
 {/if}

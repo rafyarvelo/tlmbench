@@ -9,18 +9,15 @@ Each item says who placed it here and when.
 The design promises a tab that opens raw files dropped on it, with descriptors and WASM plugins working there, and its
 cache in the browser's private storage; the owner added read-only folders, as the prototype has (sheet F2). Those are v1
 (ledger S5.10-04, D-brow-01 to D-brow-10). What a browser page leaves out until after v1 (several files in one tab,
-derived channels, events, rules and checks, saved layouts, scale and missing values, a folder's recipes and sets, a phone
-layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
+events, rules and checks, saved layouts, a folder's recipes and sets, a phone layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
 is the one list (owner, Nov 28). Notes for whoever builds them:
 
 - Several files in one tab: `browser-only.ts` doesn't wire `group_set`, `group_state` and `group_map` as `viewer.ts`
   does, and `align_estimate` (Sync points, Event matching, Cross-correlation, Time channel, estimator plugins) needs
   `tlmbench_store::align` in the WASM core (found Nov 15). The simple methods need no data.
-- Derived channels: the expression crate is already in the WASM core. Scale, offset and missing values need
-  `adjust_apply` there (found Nov 28: the channel settings offered them and failed).
+- A folder's recipes: the page's core computes recipes now (owner, Dec 14: derived channels and missing values in v1),
+  so `config_of` reading `.tlmbench/recipes/` and `browser-only.ts` adding them under yours is what's left.
 - A phone layout: the prototype's `t_phone` (release review decision 8).
-- The import dialog (owner, Dec 7: after v1; Dec 14: into v1, ledger D-brow-12): `import_inspect` isn't in `browser-only.ts`, so `openWithImport` opens a
-  CSV or MAT file with the automatic choices. The WASM core already has `csv::inspect` and `arrays::inspect`.
 
 ## Distribution (owner, Nov 15)
 

@@ -492,3 +492,16 @@ deleted at the release tag (R8).
   header (the mark derived channels carry), with the tip "Derive: a new channel computed from this one" (or "these
   two"), so every action but Add to pane N is a glyph. The right-click menu still says Derive…. For the design's
   Explorer section (selection bar).
+- **Dec 14, browser-only mode: the import dialog and a folder's channels.toml (owner, Dec 14: in v1).** A CSV or MAT
+  file opened in browser-only mode asks how to read it the first time its columns are seen, as in the app; the choices
+  are kept in the browser's storage by the header (the app keeps them in its cache), Import settings… changes them,
+  Settings › Import profiles lists and forgets them, and Reset app forgets them. HDF5 and MAT v7.3 still need the app.
+  A folder's `channels.toml` was already used there (the manual said not). For the design's browser-only section.
+- **Dec 14, browser-only mode: derived channels and scale, offset and missing values (owner, Dec 14: in v1).** The
+  page's core computes recipes with the expression crate and applies a channel's adjustments over the file in memory,
+  as the app does (`crates/web/src/derive.rs`): Derive…, Recipes and profiles…, the channel settings' scale, offset and
+  missing values, Explorer's ⌀ count and Measure's missing time all work in a tab. Recipes are kept in the browser's
+  storage (the app keeps them in its cache); nothing derived is kept, so a recipe is computed again when its file
+  opens. One difference: a descriptor's own scale is applied when the page reads the file, so for such a channel the
+  values Treat as missing, the range and the condition compare are the scaled ones (the app compares the stored
+  integers). A folder's shared recipes are still after v1. For the design's browser-only section.

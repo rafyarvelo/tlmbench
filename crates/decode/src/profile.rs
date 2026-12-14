@@ -264,9 +264,14 @@ pub fn list(root: &std::path::Path) -> Vec<SavedProfile> {
 
 /// Finds the profile for a header: the exact one, else the closest near one.
 pub fn find(root: &std::path::Path, header: &[String]) -> Found {
+    find_in(list(root), header)
+}
+
+/// [`find`] among `saved` (browser-only mode keeps its profiles in the browser's storage).
+pub fn find_in(saved: impl IntoIterator<Item = SavedProfile>, header: &[String]) -> Found {
     let key = header_key(header);
     let mut found = Found::default();
-    for saved in list(root) {
+    for saved in saved {
         if header_key(&saved.header) == key {
             found.exact = Some(saved.profile);
             found.near = None;

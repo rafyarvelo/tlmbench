@@ -95,6 +95,16 @@ impl Raw {
         }
     }
 
+    /// All `n` samples, when they are held as one span.
+    pub fn into_whole(self, n: usize) -> Option<Vec<f64>> {
+        let mut spans = self.spans;
+        match spans.as_slice() {
+            [(0, v)] if v.len() == n => spans.pop().map(|(_, v)| v),
+            [] if n == 0 => Some(Vec::new()),
+            _ => None,
+        }
+    }
+
     pub fn get(&self, i: usize) -> Option<f64> {
         let at = self.spans.partition_point(|(s, _)| *s <= i);
         let (s, v) = self.spans.get(at.checked_sub(1)?)?;
@@ -148,6 +158,13 @@ pub struct Ds {
     pub masks: std::collections::HashMap<(u32, u32), Mask>,
     /// What each tab's tables leave out together: missing in that tab's views, statistics and values of the file.
     pub tab_masks: std::collections::HashMap<u32, Mask>,
+    /// Channels the file itself has; derived channels follow them (see [`crate::derive`]).
+    pub base: usize,
+    /// The file's own values of the channels a scale, offset or missing values changed, by channel: what a new
+    /// adjustment starts from, and what [`crate::import::dump`] keeps.
+    pub plain: std::collections::HashMap<usize, Vec<f64>>,
+    /// The samples those adjustments call missing, by channel (the Measure panel counts them between the cursors).
+    pub missing: std::collections::HashMap<usize, Mask>,
 }
 
 impl std::fmt::Debug for Tm {
@@ -222,6 +239,9 @@ impl Ds {
             len,
             masks: Default::default(),
             tab_masks: Default::default(),
+            base: n,
+            plain: Default::default(),
+            missing: Default::default(),
         };
         ds.refresh();
         ds

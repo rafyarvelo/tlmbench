@@ -13,13 +13,17 @@ Browser-only mode is TelemetryBench in a browser tab, with nothing to install. I
 - **Fixed-width and packet files through descriptors**. A descriptor is kept in the browser and found by file name.
 - **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*.
 
+A CSV or MAT file opens through the **import dialog** the first time its columns are seen, as in the app (see [Opening data](03-opening-data.md)): the time column or array, names, units, categories, types and the rate. The choices are kept in this browser by the file's header, so a file with the same columns opens with them without asking; **Import settings…** in a file's right-click menu changes them, and **Settings › Import profiles** lists and forgets them.
+
+**Derived channels** and a channel's **scale, offset and missing values** work as in the app (see [Derived channels](05-channels.md#derived-channels) and [Missing values and gaps](05-channels.md#missing-values-and-gaps)): **Derive…** is the **ƒ** in Explorer's header, in the selection bar and in a channel's right-click menu, and the channel's settings have **Scale**, **Offset**, **Treat as missing**, **Valid from**, **Valid to** and **Missing when**. Your recipes are kept in this browser; **Recipes and profiles…** in Explorer's **⋯** lists, exports and imports them, and **Reset app…** forgets them. A recipe is computed again each time its file opens, since the page keeps only the file's own values. For a descriptor's channel with a scale, the values that **Treat as missing**, the range and the condition compare are the scaled ones (the app compares the stored integers).
+
 The parse runs in a Worker, so a big file doesn't freeze the tab. What was read is kept in the browser's private storage; the same file opens from it next time, and a reload brings back the files that were open. **Settings › Clear cache** empties it.
 
 ## Folders
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab (your own recipes are) (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
 
 ## What the browser builds don't do
 
@@ -40,12 +44,9 @@ Needs the app:
 After v1 (owner, Nov 15, 2026):
 
 - **Several files in one tab**: Add to tab, Open together, Compare runs, alignment and its methods. A packet file with several types opens a tab per type.
-- **Derived channels**: Derive…, recipes and import profiles that add channels.
-- **The import dialog** for CSV, HDF5 and MAT: a file opens with the automatic choices (the time column or array found by its name, every numeric column or array of the most common length), and a CSV's import settings can't be changed.
 - **Events**: the Events panel and event markers. Events from a recording's own file aren't shown either.
 - **Rules and checks**: Rules & checks in the rail, the Checks view of a pane, Mark when… and Add check…, the Report.
 - **Saved layouts**: Layouts in the rail, Save as…, the + menu's layouts; a folder's shared views. A tab keeps the panes its file opened with.
-- **Scale, offset and missing values** in a channel's settings (the stored values are shown as read).
 - **A folder's recipes, check sets, layouts and events** in its `.tlmbench/` (its categories, widgets, icons, `channels.toml`, decoders and plugins are used).
 - **A phone layout**: the page works on a phone, laid out as on a computer.
 

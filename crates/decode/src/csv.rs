@@ -675,7 +675,13 @@ fn parse_rows(mut rec: impl RowReader, schema: &Schema, numeric: &[usize], out: 
 
 /// Parses a whole CSV in memory (tests and fuzzing; the cache streams chunks instead).
 pub fn parse_all(bytes: &[u8]) -> Result<(Schema, Rows)> {
-    let mut schema = scan(bytes)?;
+    parse_all_with(bytes, None)
+}
+
+/// [`parse_all`] with an import profile (browser-only mode reads a CSV in memory with the import dialog's choices).
+/// A resample the profile asks for is the caller's.
+pub fn parse_all_with(bytes: &[u8], profile: Option<&ImportProfile>) -> Result<(Schema, Rows)> {
+    let mut schema = scan_with(bytes, profile)?;
     let parts: Vec<Rows> = split(bytes, &schema, CHUNK_BYTES).into_iter().map(|r| parse(bytes, r, &schema)).collect();
     let parts = if parts.iter().any(|r| r.quotes) {
         schema.quoted = true;
