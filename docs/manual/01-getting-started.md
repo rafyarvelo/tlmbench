@@ -21,6 +21,7 @@ The page has three cards:
 Under the cards:
 
 - **Recent sessions** lists folders you worked in, with the files that were open. A session is a folder plus your tabs, open files, time range and cursors. Click one to pick up where you left off. Each folder keeps its own.
+- **Recent folders** lists the folders you opened last, newest first. Click one to open it in Explorer with its session. A folder that has been moved or deleted, or is on a drive that isn't connected, says **Not found**; **×** removes it from the list (on any row, it shows on hover).
 - **Recent recordings** lists single files, with their folder, channel count and length once you have opened them.
 - **Live sources** and **Layouts** list your saved connections and layouts. A layout opens on the file in front, so open a recording first.
 

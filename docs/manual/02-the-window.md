@@ -10,7 +10,7 @@ The narrow strip on the left. Click an icon to open its view in the left sidebar
 
 | Icon | Opens |
 | --- | --- |
-| Logo | **Start page**: open a folder or recording, or a recent one |
+| Logo | **Start page**: open a folder or recording, or a recent session, folder or recording |
 | **Explorer** (⌘B / Ctrl+B) | The open file and its channels |
 | **Events** | Markers and ranges you add to the recording |
 | **Rules & checks** | What should hold in a recording; a dot shows when the file in front has failures or warnings |

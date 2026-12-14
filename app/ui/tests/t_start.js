@@ -1,9 +1,10 @@
 // The start page: what shows with no file (open a folder or recording, connect a live source, recent recordings),
 // the rail's logo opening it over the tabs (Esc or opening something closes it), recent recordings kept newest
-// first, and "Show this page at launch" (on: it is over the restored tabs at launch; off: it isn't).
+// first, and "Show this page at launch" (on: it is over the restored tabs at launch; off: it isn't); recent folders, each
+// opening with its session, one that is gone said so and removable.
 import { run } from './lib.js';
 
-const files = { '/data/a.tlm': {}, '/data/b.tlm': {}, '/data/c.tlm': {} };
+const files = { '/data/a.tlm': {}, '/data/b.tlm': {}, '/data/c.tlm': {}, '/runs/x/1.tlm': {}, '/runs/y/2.tlm': {} };
 
 run('start', async ({ p, check, text, visible, fake, until, settingsLS, wait }) => {
   check('no file: the start page', (await p.isVisible('#startPage >> visible=true')) && /Open folder/.test(await text('#startPage')) && /None yet/.test(await text('#startPage')));
@@ -42,4 +43,35 @@ run('start', async ({ p, check, text, visible, fake, until, settingsLS, wait }) 
   await p.reload();
   await wait(1200);
   check('then it stays closed at launch', !(await p.isVisible('#startPage >> visible=true')));
+
+  // Recent folders (owner, Dec 13: in v1): the folders opened last, newest first, each opening with its session
+  const openFolder = async (dir) => {
+    await fake((d) => (window.__tlmFake.pickFolder = d), dir);
+    if (!(await p.isVisible('#startPage >> visible=true'))) await p.click('#b-start');
+    await p.click('[data-start="folder"] >> visible=true');
+    await until(() => document.querySelector('#explorer')?.textContent.includes(dir === '/runs/x' ? '1.tlm' : '2.tlm'));
+    await wait(300);
+  };
+  await openFolder('/runs/x');
+  await p.evaluate(() => window.__tlmApp.openPaths(['/runs/x/1.tlm']));
+  await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === '1.tlm');
+  await wait(300);
+  await openFolder('/runs/y');
+  check('opening folders keeps them, newest first', (await settingsLS()).recentFolders?.join() === '/runs/y,/runs/x', (await settingsLS()).recentFolders);
+  const startShown = async () => (await p.isVisible('#startPage >> visible=true')) || (await p.click('#b-start'), await until(() => !!document.querySelector('#startPage')?.offsetParent));
+  await startShown();
+  const rows = () => p.$$eval('#startPage [data-recentfolder]', (e) => e.filter((x) => x.offsetParent).map((x) => x.dataset.recentfolder));
+  check('the start page lists them beside the recent recordings', (await rows()).join() === '/runs/y,/runs/x' && /current/.test(await text('#startPage [data-recentfolder="/runs/y"]')), [await rows(), await text('#startPage [data-recentfolder="/runs/y"]')]);
+  await p.click('#startPage [data-recentfolder="/runs/x"] .connopen');
+  check('one opens its folder in Explorer, and the page goes', await until(() => document.querySelector('#explorer')?.textContent.includes('1.tlm')) && !(await p.isVisible('#startPage >> visible=true')) && (await settingsLS()).folder === '/runs/x');
+  check('with its session: the file it had open comes back', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((n) => n.textContent === '1.tlm')));
+  check('and it is the newest again', (await settingsLS()).recentFolders.join() === '/runs/x,/runs/y', (await settingsLS()).recentFolders);
+  // a folder that is gone says so, isn't opened, and can be removed
+  await fake(() => delete window.__tlmFake.files['/runs/y/2.tlm']);
+  await startShown();
+  const y = '#startPage [data-recentfolder="/runs/y"]';
+  check('a folder that is gone says so', await until(() => document.querySelector('#startPage [data-recentfolder="/runs/y"]')?.classList.contains('gone')) && /Not found/.test(await text(y)) && (await p.$eval(`${y} .connopen`, (b) => b.disabled)), await text(y));
+  check('one that is there does not', !(await p.$eval('#startPage [data-recentfolder="/runs/x"]', (e) => e.classList.contains('gone'))));
+  await p.click(`${y} [data-folderx] >> visible=true`);
+  check('× removes it from the start page', (await rows()).join() === '/runs/x' && (await settingsLS()).recentFolders.join() === '/runs/x', await rows());
 }, { files, launch: null });

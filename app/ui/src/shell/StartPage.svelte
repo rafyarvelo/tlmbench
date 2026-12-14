@@ -40,6 +40,16 @@
     const i = settings.recentInfo[p];
     return i ? `${dir(p)} · ${i.channels} channel${i.channels === 1 ? '' : 's'} · ${duration(i.seconds * 1e9)}` : dir(p);
   };
+  /** Recent folders that aren't there any more (moved, deleted, or a drive not connected): said so, not opened. */
+  let gone = $state<string[]>([]);
+  $effect(() => {
+    const paths = [...settings.recentFolders];
+    if (ui.browserOnly || __VIEWER__ || !paths.length) return void (gone = []);
+    invoke<boolean[]>('paths_are_folders', { paths })
+      .then((there) => (gone = paths.filter((_, i) => !there[i])))
+      .catch(() => (gone = []));
+  });
+  const removeFolder = (f: string) => setSetting('recentFolders', settings.recentFolders.filter((x) => x !== f));
   const kindName = (k: string) => (k === 'playback' ? 'File playback' : k === 'serial' ? 'Serial port' : k === 'file' ? 'Tail a file' : k.toUpperCase());
   /** Your layouts, then the ones shared in the folder: yours open on the file in front (so need one), a shared one
    *  opens its own files. */
@@ -123,6 +133,20 @@
           <p class="muted none">No sessions yet. Opening a folder or a recording starts one, and it saves as you work.</p>
         {/each}
         <p class="muted hint">A session is a folder plus your tabs, open files, time range and cursors. Each folder keeps its own.</p>
+        {#if !ui.browserOnly}
+          <h2>Recent folders</h2>
+          {#each settings.recentFolders as f (f)}
+            {@const missing = gone.includes(f)}
+            <div class="rec conn" data-recentfolder={f} class:gone={missing}>
+              <button class="connopen" disabled={missing} data-tip={missing ? `${f} isn't there: moved, deleted, or on a drive that isn't connected` : f} onclick={go(() => actions.openSession(f))}
+                >{@html ICON.folder}<span class="nm">{name(f)}</span><span class="dir muted">{missing ? 'Not found' : dir(f)}</span>{#if f === settings.folder && ui.folder}<span class="when muted"><span class="pill">current</span></span>{/if}</button
+              >
+              <button class="ibtn connx" data-folderx aria-label="Remove {name(f)}" data-tip="Remove from the start page" onclick={() => removeFolder(f)}>{@html ICON.close}</button>
+            </div>
+          {:else}
+            <p class="muted none">None yet. Folders you open show here, each with its session.</p>
+          {/each}
+        {/if}
         <h2>Recent recordings</h2>
         {#each settings.recent as r (r)}
           <button class="rec" data-recent={r} data-tip={r} onclick={go(() => actions.openPath(r))}>{@html ICON.file}<span class="nm">{name(r)}</span><span class="dir muted">{about(r)}</span></button>
@@ -399,6 +423,14 @@
   }
   .conn:hover .connx,
   .connx:focus-visible {
+    opacity: 1;
+  }
+  /* a recent folder that isn't there: dimmed, its × always shown (the one thing to do with it) */
+  .conn.gone .connopen {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .conn.gone .connx {
     opacity: 1;
   }
 </style>

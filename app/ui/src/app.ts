@@ -3775,6 +3775,7 @@ async function listFolder(path: string): Promise<void> {
       // a different folder lists everything: "only the open files" would hide all of it
       setSetting('exOnlyOpen', false);
     }
+    if (settings.recentFolders[0] !== path) setSetting('recentFolders', [path, ...settings.recentFolders.filter((f) => f !== path)].slice(0, 6));
     // new and removed files show without asking (the core watches the folder; Refresh lists it by hand)
     if (watching !== path) {
       watching = path;

@@ -479,6 +479,11 @@ deleted at the release tag (R8).
   Remove (from pane N) is an icon now (a pane with a minus), so the bar keeps its one row (owner, Dec 13). Replaces
   "One pane each stays in the right-click menu" (owner, Dec 1). For the design's Explorer section (selection
   bar) and the Settings table.
+- **Dec 14, Recent folders on the start page (owner, Dec 13: in v1).** The start page's left column has Recent folders
+  between Recent sessions and Recent recordings: the last six folders opened, newest first, each opening the folder in
+  Explorer with its saved session (`recentFolders` in settings, beside `recent`). A folder that isn't there (moved,
+  deleted, a drive not connected) says Not found and isn't opened; × removes a row (shown on hover, always on a missing
+  one). For the design's start page section.
 - **Dec 14, keys while the window starts, and arrows on grips (Linux CI; owner, rc.8 15.2).** A shortcut pressed before
   the app has loaded (the shell shows first) is held and runs once it has, instead of being lost. The arrows on a
   focused width or height grip (any slider or separator) only resize there: they no longer also pan, zoom, or go back.
