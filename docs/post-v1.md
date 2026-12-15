@@ -103,8 +103,10 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 
 ## Exports (owner, Dec 14)
 
-- **A printable report (PDF).** For a file's or a folder's checks to sign, file or attach (flight test, QA, a
-  customer): a layout that is the same on every machine and prints. First a print stylesheet for the HTML export's
-  viewer, so a browser's Print saves it as a PDF: each pane on a page of its own, the checks summary as a table, the
-  file name and time span in a header; static, so it keeps to the export rules. A PDF written by the core only if that
-  falls short. Looking at data stays the HTML export's job, and one picture the image export's (an SVG prints sharp).
+- **A printable report (PDF), from the app and the CLI (owner, Dec 14).** For a file's or a folder's checks to sign, file
+  or attach (flight test, QA, a customer): a layout that is the same on every machine and prints. The CLI must make it
+  too (e.g. `tlmbench check flights/ --set "Flight limits" --pdf report.pdf`), and the app runs no external programs,
+  so the PDF is written by the core (a Rust PDF writer in `crates/export`), one writer for both: the checks summary as
+  a table, each chart drawn as vector paths from the pyramid, the file name and time span in a header. A print
+  stylesheet for the HTML export's viewer is still worth having for a browser's own Print, but isn't the report.
+  Looking at data stays the HTML export's job, and one picture the image export's (an SVG prints sharp).
