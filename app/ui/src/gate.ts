@@ -338,6 +338,13 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
     }
   }
   const age: number[] = [];
+  /** Each age's minute of the run, for latency by minute (reported: to tell a slow stretch from a drift). */
+  const ageMin: number[] = [];
+  // the page's clock against the system's, at the start and the end: the ages use the page's, the sender's start the
+  // system's, so a drift between them over a long run would read as latency (reported)
+  const clockGap = () => Math.round((Date.now() - (performance.timeOrigin + performance.now())) * 10) / 10;
+  const gapAtStart = clockGap();
+  const t0 = performance.now();
   const advances: number[] = [];
   let lastEdge: bigint | null = null;
   let lastAdvance = 0;
@@ -352,7 +359,10 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
       lastAdvance = now;
     }
     // how old the newest sample on screen is: now, less the time it was due at the sender
-    if (startMs != null) age.push(now - (startMs + Number(edge - first) / 1e6));
+    if (startMs != null) {
+      age.push(now - (startMs + Number(edge - first) / 1e6));
+      ageMin.push(Math.floor((performance.now() - t0) / 60_000));
+    }
   };
   const intervals: number[] = [];
   const queries: QueryStats[] = [];
@@ -401,8 +411,18 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
   // the frame is presented at the next vsync after the draw returns: one refresh period more is the upper bound
   const latency = startMs == null ? null : { ...ageStats, p50_pixel_ub: ageStats.p50 + period, p95_pixel_ub: ageStats.p95 + period, max_pixel_ub: ageStats.max + period };
   if (latency) Object.assign(ok, { latency_p95_lt_50ms: latency.p95_pixel_ub < 50 });
+  const byMinute: { minute: number; n: number; p50: number; p95: number; max: number }[] = [];
+  for (let m = 0; m <= (ageMin.at(-1) ?? -1); m++) {
+    const xs = age.filter((_, k) => ageMin[k] === m);
+    if (xs.length) {
+      const st = stats(xs);
+      byMinute.push({ minute: m, n: xs.length, p50: st.p50, p95: st.p95, max: st.max });
+    }
+  }
   Object.assign(report, {
     latency_draw_ms: latency,
+    latency_by_minute: byMinute,
+    clock_gap_ms: { start: gapAtStart, end: clockGap() },
     // how often the data on screen moved on (the design's display rate is 30 to 60 Hz)
     data_updates_per_s: Math.round((advances.length / Math.max(1, (seconds - 2))) * 10) / 10,
     data_update_interval_ms: stats(advances),

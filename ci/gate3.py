@@ -207,6 +207,9 @@ def run_app(bins, channels, rate, seconds, work):
         "check_passes_slowest": report.get("check_passes_slowest"),
         # sample to screen: the age of the newest drawn sample at each frame (D-live-10), and the data's update rate (D-live-12)
         "latency_draw_ms": report.get("latency_draw_ms"),
+        # reported only: the same by minute of the run, and the page's clock against the system's at its start and end
+        "latency_by_minute": report.get("latency_by_minute"),
+        "clock_gap_ms": report.get("clock_gap_ms"),
         "data_updates_per_s": report.get("data_updates_per_s"),
         "data_update_interval_ms": report.get("data_update_interval_ms"),
         "checks": report.get("checks"),
