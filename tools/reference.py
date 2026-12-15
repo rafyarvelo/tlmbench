@@ -5,12 +5,14 @@
     expressions.md  the expression functions (crates/expr/src/functions.rs), with their argument counts
     settings.md     every settings key with its type, default and note (app/ui/src/settings.svelte.ts)
     shortcuts.md    the menu bar's commands and their shortcuts (app/ui/src/commands.ts)
+    config.md       every `.tlmbench/` file's keys, from the Rust types the core reads them into (tools/reference_config.py)
 
     python3 tools/reference.py [--bin PATH]           write the pages
     python3 tools/reference.py --check [--bin PATH]   compare instead, and exit 1 when a page is stale (`just lint`)
 
 The CLI page needs the CLI built: --bin, else $TLMBENCH_BIN, else target/release/tlmbench, else target/debug/tlmbench.
---check also fails when an expression function is missing from the manual's function reference (chapter 5).
+--check also fails when an expression function is missing from the manual's function reference (chapter 5). Both
+modes fail when a key of a `.tlmbench/` file has no doc comment in the Rust source.
 """
 
 from __future__ import annotations
@@ -20,6 +22,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from reference_config import config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "reference"
@@ -200,7 +205,11 @@ def main() -> int:
     args = sys.argv[1:]
     check = "--check" in args
     exe = find_bin(args[args.index("--bin") + 1] if "--bin" in args else None)
-    pages = {"cli.md": cli(exe), "expressions.md": expressions(), "settings.md": settings(), "shortcuts.md": shortcuts()}
+    conf, undocumented = config()
+    if undocumented:
+        print("reference: these keys of .tlmbench/ files have no doc comment (write one on the Rust field):\n  " + "\n  ".join(undocumented))
+        return 1
+    pages = {"cli.md": cli(exe), "expressions.md": expressions(), "settings.md": settings(), "shortcuts.md": shortcuts(), "config.md": conf}
     bad = []
     if check:
         gaps = manual_gaps()

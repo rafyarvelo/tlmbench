@@ -22,6 +22,8 @@ Everything you define in TelemetryBench (layouts, rule and check sets, recipes, 
 | `channels.toml` | Units, decimals, value labels, limits, colours and line styles, by channel name | TOML |
 | `plugins/` | WASM and native plugins the folder shares | binary |
 
+Every key each file may hold, with its type and default, is in [`.tlmbench/` configuration files](../reference/config.md). You can write the files by hand, or have a coding agent write them and check them with `tlmbench validate`: [Working with an agent](../developers/agents.md) has prompts to copy.
+
 TOML is for what people edit and review. JSON is for layouts, which nobody edits by hand. Every file is its own small object, so changing one rule is a one-file change. The app writes keys in a fixed order, with no timestamps, and refers to channels by name and to recordings by path relative to the folder, never an absolute path. Saving an unchanged object rewrites nothing.
 
 That makes `.tlmbench/` suitable for version control: commit it next to the recordings, or keep it in its own repository and point the command line at it with `--config` (see [the command line](16-command-line.md)). Recordings belong in Git LFS or on a file share. Share can add the recordings' file patterns to the folder's `.gitignore` for you, in a git repository.

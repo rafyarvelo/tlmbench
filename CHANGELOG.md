@@ -23,6 +23,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Explorer: in a tab of several files the tab's own row acts on every file's channels; a file's row under it, on
   that file's.
 - The User Manual's cover has the app's icon.
+- A reference page lists every key of every `.tlmbench/` file (check sets, recipes, `channels.toml`, categories,
+  alignment, import profiles, descriptors, widgets, events, time maps) with its type and default, generated from the
+  source. The developers guide has a page for working with a coding agent, with prompts to copy for checks, channel
+  settings, recipes, import profiles, descriptors, plugins, CI and Python.
 
 **Fixed**
 

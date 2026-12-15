@@ -152,16 +152,23 @@ pub struct Own {
 /// An import profile with the header it belongs to, as `.tlmbench/profiles/<profile>.toml`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct ProfileFile {
+    /// The file format's version: `1`.
     schema: u32,
+    /// The column (or array) names the profile is for, as the file spells them, units in brackets included; their order doesn't matter.
     header: Vec<String>,
+    /// The choices for those files.
     profile: tlmbench_decode::profile::ImportProfile,
 }
 
 #[derive(Serialize, Deserialize)]
 struct EventFile {
+    /// The file format's version: `1`.
     schema: u32,
+    /// The recording's path, relative to the folder.
     recording: String,
+    /// The recording's identity (size and content hash), to find it again when renamed or moved.
     identity: String,
+    /// The events.
     #[serde(default, rename = "event")]
     events: Vec<EventRow>,
 }
@@ -169,15 +176,22 @@ struct EventFile {
 /// One event in a file: times are whole nanoseconds (TOML integers are 64-bit), and who added it.
 #[derive(Clone, Serialize, Deserialize)]
 struct EventRow {
+    /// Stable, so a shared event can be merged and edited by id.
     id: String,
+    /// The event's name.
     name: String,
+    /// When it starts: nanoseconds on the recording's own clock.
     start: i64,
+    /// Nanoseconds; `0` is an instant.
     #[serde(default)]
     duration: i64,
+    /// A category's `id` (empty: uncategorized).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     category: String,
+    /// Channels it concerns, by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     channels: Vec<String>,
+    /// Who added it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by: Option<String>,
 }
@@ -187,18 +201,24 @@ struct EventRow {
 /// and lets the method run again.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TimeMapFile {
+    /// The file format's version: `1`.
     pub schema: u32,
     /// The tab's primary file and this one: paths relative to the folder.
     pub primary: String,
+    /// This file, relative to the folder.
     pub file: String,
     /// Their identities (size and content hash), to find them again when renamed or moved.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub primary_id: String,
+    /// This file's identity.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub file_id: String,
+    /// How it was aligned: `starts`, `clock`, `manual`, `sync`, `timesrc`, `xcorr`, `events` or `plugin`.
     pub method: String,
+    /// For `manual`: the offset in seconds.
     #[serde(default)]
     pub seconds: f64,
+    /// The channel matched on (the time channel, the cross-correlation's, the events' name).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub channel: String,
     /// Time channel: the other file's own name for it, when it differs from `channel` (`GPS_TOW` against `gps_time`).
@@ -207,10 +227,13 @@ pub struct TimeMapFile {
     /// For the `plugin` method: the estimator plugin's name and the parameters it was given (JSON text).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub plugin: String,
+    /// For the `plugin` method: the parameters handed to it (JSON text).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub params: String,
+    /// Locked in the Alignment section: nothing realigns it.
     #[serde(default)]
     pub locked: bool,
+    /// The map: `[file time, shared time]` pairs in nanoseconds.
     #[serde(default)]
     pub knots: Vec<[i64; 2]>,
     /// Sync points as seconds from each file's first sample.

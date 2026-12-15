@@ -15,8 +15,10 @@ Using the app is in the [User Manual](../manual/README.md). What the product pro
 7. [Plugins](plugins.md): decoders, payload decoders and alignment estimators (WASM), native decoders (C).
 8. [Changing the UI](ui-conventions.md): the conventions a new control follows.
 9. [Releasing](releasing.md): the release workflow as a runbook.
-10. [Reference pages](../reference/): the CLI's help, the expression functions, the settings keys and the menu shortcuts,
-    generated from the source (`just reference`).
+10. [Reference pages](../reference/): the CLI's help, the expression functions, the settings keys, the menu shortcuts and
+    every `.tlmbench/` file's keys ([config](../reference/config.md)), generated from the source (`just reference`).
+11. [Working with an agent](agents.md): what an agent works from, and prompts to copy for checks, channels, recipes,
+    import profiles, descriptors, plugins, CI and Python.
 
 ## Hard requirements
 

@@ -18,8 +18,13 @@ pub enum TimeChoice {
     #[default]
     Auto,
     /// This column (by its header name), in `s`, `ms`, `us`, `ns` or `iso` (dates and times as text).
-    /// A unit of `None` takes the column name's own unit, else seconds.
-    Column { name: String, unit: Option<String> },
+    /// Without a unit, the column name's own unit (`t [ms]`), else seconds.
+    Column {
+        /// The column's name, as the file spells it.
+        name: String,
+        /// `s`, `ms`, `us`, `ns` or `iso`.
+        unit: Option<String>,
+    },
     /// No time column: the row number.
     None,
 }
@@ -32,9 +37,15 @@ pub enum RateChoice {
     #[default]
     AsRecorded,
     /// Linear interpolation onto an even grid at this rate, from the first time.
-    Resample { hz: f64 },
+    Resample {
+        /// The rate, in hertz.
+        hz: f64,
+    },
     /// Ignore the time column: sample `i` is at `i / hz`.
-    Assume { hz: f64 },
+    Assume {
+        /// The rate, in hertz.
+        hz: f64,
+    },
     /// Ignore the time column: the x axis is the sample number.
     Samples,
 }
@@ -50,9 +61,15 @@ pub enum PrefixRule {
     Separator,
     /// The part of the file's name (without its extension) a regular expression matches: its first group, else the
     /// whole match. A name it doesn't match falls back to the whole name.
-    Pattern { pattern: String },
+    Pattern {
+        /// The regular expression.
+        pattern: String,
+    },
     /// This text for every file with the profile.
-    Custom { text: String },
+    Custom {
+        /// The prefix.
+        text: String,
+    },
 }
 
 impl PrefixRule {
@@ -102,11 +119,13 @@ pub enum ColumnKind {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ColumnChoice {
+    /// The column's name as the file spells it (after its unit in brackets is split off).
     pub source: String,
     /// The channel's name, when not the header's.
     pub name: Option<String>,
+    /// The channel's unit, when not the header's.
     pub unit: Option<String>,
-    /// `None`: as detected.
+    /// Left out: as detected.
     pub kind: Option<ColumnKind>,
     /// A group label for the channel list.
     pub category: Option<String>,
@@ -115,8 +134,11 @@ pub struct ColumnChoice {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ImportProfile {
+    /// Where the time comes from.
     pub time: TimeChoice,
+    /// What to do about the sample rate.
     pub rate: RateChoice,
+    /// Choices for single columns, by name; a column not listed is read as detected.
     pub columns: Vec<ColumnChoice>,
     /// The profile's own name in the Recipes manager (the header is its identity).
     #[serde(skip_serializing_if = "Option::is_none")]

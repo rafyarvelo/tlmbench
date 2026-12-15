@@ -106,7 +106,7 @@ test: ui
       && { "{{python}}" -m pytest python || { echo "the extension as installed, and the disk (CI 46420952400: not a valid mach-o file once):"; ls -l python/tlmbench/; file python/tlmbench/_core* || true; df -h . || true; exit 1; }; } \
       && "{{python}}" tools/python_docs.py --check; else echo "test: no python/ yet, skipping binding tests"; fi
 
-# The reference pages in docs/reference/ (CLI help, expression functions, settings keys, shortcuts) from the source; `just reference --check` fails when one is stale
+# The reference pages in docs/reference/ (CLI help, expression functions, settings keys, shortcuts, .tlmbench/ files) from the source; `just reference --check` fails when one is stale
 reference *args:
     cargo build -q --bin tlmbench && python3 tools/reference.py --bin target/debug/tlmbench {{args}}
 

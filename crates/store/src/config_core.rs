@@ -26,9 +26,13 @@ fn join(dir: &str, name: &str) -> String {
 /// An event category, as the folder's `categories.toml` holds it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Category {
+    /// What events and rules name the category by.
     pub id: String,
+    /// The name shown.
     pub name: String,
+    /// `"#rrggbb"`.
     pub color: String,
+    /// Its events are marked on the charts.
     #[serde(default = "yes")]
     pub show_on_charts: bool,
     /// The name of an icon in `.tlmbench/icons/`.
@@ -60,7 +64,9 @@ pub struct Widget {
 /// One input of a code widget: a role it reads, bound to a channel in the layout.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WidgetInput {
+    /// The input's name in the code (`pitch`, `roll`, `series`).
     pub role: String,
+    /// What the widget's settings call it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
 }
@@ -68,13 +74,18 @@ pub struct WidgetInput {
 /// One parameter of a code widget: a `number`, a `text` or a `choice` among `choices`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WidgetParam {
+    /// The parameter's name in the code.
     pub name: String,
+    /// What the widget's settings call it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// `number`, `text` or `choice`.
     #[serde(rename = "type")]
     pub kind: String,
+    /// Its value until one is set, as text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<String>,
+    /// For `choice`: the values offered.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
 }
@@ -98,8 +109,10 @@ pub struct AlignRule {
     /// Time channel: the other file's own name for it (`GPS_TOW` against `gps_time`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub in_target: String,
+    /// For the `plugin` method: the estimator plugin's name.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub plugin: String,
+    /// For the `plugin` method: the parameters handed to it (JSON text).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub params: String,
 }
@@ -107,6 +120,7 @@ pub struct AlignRule {
 /// `.tlmbench/alignment.toml`.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct AlignmentFile {
+    /// The file format's version: `1`.
     pub(crate) schema: u32,
     #[serde(flatten)]
     pub(crate) rule: AlignRule,
@@ -129,28 +143,37 @@ pub enum ChannelColor {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChannelEntry {
+    /// The channel's unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// Decimals shown in readouts and tables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
     /// Value labels: a stored value (as text, `"3"`) to what it reads as.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub labels: BTreeMap<String, String>,
+    /// The alarm limit below: lower values are an alarm (red).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm_low: Option<f64>,
+    /// The warning limit below (amber).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warn_low: Option<f64>,
+    /// The warning limit above (amber).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub warn_high: Option<f64>,
+    /// The alarm limit above: higher values are an alarm (red).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alarm_high: Option<f64>,
+    /// The line's colour: a palette slot (1 to 8) or `"#rrggbb"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<ChannelColor>,
     /// Line width: 1 thin, 2 thick, 3 heavy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<u8>,
+    /// A dashed line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dash: Option<bool>,
+    /// Drawn as steps (each value holds until the next), for modes and states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<bool>,
 }
@@ -158,7 +181,9 @@ pub struct ChannelEntry {
 /// `.tlmbench/channels.toml`.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct ChannelsFile {
+    /// The file format's version: `1`.
     pub(crate) schema: u32,
+    /// One entry per channel name: `[channels.battery_v]`.
     #[serde(default)]
     pub(crate) channels: BTreeMap<String, ChannelEntry>,
 }
@@ -177,26 +202,36 @@ pub struct FromFolder {
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct CategoryFile {
+    /// The file format's version: `1`.
     pub(crate) schema: u32,
+    /// The categories, in the order they are listed.
     #[serde(default, rename = "category")]
     pub(crate) categories: Vec<Category>,
 }
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct WidgetFile {
+    /// The file format's version: `1`.
     pub(crate) schema: u32,
+    /// The widget's name in the widget picker.
     pub(crate) name: String,
     /// `svg` or `code`.
     pub(crate) kind: String,
+    /// Its file in the widget's folder: the SVG, or the code's `.js`.
     pub(crate) entry: String,
+    /// An icon's name in `.tlmbench/icons/`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) icon: Option<String>,
+    /// An SVG gauge's needle sweep, in degrees: `[-120, 120]` by default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) angle: Option<[f64; 2]>,
+    /// Who made it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) by: Option<String>,
+    /// A code widget's inputs.
     #[serde(default, rename = "input", skip_serializing_if = "Vec::is_empty")]
     pub(crate) inputs: Vec<WidgetInput>,
+    /// A code widget's parameters.
     #[serde(default, rename = "param", skip_serializing_if = "Vec::is_empty")]
     pub(crate) params: Vec<WidgetParam>,
 }

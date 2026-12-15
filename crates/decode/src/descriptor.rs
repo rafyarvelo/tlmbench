@@ -46,14 +46,18 @@ pub const SCHEMA: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Descriptor {
+    /// The file format's version: `1`.
     pub schema: u32,
+    /// The descriptor's name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// The files this descriptor decodes, by name (`*` matches any text): `["esc_bench_*.bin"]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// The byte order of every field.
     #[serde(default)]
     pub endian: Endian,
+    /// Bytes before the first record (a file header).
     #[serde(default)]
     pub header_size: u64,
     /// Left out when `[[packet_types]]` give each type its own.
@@ -65,6 +69,7 @@ pub struct Descriptor {
     /// Left out (index) when `[[packet_types]]` give each type its own.
     #[serde(default, skip_serializing_if = "TimeSpec::is_index")]
     pub time: TimeSpec,
+    /// The record's fields.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<Field>,
     /// Records framed in packets; field offsets then count from the packet's start (its header, then the record).
@@ -104,18 +109,26 @@ pub struct Descriptor {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PacketType {
+    /// The value of `[packets] id` for this type.
     pub id: i64,
+    /// The type's name (the recording is named `file · name`).
     pub name: String,
+    /// Bytes per record of this type.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub record_size: u64,
+    /// An integer field that counts records up by one each (a jump is records lost).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequence: Option<String>,
+    /// How this type's records are timed.
     #[serde(default, skip_serializing_if = "TimeSpec::is_index")]
     pub time: TimeSpec,
+    /// This type's fields.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<Field>,
+    /// A payload plugin decodes this type (Settings › Plugins names it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    /// Handed to the plugin as JSON.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<toml::Table>,
 }
@@ -124,7 +137,9 @@ pub struct PacketType {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IdField {
+    /// Bytes from the packet's start.
     pub offset: u64,
+    /// Its integer type.
     #[serde(rename = "type")]
     pub dtype: DType,
 }
@@ -167,16 +182,21 @@ pub fn params_json(params: Option<&toml::Table>) -> String {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Packets {
+    /// The bytes each packet starts with, as hex (`"A55A"`): 1 to 8 bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync: Option<String>,
+    /// Bytes of each packet's header, sync word included.
     pub header_size: u64,
+    /// The header field that says how long a packet is; left out, every packet is one record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<LengthField>,
     /// The field holding a packet's type, matching a `[[packet_types]]` id (an integer inside the header).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<IdField>,
+    /// After the payload, over header and payload.
     #[serde(default)]
     pub checksum: Checksum,
+    /// Of the payload.
     #[serde(default)]
     pub compression: Compression,
 }
@@ -184,9 +204,12 @@ pub struct Packets {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LengthField {
+    /// Bytes from the packet's start.
     pub offset: u64,
+    /// Its integer type.
     #[serde(rename = "type")]
     pub dtype: DType,
+    /// What the length counts.
     #[serde(default)]
     pub counts: Counts,
     /// Added to the field's value (a length that leaves out or counts extra bytes).
@@ -275,15 +298,22 @@ pub enum Endian {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "source", rename_all = "lowercase", deny_unknown_fields)]
 pub enum TimeSpec {
+    /// Evenly spaced: record `i` is at `t0_ns + i / rate_hz`.
     Rate {
+        /// Records per second.
         rate_hz: f64,
+        /// The first record's time, in nanoseconds.
         #[serde(default)]
         t0_ns: i64,
     },
+    /// Each record's time is a field: an integer, or `f32`/`f64` rounded to the nanosecond.
     Field {
+        /// The field's name.
         field: String,
+        /// The field's unit.
         #[serde(default)]
         unit: TimeUnit,
+        /// Added to every time, in nanoseconds.
         #[serde(default)]
         t0_ns: i64,
         /// The field is a channel too, its values as recorded (scaled); on unless `channel = false` (owner, Dec 6).
@@ -293,17 +323,21 @@ pub enum TimeSpec {
     /// A tick counter that wraps: `raw + wraps_at × (times it has wrapped)` ticks of `clock_hz`. A drop of more than
     /// half the range is a wrap; a smaller one is time going backwards.
     Counter {
+        /// The counter's field.
         field: String,
+        /// Ticks per second.
         clock_hz: f64,
         /// The counter's range; left out it is 2 to the power of the field's bits.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         wraps_at: Option<u64>,
+        /// Added to every time, in nanoseconds.
         #[serde(default)]
         t0_ns: i64,
         /// The counter is a channel too, its raw ticks; on unless `channel = false`.
         #[serde(default = "yes", skip_serializing_if = "is_yes")]
         channel: bool,
     },
+    /// No time: the record number.
     #[default]
     Index,
 }
@@ -360,17 +394,23 @@ impl TimeUnit {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Field {
+    /// The channel's name.
     pub name: String,
+    /// The stored type.
     #[serde(rename = "type")]
     pub dtype: DType,
+    /// Bytes from the start of the record (of the packet, in packets) to the field.
     pub offset: u64,
+    /// The channel's unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
     /// A group for Explorer's channel list (the same word an import profile's column category is).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    /// value = stored × `scale` + `value_offset`.
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub scale: f64,
+    /// Added after `scale`.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub value_offset: f64,
     /// Only some bits of the stored integer: `bits = { shift = 4, width = 3 }` reads bits 4 to 6 (counting from the
@@ -381,8 +421,10 @@ pub struct Field {
     /// value of `type` per record (`plugin = "name"`, `size = 6`, and `params` handed to it as JSON).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    /// For a `plugin` field: the bytes it reads.
     #[serde(default, skip_serializing_if = "is_zero_u64")]
     pub size: u64,
+    /// For a `plugin` field: handed to the plugin as JSON.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub params: Option<toml::Table>,
 }
@@ -400,6 +442,7 @@ impl Field {
 pub struct Bits {
     /// How many bits up from the least significant one the run starts.
     pub shift: u32,
+    /// How many bits.
     pub width: u32,
 }
 

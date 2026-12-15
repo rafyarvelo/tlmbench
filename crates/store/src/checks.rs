@@ -75,15 +75,20 @@ fn default_group() -> String {
 /// One row of a set.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Check {
+    /// The row's name, shown with its result.
     pub name: String,
+    /// `check` (passes or fails) or `rule` (marks where `expect` holds as events, in `category`).
     #[serde(default)]
     pub kind: Kind,
+    /// A group in the set's list; results roll up by group.
     #[serde(default = "default_group")]
     pub group: String,
     /// What should hold (a rule: where to mark).
     pub expect: String,
+    /// Only while this holds (an expression); out of it the check doesn't count.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+    /// `fail` or `warn`: a warning is reported apart and fails `tlmbench check` only with `--fail-on warn`.
     #[serde(default)]
     pub severity: Severity,
     /// A rule's event category.
@@ -98,6 +103,7 @@ pub struct Check {
     /// `missing = "fail"`: a missing value breaks the check; by default missing values are no data.
     #[serde(default, skip_serializing_if = "Missing::is_skip")]
     pub missing: Missing,
+    /// `false` keeps the row in the set without running it.
     #[serde(default = "yes")]
     pub enabled: bool,
 }
@@ -105,7 +111,9 @@ pub struct Check {
 /// A named list of checks.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CheckSet {
+    /// The file format's version: `1`.
     pub schema: u32,
+    /// The set's name, as the app, `tlmbench check --set` and a profile's `check_sets` name it.
     pub name: String,
     /// Runs on every file that has its channels, not only where it is attached.
     #[serde(default)]
@@ -117,6 +125,7 @@ pub struct CheckSet {
     /// what an export uses for them when it isn't told otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// The set's checks and rules, in order.
     #[serde(default, rename = "check")]
     pub checks: Vec<Check>,
 }

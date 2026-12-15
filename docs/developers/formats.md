@@ -56,7 +56,8 @@ Also: `bits = { shift = 4, width = 3 }` on a field takes a run of bits; `sequenc
 frames (a live source counts the lost ones); `[packets]` frames records in packets (`sync`, `header_size`, a length field,
 `checksum`, `compression`), and `[[packet_types]]` give each type its own layout; `plugin = "name"` hands a field or a
 packet type to a payload plugin; `events = ["mode"]` names fields whose changes are events; a field's `category`
-groups it in the channel list. `crates/decode/src/descriptor.rs` has the full schema (unknown keys are rejected).
+groups it in the channel list. [`.tlmbench/` configuration files](../reference/config.md)
+has every key (unknown keys are rejected).
 A folder's `.tlmbench/decoders/` holds the descriptors it shares; the ones you save yourself stay with the app.
 
 The same descriptor decodes the live stream from the logger, which is recorded raw, the bytes as received (Dec 1): a
@@ -98,7 +99,7 @@ Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), nev
 
 A folder's `.tlmbench/` holds what a team shares, one small file per object: TOML for files people edit, JSON for layouts.
 Only **Share** (and `tlmbench config`) writes it. [`examples/recordings/.tlmbench/`](../../examples/recordings/.tlmbench)
-is a worked example.
+is a worked example, and [`.tlmbench/` configuration files](../reference/config.md) lists every key of every file.
 
 | Path | What |
 | --- | --- |
@@ -108,7 +109,7 @@ is a worked example.
 | `views/*.tlmview.json` | shared layouts |
 | `widgets/<id>/` | a widget: `widget.toml` (manifest) and its SVG or `widget.js` (code; runs only after the trust prompt) |
 | `decoders/*.toml` | format descriptors |
-| `profiles/*.toml` | import profiles: `schema`, `header` (a CSV's column names, or an HDF5 or MAT file's array names) and `[profile]` (the time, the rate, each column's name, unit, kind and category, and the check sets, recipes, layout, panes, event columns and prefix its files open with); `crates/decode/src/profile.rs` has the full schema |
+| `profiles/*.toml` | import profiles: `schema`, `header` (a CSV's column names, or an HDF5 or MAT file's array names) and `[profile]` (the time, the rate, each column's name, unit, kind and category, and the check sets, recipes, layout, panes, event columns and prefix its files open with); every key is in [the reference](../reference/config.md) |
 | `icons/*.svg` | icons that categories and widgets name |
 | `events/*.toml` | events added to a file, by file |
 | `timemaps/*.toml` | how a pair of files lines up: the method, its channels (`channel`, and `in_target` when the other file names it otherwise) and the knots |

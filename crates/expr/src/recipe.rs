@@ -12,12 +12,17 @@ fn yes() -> bool {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Recipe {
+    /// The derived channel's name (and how other recipes and expressions use it).
     pub name: String,
+    /// The expression over the file's channels.
     pub expr: String,
+    /// The derived channel's unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// A group for Explorer's channel list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    /// Decimals shown in readouts and tables.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decimals: Option<u8>,
     /// "Any file with these channels" gets it without being asked.
@@ -27,7 +32,9 @@ pub struct Recipe {
 
 #[derive(Serialize, Deserialize)]
 struct File {
+    /// The file format's version: `1`.
     schema: u32,
+    /// The recipes in the file.
     #[serde(default)]
     recipe: Vec<Recipe>,
 }
