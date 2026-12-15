@@ -27,7 +27,9 @@ FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 def slug(text):
     text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", text)  # links keep their text
-    text = re.sub(r"<[^>]+>", "", text.strip().lower()).replace("`", "").replace("*", "")
+    # HTML tags go, as GitHub drops them; inside a code span `<name>` is text and stays
+    parts = re.split(r"(`+[^`]*`+)", text.strip().lower())
+    text = "".join(x if x.startswith("`") else re.sub(r"<[^>]+>", "", x) for x in parts).replace("`", "").replace("*", "")
     return re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
 
 
