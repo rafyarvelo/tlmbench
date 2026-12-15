@@ -6,63 +6,58 @@ This prompt is only a hand-off. **Where each step stands is the status table in 
 row holds rc.6's story); what is done is `docs/release/ledger.md`.** If this prompt and those disagree, they win, and you
 fix this prompt.
 
-Rewritten Dec 14, afternoon, by the Opus run after the Dec 13 hand-off (merged check pass, recent folders, the Linux
-CI race, the first perf work on S5.4-12 and S4.2-17). The owner is testing rc.8 on Windows: work through the list below
-without asking, except where it says to. **Recommended model: Opus** (S5.4-12 needs a rework of how Gauges cards update,
-measured on the release app); Sonnet subagents for small UI items, one at a time.
+Rewritten Dec 14, night, by the Opus run that built the browser-only gaps. **The goal now is rc.9:** the owner is testing
+a local release build of `main` on macOS (and rc.8 on Windows) and will send comments; work them into rc.9 and get
+`main` ready for the owner to tag it. **Recommended model: Opus**; Sonnet subagents for small UI items, one at a time.
 
-## Where things stand (Dec 14)
+## Where things stand (Dec 14, night)
 
-- **Pushed and CI green on all three OSes for `c95a35b`** (49281445672): the owner's rc.8 macOS notes (one tab for laid-out
-  files, the checks badge, One pane each in the selection bar), a shortcut pressed while the window starts is held and
-  run once the app is in (`6d8e21b`: the cause of Linux CI's `t_resetreal` and of `t_exportreal`'s retries; `t_startkeys`
-  fails without it), arrows on a focused grip only resize (`402479f`, owner's 15.2), recent folders on the start page
-  (`867dcf4`), and the merged check pass (`c95a35b`).
-- **Pushed after that** (`71f643f`..`5e50e22`, run 49339207555: Windows and Linux green; the macOS job never got a hosted
-  runner, so re-run it): Derive… in the selection bar is the ƒ of Explorer's header (owner, Dec 14); plugin tests load a
-  copy of their plugin of their own (a dlopen "no such file" race between nextest's processes); check results read back
-  from the cache exactly (serde_json `float_roundtrip`: a When's 12497.300000000001 s came back 12497.3 s); ledger numbers.
-- **The merged check pass is kept and done** (owner's 25% bar): 10 GB on the internal SSD, evicted, fresh cache, against
-  the same build with the sweep off: three rows 7.2 s (19.3 to 20.0 s), one rule 6.3 s (11.2 s); reports byte for byte
-  the same. Rows that read across chunks (rolling windows, filters) still run whole: the live path's warm-up changes the
-  last digits of rolling sums, so only stateless rows are swept. It also fixed a quadratic When (a When that flips every
-  few samples took minutes, whole run and live). D-cli-04/D-perf-03 stay Partial: three rows are about two plain reads.
-- **Committed now, not pushed until the UI suite passes** (see the RC row): Gauges script per card cut (`valueMap` no
-  longer finds the channel by name; `patch` compares fields instead of JSON; cards contained; the gate reports the pane's
-  pass and the build), with a `t_gauges` test.
-- **Disk:** `target/debug` on Rafy_128 hit 94 GB and filled the card mid-build (Dec 14); it was deleted and rebuilt (~45 min
-  on the card for a full test build). `CARGO_PROFILE_DEV_DEBUG=0` keeps it near 30 GB.
+- **CI green on all three OSes for `612dd11`** (run 49403994560; macOS on a rerun, as GitHub's hosted macOS runners
+  were short and cancelled the first try): the browser-only import dialog (D-brow-12), derived channels (D-brow-14) and
+  scale, offset and missing values (D-brow-15) in the page's core (`crates/web/src/derive.rs`; recipes kept in
+  localStorage), with `t_browserderive`; a folder's `channels.toml` (D-brow-13) already worked. Ledger: Done 397,
+  Partial 4, Missing 0 (422 rows).
+- **Committed, not pushed** (docs only; they go with the next code push): this hand-off and the RC row, the macOS quick
+  sheet, and a post-v1 note on a PDF report (owner, Dec 14: from the app and the CLI, so the core writes it).
+- **The owner's build:** `target/release/bundle/macos/TelemetryBench.app`, made Dec 14 night from `612dd11` with
+  `tauri.release.conf.json` (the CLI and a fresh manual PDF inside; it still says 1.0.0-rc.8). Installed over rc.8 with
+  `ditto`. Rebuild it the same way after fixes if the owner wants to retest: `just manual`, `cargo build --release
+  --locked -p tlmbench`, copy it to `app/src-tauri/binaries/tlmbench-<host>`, then `cd app/src-tauri && cargo tauri
+  build --bundles app --config tauri.release.conf.json` (delete `plugins/*/target` first: they get bundled).
+- **The owner's checklist:** `docs/release/test-plan-macos-quick.md`, the 70 open items of `test-plan-macos.md` in
+  sessions, one line each, with the item numbers. Test files are made in `~/tlmbench-testdata` (`many/`,
+  `flights/flight-w.csv`, `extras/channels.toml`, `ro.dmg`, `check-cli.sh`, which runs 12.1 to 12.4 and writes
+  `other/flight-1.mat`, a MAT v7.3 file for 15.19). The agent ran `check-cli.sh` on this build: 12.1 to 12.4 pass (the
+  owner may still run it on the installed copy).
 
 ## Open, in this order
 
-1. **Push and CI** if the RC row says the Gauges commit isn't pushed; re-run run 49339207555's macOS job if nothing newer ran.
-2. **S5.4-12 (Gauges, owner: before v1).** Release app, Dec 14 (`python3 ci/perf_app.py gauges [--zoom Z]`): zoom 1, 25 cards,
-   59 fps, 0.9 ms a frame; zoom 0.5, 60 cards, 48 to 50 fps, 2.6 ms (build 0.64, patch 0.62, the widgets' Svelte and DOM
-   ~1.4); all 100 on screen needs zoom 0.2, where WebKit's drawing of the shrunken page holds the frame at 86 to 90 ms
-   with 3 ms of script. Budget: 2 ms for 100 (20 µs a card; now ~44 µs in WebKit). Next: a lighter path for what changes
-   every frame (needle angle, value text, arc end): e.g. each Widget registers a small updater that writes those
-   attributes directly from the plain card, skipping the reactive proxy for them; keep Svelte for structure. Profile
-   headless with CDP (`Profiler.start` around `t_perf_gauges`' moving-time phase, an unminified `npx vite build --minify
-   false --sourcemap`); Playwright's WebKit crashes on this macOS, so WebKit numbers come from the release app only.
-   Whether the 100-on-screen case should be judged at zoom 0.2 is a question for the owner (see report).
-3. **S4.2-17 (wide tables, owner: before v1).** Release app, Dec 14: 20 channels 59 fps at 1, 10 and 60 rows a frame;
-   773 channels × 100,000 rows (`tlmbench-gen --samples 100000 --channels 773`, `--file`, `--zoom all`): 1 and 10 rows
-   59 fps, 60 rows 59 fps median but 17% of frames missed (p95 49 ms), rows read p95 35 ms to render. Columns are already
-   windowed (only those in view drawn and read). Next: find what a read's render costs with 773 channels (the reply
-   carries only drawn columns?), try `contain` on `.trw` (sticky pinned cells: check they still pin), measure.
-4. The owner's rc.8 results as they come, in `docs/release/test-plan-*.md`: commit them as theirs (`--author`), fix each
-   F with a test that fails without the fix; notes are decisions, record them. Then R8 and R9.
-- **Owner, Dec 14:** four browser-only gaps moved into v1 and are built (`612dd11`, `3db5682`): the import dialog
-  (D-brow-12), a folder's `channels.toml` (D-brow-13, already worked), derived channels (D-brow-14) and scale, offset and
-  missing values (D-brow-15), in the page's core (`crates/web/src/derive.rs`; recipes kept in localStorage); tests
-  `t_browserderive`, `t_browseronly`, `t_browserfolder`. Still after v1 in a tab: the manual's chapter 18 list (several
-  files, events, rules and checks, saved layouts, a folder's recipes and sets, a phone layout). S5.4-12 is good enough
-  as it is (Done by the owner's call): step 2 above is optional polish, not a v1 blocker.
+1. **The owner's comments, as they come** (the quick sheet, chat, or `test-plan-windows.md` for rc.8 on Windows):
+   - Copy each result into `test-plan-macos.md` (or the Windows copy) by item number, committed as the owner's
+     (`--author "Rafy <…>"`, the address in `git log`), with the quick sheet's own lines as they wrote them.
+   - Fix every F, most serious first, each with a test that fails without the fix (a UI test in `app/ui/tests`, a Rust
+     test, or both); add the test to `app/ui/tests/README.md`. A note that is a decision gets recorded
+     (`docs/follow-ups.md` for the design doc, a memory file); a new idea goes to `docs/post-v1.md`, not into rc.9.
+   - Where a comment is a design question, give a short recommendation and ask; don't decide for the owner.
+   - Rebuild the local app (above) when the owner wants to retest a fix.
+2. **rc.9 ready to tag** (`docs/developers/releasing.md`, steps 1 to 3): `main` green on all three CI jobs with no
+   rerun on the commit to tag (a macOS job GitHub cancels for capacity is re-run, then a new push makes the clean
+   run); `CHANGELOG.md`'s Unreleased becomes `## 1.0.0-rc.9`; the version moves to `1.0.0-rc.9` everywhere (`just
+   versions` checks; `python3 tools/third_party.py` for the SBOM and licence copies; `just lint`); the release
+   candidate's gates (`docs/developers/gates.md`) on a release build of that commit, reports read, not just exit codes.
+   Then tell the owner the commit and the gate results: **the tag is the owner's** (they push `v1.0.0-rc.9`).
+3. Between comments, the two Partials the owner wants before v1 (not rc.9 blockers unless the owner says so):
+   **S4.2-17** (wide tables: 773 channels × 100,000 rows at 60 rows a frame misses 17% of frames, p95 49 ms; columns are
+   already windowed; next: what a read's render costs, `contain` on `.trw`, measure on the release app with
+   `python3 ci/perf_app.py table --file … --zoom all`) and **D-cli-04 / D-perf-03** (three check rows over 10 GB are
+   about two plain reads, the bar is one). S5.4-12 (Gauges) is Done by the owner's call; further work there is polish.
+- **Still after v1 in a browser tab** (the manual's chapter 18 list): several files, events, rules and checks, saved
+  layouts, a folder's recipes and sets, a phone layout.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice). Timing tests can
   fail under its load.
 - **Machine:** 8 GB Mac; `export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0
-  CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2`. The local `target/release/tlmbench-app` is current as of the Gauges
-  commit (a release app rebuild after a UI change: `cd app/src-tauri && cargo tauri build --no-bundle`, ~6 min; after a
+  CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2`. The local `target/release/tlmbench-app` and the bundle are current as of
+  `612dd11` (a release app rebuild after a UI change: `cd app/src-tauri && cargo tauri build --no-bundle`, ~6 min; after a
   Cargo feature change, ~15 min). `run.sh` needs Homebrew's PATH (GNU timeout).
 - **Scope is frozen (owner, Dec 1)** with the owner's later additions; new ideas go to `docs/post-v1.md`.
 
@@ -70,7 +65,7 @@ measured on the release app); Sonnet subagents for small UI items, one at a time
 
 The "Open, in this order" list above. Also:
 
-- The owner's results on rc.8 as they come: commit them as theirs; fix Fs with tests that fail without the fix.
+- After rc.9's pass: the next rc for its Fs, or v1.0.0 when a candidate passes (the owner tags both).
 - Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from `follow-ups.md`)
   and R9.
 - Still owed from rc.6 (no owner request since): One pane each on `wide/wide-58M.bin` timed on a release build; the

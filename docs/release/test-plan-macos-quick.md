@@ -1,6 +1,6 @@
 # rc.8 on macOS: what's left, the short way
 
-The 71 items of `test-plan-macos.md` that have no result yet, in sessions that share their setup, one line each. Write
+The 70 items of `test-plan-macos.md` that have no result yet, in sessions that share their setup, one line each. Write
 **P**, **F** (a few words) or **–** after each; the agent copies them into `test-plan-macos.md` by number. Where a line
 is too short, the full item in `test-plan-macos.md` (same number) is the reference.
 
