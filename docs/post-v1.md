@@ -100,3 +100,11 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   stat tiles' numbers across; after the v1 Stats pane and stat tiles.
 - **Import settings for one file (owner, Dec 12, rc.7 14.4).** Settings are kept per header, so every CSV with the same
   columns imports the same way; Import settings… could offer "Just this file", kept in the app cache.
+
+## Exports (owner, Dec 14)
+
+- **A printable report (PDF).** For a file's or a folder's checks to sign, file or attach (flight test, QA, a
+  customer): a layout that is the same on every machine and prints. First a print stylesheet for the HTML export's
+  viewer, so a browser's Print saves it as a PDF: each pane on a page of its own, the checks summary as a table, the
+  file name and time span in a header; static, so it keeps to the export rules. A PDF written by the core only if that
+  falls short. Looking at data stays the HTML export's job, and one picture the image export's (an SVG prints sharp).
