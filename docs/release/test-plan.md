@@ -311,7 +311,7 @@ stack stays where you scrolled it (new in rc.6). Result:
 **10.5** Export `wide/wide-58M.bin` as HTML (Light) and open it beside the app on the same file, both zoomed out on the
 same spiky channel: the viewer draws the same min/max band and line as the app. Result:
 
-**10.5 mac** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
+**10.6 mac** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead
 of Share. Result:
 

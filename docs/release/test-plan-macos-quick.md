@@ -81,7 +81,7 @@ run, `other/flight-1.mat` (MAT v7.3).
 - 15.20 In `flights/.tlmbench/channels.toml` change `color = 3` to `color = "red"`, save, Open folder… flights again: Settings › Shared configuration lists a problem for channels.toml; the app keeps working. Then `rm ~/tlmbench-testdata/flights/.tlmbench/channels.toml`: Pass
 - 10.1 Share… on flight-1's tab: writes only what changed into `flights/.tlmbench/`: Pass
 - 15.25 Right-click `other/bench.bin` › Format descriptor…, change a unit, Save. Open folder… on `tlmbench-testdata` (the top): its Share… doesn't offer bench; the form's own Share… writes `other/.tlmbench/decoders/bench.toml`. Run `python3 ~/make.py` after to restore it: Pass.
-- 10.5 (read-only) Double-click `~/tlmbench-testdata/ro.dmg`, Open folder… on the mounted volume, open a file: the tab menu says read-only and offers Export file… instead of Share: Pass
+- 10.6 (read-only) Double-click `~/tlmbench-testdata/ro.dmg`, Open folder… on the mounted volume, open a file: the tab menu says read-only and offers Export file… instead of Share: Pass
 
 ## G. MATLAB and HDF5
 

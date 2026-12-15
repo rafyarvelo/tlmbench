@@ -37,7 +37,7 @@ Privacy & Security › Open Anyway (macOS 15+), right-click › Open (macOS 14 a
 the note. After that it opens with no warning. Result: Note (which way): Pass, downloaded via gh CLI wi
 
 **1.7** The start page shows; Help › User manual opens the PDF manual; Help › Online manual opens a browser page.
-Result:
+Result: Pass, should the PDF cover page have the app icon? Also have the agent do an audit to make sure the manual is up to date with the latest changes and screenshots
 
 **1.8** About TelemetryBench (the app menu) shows the version, MIT OR Apache-2.0, and
 says THIRD_PARTY_LICENSES.md is installed with the app and that Help › Third-party licences opens it. Result: Pass
@@ -53,7 +53,7 @@ available. (Rules & checks says to open a recording first: its check set shows i
 **2.2** Open `flight-1.csv`. The import dialog shows the columns with time detected; open it. Charts appear, and
 nothing new is written in `flights/` (look in the folder). Rules & checks lists the folder's "Flight limits"; the
 events "Takeoff" and "Hard turn" come from the folder too (`flights/.tlmbench/events/flight-1.toml`, which
-`make.py` writes). Result:
+`make.py` writes). Result: Pass
 
 **2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result: Pass
 
@@ -62,7 +62,7 @@ Result: Pass
 
 **2.5** Open `other/modes.csv`: `mode` shows its words (IDLE, TAXI, CLIMB…) on the chart axis and in values. Result: Pass
 
-**2.6** Open `browser/bench.tlm` and a Parquet file from `browser/`. Both open. Result:
+**2.6** Open `browser/bench.tlm` and a Parquet file from `browser/`. Both open. Result: Pass
 
 **2.7** With the app closed, double-click `bench.tlm` in the file manager: the app opens it, in front. Again while it
 runs: a tab of its own. Result: Pass
@@ -98,7 +98,7 @@ Result: Pass
 
 **3.6** Add an XY pane: altitude against speed. Result: Pass
 
-**3.7** Light and dark (Settings): everything readable in both; text crisp. Result:
+**3.7** Light and dark (Settings): everything readable in both; text crisp. Result: Pass
 
 **3.8** Select a pane, then click a channel in the Explorer and point at it: icons appear at the row's end over the
 name (add, chart, table; × too if it's plotted). The chart icon opens it in a new pane right below the selected pane;
@@ -164,61 +164,61 @@ Clear cache: the size drops to almost nothing (an open file keeps its own). Resu
 **5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result: Pass
 
 **5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. With `flight-2.csv` open in another tab, derive
-one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result:
+one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result: Pass
 
 **5.4** Events: add an event by hand; the flight-1 events from the folder (Takeoff, Hard turn) show with a tag saying
-they're from the folder, and say why they can't be edited. Result:
+they're from the folder, and say why they can't be edited. Result: Pass
 
 **5.5** Open `flight-bad.csv`. Rules & checks › the folder's "Flight limits": the battery check fails (✗), the others
-pass. Result:
+pass. Result: Pass
 
 **5.6** Rules & checks › Run on folder… › Run: the Report tab opens with each file's result; Pass rates and trends,
-sort by pass rate, click a point: that file opens. Quit and reopen: the Report tab is back. Result:
+sort by pass rate, click a point: that file opens. Quit and reopen: the Report tab is back. Result: Pass
 
 **5.7** Edit a check set: + New category… asks for a name in the app's dialog and picks it; Delete set asks first and
-No keeps it. Result:
+No keeps it. Result: Pass
 
 **5.8** Edit "Flight limits": on the battery check (`battery_v > …`), click **Set as limit**. The row says the limit is set;
-the battery_v chart shows its alarm line at that number. Result:
+the battery_v chart shows its alarm line at that number. Result: Pass
 
 **5.9** In the Report tab, Sets ▾: tick a second set. Both show side by side (each set over its groups); Run again;
-Results as CSV… has a set column. Untick one: the other shows alone. Result:
+Results as CSV… has a set column. Untick one: the other shows alone. Result: Most Pass, but Fail because when clicking on a check from a newly added set from the Report tab it correctly opened the file tab and set focus to the "Rules & Checks" sidebar but the selected check was under "Not running on this file" and offered Run here. Why does it need to be run again if the report already ran it?
 
 **5.10** Make a Checks pane (a pane's view menu › Checks) with no channels: its header says "Every check". It keeps its
 height and scrolls (drag the grip under it to resize); click a set's or a group's heading: it folds to one line with its
-counts, and stays folded after switching tabs and back. Result:
+counts, and stays folded after switching tabs and back. Result: Pass, although you have to click on the name and not the "▸". It could benefit from a "Collapse all" and "Expand all" in the right click menu of the checks pane.
 
 **5.11** In Rules & checks, right-click a check › Move to set ▸ › another set: it moves there (and runs there); the
-note's Undo puts it back where it was. Result:
+note's Undo puts it back where it was. Result: Pass
 
 **5.12** Explorer: pick three channels (⌘/Ctrl-click), right-click › Move to a category…, name one: all three move,
-not only the first. ⌘Z / Ctrl+Z puts them back. Result:
+not only the first. ⌘Z / Ctrl+Z puts them back. Result: Pass
 
 ## 6. Two files in one tab
 
 **6.1** Right-click `flight-2.csv` › Add to this tab (with flight-1 open): channels read `name·2`; Alignment offers
-Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result:
+Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result: Pass, but I had to close the flight-2.csv tab first because "Add to this tab" was disabled until then, is that expected?
 
-**6.2** A Table with a channel from each file: sort and filter by the second file's column. Result:
+**6.2** A Table with a channel from each file: sort and filter by the second file's column. Result: Fail, note that the "flight-1 + flight-2" selected row actions in the file explorer only add channels from flight-1. It should probably add from both files or all files if more than 2. Also the individual file subtrees should have actions to open panes from just their files in a combined tab. The main reason for the fail is that filtering on file 2's channels didn't show a gap on the charts, it only showed in file 1.
 
-**6.3** An XY of file 1's channel against file 2's: a line on the shared timeline. Result:
+**6.3** An XY of file 1's channel against file 2's: a line on the shared timeline. Result: Pass
 
 ## 7. Widgets and gauges
 
 **7.1** A Gauges pane: add widgets; ⋯ › Range… asks for "min, max" in the app's dialog and the widget follows.
-Result:
+Result: Pass, but maybe unrelated fail the gauges are now doing a weird inconsistent resize when resizing panes. Are they supposed to resize? I thought they were fixed size with preset options?
 
-**7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result:
+**7.2** The folder's code widget asks before it runs (trust); after Run widgets from this folder it draws. Result: Pass
 
 **7.3** Your widgets ▸ › New or edit widgets…: add an SVG and a code widget, rename one, add an input, Duplicate,
-Delete, Edit as JSON and back, Save; the preview follows. Result:
+Delete, Edit as JSON and back, Save; the preview follows. Result: Pass
 
-**7.4** Settings › Icons: paste an SVG; a preview shows. Result:
+**7.4** Settings › Icons: paste an SVG; a preview shows. Result: Pass
 
 **7.5** In `flights`, select every channel of `flight-1.csv` and make one Gauges pane of them (selection bar › Gauges),
 as tall as the window. Press Play, then move the pointer over a chart beside it: every widget you can see keeps
 moving with the time, none stays behind; stop: they all show the same time. Scroll the pane: the widgets that come
-into view show that time too. Result:
+into view show that time too. Result: Pass
 
 ## 8. Live
 
@@ -242,16 +242,16 @@ SyntaxError: EOL while scanning string literal
 
 **8.6** While following (8.1), watch the right end of each chart for a minute: the line runs on without breaks, steps,
 or doubled stretches. Zoom in with the wheel, then End: it follows again at the new zoom, the line still whole.
-Result:
+Result: Pass
 
 **8.7** Live, recorded raw: run `make.py send`, Connect › TCP `127.0.0.1:5555` with the `bench.toml` descriptor, then
 Disconnect after a few seconds. In the recordings folder the session holds `source-1.bin` (the bytes as sent) and
-`.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result:
+`.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result: Fail. The recording opened but not with the same charts. Was I supposed to save or something?
 
 ## 9. Big file
 
 **9.1** Open `big/big-100M.tlm`: hatching while it builds, then the full chart; zoom in to single samples smoothly.
-Result:
+Result: Pass
 
 **9.2** The spikes (every 0.25 s) stay visible at every zoom. Result:
 
@@ -260,15 +260,15 @@ Items 9.3–9.7 use `wide/wide-58M.bin`: 773 f64 channels behind a 51,803-byte h
 
 **9.3** Settings › Files opened for the first time: **Starter charts** (the default). Open folder › `wide/` and open
 `wide-58M.bin`: a few charts (at most three panes) draw in under about a second, with "Opening…" on its tab until then.
-The window never stops responding. Result:
+The window never stops responding. Result: Pass
 
 **9.4** Settings › Files opened for the first time › **One table**, then open the file in a new tab: one table of every
 channel, twice a pane's usual height, in about a second. Scroll it fast down and across with the wheel and by dragging
 the scroll bar: the window never freezes. Rows not read yet are blank for a moment, then fill; a slow read says
-"Reading the table…" in the status line. Set the setting back to Starter charts. Result:
+"Reading the table…" in the status line. Set the setting back to Starter charts. Result: scrolling up and down is fairly responsive. Scrolling through columns is kinda slow
 
 **9.5** With four or five panes open on the wide file, close a pane (its ⋯ › Close, or ✕): it goes at once, not after
-seconds. ⌘Z / Ctrl+Z brings it back at once. Result:
+seconds. ⌘Z / Ctrl+Z brings it back at once. Result: Pass
 
 **9.6** *(optional, with `make.py wide10g`, needs 11 GB free)* Open `wide/wide-10G.bin`: the first pane draws within a
 few seconds, a progress line shows while it reads, and you can zoom and scroll while it does. Reopen it: it draws at
@@ -280,63 +280,63 @@ opened before: the hatching and the progress line show while it builds, then the
 
 ## 10. Sharing and exports
 
-**10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result:
+**10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result: Pass
 
-**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result:
+**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result: Pass
 
 **10.3** Export to HTML (Light, one file): open the `.html` in a browser by double-click: the viewer opens Locked,
-Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result:
+Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result: Pass
 
 **10.4** Make Gauges beside a chart, and a chart below both. Save image (PNG): the image looks like the panes on screen,
 the layout and every view (the Gauges too), each pane's header included. Then add panes until the stack scrolls, scroll
 halfway and save again (PNG, then SVG): the image holds every pane, the ones out of view too, with their traces; the
-stack stays where you scrolled it (new in rc.6). Result:
+stack stays where you scrolled it (new in rc.6). Result: Pass
 
 **10.5** Export `wide/wide-58M.bin` as HTML (Light) and open it beside the app on the same file, both zoomed out on the
-same spiky channel: the viewer draws the same min/max band and line as the app. Result:
+same spiky channel: the viewer draws the same min/max band and line as the app. Result: Pass
 
-**10.5** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
+**10.6** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead
-of Share. Result:
+of Share. Result: Pass
 
 ## 11. Windows and the browser
 
 The browser builds have a plan of their own, `test-plan-browser.md` (served locally, HTML exports, and the copy on
 GitHub Pages); 11.3 and 11.4 here are its quick check.
 
-**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result:
+**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result: Pass
 
 **11.2** Two windows, quit (macOS: ⌘Q; Windows and Linux: File › Exit or Ctrl+Q), reopen: both come back where they
-were. Result:
+were. Result: Pass
 
 **11.3** Browser-only: unpack `tlmbench-…-browser-site.zip`, serve it (`python3 -m http.server` in that folder), open
 `http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result:
 
 **11.4** In that browser page add `?renderer=2d` to the address and reload: the same charts, drawn without WebGL.
-Result:
+Result: Pass
 
 **11.5** Two windows: close one, then the last one with its close button (not Quit): the app quits. Start it again:
-both windows come back where they were. Result:
+both windows come back where they were. Result: Fail, only one came back. But I'm probably OK with that behavior since since the "File > Exit" works to close all windows
 
 ## 12. The command line
 
-**12.1** `tlmbench info flights/flight-1.csv` lists the channels. Result:
+**12.1** `tlmbench info flights/flight-1.csv` lists the channels. Result: All Pass
 
 **12.2** `tlmbench check flights/ --set "Flight limits"`: exit code 1 (flight-bad fails); the report names it.
-Result:
+Result: All Pass
 
-**12.3** `tlmbench convert flights/flight-1.csv --to parquet --out out/`: writes the file. Result:
+**12.3** `tlmbench convert flights/flight-1.csv --to parquet --out out/`: writes the file. Result: All Pass
 
 **12.4** `tlmbench info browser/flight.mat`, then `tlmbench convert flights/flight-1.csv --to hdf5 --out out/` and
 `tlmbench info out/flight-1.h5`: both list their channels with the time. `tlmbench inspect browser/flight.mat` prints
-its arrays with their lengths (`gain` is 1 long) and `"format": "MAT"`. Result:
+its arrays with their lengths (`gain` is 1 long) and `"format": "MAT"`. Result: All Pass
 
 ## 13. Look and feel, last
 
 **13.1** Walk the app once more in light and dark: start page, Explorer, a few panes, a dialog, Settings, the Report
 tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: Note:
 
-**13.2** Turn on Reduce motion (System Settings › Accessibility › Display): zooms and menus don't animate. Result:
+**13.2** Turn on Reduce motion (System Settings › Accessibility › Display): zooms and menus don't animate. Result: Pass
 
 **13.3** *(for the manual, on a Mac)* Two screenshots the headless run can't take: the native menu bar with the View menu open
 (`docs/manual/15-keyboard-and-mouse.md`, now showing the ⋯ menu), and two real windows side by side with the time view
@@ -474,7 +474,7 @@ the words here is worth an F with a note.
 **15.1** Make a folder's channels.toml as in 14.15 (Share on `flights`, battery_v with a unit and a warn limit), then open
 the folder again and open the channel editor on battery_v. Its Unit and Limits boxes are dimmed, not like boxes you
 can type in, and the "Use mine instead" button is not. Click **Use mine instead**: the boxes look normal again. Open
-Settings and the import dialog too: no disabled box looks editable. Delete `channels.toml` afterwards. Result:
+Settings and the import dialog too: no disabled box looks editable. Delete `channels.toml` afterwards. Result: Pass
 
 **15.2** Open `flight-1.csv`; on a pane, ⋯ › **Split right**, so two panes sit side by side. Press Tab until the grip
 between them has the focus ring and its accent line (it comes after the left pane's own controls), then ← and →: the two
@@ -482,32 +482,32 @@ widths change by a step each press, and the grip's tip says "Drag or use ← →
 
 **15.3** Open a CSV with no import settings yet (or a file's right-click › Import settings…): with the import dialog
 open, press Tab many times (and Shift+Tab): the focus goes round inside the dialog and never to the rail or panes behind
-it. Cancel it. Click a channel's chip to open the channel editor and do the same, then Export › Export to HTML…. Result:
+it. Cancel it. Click a channel's chip to open the channel editor and do the same, then Export › Export to HTML…. Result: Pass
 
 **15.4** With the folder's `channels.toml` from 15.1 giving battery_v a unit different from the recorded one, open
 the channel editor on battery_v: its title shows the unit in force (the folder's) once, not the recorded unit
-twice ("rpm rpm"). Result:
+twice ("rpm rpm"). Result: Pass
 
 **15.5** Select a pane (its bar shows the accent line), then Save the view as an image…: while it works the button says
-**Saving…**. Open the PNG: no accent bar or selection outline on any pane. Result:
+**Saving…**. Open the PNG: no accent bar or selection outline on any pane. Result: Pass
 
 **15.6** Select `flight-1.csv` and `flight-2.csv` (⌘/Ctrl-click), right-click › **Open together**. In Explorer, point at
 the second file's row under the tab: its name stays readable, the alignment word ("same clock") gives way first with …,
-and **Make primary** stays on one line. Narrow the Explorer to check. Result:
+and **Make primary** stays on one line. Narrow the Explorer to check. Result: Pass
 
 **Stats pane**
 
 **15.7** Open `flight-1.csv`. In a pane's view menu choose **Stats**. The pane lists its channels, with Count, Min,
 Max, Mean, Std and Missing across, and a footer with the span and its length ("In view · 00:03:20.0"). Switch the toggle between **Whole
 file**, **In view** (zoom the chart: the numbers change) and **A–B**: it is greyed until both cursors are placed
-(press A and B on the chart), then it shows the numbers between them. Result:
+(press A and B on the chart), then it shows the numbers between them. Result: Pass
 
 **15.8** In the Stats pane, point at a Min or Max number: a tip says "At <time> · click to put cursor A there". Click it:
-cursor A moves there on the charts. Result:
+cursor A moves there on the charts. Result: Pass
 
 **15.9** Choose **Whole file** and Save the layout, then close the tab and open the layout: the pane and its toggle come back as left.
 Export to HTML (Light, one file) and open it in a browser: the Stats pane is there, with the same numbers and the
-toggle working. Result:
+toggle working. Result: cPass / HTML export: Pass
 
 **Stat tiles**
 
@@ -518,19 +518,19 @@ to **In view**, then zoom: the number follows the view. **Show** › **Value** g
 
 **15.11** Make a "summary" layout: a Values pane with tiles for `speed`, `altitude` and `battery_v` showing Min, Max and
 Mean (set each tile's ⋯ › Show and Over). Save it as "summary". Open `flight-2.csv` and then the layout "summary": the tiles
-show that file's numbers. In an HTML export the tiles show the same. Result:
+show that file's numbers. In an HTML export the tiles show the same. Result: Pass, but when opening the same layout for 2 different files there is no indication which file the tab belongs to in a tooltip or anywhere obvious / HTML export: Pass
 
 **Check tile**
 
 **15.12** Open `flight-bad.csv`. In a Gauges pane, the pane's ⋯ › **Add check tile ▸** and pick "Battery above 12 V" from
 "Flight limits". The tile shows the check's name, a verdict (✗ and a danger-coloured border), a key number such as
 "min 11.1 · limit 12.0", and the violation count, how long and when the first was. Click it: the view goes to the first violation, as
-in the Checks pane. Point at it: its × takes it out. Result:
+in the Checks pane. Point at it: its × takes it out. Result: Pass, but the fixed tile size often truncates the check name and there is no tooltip. The Pane also shows the "Empty Pane. Drag a channel here" note when there are check tiles but no actual channels... which feels like a bug.
 
-**15.13** Do the same on `flight-1.csv`: the tile's verdict is ✓ and its border the pass colour. Result:
+**15.13** Do the same on `flight-1.csv`: the tile's verdict is ✓ and its border the pass colour. Result: Pass, but same issue where the name is truncated with no tooltip
 
 **15.14** From Rules & checks, drag "Temperature under 50" onto a Gauges pane (`flight-bad.csv`): a check tile is added. Save the layout,
-close the tab and open the layout again: the check tiles are back. Result:
+close the tab and open the layout again: the check tiles are back. Result: Pass
 
 **Open each with layout**
 
@@ -539,20 +539,20 @@ close the tab and open the layout again: the check tiles are back. Result:
 offers **Open**, **Open together** and **Open each with layout ▸**. Choose the last, then **compare** (your layouts are
 listed under "Your layouts", the folder's shared ones under "Shared in this folder"; **Back** returns). Three tabs open,
 one per file, each named "compare" and laid out the same, each showing its own file's data, and the selection clears.
-(Open together would give one tab; this gives three.) A file that already has a "compare" tab is not opened again. Result:
+(Open together would give one tab; this gives three.) A file that already has a "compare" tab is not opened again. Result: Pass, but still need a tooltip or something to differentiate the tabs
 
 **15.16** Select nine or more files (the four flights, `flight-gap.csv` and copies of a file), right-click › **Open each
 with layout ▸** › a layout. The app asks **Open 9 tabs?** ("Open each of the 9 files in a tab of its own, laid out with
-"compare"?") with **Open** and **Cancel**; Cancel opens none, Open opens one tab per file. Eight files or fewer do not ask. Result:
+"compare"?") with **Open** and **Cancel**; Cancel opens none, Open opens one tab per file. Eight files or fewer do not ask. Result: Pass Pass
 
 **Since rc.7**
 
 **15.17** Open `flight-1.csv` and a CSV of your own (or `other/modes.csv`) with a time column. The starter charts hold the data
-channels only: no chart of time against time, and `flight-1.csv`'s starter charts are rpm, temp and the rest, not `time`. Result:
+channels only: no chart of time against time, and `flight-1.csv`'s starter charts are rpm, temp and the rest, not `time`. Result: Pass
 
 **15.18** On `flight-1.csv`, battery_v's pane › Axis and scale…: **Fixed range** from 0.0000146 to 0.0000152. The left
 margin widens to fit the long labels on every pane of the tab, so the plots stay lined up, and the labels clear the
-selected pane's bar. Set the range back (or Auto): the margin returns to its usual width; open another tab: it has the usual width. Result:
+selected pane's bar. Set the range back (or Auto): the margin returns to its usual width; open another tab: it has the usual width. Result: Pass, but not sure why changing battery_v's axis has to affect the width for the other panes... seems like a waste
 
 **15.19** A MATLAB v7.3 `.mat` (MATLAB's `save -v7.3`; `make.py`'s `flight.mat` is v5, which rc.7 already read): the
 import dialog lists its arrays instead of saying "not an HDF5 or MAT file", and Open gives its channels. Without a v7.3
@@ -560,33 +560,33 @@ file, write **–**. Result:
 
 **15.20** In `flights/.tlmbench/channels.toml` (Share it as in 14.15) change a channel's `color` to `red` and save.
 Open the folder again: Settings › Shared configuration lists a problem for `channels.toml` (the colour must be #rrggbb
-or a slot 1 to 8), and the app keeps working with the channel's own colour. Put a valid colour back, or delete the file. Result:
+or a slot 1 to 8), and the app keeps working with the channel's own colour. Put a valid colour back, or delete the file. Result: Pass
 
 **From the rc.7 pass (Dec 12–13)**
 
 **15.21** Make the window short (about 450 px tall) and open Share… (Explorer's folder ⋯, or the toolbar's **Export**
 menu › **Share with this folder…**, new): the list scrolls and the buttons stay in view. Do the same with Rules and
-checks › New, Derive… and Connect. After sharing, **Apply** is greyed. Result:
+checks › New, Derive… and Connect. After sharing, **Apply** is greyed. Result: Pass
 
 **15.22** Repeat 14.14 on a pair you have never opened together (copy `flight-gap.csv` to `flight-w.csv`): with your
 rule on, **Open together** and **Compare** line the pair up by it ("From your rule for new files in this folder").
-Result:
+Result: Pass
 
 **15.23** Repeat 14.17's **Import settings…** step on `flight.mat` (Time array None, **No time: assume** 100 Hz): the
-file reopens with 6 s of samples; no "Describe flight.mat". Result:
+file reopens with 6 s of samples; no "Describe flight.mat". Result: Pass
 
 **15.24** Repeat 14.18: the HDF5 and MAT exports hold the time in seconds (`time_s`, MAT `time`) with **Times as**
 Exact; the import dialog takes it as the Time array. Also watch Explorer with the top folder open: does the new file
-show under `flights` within a second or two? Result:
+show under `flights` within a second or two? Result: Pass
 
 **15.25** Repeat 14.16 from the top folder: after Save on `other/bench.bin`'s descriptor, the folder's Share… doesn't
 offer bench (nothing is written to the top folder's `.tlmbench/`); the form's own Share… writes over
-`other/.tlmbench/decoders/bench.toml`. Result:
+`other/.tlmbench/decoders/bench.toml`. Result: Pass.
 
 **15.26** Small ones: a table row's click places no cursor (A or B over the row does); Values and Gauges have no "at the
 end of the view" line; a file's right-click › **One pane each ▸**; the import dialog's similar-file offer lists the
 columns that differ; with no file open, your layouts say "open a file first" and a shared one opens from the start
-page; Settings' cache size follows a file being built. Result:
+page; Settings' cache size follows a file being built. Result: Pass
 
 ---
 
