@@ -23,6 +23,8 @@ if (webArg >= 0 && !args[webArg + 1]) throw new Error('--web needs a folder');
 const outArg = args.indexOf('--out');
 const OUT = resolve(outArg >= 0 ? args[outArg + 1] : join(DIR, 'build/TelemetryBench-manual.pdf'));
 const version = JSON.parse(readFileSync(join(ROOT, 'app/src-tauri/tauri.conf.json'), 'utf8')).version;
+// the app's icon on the cover (owner's 1.7, Dec 14), inline so the PDF and the web copy need no other file
+const icon = readFileSync(join(ROOT, 'app/src-tauri/icons/icon.svg'), 'utf8').replace('<svg ', '<svg class="appicon" role="img" aria-label="TelemetryBench icon" ');
 
 const chapters = readdirSync(DIR).filter((f) => /^\d\d-.*\.md$/.test(f)).sort();
 if (!chapters.length) throw new Error('docs/manual has no chapters (NN-name.md)');
@@ -115,6 +117,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
   figure { margin: 10pt 0; break-inside: avoid; } figcaption { font-size: 9pt; color: #57606a; }
   a { color: #0a63c9; text-decoration: none; }
   .cover { height: 230mm; display: flex; flex-direction: column; justify-content: center; }
+  .cover .appicon { width: 34mm; height: 34mm; margin: 0 0 10mm -2mm; }
   .cover h1 { font-size: 30pt; margin: 0; } .cover p { font-size: 13pt; color: #57606a; margin: 6pt 0 0; }
   .toc { break-before: page; } .toc ol { list-style: none; padding: 0; } .toc .d1 { font-weight: 600; margin-top: 6pt; }
   .toc .d2 { margin-left: 14pt; font-size: 9.5pt; }
@@ -130,7 +133,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>
     .chapter { border-color: #30363d; } a { color: #58a6ff; } figcaption { color: #9aa4af; } img { border-color: #30363d; }
   }` : ''}
 </style></head><body>
-<div class="cover"><h1>TelemetryBench</h1><p>User Manual, version ${version}</p>
+<div class="cover">${icon}<h1>TelemetryBench</h1><p>User Manual, version ${version}</p>
 <p>The code is licensed under the MIT License or the Apache License 2.0; this manual and its screenshots under CC BY 4.0.</p></div>
 <nav class="toc"><h1>Contents</h1><ol>${contents}</ol></nav>
 ${body}

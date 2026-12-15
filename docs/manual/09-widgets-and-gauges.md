@@ -37,7 +37,7 @@ Press **⋯** on a card ("Choose the widget, or set its range"). The menu offers
 - **Automatic** with the type it would pick, or any widget type from the list. Pairs and groups the app finds are offered too: **Commanded vs actual, with …**, **XY dot, with …** and **Bar group, with … similar**. **Separate** or **Ungroup** splits them again.
 - **Your widgets ▸** (or **Make a widget…** when you have none) for widgets you or the folder made.
 - **Min/max in view** on dials, bars and tanks: marks the lowest and highest value in the view.
-- **Size**: **Small**, **Medium**, **Large (2 wide)** or **2 × 2**.
+- **Size**: **Small**, **Medium**, **Large (2 wide)** or **2 × 2**. A widget keeps its size when the pane is resized: a wider pane fits more in a row, a narrower one wraps them onto more rows.
 - **Range…**: the dial's minimum and maximum as "min, max". Empty is automatic, from the channel's range and limits.
 - **Inputs and settings…** and **Edit this widget…** for a code widget.
 - **Show** and **Over**: the card can show a statistic instead of the live value, as a Values tile can (see [Values at the pointer](04-reading-data.md#values-at-the-pointer)). The needle points at it, and the card's name says what it is.
@@ -46,7 +46,7 @@ Widget choices are kept with the layout.
 
 ### Check tiles
 
-A Gauges pane can hold a tile for one check, beside its widgets. Use the pane's **⋯** › **Add check tile ▸** and pick a check that ran on the file, or drag a check from **Rules & checks** onto the pane. The tile shows the check's name, its verdict (✓, ✗ or !, the border in the verdict's colour), the number it measured against its limit ("max 9500 · limit 9000") or its worst value, and how many violations, for how long and when the first was. A click goes to the first violation, as in the Checks pane; the × on the tile takes it out. Check tiles are kept with the layout. In an HTML export each tile shows its result as it was when you exported (the page runs no checks).
+A Gauges pane can hold a tile for one check, beside its widgets. Use the pane's **⋯** › **Add check tile ▸** and pick a check that ran on the file, or drag a check from **Rules & checks** onto the pane. The tile shows the check's name, its verdict (✓, ✗ or !, the border in the verdict's colour), the number it measured against its limit ("max 9500 · limit 9000") or its worst value, and how many violations, for how long and when the first was. A name too long for the tile shows in full when you point at it. A click goes to the first violation, as in the Checks pane; the × on the tile takes it out. Check tiles are kept with the layout. In an HTML export each tile shows its result as it was when you exported (the page runs no checks).
 
 ## Your widgets
 

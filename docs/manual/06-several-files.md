@@ -8,7 +8,7 @@ The first file in a tab is the **primary**, slot 1. It defines time zero, and it
 
 What you see is friendlier: with more than one file in the tab, a channel reads `flight-2 · accel_x` (the file's short name, then the channel) in chips, legends, tables, readouts and event labels. A file's **Channel prefix** (below) changes the short name.
 
-In Explorer the channel tree gains a file level. Each file's row shows its slot number and how it is aligned ("2 · same clock"), and every file closes from its own row.
+In Explorer the channel tree gains a file level. Each file's row shows its slot number and how it is aligned ("2 · same clock"), and every file closes from its own row. The tab's row ("flight-1 + flight-2") acts on every file: its **Add**, **Chart** and **Table** on hover and its right-click's channel actions take all the files' channels. A file's own row, right-clicked, offers the same for that file's channels alone.
 
 **Make primary** swaps a file into slot 1. Channel names, sort and filter settings and colours are renamed to match, and the other files are re-measured against the new primary. Closing the primary promotes the lowest-numbered remaining file.
 
@@ -18,7 +18,7 @@ In Explorer the channel tree gains a file level. Each file's row shows its slot 
 
 **Open each with layout.** To look at several runs the same way, select the files in Explorer, right-click one of them and choose **Open each with layout ▸**, then a saved layout (yours, then the folder's shared ones). Each file opens in a tab of its own, laid out with that layout; **Open together** puts them in one tab instead. With more than eight files the app asks "Open N tabs?" first. A file that already has a tab with that layout is not opened again.
 
-**Add to this tab.** With a file already open, right-click another file in Explorer and choose **Add to this tab**. If the files were logged in one session (their recording clocks overlap) they start on **Same clock**; otherwise they start on **Align starts**.
+**Add to this tab.** With a file already open, right-click another file in Explorer and choose **Add to this tab**. A file open in a tab of its own can join too; its own tab stays. If the files were logged in one session (their recording clocks overlap) they start on **Same clock**; otherwise they start on **Align starts**.
 
 **Compare runs.** Select exactly two files and press **Compare**, or right-click a file and choose **Compare with** the file in front. It opens a tab with the starts aligned and one pane per channel both files have (the first of each group, up to four). **Save as…** keeps it as a layout.
 

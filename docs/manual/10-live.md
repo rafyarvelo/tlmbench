@@ -148,4 +148,4 @@ tlmbench record udp://0.0.0.0:9000 --descriptor frames.toml --out sessions --sec
 | `--plugin NAME` | Decode the stream with this decoder plugin instead of a descriptor, as **Decode with** does in the app. `--plugins DIR` is your plugins folder (default: the app's); `--native-plugin FILE` turns on a native one. |
 | `--json` | The result as one JSON object. |
 
-Open the recorded session folder in the app like any other recording, or check it with `tlmbench check` (chapter 8).
+Open the recorded session folder in the app like any other recording, or check it with `tlmbench check` (chapter 8). Start page › **Live recordings** reopens a session with the charts its live tab had when it stopped.

@@ -90,7 +90,7 @@ The panel shows the sets that run on the open file: set, then groups, then rows.
 - Double-click a row, or press the pencil on a set, to edit it. Right-click a row for **Edit this check**, **Select** and the channel actions.
 - In a tab with several files each file has its own folding row with its slot number and a badge.
 
-Results appear in other places too: a count badge on the file's Explorer row and its tab (it flashes when a check starts failing while live; a click brings that file's tab to the front and opens this panel on it), a red dot on channels a failing check reads, each violation as an event in the charts, the overview and the Events panel, and a gauge card that says "✗ check" while the time it reads falls inside a violation. A **Checks** pane view shows the same summary as a pane, so a layout can carry it; with channels in the pane it shows only the checks that read them; with none, it also lists the sets not running on this file, each with **Run here**.
+Results appear in other places too: a count badge on the file's Explorer row and its tab (it flashes when a check starts failing while live; a click brings that file's tab to the front and opens this panel on it), a red dot on channels a failing check reads, each violation as an event in the charts, the overview and the Events panel, and a gauge card that says "✗ check" while the time it reads falls inside a violation. A **Checks** pane view shows the same summary as a pane, so a layout can carry it; with channels in the pane it shows only the checks that read them; with none, it also lists the sets not running on this file, each with **Run here**. Click a set's or a group's heading (or its ▸) to fold it to one line with its counts; right-click the pane for **Collapse all** and **Expand all**.
 
 Results are cached by the file's contents and the set's version. On a read-only folder nothing is written next to the recordings.
 
@@ -112,6 +112,8 @@ The **Pass rates and trends** tab lists each check with:
 
 - **Pass rate**: how many files passed of those it ran on ("7 of 9 files").
 - **Trend (oldest first)**: a small chart with a point per file in date order, red for fail, yellow for warn, green for pass. Up is the check's value when it has one (a summary check's number, else its worst value). Click a point to open that file. The range of values is shown beside it.
+
+Click a result in the grid to open that file at its first violation in that group. A set the file doesn't run yet starts running on it (as **Run here** does; the note's **Undo** takes it back), so Rules & checks shows the Report's result.
 
 Sort by **Check**, **Group** or **Pass rate**, and filter by **Group**. The dates the files span show beside the filter.
 
