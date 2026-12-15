@@ -2857,9 +2857,11 @@ function followIncomingTabs(): void {
   });
 }
 
-/** Opens a session's tabs (and `front`, a file asked for, in front), each file at its view with its cursors. */
-async function restoreSession(s: Session | undefined, front: string | null = null): Promise<void> {
+/** Opens a session's tabs (and `front`, a file asked for, in front), each file at its view with its cursors. Returns
+ * the note naming files that are gone, if any, for the caller to show again once it clears what restoring said. */
+async function restoreSession(s: Session | undefined, front: string | null = null): Promise<(() => void) | null> {
   sessionBusy = true;
+  let told: (() => void) | null = null;
   try {
     const { files = [], active = null, ws, activeWs, views, events: evf, reports, activeReport } = s ?? {};
     const at = (path: string) => {
@@ -2876,27 +2878,34 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       scheduleDraw();
       void refreshMeasure();
     };
+    // a file found gone in a tab of several isn't tried again (its own tab, a layout on it, the tab in front): that would put a plainer note over the one naming it
+    const missing = new Set<string>();
     for (const f of files) {
+      if (missing.has(f)) continue;
       await openPath(f);
       const group = s?.groups?.[f] ?? [];
       if (state.file?.info.path !== f) {
         // the tab's first file is gone: say so by name, and offer the rest together
         const rest = [...new Set(group.map((m) => m.path))];
-        if (rest.length) note(`${nameOf(f)} isn't where it was, so its tab of ${rest.length + 1} files didn't open.`, () => void openTogether(rest), rest.length === 1 ? `Open ${nameOf(rest[0])}` : 'Open the rest together');
+        if (rest.length) (told = () => note(`${nameOf(f)} isn't where it was, so its tab of ${rest.length + 1} files didn't open.`, () => void openTogether(rest), rest.length === 1 ? `Open ${nameOf(rest[0])}` : 'Open the rest together'))();
         continue;
       }
       const gone: string[] = [];
       await addingFiles(async () => {
         for (const m of group) {
           await addToTab(m.path, m, m.part);
-          if (!membersOf(state.file!).some((x) => x.path === m.path && (x.part ?? null) === (m.part ?? null))) gone.push(tabName(m.path, m.part));
+          if (!membersOf(state.file!).some((x) => x.path === m.path && (x.part ?? null) === (m.part ?? null))) {
+            gone.push(tabName(m.path, m.part));
+            if (m.part == null) missing.add(m.path);
+          }
         }
       });
-      if (gone.length) note(`${gone.join(', ')} ${gone.length === 1 ? "isn't" : "aren't"} where ${gone.length === 1 ? 'it was' : 'they were'}: the tab opened with the other files.`);
+      if (gone.length) (told = () => note(`${gone.join(', ')} ${gone.length === 1 ? "isn't" : "aren't"} where ${gone.length === 1 ? 'it was' : 'they were'}: the tab opened with the other files.`))();
       at(f);
     }
     if (ws?.some((w) => w.shared)) await loadShared().catch(() => {});
     for (const w of ws ?? []) {
+      if (missing.has(w.path)) continue;
       await openPath(w.path);
       if (state.file?.info.path !== w.path) continue;
       if (w.shared) await openShared(w.shared);
@@ -2917,11 +2926,13 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
     const repFront = !front && activeReport ? tabs.list.find((t) => t.report === reportKey(reportSets(activeReport).filter((n) => checks.sets.some((x) => x.name === n)))) : null;
     if (wsFront) await showTab(wsFront.key);
     else if (repFront) await showTab(repFront.key);
-    else if (front ?? active) await openPath((front ?? active)!);
+    else if (front) await openPath(front);
+    else if (active && !missing.has(active)) await openPath(active);
   } finally {
     sessionBusy = false;
   }
   saveSession();
+  return told;
 }
 
 /** Puts the folder's session away (its tabs close quietly; live sources keep going), then opens folder `path`'s. */
@@ -2934,8 +2945,9 @@ async function switchSession(path: string, list: () => Promise<void>): Promise<v
   } finally {
     sessionBusy = false;
   }
-  await restoreSession(settings.sessions[path]);
+  const told = await restoreSession(settings.sessions[path]);
   ui.note = '';
+  told?.();
 }
 
 // ---------- Workspaces: saved layouts, each shown in a tab of its own on the file in front ----------
@@ -7559,10 +7571,13 @@ else if (launch.gate === '1' && launch.file) {
   followLinkedWindows();
   followIncomingTabs();
   const handoff = WINDOW === 'main' ? null : await invoke<{ session?: Session; folder?: string; live?: { id: number; name: string; endpoint: string } } | null>('window_take');
-  if (WINDOW === 'main') await restoreSession(settings.sessions[settings.folder], launch.file);
+  let told: (() => void) | null = null;
+  if (WINDOW === 'main') told = await restoreSession(settings.sessions[settings.folder], launch.file);
   else if (handoff?.live) await adoptLive(handoff.live);
-  else if (handoff?.session) await restoreSession(handoff.session);
+  else if (handoff?.session) told = await restoreSession(handoff.session);
+  // what restoring said goes, but not a note naming files that are gone
   ui.note = '';
+  told?.();
   if (settings.showStart && !launch.file && tabs.list.length) ui.start = true;
   // files the OS asks this app to open (a double-click on a .tlm, Open With, a second launch): those asked for while
   // it started, then each as it comes (R4)

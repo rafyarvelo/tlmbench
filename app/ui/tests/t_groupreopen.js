@@ -85,6 +85,9 @@ run(
     await p.evaluate((b) => localStorage.setItem('fake.gone', b), B);
     await p.reload();
     check('a file that is gone is named, and the tab opens with the other', await until(() => /gps\.tlm isn.t where it was/.test(document.querySelector('#note, .note, [data-note]')?.textContent ?? document.body.innerText), null, 10000) && !!(await p.$('#wsTabs .wstab')), await p.evaluate(() => document.body.innerText.match(/.*where it was.*/)?.[0] ?? null));
+    // ...and still is once the session's other tabs are tried: gps.tlm's own tab doesn't put a plainer note over it
+    await p.waitForTimeout(1500);
+    check('...and the note naming it stays', await p.evaluate(() => /gps\.tlm isn.t where it was/.test(document.body.innerText)), await p.evaluate(() => document.body.innerText.match(/.*(isn.t|couldn).*/i)?.[0] ?? null));
     check('no slot picker asks for it while restoring', !(await p.$('#slotPick')));
   },
   {
