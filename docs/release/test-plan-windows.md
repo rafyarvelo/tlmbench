@@ -313,7 +313,8 @@ were. Result:
 Result:
 
 **11.5** Two windows: close one, then the last one with its close button (not Quit): the app quits. Start it again:
-both windows come back where they were. Result:
+the last window comes back where it was (one closed by hand is forgotten; Quit keeps every window, 11.2; owner, Dec
+14). Result:
 
 ## 12. The command line
 

@@ -505,3 +505,13 @@ deleted at the release tag (R8).
   opens. One difference: a descriptor's own scale is applied when the page reads the file, so for such a channel the
   values Treat as missing, the range and the condition compare are the scaled ones (the app compares the stored
   integers). A folder's shared recipes are still after v1. For the design's browser-only section.
+- **Dec 14, night: the owner's rc.8 macOS comments (owner's answers, all as recommended).** For the design's sections
+  named: Several files: Apply to charts in a tab of several files leaves out every file's samples in the time of the
+  rows it hides (it was the primary's only); Add to this tab works for a file open in a tab of its own (that tab stays);
+  the tab's own row in Explorer acts on every file's channels, a file's row under it on that file's. Tabs: a layout's
+  tab reads "layout · file", its tooltip the path, never retired. Rules and checks: a Report cell of a set the file
+  doesn't run makes it run there (as Run here, with Undo); a Checks pane's right-click has Collapse all and Expand all.
+  Widgets: a gauge's size is its Size setting; the pane's width only changes how many fit a row. Live: a live tab's
+  panes are its recording's layout, so the recording reopens with them. Windows: closing the last window with its
+  close button keeps only that window for the next start; Quit keeps them all (11.5 stays as built). The User
+  Manual's cover has the app's icon.

@@ -316,7 +316,8 @@ were. Result: Pass
 Result: Pass
 
 **11.5** Two windows: close one, then the last one with its close button (not Quit): the app quits. Start it again:
-both windows come back where they were. Result: Fail, only one came back. But I'm probably OK with that behavior since since the "File > Exit" works to close all windows
+the last window comes back where it was (one closed by hand is forgotten; Quit keeps every window, 11.2; owner, Dec
+14). Result: Fail, only one came back. But I'm probably OK with that behavior since since the "File > Exit" works to close all windows
 
 ## 12. The command line
 
