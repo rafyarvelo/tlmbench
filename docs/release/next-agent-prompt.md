@@ -45,7 +45,12 @@ a local release build of `main` on macOS (and rc.8 on Windows) and will send com
    run); `CHANGELOG.md`'s Unreleased becomes `## 1.0.0-rc.9`; the version moves to `1.0.0-rc.9` everywhere (`just
    versions` checks; `python3 tools/third_party.py` for the SBOM and licence copies; `just lint`); the release
    candidate's gates (`docs/developers/gates.md`) on a release build of that commit, reports read, not just exit codes.
-   Then tell the owner the commit and the gate results: **the tag is the owner's** (they push `v1.0.0-rc.9`).
+   **When the gates pass, the agent tags and publishes rc.9 itself** (owner, Dec 14): push `v1.0.0-rc.9` with the
+   gh helper, watch `release.yml` to the end (build, smoke tests, the drafted pre-release), check the draft as
+   releasing.md step 7 says (every installer, the CLI archives, `SHA256SUMS`, attestations, the licences, the manual in
+   the app), then publish it as a pre-release and tell the owner the link. A gate or a release job that fails stops
+   it: fix it and start again from a new commit; never weaken a gate or re-tag a commit. The same holds for a later rc
+   (rc.10…). **v1.0.0 stays the owner's tag** (it publishes to PyPI) unless the owner says otherwise.
 3. Between comments, the two Partials the owner wants before v1 (not rc.9 blockers unless the owner says so):
    **S4.2-17** (wide tables: 773 channels × 100,000 rows at 60 rows a frame misses 17% of frames, p95 49 ms; columns are
    already windowed; next: what a read's render costs, `contain` on `.trw`, measure on the release app with
@@ -65,7 +70,8 @@ a local release build of `main` on macOS (and rc.8 on Windows) and will send com
 
 The "Open, in this order" list above. Also:
 
-- After rc.9's pass: the next rc for its Fs, or v1.0.0 when a candidate passes (the owner tags both).
+- After rc.9's pass: the next rc for its Fs (the agent may tag and publish it once its gates pass), or v1.0.0 when a
+  candidate passes (the owner tags that).
 - Owner pass rows close with the owner's sign-off; then R8 (the owner syncs `docs/design.md` from `follow-ups.md`)
   and R9.
 - Still owed from rc.6 (no owner request since): One pane each on `wide/wide-58M.bin` timed on a release build; the
