@@ -100,13 +100,23 @@ pub fn send(
     };
     let mut buf = Vec::with_capacity(per_write * rs);
     let (started, mut sent, mut behind_max) = (Instant::now(), 0u64, 0f64);
+    // With a stamp, the schedule runs on the system clock the stamp is in, as the app reading it does: Instant (the
+    // raw clock on macOS) and the system clock part by up to ~1 ms a minute while the system clock is being trimmed,
+    // which a long run would count as display latency (gate 3's soak, Dec 15: 1.2 ms a minute, 18 ms at 15 min)
+    let wall0 = std::time::SystemTime::now();
     if let Some(p) = stamp {
-        let ms =
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3);
+        let ms = wall0.duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1e3);
         std::fs::write(p, serde_json::json!({ "start_unix_ms": ms }).to_string())?;
     }
+    let mut elapsed = 0f64;
     while sent < total {
-        let due = ((started.elapsed().as_secs_f64() * rate as f64) as u64).min(total);
+        // never backwards, should the system clock be set back
+        let now = match stamp {
+            Some(_) => wall0.elapsed().map_or(0.0, |d| d.as_secs_f64()),
+            None => started.elapsed().as_secs_f64(),
+        };
+        elapsed = elapsed.max(now);
+        let due = ((elapsed * rate as f64) as u64).min(total);
         if due <= sent {
             thread::sleep(Duration::from_micros(200));
             continue;
