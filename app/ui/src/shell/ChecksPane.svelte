@@ -10,6 +10,7 @@
   import { setFold, stack } from '../stack.svelte';
   import { tabs } from '../tabs.svelte';
   import { actions, ui } from '../ui.svelte';
+  import { ICON } from '../icons';
 
   let { i }: { i: number } = $props();
   const names = $derived((stack.panes[i]?.channels ?? []).map((c) => ui.channels[c]?.name).filter(Boolean));
@@ -56,13 +57,13 @@
     {@const sk = `s:${set.name}`}
     <section class="cps" data-cps={set.name}>
       <button class="cph" data-cpfold={sk} aria-expanded={!fold.has(sk)} data-tip={fold.has(sk) ? 'Show its checks' : 'Fold to one line'} onclick={() => setFold(i, sk, !fold.has(sk))}
-        ><span class="tw">{fold.has(sk) ? '▸' : '▾'}</span><span class="cv {r.rollup.verdict}">{ICONCH[r.rollup.verdict]}</span> <b>{set.name}</b>{#if fold.has(sk)}<span class="muted cpc" data-cpcount>{counts(rows)}</span>{/if}</button>
+        ><span class="tw" class:shut={fold.has(sk)}>{@html ICON.chev}</span><span class="cv {r.rollup.verdict}">{ICONCH[r.rollup.verdict]}</span> <b>{set.name}</b>{#if fold.has(sk)}<span class="muted cpc" data-cpcount>{counts(rows)}</span>{/if}</button>
       {#if !fold.has(sk)}
       {#each [...new Set(rows.map((x) => x.k.group))] as g (g)}
         {@const gk = `g:${set.name} › ${g}`}
         {@const gr = rows.filter((x) => x.k.group === g)}
         <button class="cpg" data-cpfold={gk} aria-expanded={!fold.has(gk)} data-tip={fold.has(gk) ? 'Show its checks' : 'Fold to one line'} onclick={() => setFold(i, gk, !fold.has(gk))}
-          ><span class="tw">{fold.has(gk) ? '▸' : '▾'}</span>{g}{#if set.info_groups.includes(g)} <span class="muted">info only</span>{/if}{#if fold.has(gk)}<span class="muted cpc" data-cpcount>{counts(gr)}</span>{/if}</button>
+          ><span class="tw" class:shut={fold.has(gk)}>{@html ICON.chev}</span>{g}{#if set.info_groups.includes(g)} <span class="muted">info only</span>{/if}{#if fold.has(gk)}<span class="muted cpc" data-cpcount>{counts(gr)}</span>{/if}</button>
         {#if !fold.has(gk)}
         {#each gr as { k, o, n } (n)}
           <button class="cpr" onclick={() => (o?.runs[0] ? actions.checkShow(o.runs[0].start, o.runs[0].end) : actions.checkEditor(set.name, n))}>
@@ -112,14 +113,28 @@
     margin: 6px 0 2px;
     font: 13px var(--font-ui);
   }
+  /* a heading as wide as the pane doesn't shrink when pressed: the press scale moved its ends ~15 px, off the ▸ under
+     the pointer, so the click missed (owner's 5.10, Dec 14) */
+  .cph:active,
+  .cpg:active {
+    transform: none;
+  }
   .cph:hover,
   .cpg:hover {
     background: var(--raised);
   }
+  /* the sidebar's chevron, a full-height mark to click (owner's 5.10, Dec 14: the ▸ glyph drew as a dot) */
   .tw {
-    width: 12px;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
     color: var(--fg-muted);
-    font-size: 11px;
+  }
+  .tw.shut {
+    transform: rotate(-90deg);
   }
   .cpc {
     margin-left: auto;

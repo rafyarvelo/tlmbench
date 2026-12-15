@@ -18,6 +18,7 @@
     addPaneBelow,
     canSplitRight,
     closeBelow,
+    setFolds,
     closeOthers,
     closePane,
     columns,
@@ -552,6 +553,15 @@
         { label: 'Back', kbd: '⌥←', data: { pc: 'back' }, disabled: lk || !ui.canBack, tip: lk ? 'Unlock to change the view' : undefined, run: actions.back },
       );
     }
+    // a Checks pane folds or opens every set and group at once (owner's 5.10, Dec 14)
+    if (mode === 'checks') {
+      const keys = [...(el.closest('section.pane')?.querySelectorAll<HTMLElement>('[data-cpfold]') ?? [])].map((b) => b.dataset.cpfold!);
+      const folded = stack.panes[i]?.fold ?? [];
+      pre.push(
+        { label: 'Collapse all', data: { pc: 'collapse' }, disabled: !keys.some((k) => !folded.includes(k)), run: () => setFolds(i, keys) },
+        { label: 'Expand all', data: { pc: 'expand' }, disabled: !folded.length, run: () => setFolds(i, []) },
+      );
+    }
     if (!pre.length && lk) return;
     open(i, { at, pre });
   }
@@ -717,6 +727,8 @@
                 {:else}
                   <!-- a Checks pane with no channels isn't empty: it shows every check (owner, rc.4 plan 7.1's note) -->
                   {#if p.mode === 'checks'}<span class="mnote" data-every-check>Every check. Drag a channel here to show only the checks that read it.</span>
+                  <!-- a Gauges pane of check tiles only isn't empty either (owner's 15.12, Dec 14) -->
+                  {:else if p.mode === 'gauges' && p.checkTiles?.length}<span class="mnote" data-tiles-only>Drag a channel here to add its gauge.</span>
                   {:else}<span class="mnote" data-empty-pane>Empty pane. Drag a channel here, or select this pane and click a channel.</span>{/if}
                 {/each}
                 {#if folded[i]}

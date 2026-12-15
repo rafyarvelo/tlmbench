@@ -844,6 +844,16 @@ export function setFold(i: number, key: string, folded: boolean): void {
   });
 }
 
+/** Folds every heading of pane `i` in `keys`, or (an empty list) unfolds all: a Checks pane's Collapse all and Expand all. */
+export function setFolds(i: number, keys: string[]): void {
+  edit(() => {
+    const p = stack.panes[i];
+    if (!p) return;
+    if (keys.length) p.fold = [...new Set([...(p.fold ?? []), ...keys])];
+    else delete p.fold;
+  });
+}
+
 /** Changes what pane `i` shows for channel `name`'s widget (undefined values go back to automatic). */
 /** Adds a check tile to Gauges pane `i` (once per check). */
 export function addCheckTile(i: number, set: string, check: string): void {

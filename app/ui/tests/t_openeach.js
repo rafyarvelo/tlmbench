@@ -31,6 +31,9 @@ run(
     check('one tab per file', await until(() => document.querySelectorAll('#wsTabs .wstab').length === 3, null, 8000), await tabs());
     const t = await tabs();
     check('...each named for the layout and on its own file', names.slice(0, 3).every((n) => t.some((x) => x.startsWith('Review|') && x.includes(n))), t);
+    // owner's 15.11/15.15 (Dec 14): nothing told those tabs apart; each says its file, and its tooltip (never retired) the path
+    const marks = await p.$$eval('#wsTabs .wstab', (e) => e.map((x) => [x.querySelector('[data-wsfile]')?.textContent ?? '', x.dataset.tip, x.hasAttribute('data-tip-always')]));
+    check('...each tab shows its file after the layout, and keeps its path as a tooltip', names.slice(0, 3).every((n) => marks.some(([f, tip, always]) => f === `· ${n}` && tip.endsWith(n) && always)), marks);
     check("...with the layout's pane", (await p.evaluate(() => window.__tlmApp.panes())).length === 1, await p.evaluate(() => window.__tlmApp.panes()));
     check('the selection is cleared', !(await p.isVisible('#fileSelBar')));
     check('no question for three files', (await fake(() => window.__tlmFake.asked)) == null);

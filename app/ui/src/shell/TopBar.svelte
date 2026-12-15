@@ -195,6 +195,7 @@
         aria-selected={t.key === tabs.active}
         data-tab={t.key}
         data-tip={t.tip ?? t.path}
+        data-tip-always={t.ws ? '' : undefined}
         data-path={t.path}
         draggable="true"
         onclick={() => actions.showTab(t.key)}
@@ -222,7 +223,7 @@
           dragTab = null;
         }}
       >
-        {@html t.report ? ICON.checks : t.ws ? ICON.layout : ICON.file}<span class="nm">{t.name}</span><CheckBadge path={t.path} show={() => actions.showTab(t.key)} />{#if t.live}<span class="livedot" data-live-tab aria-label="live"></span>{/if}{#if t.dirty}<span class="dirty" data-dirty aria-label="unsaved changes" data-tip="Unsaved changes: Save layout (⌘S) or Revert changes in the tab menu"></span>{/if}
+        {@html t.report ? ICON.checks : t.ws ? ICON.layout : ICON.file}<span class="nm">{t.name}</span>{#if t.ws && t.path}<span class="wsfile" data-wsfile>· {t.path.split(/[\\/]/).pop()}</span>{/if}<CheckBadge path={t.path} show={() => actions.showTab(t.key)} />{#if t.live}<span class="livedot" data-live-tab aria-label="live"></span>{/if}{#if t.dirty}<span class="dirty" data-dirty aria-label="unsaved changes" data-tip="Unsaved changes: Save layout (⌘S) or Revert changes in the tab menu"></span>{/if}
         <span
           class="tm"
           role="button"
@@ -859,6 +860,20 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* a layout's tab names its file too: room for both */
+  .wstab:has(.wsfile) {
+    max-width: 300px;
+  }
+  /* the file a layout's tab shows, after the layout's name */
+  .wsfile {
+    flex: 0 1 auto;
+    min-width: 24px;
+    margin-left: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--fg-muted);
   }
   .rangebar {
     display: flex;

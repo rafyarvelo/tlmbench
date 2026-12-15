@@ -161,6 +161,17 @@ run(
     await p.keyboard.press('Escape');
     await p.click('#reportTab [data-ftab="grid"]');
     check('unticking one reports the other alone, as kept, without running', await until(() => /Report · Power check$/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText.trim() ?? '') && document.querySelectorAll('#reportTab .cgrid thead tr').length === 1 && /flight_0418.*Fail/.test(document.querySelector('#reportTab .cgrid tbody')?.innerText.replace(/\s+/g, ' ') ?? '')) && (await fake((n) => window.__tlmFake.checkRuns.filter((r) => r.folder).length - n, before)) === 5, await text('#reportTab'));
+
+    // owner's 5.9 (Dec 14): a cell of a set that doesn't run on the file opened it with the set under "Not running on
+    // this file" and Run here: the set now runs there, so the sidebar shows the result the Report has
+    await p.evaluate(() => [...document.querySelectorAll('#reportTab .cgrid tbody tr')].find((tr) => /flight_0418/.test(tr.textContent)).querySelector('td[data-cset="Power check"] [data-go]').click());
+    check("a cell of a set that didn't run on the file opens it", await until(() => /flight_0418/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 6000));
+    await p.click('[data-rail="checks"]').catch(() => {});
+    const side = () => p.evaluate(() => ({ runs: !!document.querySelector('#checksBody [data-cset="Power check"]'), idle: !!document.querySelector('#checksBody [data-cother="Power check"]'), verdict: document.querySelector('#checksBody [data-cset="Power check"] [data-cv]')?.textContent ?? '' }));
+    check('...and the set runs there: in the sidebar with its result, not under Not running on this file', await until(() => { const r = document.querySelector('#checksBody [data-cset="Power check"] [data-cv]'); return !!r && !document.querySelector('#checksBody [data-cother="Power check"]'); }, null, 5000), await side());
+    check('it is attached to the file, and a note says so', (await p.evaluate(() => window.__tlmSettings.get('checkAttach').files['/data/flights/flight_0418.tlm'] ?? [])).includes('Power check') && /Power check runs on flight_0418\.tlm now/.test(await text('#wsNote')), await text('#wsNote'));
+    await p.click('#wsNote .tbtn');
+    check("the note's Undo takes it off the file", await until(() => !!document.querySelector('#checksBody [data-cother="Power check"]')) && !(await p.evaluate(() => window.__tlmSettings.get('checkAttach').files['/data/flights/flight_0418.tlm'] ?? [])).includes('Power check'), await side());
   },
   {
     files,

@@ -1664,7 +1664,18 @@ function saveLayout(): void {
   // which mustn't replace the first file's own layout
   if (!state.file || frontTab()?.ws || ui.assembling) return;
   settings.layouts[layoutKey(state.file.info.path, state.file.info.part)] = stack.panes.map((p) => ({ ...p, channels: [...p.channels] }));
+  keepLiveLayout(live.health?.files, false);
   saveSettings();
+}
+
+/** A live tab's panes kept as its recording's own layout, so Start page › Live recordings reopens it with the same
+ *  charts (owner's 8.7, Dec 14: it opened as a new file, with starter charts). One source's tab only: a tab of several
+ *  opens them together, with that spread. */
+function keepLiveLayout(files: string[] | undefined, save = true): void {
+  const f = state.file;
+  if (!f || !frontTab()?.live || f.members || !files?.length) return;
+  for (const p of files) settings.layouts[layoutKey(p)] = stack.panes.map((x) => ({ ...x, channels: [...x.channels] }));
+  if (save) saveSettings();
 }
 
 /** After an edit of the panes, once they are on the page (their plots are measured). */
@@ -2425,6 +2436,7 @@ async function pollLive(): Promise<void> {
     livePolledAt = performance.now();
     live.recorded = Number(f.last - f.first) / 1e9;
     live.health = st.health;
+    if (st.health.files.some((p) => !settings.layouts[p])) keepLiveLayout(st.health.files);
     // the device's clock went back: following jumps to its new time (the core's next part), said once per jump
     const resets = st.health.clock_resets ?? 0;
     if (resets > (clockResets.get(f.id) ?? 0)) {
@@ -2605,6 +2617,7 @@ Object.assign(liveActions, {
     if (f === state.file && (file == null || file === liveId(f))) {
       live.health = h;
       live.stopped = true;
+      keepLiveLayout(h.files);
     }
     void pollCards();
   },
@@ -4798,6 +4811,18 @@ function reportSetsPick(sets: string[]): void {
 
 /** A grid cell: open that file and go to its first violation in that set's group. */
 function checkOpenCell(path: string, set: string, group: string): void {
+  // a set the Report ran that doesn't run on the file yet starts running there, as Run here does, so the sidebar shows
+  // the Report's result and not "Not running on this file" (owner's 5.9, Dec 14); the core reads it from the results
+  // kept for the file, it doesn't run again
+  if (!setsFor(path, null).some((s) => s.name === set)) {
+    const A = settings.checkAttach;
+    setSetting('checkAttach', { ...A, files: { ...A.files, [path]: [...new Set([...(A.files[path] ?? []), set])] } });
+    note(`${set} runs on ${path.split(/[\\/]/).pop()} now`, () => {
+      const B = settings.checkAttach;
+      setSetting('checkAttach', { ...B, files: { ...B.files, [path]: (B.files[path] ?? []).filter((n) => n !== set) } });
+      scheduleChecks(0);
+    });
+  }
   checks.goto = { path, set, group };
   checks.folder = false;
   if (state.file?.info.path === path) scheduleChecks(0);
@@ -7431,8 +7456,8 @@ export const gateApi = {
   saveAs: (name: string) => saveAs(tabs.active, name),
   sharedView: (name: string) => JSON.parse(JSON.stringify(sharedView(name))),
   /** Replaces the panes of the tab in front (channel numbers each) and selects the first. */
-  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; beside?: boolean; under?: boolean; h?: number }[]) => {
-    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}), ...(p.h ? { h: p.h } : {}) }));
+  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; checkTiles?: Pane['checkTiles']; beside?: boolean; under?: boolean; h?: number }[]) => {
+    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.checkTiles ? { checkTiles: p.checkTiles } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}), ...(p.h ? { h: p.h } : {}) }));
     stack.sel = 0;
     normalize();
     renderPanes();

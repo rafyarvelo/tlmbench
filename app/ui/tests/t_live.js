@@ -99,10 +99,14 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   await p.click('#lvSrcBtn');
   check('the Sources panel has a card for the source', (await p.$$('#lvSources [data-card]')).length === 1 && (await text('#lvSrcBtn')) === '1 source');
   check('Sources shows the stream health (the recording raw: owner, Dec 1)', /1,000 records\/s|99\d records\/s/.test(await text('#lvRate')) && (await text('#lvDrop')) === '0' && (await text('#lvFile')) === 'source-1.bin', await text('#lvSources'));
+  // owner's 8.7 (Dec 14): Start page › Live recordings reopened the recording with starter charts, not the live tab's
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [2, 0] }, { channels: [1] }]));
   await p.click('#lvStop');
   // the badge changes as Stop returns; the card's Stop goes with the next poll of the cards (CI, Nov 16: checking the button
   // the moment the badge changed raced that poll on a busy runner), so both are waited for together
   check('Stop ends the recording', await until(() => document.getElementById('lvBadge')?.textContent === 'STOPPED' && !document.getElementById('lvStop')), await p.evaluate(() => [document.getElementById('lvBadge')?.textContent, !!document.getElementById('lvStop')]));
+
+  check("Stop keeps the live tab's panes as its recording's own layout", await until(() => JSON.stringify(window.__tlmSettings.get('layouts')?.['/rec/session-1/source-1.bin']?.map((x) => x.channels)) === '[[2,0],[1]]'), await p.evaluate(() => window.__tlmSettings.get('layouts')?.['/rec/session-1/source-1.bin']));
 
   // another tab hides the strip; coming back, it is there
   await fake(() => window.__tlmFake.drop(['/data/flight.tlm']));
@@ -114,4 +118,7 @@ run('live', async ({ p, check, text, visible, fake, plotAt, until, settingsLS, w
   await p.hover('#wsTabs .wstab[data-tip="tcp://127.0.0.1:9000"]');
   await p.click('#wsTabs .wstab[data-tip="tcp://127.0.0.1:9000"] .tx');
   check('closing the tab closes the source', await until((e) => ![...window.__tlmFake.open.values()].some((o) => o.r.path === e), TCP));
-}, { files: { '/data/flight.tlm': {} }, launch: null });
+  // ...and the recording opens with those charts
+  await fake(() => window.__tlmFake.drop(['/rec/session-1/source-1.bin']));
+  check('the recording reopens with the same charts', await until(() => document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip === '/rec/session-1/source-1.bin' && JSON.stringify(window.__tlmApp.panes()) === '[[2,0],[1]]'), await p.evaluate(() => window.__tlmApp.panes()));
+}, { files: { '/data/flight.tlm': {}, '/rec/session-1/source-1.bin': { channels: ['rpm', 'temp', 'volts'] } }, launch: null });

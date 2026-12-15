@@ -365,6 +365,11 @@
     flex: 1;
     min-width: 0;
   }
+  /* full-width headings don't shrink when pressed: it moved the chevron out from under the pointer (owner's 5.10) */
+  .cshead:active,
+  .cgrp:active {
+    transform: none;
+  }
   .cgrp {
     width: 100%;
     padding-left: 22px;

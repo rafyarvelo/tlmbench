@@ -33,9 +33,16 @@ function show(target: HTMLElement): void {
   // a tip that holds content, not a lesson (a name cut short by its column): shown in full, only while the text is cut,
   // and never retired
   const keep = target.dataset.tipKeep != null;
-  if (keep && target.scrollWidth <= target.clientWidth) return;
+  if (keep && target.scrollWidth <= target.clientWidth) {
+    // not cut: the tip of what holds it, if anything (a check tile's name: the tile's own tip)
+    const up = target.parentElement?.closest<HTMLElement>('[data-tip]');
+    if (up) show(up);
+    return;
+  }
   let text = full;
-  if (settings.tooltips === 'short' && !keep) {
+  // content shown every time, in full, whether cut or not (which file a tab shows: owner's 15.11, Dec 14)
+  const always = target.dataset.tipAlways != null;
+  if (settings.tooltips === 'short' && !keep && !always) {
     if ((settings.tipsSeen[full] ?? 0) >= USES) return;
     text = shortTip(full);
     settings.tipsSeen[full] = (settings.tipsSeen[full] ?? 0) + 1;

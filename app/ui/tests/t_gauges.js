@@ -73,6 +73,18 @@ run(
     await p.click(`${card('battery_v')} [data-gwt]`);
     await p.click('.widgetmenu [data-size="2x2"]');
     check('a size is a grid span', await until(() => document.querySelector('#stack [data-gw="battery_v"]')?.dataset.gsize === '2x2'));
+    // owner's 7.1 (Dec 14): resizing the pane made the gauges grow and shrink; their size is their Size setting, the
+    // pane's width only changes how many fit in a row
+    const sizes = () => p.evaluate(() => [...document.querySelectorAll('#stack [data-gw]')].map((e) => ({ n: e.dataset.gw, w: Math.round(e.getBoundingClientRect().width), top: Math.round(e.getBoundingClientRect().top) })));
+    const wide = await sizes();
+    await p.setViewportSize({ width: 1000, height: 900 });
+    await until(() => true);
+    await p.waitForTimeout(200);
+    const narrow = await sizes();
+    await p.setViewportSize({ width: 1440, height: 900 });
+    const w = (l, n) => l.find((x) => x.n === n)?.w;
+    const other = wide.find((x) => x.n !== 'battery_v')?.n;
+    check('a gauge keeps its size when the pane narrows', !!other && w(wide, other) === w(narrow, other) && w(wide, other) === 160 && w(wide, 'battery_v') === w(narrow, 'battery_v') && w(wide, 'battery_v') === 328, { wide, narrow });
 
     // a range
     await p.hover(card('battery_v'));

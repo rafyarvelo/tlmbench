@@ -28,10 +28,17 @@ run(
       return !t.some((x) => /Duplicate for/.test(x));
     })());
 
+    // owner's 6.1 (Dec 14): a file open in a tab of its own can still be added to another tab
+    await p.dblclick(`#explorer .row.file[data-path="${B}"]`);
+    await until((b) => document.querySelectorAll('#wsTabs .wstab').length === 2 && document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip === b, B);
+    await p.click(`#wsTabs .wstab[data-tip="${A}"]`);
+    await until((a) => document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip === a, A);
     await p.click(`#explorer .row.file[data-path="${B}"]`);
     await p.click('#explorer .row.file.sel', { button: 'right' });
+    check('Add to this tab is offered for a file open in its own tab', await until(() => !!document.querySelector('.filemenu [data-fm="add"]:not([disabled])')));
     await p.click('.filemenu [data-fm="add"]');
     await until(() => document.querySelectorAll('#explorer .row.slot').length === 2);
+    check('...it joins this tab, and its own tab stays', (await p.$$('#wsTabs .wstab')).length === 2 && !!(await p.$(`#wsTabs .wstab[data-tip="${B}"]`)));
     // accel_x is channel 0 of flight and 8 of gps (`accel_x·2`); the first pane holds flight's accel_x and accel_y
     const base = JSON.stringify(await panes());
 

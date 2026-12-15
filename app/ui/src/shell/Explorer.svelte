@@ -24,7 +24,7 @@
   let sel = $state<string | null>(null);
   /** Channels picked together (Ctrl/Cmd-click, Shift-click a range, Ctrl+A); `sel` is the one last clicked. */
   let picked = $state<number[]>([]);
-  let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean; each?: boolean; paths?: string[] }>(null);
+  let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean; each?: boolean; paths?: string[]; tab?: boolean }>(null);
   /** The right-click menu of several channels picked together (one channel's is the app's channel menu). */
   let smenu = $state<null | { at: { x: number; y: number }; chs: number[] }>(null);
   /** A folder row's right-click menu. */
@@ -133,8 +133,9 @@
   });
   const slotOf = (path: string) => ui.slots.find((s) => s.path === path);
   /** An open file's channels that the filter shows (all of them when its name matches), for its row's actions. */
-  const fileChans = (path: string, name: string) => {
-    const s = ui.slots.length > 1 ? slotOf(path) : undefined;
+  const fileChans = (path: string, name: string, tab = false) => {
+    // the tab's own row (a tab of several files) is every file's channels (owner's 6.2 note, Dec 14)
+    const s = ui.slots.length > 1 && !tab ? slotOf(path) : undefined;
     const all = s ? Array.from({ length: s.count }, (_, k) => s.first + k) : ui.channels.map((_, k) => k);
     return all.filter((ch) => chanMatch(ui.channels[ch]) || matcher.test(name));
   };
@@ -438,7 +439,8 @@
     walk(ui.folder);
     return out;
   });
-  function fileMenu(e: MouseEvent, path: string) {
+  /** `tab`: the tab's own row in a tab of several files, whose channel actions are for every file. */
+  function fileMenu(e: MouseEvent, path: string, tab = false) {
     e.preventDefault();
     // right-click on one of several picked files: the menu is for all of them
     if (pickedFiles.length > 1 && pickedFiles.includes(path)) {
@@ -446,7 +448,7 @@
       return;
     }
     sel = path;
-    fmenu = { at: { x: e.clientX, y: e.clientY }, path };
+    fmenu = { at: { x: e.clientX, y: e.clientY }, path, ...(tab ? { tab } : {}) };
   }
   /** The menu of several picked files (Open each with layout ▸ is the app's; the layouts are listed by name). */
   const manyItems = (paths: string[]): MenuItem[] => {
@@ -493,7 +495,7 @@
   };
   /** The channels of a file in the tab in front: its own in a tab of several files, else every channel; none if not there. */
   const chansOf = (path: string): number[] => {
-    const s = ui.slots.length > 1 ? slotOf(path) : undefined;
+    const s = ui.slots.length > 1 && !fmenu?.tab ? slotOf(path) : undefined;
     if (s) return Array.from({ length: s.count }, (_, k) => s.first + k);
     return path === ui.path ? ui.channels.map((_, k) => k) : [];
   };
@@ -529,7 +531,8 @@
     { label: 'Import settings…', data: { fm: 'import' }, disabled: !/\.(csv|tsv|txt|h5|hdf5|hdf|he5|mat)$/i.test(path), run: () => actions.importAgain(path) },
     { label: 'Format descriptor…', data: { fm: 'descriptor' }, disabled: /\.(csv|tsv|txt|tlm|parquet|h5|hdf5|hdf|he5|mat)$/i.test(path), run: () => actions.descriptorForm(path) },
     { label: ui.file && ui.path !== path ? `Compare with ${ui.file}` : 'Compare runs', data: { fm: 'compare' }, disabled: !ui.file || ui.path === path || !listedPath(path) || ui.slots.length > 1, run: () => actions.compare(ui.path, path) },
-    { label: 'Add to this tab', data: { fm: 'add' }, disabled: !ui.file || inTab(path) || !listedPath(path), run: () => actions.addToTab(path) },
+    // a file open in a tab of its own can join this one too; only one already in the tab in front can't (owner's 6.1, Dec 14)
+    { label: 'Add to this tab', data: { fm: 'add' }, disabled: !ui.file || ui.path === path || ui.slots.some((s) => s.path === path) || !listedPath(path), run: () => actions.addToTab(path) },
     { label: 'Make primary', data: { fm: 'primary' }, disabled: !slotOf(path) || slotOf(path)!.slot === 1, run: () => actions.makePrimary(slotOf(path)!.slot) },
     { label: 'Alignment and channel prefix…', data: { fm: 'align' }, disabled: !slotOf(path) || slotOf(path)!.slot === 1, run: () => void showAlign(slotOf(path)!.slot) },
     // the OS opens the file with its default app (to look at the raw data; owner, v1): the app asks, it runs nothing itself
@@ -765,11 +768,11 @@
     data-tip={path}
     onclick={(e) => clickFile(e, path)}
     ondblclick={() => listedPath(path) && actions.openPath(path)}
-    oncontextmenu={(e) => fileMenu(e, path)}
+    oncontextmenu={(e) => fileMenu(e, path, !!group)}
     onkeydown={(e) => key(e, { kind: 'file', path })}
   >
     {#if open}<button class="chev fchev" class:on={!fileShut(path)} data-file-chev aria-label={fileShut(path) ? 'Show the channels' : 'Hide the channels'} onclick={(e) => (e.stopPropagation(), toggleFile(path))}>{@html ICON.chev}</button>{/if}{@html ICON.file}{#if sl}<b class="slotn" data-fslot={sl.slot}>{sl.slot}</b>{/if}<span class="nm" data-tip={group ? name : undefined}>{group ?? name}</span>{#if sl}<span class="meta" data-fslotmeta>{sl.slot === 1 ? (group ? (ui.slots.every((x) => x.path === path) ? `${ui.slots.length} packet types` : `${ui.slots.length} files`) : 'primary') : `${sl.align.locked ? 'locked · ' : ''}${alignWord(sl)}`}</span>{/if}<CheckBadge {path} show={() => isOpen(path) || actions.openPath(path)} />{#if open && ui.slots.length < 2 && frontState}{@const fs = frontState}<span class="meta lvst" data-state={fs} data-lvstate>{WORD[fs]}</span>{/if}{#if needsDesc.has(path) && !inTab(path)}<span class="fbadge" data-tip="Open it to describe its byte layout">no descriptor</span>{/if}{#if tabs.list.find((t) => t.path === path && t.rate)?.rate}<button class="ratechip" data-frate data-tip="Data rate. Click to see the import settings and change them." onclick={(e) => (e.stopPropagation(), actions.importAgain(path))}>{tabs.list.find((t) => t.path === path && t.rate)?.rate}</button>{/if}{#if inTab(path) && !open}<span class="dot" aria-label="open in a tab"></span>{/if}
-    {#if open && !ui.viewer && ui.channels.length}{@render rowActs(fileChans(path, name), name, false, true)}{/if}
+    {#if open && !ui.viewer && ui.channels.length}{@render rowActs(fileChans(path, name, !!group), group ?? name, false, true)}{/if}
     {#if sel === path && !open && listedPath(path) && pickedFiles.length < 2}
       <button class="tbtn act" onclick={(e) => (e.stopPropagation(), actions.openPath(path))}>Open</button>
       <button class="tbtn" data-tip="Open it and close the other tabs" onclick={(e) => (e.stopPropagation(), actions.openOnly(path))}>Only this</button>

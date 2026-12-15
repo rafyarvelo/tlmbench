@@ -274,6 +274,20 @@ run(
     await p.click('#stack [data-pane="0"] [data-cpfold="g:Flight acceptance › Power"]');
     check('a group folds the same way', await until(() => { const t = document.querySelector('#stack [data-pane="0"] [data-cps="Flight acceptance"]')?.innerText ?? ''; return /1 warn · \d+ pass/.test(t) && !/Battery above 21 V/.test(t) && /RPM below 7500/.test(t); }), await pane0());
     await p.click('#stack [data-pane="0"] [data-cpfold="g:Flight acceptance › Power"]');
+    // owner's 5.10 (Dec 14): the ▸ folds too, not only the name
+    const clickTw = async () => { const r = await p.$eval('#stack [data-pane="0"] [data-cpfold="s:Flight acceptance"] .tw', (e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }); await p.mouse.click(r.x, r.y); };
+    await clickTw();
+    check('a click on the ▸ folds the set', await until(() => window.__tlmApp.paneFold(0).join() === 's:Flight acceptance'), await p.evaluate(() => window.__tlmApp.paneFold(0)));
+    await clickTw();
+    check('...and unfolds it', await until(() => window.__tlmApp.paneFold(0).length === 0), await p.evaluate(() => window.__tlmApp.paneFold(0)));
+    // ...and its right-click folds or opens them all
+    await p.click('#stack [data-pane="0"] [data-fchecks]', { button: 'right', position: { x: 600, y: 230 } });
+    check('right-click offers Collapse all, and Expand all greyed while nothing is folded', await until(() => !!document.querySelector('.panemenu [data-pc="collapse"]:not([disabled])')) && (await p.$eval('.panemenu [data-pc="expand"]', (e) => e.disabled)));
+    await p.click('.panemenu [data-pc="collapse"]');
+    check('Collapse all folds every set and group', await until(() => { const f = window.__tlmApp.paneFold(0); return f.includes('s:Flight acceptance') && f.includes('g:Flight acceptance › Power'); }), await p.evaluate(() => window.__tlmApp.paneFold(0)));
+    await p.click('#stack [data-pane="0"] [data-fchecks]', { button: 'right', position: { x: 600, y: 200 } });
+    await p.click('.panemenu [data-pc="expand"]');
+    check('Expand all opens them again', await until(() => window.__tlmApp.paneFold(0).length === 0), await p.evaluate(() => window.__tlmApp.paneFold(0)));
 
     // Rules & checks: a check's right-click › Move to set ▸ moves it to another set, and Undo moves it back (owner, Nov 29)
     await rail('checks');

@@ -36,6 +36,18 @@ run(
     await p.click(`${tile} [data-ckword]`);
     check('a click goes to the first violation', await until((b) => window.__tlmApp.view().t0 !== b, before), before);
 
+    // owner's 15.12/15.13 (Dec 14): a name the tile cuts short had no tooltip
+    const tip = () => p.evaluate(() => { const t = document.querySelector('.tip'); return t && !t.hidden ? t.textContent : null; });
+    await p.$eval(`${tile} .gwn`, (e) => (e.style.maxWidth = '40px'));
+    await p.mouse.move(0, 0);
+    await p.hover(`${tile} .gwn`);
+    check("a name cut short shows in full in a tooltip", await until(() => document.querySelector('.tip:not([hidden])')?.textContent === 'RPM below 7500', null, 3000), await tip());
+    await p.$eval(`${tile} .gwn`, (e) => (e.style.maxWidth = ''));
+    await p.mouse.move(0, 0);
+    await p.hover(`${tile} .gwn`);
+    check("...and one that fits shows the tile's own tip", await until(() => /first violation/.test(document.querySelector('.tip:not([hidden])')?.textContent ?? ''), null, 3000), await tip());
+    await p.mouse.move(0, 0);
+
     // a warn with a key number
     await p.click('#stack section.pane [data-pmenu]');
     await p.click('.panemenu [data-pm="checktile"]');
@@ -65,6 +77,11 @@ run(
     await p.hover(tile);
     await p.click(`${tile} [data-ckmore]`);
     check('× takes the tile out', await until((t) => !document.querySelector(t), tile));
+
+    // owner's 15.12 (Dec 14): a pane of check tiles and no channel said "Empty pane"
+    check('a pane with a channel has no empty note', !(await p.$('#stack [data-empty-pane]')));
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'gauges', checkTiles: [{ set: 'Flight acceptance', check: 'Battery above 21 V' }] }]));
+    check('a pane of check tiles only is not called empty; it says a channel adds a gauge', await until(() => !document.querySelector('#stack [data-empty-pane]') && /Drag a channel here to add its gauge/.test(document.querySelector('#stack [data-tiles-only]')?.textContent ?? '')) && !!(await p.$('#stack [data-cktile]')), await text('#stack section.pane'));
   },
   {
     files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] } },

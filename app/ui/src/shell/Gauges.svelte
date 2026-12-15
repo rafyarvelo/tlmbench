@@ -506,7 +506,7 @@
       >
         <div class="gwh">
           <i style="background: {chCss(ch)}"></i>
-          <span class="gwn">{L.type === 'group' ? `${groupKey(ui.channels[ch]?.name ?? '')} ` : chName(ch)}{#if L.type === 'group'}<span class="muted">×{L.members?.length}</span>{:else if L.type === 'bullet' || L.type === 'xy'}<span class="muted">+ {c.r?.name}</span>{:else if statOf(ch)}<span class="muted" data-gstat> · {statOf(ch)!.word}{statOf(ch)!.at ? ` at ${statOf(ch)!.at}` : ''}</span>{/if}</span>
+          <span class="gwn" data-tip={L.type === 'group' ? groupKey(ui.channels[ch]?.name ?? '') : chName(ch)} data-tip-keep>{L.type === 'group' ? `${groupKey(ui.channels[ch]?.name ?? '')} ` : chName(ch)}{#if L.type === 'group'}<span class="muted">×{L.members?.length}</span>{:else if L.type === 'bullet' || L.type === 'xy'}<span class="muted">+ {c.r?.name}</span>{:else if statOf(ch)}<span class="muted" data-gstat> · {statOf(ch)!.word}{statOf(ch)!.at ? ` at ${statOf(ch)!.at}` : ''}</span>{/if}</span>
           <button class="gwt" data-gwt={ui.channels[ch]?.name} aria-haspopup="menu" aria-label="Widget for {chName(ch)}" data-tip="Choose the widget, or set its range" onclick={(ev) => (menu = menu?.ch === ch ? null : { ch, anchor: ev.currentTarget as HTMLElement })}>⋯</button>
         </div>
         <div class="gwb">
@@ -538,7 +538,7 @@
       >
         <div class="gwh">
           <span class="ckicon" aria-hidden="true">{v ? ICONCH[v.verdict as keyof typeof ICONCH] : '○'}</span>
-          <span class="gwn">{t.check}</span>
+          <span class="gwn" data-tip={t.check} data-tip-keep>{t.check}</span>
           {#if !ui.viewer}<button class="gwt" data-ckmore={k} aria-label="Remove the {t.check} tile" data-tip="Remove this check tile" onclick={() => removeCheckTile(i, k)}>{@html ICON.close}</button>{/if}
         </div>
         <div class="ckbody">
@@ -612,7 +612,9 @@
   }
   .ggrid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    /* fixed columns: a gauge's size is its Size setting (S, M one column, L two, 2 × 2); the pane's width only changes how
+       many fit in a row (owner's 7.1, Dec 14: stretching columns made every gauge grow and shrink with the pane) */
+    grid-template-columns: repeat(auto-fill, 160px);
     grid-auto-flow: dense;
     gap: 8px;
   }

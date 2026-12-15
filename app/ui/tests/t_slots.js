@@ -33,6 +33,19 @@ run(
     check('the Open list names both files', (await p.$$eval('#openFiles .ofile .ofnm', (e) => e.map((x) => x.textContent))).join() === 'flight.tlm,gps.tlm' && /Open · 2/.test(await p.$eval('.exoh', (e) => e.textContent)), await p.$$eval('#openFiles .ofile .ofnm', (e) => e.map((x) => x.textContent)));
     check('slot 1 is the primary', (await text('#explorer .row.slot[data-slot="1"] [data-primary]')) === 'primary');
     check('files logged on one clock: Same clock', /same clock/.test(await text('#explorer .row.slot[data-slot="2"] [data-asum]')));
+    // owner's 6.2 note (Dec 14): the tab's row acted on file 1's channels only; it acts on every file's, and each file's
+    // row on its own
+    const total = await p.evaluate(() => window.__tlmApp.chanNames?.().length ?? document.querySelectorAll('#explorer .row.chan').length);
+    const nPanes = (await app('panes')).length;
+    await p.click(`#explorer .row.file[data-path="${A}"]`, { button: 'right' });
+    await p.click('.filemenu [data-fm="newchart"]');
+    const tabPane = await until((n) => window.__tlmApp.panes().length === n + 1 && window.__tlmApp.panes(), nPanes);
+    check("the tab's row: New chart holds every file's channels", !!tabPane && tabPane.some((c) => c.length === total && c.includes(total - 1) && c.includes(0)), [total, tabPane]);
+    await p.click('#explorer .row.slot[data-slot="2"]', { button: 'right' });
+    await p.click('.filemenu [data-fm="newchart"]');
+    const slotPane = await until((n) => window.__tlmApp.panes().length === n + 2 && window.__tlmApp.panes(), nPanes);
+    check("a file's row in the tab: New chart holds that file's channels only", !!slotPane && slotPane.some((c) => JSON.stringify(c) === JSON.stringify([total - 3, total - 2, total - 1])), slotPane);
+    await p.evaluate((n) => window.__tlmApp.setPanes(window.__tlmApp.panes().slice(0, n).map((c) => ({ channels: c }))), nPanes);
     // the row on hover: the method word gives way first, on one line, as file rows do (audit, Dec 11: "g…" with "time
     // channel" and "Make primary" on two lines each)
     await p.hover('#explorer .row.slot[data-slot="2"]');
