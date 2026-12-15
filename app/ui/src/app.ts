@@ -4562,6 +4562,9 @@ function gotoFirst(path: string): void {
   if (first) checkShow(first.start, first.end);
 }
 
+/** Each run of the file in front's sets: when it began (performance.now) and its parts' times (ms). */
+const checkPasses: { at: number; env: number; run: number; after: number }[] = [];
+
 /** Runs the sets that apply to the file in front, or reads the results kept for its contents and their versions; the
  *  events they make join the Events list. In a tab of several files, each file's sets run on that file (S5.6-12). */
 async function runChecks(): Promise<void> {
@@ -4606,12 +4609,18 @@ async function runChecks(): Promise<void> {
   }
   checks.running = events.checking = true;
   try {
+    const t0 = performance.now();
     await syncExprEnv();
+    const t1 = performance.now();
     const runs = await invoke<CheckRunOut[]>('checks_run', { file: f.id, sets: names });
     if (gen !== checkGen || state.file !== f) return;
+    const t2 = performance.now();
     checks.runs[path] = Object.fromEntries(runs.map((r) => [r.set, r.result]));
     setAuto(runs.flatMap((r) => r.events));
     gotoFirst(path);
+    // what each run cost the page, for the gates (a live tab runs its sets every couple of seconds)
+    checkPasses.push({ at: t0, env: t1 - t0, run: t2 - t1, after: performance.now() - t2 });
+    if (checkPasses.length > 500) checkPasses.shift();
   } catch (e) {
     note(`Couldn't run the checks: ${e}`);
   } finally {
@@ -7391,6 +7400,10 @@ export const gateApi = {
   /** Each frame's draw time (ms), the last 4000. */
   get drawMs() {
     return drawMs;
+  },
+  /** The runs of the sets on the file in front, the last 500. */
+  get checkPasses() {
+    return checkPasses;
   },
   get panes() {
     return panes();

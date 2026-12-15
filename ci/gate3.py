@@ -203,6 +203,8 @@ def run_app(bins, channels, rate, seconds, work):
         "upload_ms": report.get("upload_ms"),
         "draw_ms": report.get("draw_ms"),
         "long_frames": report.get("long_frames"),
+        "check_pass_ms": report.get("check_pass_ms"),
+        "check_passes_slowest": report.get("check_passes_slowest"),
         # sample to screen: the age of the newest drawn sample at each frame (D-live-10), and the data's update rate (D-live-12)
         "latency_draw_ms": report.get("latency_draw_ms"),
         "data_updates_per_s": report.get("data_updates_per_s"),

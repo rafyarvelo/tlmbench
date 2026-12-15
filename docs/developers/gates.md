@@ -37,7 +37,9 @@ Reported: when the exact view replaced it, the 30 s sweep of Phase 1 over all 20
 when axes and progress showed and how long the build took.
 
 `TLMBENCH_GATE2_MODE` may name the layout a new file opens with, `reopen:table` or `first:starter` (the run sets
-Settings › Files opened for the first time and puts it back after). Both modes also report `pane_close_ms`: the owner's
+Settings › Files opened for the first time and puts it back after). A layout saved for the gate's own file is set aside
+for the run and put back after, so the gate measures what a file opens with, not someone's panes (Dec 15: three tables
+saved for `gate2-10G.tlm` held the sweep at 23 fps). Both modes also report `pane_close_ms`: the owner's
 rc.4 layout of a wide file (four tables of a quarter of the channels each, and a chart), then the time from closing one
 of its tables to the stack drawn without it. The wide-file runs (a descriptor file of 773 f64 channels at 58 MB, 580 MB
 and 10 GB) use these with `tlmbench cache build` and `ci/evict.py` as `just gate2` does.
@@ -113,7 +115,11 @@ Phase 1 (at most 1% missed, none over 3 periods) and also against the display's 
 Gate 3. `just gate3 app` now also reports the display latency: the sender writes when its schedule starts
 (`tlmbench-gen --start-stamp`), a record is due `n / rate` after it, and the page times the newest sample on screen from
 its due time to the end of the frame's draw (the pixel follows at the next vsync: one refresh period more, which the
-check adds). It is gated at 50 ms for the 95th percentile and reports how often the drawn data moved on.
+check adds). It is gated at 50 ms for the 95th percentile and reports how often the drawn data moved on. It also reports
+each run of the live tab's check sets (every 2 s): `check_pass_ms`, and the slowest runs by when they began, to tell a
+long frame caused by checks from one caused elsewhere. The app runs on your own settings and cache, so a set of yours
+that runs on any file runs there too; the soak writes about 2 GB a minute (the raw recording and its decoded copy), so
+start it with the room for the whole run and some to spare.
 
 - `table`: a million rows of 8 channels in view, scrolled by script at 1, 10 and 60 rows a frame (26 to 1,560 px), then
   jumps. A script's scrollTop is not a trackpad's compositor scroll; it exercises the page's work per frame.

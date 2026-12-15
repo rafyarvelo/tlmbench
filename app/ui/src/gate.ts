@@ -40,6 +40,8 @@ export interface GateApi {
   open(path: string): Promise<void>;
   onQuery: ((q: QueryStats) => void) | null;
   readonly drawMs: number[];
+  /** The runs of the sets on the file in front: when each began (performance.now) and its parts (ms). */
+  readonly checkPasses: { at: number; env: number; run: number; after: number }[];
   onPaint: ((p: { coarse: boolean; complete: boolean }) => void) | null;
   built(): Promise<void>;
   /** Phase 3: connects a live source in a tab of its own, following now. */
@@ -233,10 +235,14 @@ export async function runGate2(api: GateApi, path: string, modeArg: string): Pro
   const mode: 'reopen' | 'first' = modeName === 'first' ? 'first' : 'reopen';
   // the layout a new file opens with, for this run only
   const sets = (window as unknown as { __tlmSettings: { get(k: string): unknown; set(k: string, v: unknown): void } }).__tlmSettings;
-  const was = layout ? { fileOpen: sets.get('fileOpen'), layouts: sets.get('layouts') } : null;
+  // a layout someone saved for the gate's file is set aside for the run: the gate measures what a file opens with,
+  // not their panes (Dec 15: three tables saved for gate2-10G.tlm made the sweep run at 23 fps)
+  const saved = sets.get('layouts') as Record<string, unknown>;
+  const was: Record<string, unknown> = { layouts: saved, ...(layout ? { fileOpen: sets.get('fileOpen') } : {}) };
+  if (saved && path in saved) sets.set('layouts', Object.fromEntries(Object.entries(saved).filter(([k]) => k !== path)));
   if (layout) sets.set('fileOpen', layout);
   const restore = () => {
-    if (was) for (const [k, v] of Object.entries(was)) sets.set(k, v);
+    for (const [k, v] of Object.entries(was)) sets.set(k, v);
   };
   const marks: { axes?: number; firstPaint?: number; firstPaintCoarse?: boolean; exact?: number } = {};
   let started = performance.now();
@@ -358,8 +364,8 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
   document.addEventListener('visibilitychange', onVisibility);
   // the app's own follow loop draws each frame; this only times them, from a second after the tab opened (as Gate 1
   // starts after the first paint) until the stream ends
+  let start = -1;
   await new Promise<void>((done) => {
-    let start = -1;
     let prev = -1;
     const frame = (now: number) => {
       if (start < 0) start = now;
@@ -413,6 +419,13 @@ export async function runGate3(api: GateApi, endpoint: string, descriptor: strin
     upload_ms: stats(queries.map((q) => q.uploadMs ?? 0)),
     draw_ms: stats(api.drawMs.slice()),
     long_frames: long,
+    // a live tab runs its sets again every couple of seconds: each run's time, and the slowest ones by when they began
+    check_pass_ms: stats(api.checkPasses.map((c) => c.env + c.run + c.after)),
+    check_passes_slowest: api.checkPasses
+      .filter((c) => c.at >= start)
+      .map((c) => ({ at_s: Math.round(c.at - start) / 1000, env_ms: Math.round(c.env), run_ms: Math.round(c.run), after_ms: Math.round(c.after) }))
+      .sort((a, b) => b.env_ms + b.run_ms + b.after_ms - (a.env_ms + a.run_ms + a.after_ms))
+      .slice(0, 12),
     health,
     recording: health?.files ?? [],
     checks: ok,
