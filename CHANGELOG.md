@@ -2,7 +2,7 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0-rc.9
 
 **New**
 

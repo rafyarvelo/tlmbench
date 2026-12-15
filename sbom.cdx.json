@@ -13,9 +13,9 @@
   },
   "component": {
    "type": "application",
-   "bom-ref": "pkg:github/rafyarvelo/tlmbench@v1.0.0-rc.8",
+   "bom-ref": "pkg:github/rafyarvelo/tlmbench@v1.0.0-rc.9",
    "name": "TelemetryBench",
-   "version": "1.0.0-rc.8",
+   "version": "1.0.0-rc.9",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
