@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use crate::Timestamp;
 use crate::value::Samples;
 
 /// Excluded runs of sample indexes: sorted, non-empty, disjoint and not touching.
@@ -42,6 +43,24 @@ impl Mask {
             }
         }
         Mask { runs: out }
+    }
+
+    /// This mask (of a primary file's samples) carried to another file on the same timeline: the other file leaves
+    /// out its samples whose shared time falls in an excluded run, from the run's first sample's time to its last's.
+    /// `shared(i)` is the primary's sample `i` on the shared timeline, `own(t)` a shared time in the other file's
+    /// clock, and `lower_bound(t)` the other file's first sample at or after its own time `t`.
+    pub fn carry(
+        &self,
+        shared: impl Fn(usize) -> Timestamp,
+        own: impl Fn(Timestamp) -> Timestamp,
+        lower_bound: impl Fn(Timestamp) -> usize,
+    ) -> Mask {
+        Mask::from_runs(
+            self.runs
+                .iter()
+                .map(|r| lower_bound(own(shared(r.start)))..lower_bound(own(shared(r.end - 1)).saturating_add(1)))
+                .collect(),
+        )
     }
 
     /// Everything either mask excludes.

@@ -188,4 +188,38 @@ mod tests {
         // a map that runs backwards is refused
         assert!(set(&mut st, None, &json!([{ "file": 0, "knots": [["5", "1"], ["4", "2"]] }])).is_err());
     }
+
+    /// Owner's 6.2 (Dec 14): Apply to charts on a tab of two files left the second file's charts whole.
+    #[test]
+    fn apply_to_charts_leaves_out_every_files_samples_in_the_rows_time() {
+        let mut st = State::default();
+        st.files.push(Some(file(1000, &["a"])));
+        st.files.push(Some(file(500, &["b"])));
+        // b starts 0.25 s along the shared timeline
+        let g = set(&mut st, None, &json!([{ "file": 0, "knots": [] }, { "file": 1, "knots": [["0", "250000000"]] }]))
+            .unwrap();
+        let id = g["id"].as_u64().unwrap();
+        let call = |st: &mut State, cmd: &str, a: Value| match crate::ops::dispatch(st, cmd, &a, &[]) {
+            Ok(crate::Reply::Json(v)) => v,
+            other => panic!("{cmd}: {:?}", other.err()),
+        };
+        // keep the primary's rows under 500 (0..499 ms): rows 500..999 (0.5..0.999 s) are left out
+        let m = call(
+            &mut st,
+            "table_mask",
+            json!({ "file": id, "tab": 1, "owner": 5, "filters": [{ "col": "c0", "expr": "< 500" }], "token": 1 }),
+        );
+        assert_eq!(m["matched"], 500, "{m}");
+        let span = json!({ "t0": "0", "t1": "2000000000" });
+        let s = call(&mut st, "stats", json!({ "file": id, "tab": 1, "channels": [0, 1], "span": span }));
+        // b's samples at shared 0.5..0.999 s are its own 250..499: 250 left out, 250 kept
+        assert_eq!((s[0]["count"].as_u64(), s[1]["count"].as_u64()), (Some(500), Some(250)), "{s}");
+        let v = call(&mut st, "values_at", json!({ "file": id, "tab": 1, "channels": [1], "t": "600000000" }));
+        assert_eq!(v[0]["value"], Value::Null, "{v}");
+        let v = call(&mut st, "values_at", json!({ "file": id, "tab": 1, "channels": [1], "t": "400000000" }));
+        assert_eq!(v[0]["value"].as_f64(), Some(150.0), "{v}");
+        // another tab is untouched
+        let s = call(&mut st, "stats", json!({ "file": id, "tab": 2, "channels": [1], "span": span }));
+        assert_eq!(s[0]["count"].as_u64(), Some(500));
+    }
 }

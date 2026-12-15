@@ -1,5 +1,7 @@
 //! The commands: loading an export's data into the core, and the queries the viewer asks of it.
 
+use std::borrow::Cow;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tlmbench_core::chunks::Held;
@@ -378,9 +380,18 @@ fn tab_of(a: &Value) -> Option<u32> {
     a.get("tab").and_then(Value::as_u64).map(|t| t as u32)
 }
 
-/// What tab `tab` leaves out of slot `si`'s samples: a mask is of the primary's rows (slot 0) only.
-fn slot_mask<'a>(sl: &[Slot<'a>], si: usize, tab: Option<u32>) -> Option<&'a Mask> {
-    if si == 0 { sl[0].ds.mask(tab) } else { None }
+/// What tab `tab` leaves out of slot `si`'s samples: a mask is of the primary's rows (slot 0), carried to another
+/// file through the maps (the samples in the time of the rows it leaves out; owner's 6.2, Dec 14: they were drawn whole).
+fn slot_mask<'a>(sl: &[Slot<'a>], si: usize, tab: Option<u32>) -> Option<Cow<'a, Mask>> {
+    let m = sl[0].ds.mask(tab)?;
+    if si == 0 {
+        return Some(Cow::Borrowed(m));
+    }
+    let (p, s) = (&sl[0], &sl[si]);
+    if !p.ds.times_ready() || !s.ds.times_ready() {
+        return None;
+    }
+    Some(Cow::Owned(m.carry(|i| p.map.apply(p.ds.time_at(i)), |t| s.map.inverse(t), |t| s.ds.lower_bound(t))))
 }
 
 fn view(st: &State, a: &Value) -> Result<Reply, String> {
@@ -405,7 +416,8 @@ fn view(st: &State, a: &Value) -> Result<Reply, String> {
             let own = Viewport { t0: s.map.inverse(vp.t0), t1: s.map.inverse(vp.t1), ..vp };
             let factor = e.gap_factors.get(i).copied().unwrap_or(DEFAULT_FACTOR).max(MIN_FACTOR);
             let mask = slot_mask(&sl, si, tab);
-            let (mut trace, coarse, from_pyramid) = channel_trace(s.ds, local, own, factor, coarse_first, mask);
+            let (mut trace, coarse, from_pyramid) =
+                channel_trace(s.ds, local, own, factor, coarse_first, mask.as_deref());
             if !s.map.knots.is_empty() {
                 trace.t.iter_mut().for_each(|t| *t = s.map.apply(*t));
                 trace.bucket_ns = (s.map.apply(trace.bucket_ns) - s.map.apply(0)).max(1);
@@ -592,7 +604,7 @@ fn stats(st: &State, a: &Value) -> Result<Reply, String> {
             continue;
         }
         // exact stats need raw samples at the span's ragged edges: a channel without them is left out
-        let Some(s) = stats_of(d, local, lo, hi, slot_mask(&sl, si, tab)) else { continue };
+        let Some(s) = stats_of(d, local, lo, hi, slot_mask(&sl, si, tab).as_deref()) else { continue };
         let at = |mm: Option<(f64, usize)>| mm.map(|(_, i)| m.apply(d.time_at(i)).to_string());
         out.push(json!({ "channel": c, "count": s.count, "min": s.min.map(|m| m.0), "minT": at(s.min), "max": s.max.map(|m| m.0), "maxT": at(s.max), "mean": num(s.mean), "std": num(s.std) }));
     }
@@ -695,7 +707,8 @@ fn widgets_frame(st: &State, a: &Value) -> Result<Reply, String> {
         }
         let m = &s.map;
         let mask = slot_mask(&sl, si, tab);
-        let Some((i, ts, got)) = widgets_one(s.ds, m.inverse(t), (m.inverse(v0), m.inverse(v1)), &sub, mask) else {
+        let Some((i, ts, got)) = widgets_one(s.ds, m.inverse(t), (m.inverse(v0), m.inverse(v1)), &sub, mask.as_deref())
+        else {
             return Ok(Reply::Json(Value::Null));
         };
         head.get_or_insert((i, m.apply(ts)));
@@ -745,6 +758,7 @@ fn xy_points(st: &State, a: &Value) -> Result<Reply, String> {
     }
     let (d, m) = (sl[sx].ds, &sl[sx].map);
     let mask = slot_mask(&sl, sx, tab_of(a));
+    let mask = mask.as_deref();
     let ycol = |s: usize, l: usize, a: usize, b: usize| -> Vec<f64> {
         if s == sx {
             return held(d, l, a, b, mask);

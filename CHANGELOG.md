@@ -17,9 +17,26 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Browser-only mode makes derived channels and a channel's scale, offset and missing values, as the app does: Derive…,
   the recipe library (kept in the browser; Recipes and profiles… lists, exports and imports it) and the channel
   settings' Scale, Offset, Treat as missing, Valid from, Valid to and Missing when.
+- A layout's tab names its file after the layout ("compare · flight-2.csv"), and its tooltip (the file's path) no
+  longer retires.
+- A Checks pane's right-click has Collapse all and Expand all.
+- Explorer: in a tab of several files the tab's own row acts on every file's channels; a file's row under it, on
+  that file's.
+- The User Manual's cover has the app's icon.
 
 **Fixed**
 
+- In a tab of several files, Apply to charts by any file's column left the other files' charts whole: every file
+  now leaves out its samples in the time of the rows it hides (the app and HTML exports).
+- A Report cell of a set that didn't run on its file opened it with the set under "Not running on this file": the
+  set now runs there, so Rules & checks shows the Report's result (a note's Undo takes it back).
+- Start page › Live recordings reopened a recording with starter charts: it opens with the charts its live tab had.
+- Gauges grew and shrank with their pane: each keeps its Size setting, and the pane's width changes how many fit in a
+  row.
+- A click on a set's or group's ▸ in a Checks pane (and in Rules & checks) missed: a full-width heading shrank when
+  pressed and moved it from under the pointer.
+- Add to this tab was greyed for a file open in a tab of its own.
+- A check tile's name cut short had no tooltip, and a Gauges pane of check tiles only said "Empty pane".
 - Play pressed again after Stop at paused on an event could pause on that event again.
 - The charts' band of a table's rows could go to a table whose rows came in late instead of the table scrolled last.
 - The checks badge on a tab that wasn't in front opened Rules & checks on the file in front: it now brings its own

@@ -280,6 +280,22 @@ fn tables_sort_and_filter_and_xy_pairs_by_another_files_held_column() {
     // Apply to charts by b's column hides a's other rows
     let mask = g.filter_mask(all, vec![(Col::Channel(1), f("<= 2"))], &go).unwrap();
     assert_eq!(mask.excluded(), 90);
+    // ... and b's own samples in the same time (owner's 6.2, Dec 14: b's charts were drawn whole): rows 0..90 are
+    // 0..89 ms, b's samples there are its first seven (shared 20..80 ms); its last three (90..110 ms) stay
+    let carried = g.carry(&mask);
+    assert_eq!(carried[0], mask);
+    assert_eq!(carried[1].runs(), &[0..7]);
+    g.build(&mut |_, _| {}).unwrap();
+    let st = g.stats_masked(&[0, 1], 0, 200_000_000, &mask).unwrap();
+    assert_eq!((st[0].count, st[1].count), (10, 3));
+    let r = g.readings_masked(&[1], 50_000_000, &mask);
+    assert!(r[0].as_ref().is_none_or(|r| r.value.is_nan()), "{r:?}");
+    let vp = Viewport { t0: 0, t1: 200_000_000, width_px: 200, raw_max: 0 };
+    let req = Request { channels: vec![1], gap_factors: vec![], vp, connect_gaps: false };
+    let v = &g.view_batch_masked(&[req], Precision::Exact, &mask)[0][0];
+    let drawn: Vec<i64> = v.trace.t.iter().zip(&v.trace.y).filter(|(_, y)| !y.is_nan()).map(|(t, _)| *t).collect();
+    assert!(drawn.iter().all(|&t| t >= 90_000_000), "{drawn:?}");
+    assert!(!drawn.is_empty());
 
     // XY of a against b: paired at a's samples on the shared timeline, b held, nothing before b starts
     let q = XyReq { x: 0, ys: vec![1], t0: 0, t1: 100_000_000, rect: None, grid: (10_000, 10_000), max_points: 0 };

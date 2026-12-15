@@ -4,7 +4,7 @@
 //! rebuilds nothing. Channels are numbered slot after slot: slot 1 (the primary) keeps its names, slot `n` reads
 //! `accel_x·n`.
 
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::Stats;
@@ -40,7 +40,12 @@ pub struct Group {
     slots: Vec<Slot>,
     info: RecordingInfo,
     ids: Vec<u32>,
+    /// The last mask carried to every slot (see [`Group::carry`]), with the mask and the maps it was made from.
+    carried: Mutex<Option<Carried>>,
 }
+
+/// A primary's mask and the maps, and the mask each slot gets from them.
+type Carried = (Mask, Vec<TimeMap>, Arc<Vec<Mask>>);
 
 /// A hover or cursor reading of one channel of a group.
 #[derive(Clone, Debug)]
@@ -75,7 +80,7 @@ impl Group {
         let (a, b) = Self::bounds(&slots);
         info.t_first = a;
         info.t_last = b;
-        Self { slots, info, ids }
+        Self { slots, info, ids, carried: Mutex::new(None) }
     }
 
     /// The shared timeline's start and end: the primary's start to the last file's end (design: "primary file's
@@ -137,15 +142,47 @@ impl Group {
         self.slots.iter().map(|s| (s.opened.clone(), s.map())).collect()
     }
 
+    /// A tab's Apply to charts (`mask`, rows of the primary) for every slot: the primary keeps it; another file leaves
+    /// out its samples whose shared time falls in an excluded run of rows, from the run's first row's time to its
+    /// last's (where the charts' veil is), so a filter by any file's column breaks every file's lines there (owner's
+    /// 6.2, Dec 14: file 2's charts were drawn whole). The last answer is kept while the mask and the maps stay.
+    pub fn carry(&self, mask: &Mask) -> Arc<Vec<Mask>> {
+        let maps: Vec<TimeMap> = self.slots.iter().map(Slot::map).collect();
+        let mut c = self.carried.lock().unwrap();
+        if let Some((m, ms, out)) = c.as_ref()
+            && m == mask
+            && *ms == maps
+        {
+            return out.clone();
+        }
+        let p = self.slots[0].opened.recording();
+        let out: Vec<Mask> = self
+            .slots
+            .iter()
+            .zip(&maps)
+            .enumerate()
+            .map(|(si, (slot, m))| match si {
+                0 => mask.clone(),
+                _ => {
+                    let rec = slot.opened.recording();
+                    mask.carry(|i| maps[0].apply(p.time_at(i)), |t| m.inverse(t), |t| rec.lower_bound(t))
+                }
+            })
+            .collect();
+        let out = Arc::new(out);
+        *c = Some((mask.clone(), maps, out.clone()));
+        out
+    }
+
     /// Each request's channels reduced for its viewport, through the maps.
     pub fn view_batch(&self, requests: &[Request], precision: Precision) -> Vec<Vec<View>> {
         self.view_batch_masked(requests, precision, &Mask::default())
     }
 
     /// [`Group::view_batch`] with `mask` (a tab's Apply to charts, rows of the primary) leaving the primary's samples
-    /// out; the other files' channels are drawn whole.
+    /// out, and each other file's samples in the same time (see [`Group::carry`]).
     pub fn view_batch_masked(&self, requests: &[Request], precision: Precision, mask: &Mask) -> Vec<Vec<View>> {
-        let none = Mask::default();
+        let masks = self.carry(mask);
         let maps: Vec<TimeMap> = self.slots.iter().map(Slot::map).collect();
         // per slot: the requests that touch it, as (request, the entry's channels' positions, sub-request)
         let mut per: Vec<Vec<(usize, Vec<usize>, Request)>> = vec![Vec::new(); self.slots.len()];
@@ -180,7 +217,7 @@ impl Group {
                 continue;
             }
             let subs: Vec<Request> = jobs.iter().map(|j| j.2.clone()).collect();
-            let done = self.slots[si].opened.view_batch_masked(&subs, precision, if si == 0 { mask } else { &none });
+            let done = self.slots[si].opened.view_batch_masked(&subs, precision, &masks[si]);
             let (m, first) = (&maps[si], self.slots[si].first);
             for ((ri, at, _), views) in jobs.into_iter().zip(done) {
                 for (k, mut v) in at.into_iter().zip(views) {
@@ -204,9 +241,9 @@ impl Group {
         self.readings_masked(channels, t, &Mask::default())
     }
 
-    /// [`Group::readings`] with the primary's samples in `mask` missing (NaN).
+    /// [`Group::readings`] with the samples `mask` leaves out, carried to each file, missing (NaN).
     pub fn readings_masked(&self, channels: &[usize], t: Timestamp, mask: &Mask) -> Vec<Option<Reading>> {
-        let none = Mask::default();
+        let masks = self.carry(mask);
         let mut out: Vec<Option<Reading>> = vec![None; channels.len()];
         for (si, slot) in self.slots.iter().enumerate() {
             let (mut at, mut local) = (Vec::new(), Vec::new());
@@ -222,9 +259,7 @@ impl Group {
                 continue;
             }
             let m = slot.map();
-            if let Some((i, own, values)) =
-                slot.opened.values_at_masked(&local, m.inverse(t), if si == 0 { mask } else { &none })
-            {
+            if let Some((i, own, values)) = slot.opened.values_at_masked(&local, m.inverse(t), &masks[si]) {
                 for (k, v) in at.into_iter().zip(values) {
                     out[k] = Some(Reading { index: i, t: m.apply(own), own, value: v });
                 }
@@ -239,9 +274,9 @@ impl Group {
         self.stats_masked(channels, t0, t1, &Mask::default())
     }
 
-    /// [`Group::stats`] without the primary's samples in `mask`.
+    /// [`Group::stats`] without the samples `mask` leaves out, carried to each file.
     pub fn stats_masked(&self, channels: &[usize], t0: Timestamp, t1: Timestamp, mask: &Mask) -> Option<Vec<Stats>> {
-        let none = Mask::default();
+        let masks = self.carry(mask);
         let mut out: Vec<Option<Stats>> = vec![None; channels.len()];
         for (si, slot) in self.slots.iter().enumerate() {
             let (mut at, mut local) = (Vec::new(), Vec::new());
@@ -257,8 +292,7 @@ impl Group {
                 continue;
             }
             let m = slot.map();
-            let got =
-                slot.opened.stats_masked(&local, m.inverse(t0), m.inverse(t1), if si == 0 { mask } else { &none })?;
+            let got = slot.opened.stats_masked(&local, m.inverse(t0), m.inverse(t1), &masks[si])?;
             for (k, s) in at.into_iter().zip(got) {
                 out[k] = Some(s);
             }
@@ -272,7 +306,7 @@ impl Group {
         self.widgets_frame_masked(t, view, reqs, &Mask::default())
     }
 
-    /// [`Group::widgets_frame`] without the primary's samples in `mask`.
+    /// [`Group::widgets_frame`] without the samples `mask` leaves out, carried to each file.
     pub fn widgets_frame_masked(
         &self,
         t: Timestamp,
@@ -280,7 +314,7 @@ impl Group {
         reqs: &[WidgetReq],
         mask: &Mask,
     ) -> Option<Frame> {
-        let none = Mask::default();
+        let masks = self.carry(mask);
         let mut out: Vec<WidgetOut> = vec![WidgetOut::default(); reqs.len()];
         let mut head: Option<(usize, Timestamp)> = None;
         for (si, slot) in self.slots.iter().enumerate() {
@@ -297,7 +331,7 @@ impl Group {
                 continue;
             }
             let m = slot.map();
-            let mk = if si == 0 { mask } else { &none };
+            let mk = &masks[si];
             let f = slot.opened.widgets_frame_masked(m.inverse(t), (m.inverse(view.0), m.inverse(view.1)), &sub, mk)?;
             head.get_or_insert((f.index, m.apply(f.t)));
             for (k, mut w) in at.into_iter().zip(f.widgets) {
@@ -315,9 +349,9 @@ impl Group {
         self.xy_points_masked(q, &Mask::default())
     }
 
-    /// [`Group::xy_points`] with the primary's samples in `mask` missing, when X is the primary's channel.
+    /// [`Group::xy_points`] with the samples `mask` leaves out, carried to the X file, missing.
     pub fn xy_points_masked(&self, q: &XyReq, mask: &Mask) -> Option<Xy> {
-        let none = Mask::default();
+        let masks = self.carry(mask);
         let (sx, lx) = self.route(q.x)?;
         let slot = &self.slots[sx];
         // another file's Y channels go past the X file's own, at `own + k` for `foreign[k]`
@@ -346,7 +380,7 @@ impl Group {
             let shared: Vec<Timestamp> = own.iter().map(|&t| m.apply(t)).collect();
             self.held_column(foreign[c - slot.count], &shared)
         };
-        let mk = if sx == 0 { mask } else { &none };
+        let mk = &masks[sx];
         let mut r = slot.opened.xy_points_masked(&sub, (!foreign.is_empty()).then_some(&held as HeldCols), mk);
         for s in &mut r.series {
             s.channel = if s.channel < slot.count { s.channel + slot.first } else { foreign[s.channel - slot.count] };
