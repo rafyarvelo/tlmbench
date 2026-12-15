@@ -163,7 +163,10 @@ run(
     check('Close this file leaves one', await until(() => document.querySelectorAll('#explorer .row.slot').length === 0));
     check('and the channels of that file leave the panes', !(await app('panes')).flat().some((c) => c >= 3), await app('panes'));
 
-    // Compare runs: two picked files, starts aligned, a pane per channel both have
+    // Compare runs: two picked files, starts aligned, a pane per channel both have. A pair aligned before opens as it was
+    // left (t_alignrule): the Time channel above is kept for flight|gps 600 ms after it's chosen, which a slow runner
+    // reaches before Make primary (Linux CI, Dec 15), so this pair starts with no alignment kept
+    await fake(() => ((window.__tlmFake.savedMaps = {}), (window.__tlmFake.timemaps = [])));
     const sel = async (a, b) => {
       await p.click(`#explorer .row.file[data-path="${a}"]`);
       await p.click(`#explorer .row.file[data-path="${b}"]`, { modifiers: ['ControlOrMeta'] });
