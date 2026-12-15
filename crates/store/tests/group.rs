@@ -284,7 +284,7 @@ fn tables_sort_and_filter_and_xy_pairs_by_another_files_held_column() {
     // 0..89 ms, b's samples there are its first seven (shared 20..80 ms); its last three (90..110 ms) stay
     let carried = g.carry(&mask);
     assert_eq!(carried[0], mask);
-    assert_eq!(carried[1].runs(), &[0..7]);
+    assert_eq!((carried[1].runs().len(), carried[1].runs()[0].clone()), (1, 0..7));
     g.build(&mut |_, _| {}).unwrap();
     let st = g.stats_masked(&[0, 1], 0, 200_000_000, &mask).unwrap();
     assert_eq!((st[0].count, st[1].count), (10, 3));
