@@ -450,6 +450,9 @@ custom('browser-folder', async (out) => {
   await p.click('#startPage [data-start="folder"]');
   await p.waitForSelector('#explorer .row.file[data-path$="flight-1.csv"]');
   await p.dblclick('#explorer .row.file[data-path$="flight-1.csv"]');
+  // a CSV seen for the first time asks how to read it, as in the app (D-brow-12): as detected
+  await p.waitForSelector('#impGo', { timeout: 20000 });
+  await p.click('#impGo');
   await p.waitForFunction(() => document.querySelectorAll('#stack section.pane').length > 0, null, { timeout: 20000 });
   await p.waitForTimeout(1500);
   await p.mouse.move(5, 700);
