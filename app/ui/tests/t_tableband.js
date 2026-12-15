@@ -21,6 +21,18 @@ run('tableband', async ({ p, check, until }) => {
   await until(() => window.__tlmApp.bandOwner() === 2, null, 3000);
   const own = await p.evaluate(() => window.__tlmApp.bands().find((b) => b[0] === 2));
   await app('setView', [own[1], own[2]]);
+  // setView makes both tables follow the view, which moves the band again; the tag follows the pointer, not the band,
+  // so point only once table 2's band has settled over the view's middle (Linux CI on acf5c42: the band moved in under
+  // a pointer that had already stopped)
+  const mid = (BigInt(own[1]) + BigInt(own[2])) / 2n;
+  let last = null;
+  for (let k = 0; k < 30; k++) {
+    await p.waitForTimeout(100);
+    const b = await p.evaluate(() => JSON.stringify(window.__tlmApp.bands().find((x) => x[0] === 2) ?? null));
+    const v = JSON.parse(b);
+    if (b === last && v && BigInt(v[1]) <= mid && mid <= BigInt(v[2])) break;
+    last = b;
+  }
   check('no tag while the pointer is elsewhere', !(await p.$('[data-bandtag]')));
   const plot = await p.evaluate(() => { const r = document.querySelectorAll('#stack .plot')[0].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   await p.mouse.move(plot.x, plot.y);
