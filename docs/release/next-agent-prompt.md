@@ -32,14 +32,11 @@ at a time.
   ~2 GB a minute (15 min: ~30 GB free at the start); delete `~/Library/Caches/tlmbench/live/{live-*,raw-*}` after. Let
   Spotlight settle before a timed gate; the first `just gate` right after `just gen-gate` can miss one long frame (run it
   again on the settled file). Run the UI suite under `caffeinate -d -i`.
-- **Perf data left to delete** (the owner's call; a safety check stops the agent removing a folder at a drive's top
-  level): `~/tlmperf` (10 GB) and `/Volumes/Rafy_128/perfdata` (309 MB).
 
 ## Open, in this order
 
-1. **The owner's answers** (asked in chat Dec 16): whether S4.2-17 and D-cli-04/D-perf-03 get more work before rc.10 or
-   are signed off as they stand (recommendation: sign off both; the remaining costs are one long frame on a jump and
-   the expression sweep), and 15.18 (recommendation: keep the shared gutter). Then the owner's rc.9 test results as
+1. **S4.2-17 and D-cli-04/D-perf-03 are signed off as is for v1** (owner, Dec 16; the ledger has them Done). Waiting
+   for the owner: 15.18 (recommendation: keep the shared gutter). Then the owner's rc.9 test results as
    they come (`docs/release/test-plan-macos.md`, the quick sheet, the Windows copy): copy each in by item number,
    committed as the owner's (`--author "Rafy <…>"`, the address in `git log`); fix every F, most serious first.
 2. **rc.10** as rc.9 was (`docs/developers/releasing.md` steps 1 to 3; the agent tags and publishes it, owner Dec 14):
