@@ -356,6 +356,18 @@ fn a_set_runs_only_on_the_files_it_is_for() {
     assert_eq!(sets("good.csv"), ["Flights"]);
     assert_eq!(sets("bad.csv"), ["Flights"], "the pattern ignores case");
     assert_eq!(sets("bench-1.csv"), ["Bench"]);
+    // the summary names the sets a file was left out of, so a run where nothing applied doesn't read as a clean pass
+    let t = text(&o);
+    let block = |name: &str| {
+        t.split('\n')
+            .skip_while(|l| !l.ends_with(name))
+            .skip(1)
+            .take_while(|l| l.starts_with(' '))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(block("good.csv").contains("not for this file: Bench"), "{t}");
+    assert!(block("bench-1.csv").contains("not for this file: Flights"), "{t}");
     // validate --sample notes a pattern that matches no file beside the sample, and a set for other files
     let typo = "schema = 1\nname = \"Typo\"\nfiles = [\"flihgt-*.csv\"]\n\n[[check]]\nname = \"x\"\nexpect = \"battery_v > 0\"\n";
     std::fs::write(f.join(".tlmbench/checks/typo.toml"), typo).unwrap();

@@ -109,7 +109,7 @@ When a live tab is following a source, its rules and checks run again every coup
 2. Choose the **Set**, or several in the **Sets** menu (as `tlmbench check --set a --set b` does).
 3. Press **Run**. It runs on every recording in the folder, three at a time. Each file is opened by the core by itself, so your other tabs are untouched.
 
-A folder of mixed recordings doesn't fill the grid with "can't run": a set runs only on the files it is for (**Only files named**), and a set that runs on every file with its channels leaves out the files where none of its checks can run. Those cells say **not for this file**, and the pass rates count only the files each set ran on.
+A folder of mixed recordings doesn't fill the grid with "can't run": a set runs only on the files it is for (**Only files named**), and a set that runs on every file with its channels leaves out the files where none of its checks can run. Those cells say **not for this file** (`tlmbench check` lists them under each file the same way), and the pass rates count only the files each set ran on.
 
 The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
 

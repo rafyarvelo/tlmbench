@@ -13,7 +13,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - A check set can name the files it is for: Only files named in the editor, `files = ["flight-*.csv"]` in its file.
   A folder of mixed recordings no longer fills the Report grid and `tlmbench check` with "Can't run": a set runs
   only on its files, and one that runs on every file with its channels leaves out the files where none of its checks
-  can run. The grid says not for this file, and pass rates count the files each set ran on.
+  can run. The grid says not for this file, `tlmbench check` lists those sets under each file, and pass rates count
+  the files each set ran on.
 - A table's filter takes `changed`: only the rows where the value differs from the row before, so a slow channel's
   held repeats are left out (also `tlmbench query rows --filter`; Save as rule writes `delta(x) != 0`).
 - `first_time(cond)` and `last_time(cond)`: when a condition first and last held, in seconds from the start (with

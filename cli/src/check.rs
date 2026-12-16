@@ -83,6 +83,8 @@ struct FileRes {
     path: PathBuf,
     error: Option<String>,
     sets: Vec<(CheckSet, checks::SetResult)>,
+    /// The sets asked for that weren't for this file (its name, or none of their rows could run here), by name.
+    not_for: Vec<String>,
     t_first: i64,
 }
 
@@ -220,7 +222,8 @@ fn check_files(
                 loop {
                     let i = next.fetch_add(1, Ordering::SeqCst);
                     let Some(path) = files.get(i) else { break };
-                    let mut res = FileRes { path: path.clone(), error: None, sets: Vec::new(), t_first: 0 };
+                    let mut res =
+                        FileRes { path: path.clone(), error: None, sets: Vec::new(), not_for: Vec::new(), t_first: 0 };
                     let mut names = args.sets.clone();
                     if args.sets_from_profile {
                         for n in profile_sets(path, &args.common) {
@@ -250,10 +253,11 @@ fn check_files(
                                         ));
                                         // a set for other files, or for any file and nothing in it runs here: not counted
                                         if !set.is_for(path) {
+                                            res.not_for.push(set.name.clone());
                                             continue;
                                         }
                                         match store.run_checks_with(&base, &set, &recipes, env) {
-                                            Ok(r) if !set.counts(&r) => {}
+                                            Ok(r) if !set.counts(&r) => res.not_for.push(set.name.clone()),
                                             Ok(r) => res.sets.push((set, r)),
                                             Err(e) => res.error = Some(e.to_string()),
                                         }
@@ -422,6 +426,9 @@ fn print_summary(results: &[FileRes]) {
         println!("{}", f.path.display());
         if let Some(e) = &f.error {
             println!("  can't be checked: {e}");
+        }
+        if !f.not_for.is_empty() {
+            println!("  not for this file: {}", f.not_for.join(", "));
         }
         for (s, r) in &f.sets {
             println!("  {} · {}", s.name, word(r.rollup.verdict));
