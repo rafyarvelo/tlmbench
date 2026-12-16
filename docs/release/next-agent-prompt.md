@@ -50,6 +50,23 @@ ideas still go to `docs/post-v1.md`. **Recommended model: Opus**; Sonnet subagen
    - **Duplicates in tables.** The table filter has no "changed" condition; the workaround is a Derive of `delta(x)`
      filtered `!= 0`. Ask the owner which case they meant (held repeats of a slow channel, rows where a value changes, or
      repeated timestamps in the file) before building a `changed` filter condition.
+   - **Sets that apply only to some files of a folder.** The owner: running check sets on a folder seems to need every
+     set to apply to every file, so a folder of mixed recordings fills the Report grid and `tlmbench check` with "Can't
+     run". Today a set's `runs_on_any_file` (the editor's **Run on every file with these channels**) only hides files
+     where nothing can run in the app's panel; a folder run, the Report grid and `tlmbench check` still run every set on
+     every file. Two parts:
+     - A set names the files it is for: a key in its TOML (e.g. `files = ["flight-*.csv", "bench-*"]`, matched on the
+       file's name, or its path under the folder), a field in the set editor ("Only files named …"), honoured
+       everywhere a set runs: the panel, a folder run, the Report grid and its pass rates, `tlmbench check` (with
+       `--allow-cant-run` still for real missing channels), `--watch`, live checks, exports' check tiles. A file that
+       doesn't match isn't counted, not "Can't run": the grid shows it empty or as "not for this file", and pass rates
+       are over the files the set is for. The config reference, `tlmbench validate` (a pattern that matches no file of
+       `--sample`'s folder is worth a note) and the manual's chapter 8.
+     - A folder run with **Run on every file with these channels** set skips the files where none of the set's checks can
+       run, as the panel already does, instead of a column of "Can't run".
+     **Ask the owner first:** globs (`flight-*.csv`, familiar; recommended) or regular expressions (more power, harder
+     to write), or globs with an opt-in regex form (`re:^flight-\d+`); and whether matching is on the file name only or
+     the path under the folder (recommended: the name, with a `/` in the pattern meaning the path).
    - **The owner's rc.9 test results, as they come** (`docs/release/test-plan-macos.md`, the quick sheet, the Windows
      copy): copy each result in by item number, committed as the owner's (`--author "Rafy <…>"`, the address in
      `git log`); fix every F, most serious first.
