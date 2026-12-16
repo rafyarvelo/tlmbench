@@ -85,6 +85,18 @@ The manual's [function reference](../manual/05-channels.md) says what each one d
 | `duration` | 1 |
 | `occurrences` | 1 |
 | `since` | 1 |
+| `first_time` | 1 |
+| `last_time` | 1 |
+
+## Dropouts: a sample's time, whether it has a value, and the gaps between those that do
+
+| Function | Arguments |
+| --- | --- |
+| `time` | 1 |
+| `present` | 1 |
+| `longest_gap` | 1 |
+| `gaps` | 2 |
+| `pct_present` | 1 |
 
 ## Limits
 

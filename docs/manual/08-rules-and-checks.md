@@ -17,6 +17,7 @@ Both can have:
 - **Grace**: how long, in seconds, the condition may break before it counts. Shorter blips are ignored. For a rule, how long the condition must hold before it marks.
 - **Settle**: seconds to wait after **When** starts before looking.
 - **Missing values fail** (checks only): off by default, so missing values are no data rather than failures.
+- **First only** (rules only): marks just the first stretch where **Mark when** holds (after **Grace**), such as the first takeoff or the first time a battery drops below a level. Off by default, so a rule marks every stretch. In a set's file it is `first_only = true`.
 
 A check's result is one of **Pass**, **Fail**, **Warn**, **Not applicable** (its **When** never held), **Can't run** (a channel it needs is missing), **Error** or **Off**. A check with a channel missing says "can't run" rather than failing.
 
@@ -27,9 +28,11 @@ A check's result is one of **Pass**, **Fail**, **Warn**, **Not applicable** (its
 Checks use the same language as derived channels (chapter 5), plus these helpers that suit conditions:
 
 - `pct(cond)`: percentage of samples where the condition is true.
-- `duration(cond)`: seconds it was true.
+- `duration(cond)`: seconds it was true, adding up sample intervals (a hole in the data isn't counted as time; use the dropout functions for that).
 - `occurrences(cond)`: how many times it became true.
 - `since(cond)`: seconds since it last held.
+- `first_time(cond)` and `last_time(cond)`: when it first and last held, in seconds from the start: `first_time(armed) < 30` (armed within 30 s), `last_time(present(gps_alt)) - first_time(present(gps_alt)) > 600` (GPS altitude spans 10 min).
+- `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`: dropouts, in every file format: the longest time between samples with a value, how many gaps are longer than that, and the percentage of samples present (chapter 5, Dropouts). For example `longest_gap(gps_alt) < 0.5`. Use them in a check without **When**.
 - `past_warn(channel)` and `past_alarm(channel)`: 1 where the channel is at or beyond its warn or alarm limits (chapter 5, Warn and alarm limits). A check or rule that uses them runs again when you change the limits.
 - `max(x)`, `min(x)`, `mean(x)` and the other one-number functions.
 
@@ -79,6 +82,8 @@ In the editor choose any of:
 - **This file**. A new set made while a file is open starts with this ticked, so it runs on that file once saved; untick it to save the set without attaching it.
 - **Whenever the layout … is in front**.
 
+**Only files named** limits a set to some files of a folder, wherever it would run: patterns separated by commas, such as `flight-*.csv, bench-?.tlm` (`*` is any characters, `?` one; case is ignored). A pattern with a `/` matches the end of the file's path: `rig/*.csv` is the CSV files in a folder named `rig`. Leave it empty for every file. In the set's file it is `files = ["flight-*.csv"]`. A file a set isn't for doesn't count: the set doesn't run there, and the panel lists it under **Not running on this file** as **For other files**.
+
 An import profile can also name sets, so every file with that CSV header (or HDF5 or MAT arrays) runs them (in the import dialog: **Rules and checks that run on them**). In the panel, a set that isn't running on the open file is listed under **Not running on this file**, with **Run here**; for a set you attached to the file, **Stop** takes it off.
 
 ## The Rules & checks panel
@@ -104,6 +109,8 @@ When a live tab is following a source, its rules and checks run again every coup
 2. Choose the **Set**, or several in the **Sets** menu (as `tlmbench check --set a --set b` does).
 3. Press **Run**. It runs on every recording in the folder, three at a time. Each file is opened by the core by itself, so your other tabs are untouched.
 
+A folder of mixed recordings doesn't fill the grid with "can't run": a set runs only on the files it is for (**Only files named**), and a set that runs on every file with its channels leaves out the files where none of its checks can run. Those cells say **not for this file**, and the pass rates count only the files each set ran on.
+
 The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
 
 ## The Report tab: pass rates and trends
@@ -121,7 +128,7 @@ Sort by **Check**, **Group** or **Pass rate**, and filter by **Group**. The date
 
 ## Save a table filter as a rule
 
-In a table pane, a filter you've set on columns can become an event rule: press **Save as rule** on the filter bar. A new rule opens in the editor in the set **Event rules**, named from the filter, with its tests as the expression; it runs on every file with those channels, and its matches become events. A filter that only tests blank or not blank can't be saved.
+In a table pane, a filter you've set on columns can become an event rule: press **Save as rule** on the filter bar. A new rule opens in the editor in the set **Event rules**, named from the filter, with its tests as the expression (`changed` becomes `delta(x) != 0`); it runs on every file with those channels, and its matches become events. A filter that only tests blank or not blank can't be saved.
 
 ## Run checks in CI: `tlmbench check`
 
@@ -131,7 +138,7 @@ In a table pane, a filter you've set on columns can become an event rule: press 
 tlmbench check recordings/ --set "Flight acceptance" --report junit,html --out reports
 ```
 
-Paths can be recordings or folders (the files in a folder, in name order). Sets are found by name in the nearest `.tlmbench/checks/` above the first path, or in `--sets-from`, or in the app's own sets.
+Paths can be recordings or folders (the files in a folder, in name order). Sets are found by name in the nearest `.tlmbench/checks/` above the first path, or in `--sets-from`, or in the app's own sets. As in the app, a set runs only on the files it is for (its `files` patterns), and a set marked `runs_on_any_file` is left out of a file where none of its checks can run, so neither counts as "can't run".
 
 | Option | What it does |
 | --- | --- |

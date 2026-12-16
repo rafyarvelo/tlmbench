@@ -23,7 +23,8 @@ a rule marks where its `expect` holds as events. `tlmbench check` and the app ru
 | --- | --- | --- | --- |
 | `schema` | integer | required | The file format's version: `1`. |
 | `name` | text | required | The set's name, as the app, `tlmbench check --set` and a profile's `check_sets` name it. |
-| `runs_on_any_file` | `true` or `false` | `false` | Runs on every file that has its channels, not only where it is attached. |
+| `runs_on_any_file` | `true` or `false` | `false` | Runs on every file that has its channels, not only where it is attached. A folder run leaves out the files where none of its rows can run. |
+| `files` | list of text | — | Only the files whose name matches one of these patterns (`flight-*.csv`: `*` is any characters, `?` one, case ignored); a pattern with a `/` matches the end of the file's path (`bench/*.csv`). Every file when empty. A file it isn't for isn't counted: not run, not "Can't run". |
 | `info_groups` | list of text | — | Groups that show their results but never fail the set. |
 | `detail` | text | — | Light's raw windows around this set's violations and events, in `--detail`'s words (`3x,30s,10min`, `30s`, `0`): what an export uses for them when it isn't told otherwise. |
 | `check` | list of [`[[check]]`](#check) | — | The set's checks and rules, in order. |
@@ -43,6 +44,7 @@ a rule marks where its `expect` holds as events. `tlmbench check` and the app ru
 | `settle` | number | `0` | Seconds after the scope starts that don't count. |
 | `missing` | `"skip"` or `"fail"` | `"skip"` | `missing = "fail"`: a missing value breaks the check; by default missing values are no data. |
 | `enabled` | `true` or `false` | `true` | `false` keeps the row in the set without running it. |
+| `first_only` | `true` or `false` | `false` | A rule marks only the first stretch where its condition holds (after `grace`), not every one. |
 
 From [`examples/recordings/.tlmbench/checks/flight-acceptance.toml`](../../examples/recordings/.tlmbench/checks/flight-acceptance.toml):
 
@@ -594,8 +596,139 @@ Written by Share from the Alignment section; it is rarely written by hand.
 | `knots` | list of [integer, integer] | — | The map: `[file time, shared time]` pairs in nanoseconds. |
 | `pairs` | list of [number, number] | — | Sync points as seconds from each file's first sample. |
 
+
+## `views/<name>.tlmview.json`: a shared layout
+
+JSON, not TOML. A layout names its channels instead of numbering them, so it fits any recording that has them;
+the panes it names that a file lacks open empty, and `tlmbench validate --sample <recording>` notes them (a
+folder can hold layouts for other recordings). The app writes one when a layout is shared, and what it leaves out
+is the default: a pane with only `channels` is a chart that fits its data. A view of several files also names
+them (`files`) and its time range (`view`). Read by the app's interface, not the core; this section is
+generated from `app/ui/src/workspaces.ts`.
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `schema` | `1` | required | The format's version. |
+| `name` | text | required | The layout's name, as the Layouts menu shows it. |
+| `by` | text | — | Who shared it (shared views only). |
+| `files` | list of object: `path` (text), `slot` (number), `align` ([`files[].align`](#filesalign), optional) | — | A shared view's files, by path relative to its folder (slot 1 is the primary file). |
+| `view` | [number, number] | — | A shared view's time range: seconds from the primary file's first sample. |
+| `recipes` | list of object: `name` (text), `expr` (text), `unit` (text, optional), `category` (text, optional), `decimals` (number, optional) | — | A shared layout's recipes: the ones its panes plot, so a person who lacks them can add them. |
+| `events` | object: `hidden` (list of text), `follow` (`true` or `false`) | — | The Events panel's filters in its tab: hidden categories and whether charts follow the chips. |
+| `panes` | list of [`panes`](#panes) | required | The panes, top to bottom; `beside` and `under` place a pane next to or below the one before. |
+
+### `panes`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `channels` | list of text | required | The pane's channels by name, in order; a `·n` suffix names file n of a shared view of several files (`speed·2`). |
+| `name` | text | — | The pane's own name, where it has one. |
+| `beside` | `true` or `false` | — | Right of the pane before, in the same row (a new column). |
+| `under` | `true` or `false` | — | Below the pane before, in the same column. |
+| `view` | `"chart"`, `"table"`, `"both"`, `"values"`, `"spectrum"`, `"checks"`, `"gauges"`, `"xy"`, `"cv"` or `"stats"` | — | The pane's view (`cv` is chart and values); left out for a chart. |
+| `axis` | object of [`axis`](#axis) by `"u0"` or `"u1"` | — | The value axes' settings: `u0` for the first unit (left), `u1` for the second (right). |
+| `widths` | object of number by name | — | Table column widths in px: `n` and `t` for the sample and time columns, `c:<channel name>` for a channel's. |
+| `tableH` | number | — | The table's height in px under a chart (`both`), where dragged. |
+| `h` | number | — | The pane's height in px, where dragged (a chart's plot, or a Values, Stats, Checks, Gauges or XY pane). |
+| `grow` | number | — | Its column's share of a row's width, where dragged (1 each by default). |
+| `sort` | list of object: `col` (text), `desc` (`true` or `false`) | — | Table sort keys in order, with columns named as `widths` does (the sample column can't sort). |
+| `filters` | object of text by name | — | Table filters by column, named as `widths` does: the text typed (`> 1.5`, `1..2`, `blank`, joined with `and` / `or`). |
+| `tfilt` | object: `scope` (`"file"`, optional), `apply` (`true` or `false`, optional) | — | Where the table's filter looks: `scope` `"file"` for every row (else the rows in view); `apply` leaves the rows it filters out of this file's charts, statistics and values. |
+| `hide` | list of text | — | Channels (by name) whose columns the table leaves out. |
+| `widgets` | object of [`widgets`](#widgets) by name | — | Gauges: widget choices by channel name. |
+| `x` | text | — | XY: the X channel by name (the pane's first channel when left out). |
+| `xyEqual` | `true` or `false` | — | XY: the axes keep equal scale (on for a longitude/latitude pair). |
+| `xyView` | [number, number, number, number] | — | XY: the local zoom as `[x0, x1, y0, y1]`. |
+| `over` | `"file"`, `"view"` or `"ab"` | — | A Stats pane's span. |
+| `tileStat` | object of [`tileStat`](#tilestat) by name | — | Tiles that show a statistic, by channel name. |
+| `checkTiles` | list of [`checkTiles`](#checktiles) | — | A Gauges pane's check tiles, with an export's snapshot. |
+
+### `axis`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `range` | `"robust"`, `"zero"` or `"fixed"` | — | Fit ignoring outliers (the 0.1st–99.9th percentile; spikes are clipped and marked), fit including zero, or fixed. |
+| `min` | number | — | The fixed range's low end (with `range` `"fixed"`). |
+| `max` | number | — | The fixed range's high end. |
+| `dec` | number | — | Decimals on the axis's labels (automatic when left out). |
+| `label` | text | — | The axis's title (the unit when left out). |
+| `log` | `true` or `false` | — | A logarithmic scale. |
+
+### `widgets`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `type` | text | — | A built-in type (`arc`, `ring`, ...) or the id of a widget of your own. |
+| `min` | number | — | The scale's low end; with `max`, else the recording's range widened to its limits. |
+| `max` | number | — | The scale's high end. |
+| `size` | `"S"`, `"M"`, `"L"` or `"2x2"` | — | The tile's size. |
+| `hold` | `true` or `false` | — | Min and max in view marks (on unless false). |
+| `tol` | number | — | Commanded vs actual: the difference that is fine, in percent. |
+| `trail` | number | — | XY dot: the trail's length in seconds. |
+| `inputs` | object of text by name | — | A code widget's inputs: its roles bound to channels by name. |
+| `params` | object of text by name | — | A code widget's parameters' values, by parameter name. |
+
+### `tileStat`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `show` | `"value"`, `"min"`, `"max"`, `"mean"`, `"std"`, `"count"`, `"missing"`, `"atA"`, `"atB"` or `"delta"` | required | What the tile shows. |
+| `over` | `"file"`, `"view"` or `"ab"` | — | What a statistic is taken over (in view when left out). |
+
+### `checkTiles`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `set` | text | required | The check's set, by name. |
+| `check` | text | required | The check, by name. |
+| `snap` | object: `verdict` (text), `key` (text), `count` (number), `secs` (number), `first` ([text, text]) | — | The result as an HTML export took it; the app ignores it and shows the live result. |
+
+### `files[].align`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `method` | text | required | How it was lined up, as the Alignment section names it. |
+| `seconds` | number | required | The offset found, in seconds. |
+| `channel` | text | — | The channel it was lined up on, where the method uses one. |
+| `locked` | `true` or `false` | required | Locked in the Alignment section: nothing realigns it. |
+| `knots` | list of [text, text] | required | The map: `[file time, shared time]` pairs in nanoseconds, as text. |
+| `pairs` | list of [number, number] | required | Sync points as seconds from each file's first sample. |
+
+From [`examples/recordings/.tlmbench/views/flight-review.tlmview.json`](../../examples/recordings/.tlmbench/views/flight-review.tlmview.json):
+
+```json
+{
+  "schema": 1,
+  "name": "Flight review",
+  "by": "a.chen",
+  "panes": [
+    {
+      "channels": [
+        "accel_x"
+      ],
+      "beside": false,
+      "view": "chart"
+    },
+    {
+      "channels": [
+        "motor_rpm"
+      ],
+      "beside": false,
+      "view": "chart"
+    },
+    {
+      "channels": [
+        "battery_v",
+        "current_a"
+      ],
+      "beside": false,
+      "view": "chart"
+    }
+  ]
+}
+```
+
 ## Also in `.tlmbench/`
 
-- `views/<name>.tlmview.json`: a shared layout, as the app saves it (make it in the app and Share it).
 - `icons/<name>.svg`: icons that categories and widgets name; an SVG that uses `currentColor`.
 - `plugins/<name>.wasm`: sandboxed plugins (never native ones); see [Plugins](../developers/plugins.md).

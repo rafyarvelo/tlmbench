@@ -8,6 +8,22 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 - The top bar's ⋯ has Every pane as ▸: Chart and values, Values, Gauges, Stats, Spectrum or Checks for every pane
   with channels. Charts, Tables and Both bring back panes that all show one of those views.
+- A rule can be First only: it marks just the first stretch where its condition holds (`first_only = true` in the
+  set's file; `tlmbench check` and live checks follow it).
+- A check set can name the files it is for: Only files named in the editor, `files = ["flight-*.csv"]` in its file.
+  A folder of mixed recordings no longer fills the Report grid and `tlmbench check` with "Can't run": a set runs
+  only on its files, and one that runs on every file with its channels leaves out the files where none of its checks
+  can run. The grid says not for this file, and pass rates count the files each set ran on.
+- A table's filter takes `changed`: only the rows where the value differs from the row before, so a slow channel's
+  held repeats are left out (also `tlmbench query rows --filter`; Save as rule writes `delta(x) != 0`).
+- `first_time(cond)` and `last_time(cond)`: when a condition first and last held, in seconds from the start (with
+  `present(x)`, a channel's own ends), for checks such as `first_time(armed) < 30`.
+- Dropout checks in every file format: `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`, with `time(x)` and
+  `present(x)` for your own (expressions could read time only from a CSV column named `time`).
+- Export to HTML's Folder has a Size limit (MB) of its own, 250 to start and remembered, as the command line's
+  `--budget`.
+- The `.tlmbench/` reference describes layouts (`views/*.tlmview.json`), generated from the app's own types, and
+  Working with an agent has a prompt that writes one.
 
 **Changed**
 

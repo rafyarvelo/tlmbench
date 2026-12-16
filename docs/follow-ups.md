@@ -524,3 +524,19 @@ deleted at the release tag (R8).
   pane with channels takes it, whatever it showed. Charts, Tables and Both still leave Values, XY and the other views
   as they are in a mixed stack, but when every pane with channels shows one of them (as Every pane as… leaves it) they
   all change, so there is a way back.
+- **Dec 16: the owner's 1.0.0 findings (owner's answers Dec 16).** For the design's Rules and checks section: a rule
+  can be **First only** (`first_only = true`): it marks just the first stretch where its condition holds, after grace;
+  a check ignores it. A set can name the files it is for (**Only files named**, `files = ["flight-*.csv"]`: `*` and
+  `?`, case ignored; a pattern with a `/` matches the end of the path; globs, not regular expressions): a file it isn't
+  for doesn't run it anywhere (panel, folder run, Report, `tlmbench check`, `--watch`, live, exports), and isn't
+  counted; the panel lists it as For other files, without Run here. A folder run (and `tlmbench check`) leaves a set
+  marked Run on every file with these channels out of a file where none of its rows can run, as the panel did; the
+  Report grid says "not for this file" and pass rates count the files each set ran on. For the expression language:
+  `time(x)` (each sample's time where x has a value, in every format), `present(x)`, and the dropout functions
+  `longest_gap(x)`, `gaps(x, seconds)`, `pct_present(x)` (written as `max(delta(time(x)))`, `sum(delta(time(x)) >
+  s)`, `pct(present(x))`; a check's row names them). Inside a When, samples outside it count as missing, so the
+  manual says to use them without When. For Tables: a filter takes `changed` (the value differs from the row before
+  in the file; `not changed` the repeats), Save as rule writes `delta(x) != 0`. For Export: Export to HTML's Folder has
+  its own Size limit (MB), 250 to start, remembered, as `--budget`. For Sharing: the `.tlmbench/` reference describes
+  `views/*.tlmview.json`, generated from the app's types so it can't drift. `first_time(cond)` and `last_time(cond)` (owner, Dec 16, in
+  1.0.0): one number, when cond first and last held, in seconds from the recording's first sample; a gap if never.

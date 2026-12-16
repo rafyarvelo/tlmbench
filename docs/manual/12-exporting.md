@@ -34,13 +34,13 @@ Press **Save…** and choose where. The picture is the panes as they are laid ou
 
 Writes the tab's view, with its data and a viewer, as static files. Whoever opens it sees the same panes, can zoom, pan, place cursors and read values, with nothing to install and nothing to run on a server. Everything is computed in the page, by the same core compiled to WebAssembly.
 
-![The Export to HTML dialog: save as a folder or one file, Full or Light, with the size against the budget](../images/app-export-html.png)
+![The Export to HTML dialog: save as a folder or one file, Full or Light, with the size against the limit](../images/app-export-html.png)
 
 ### Folder or one file
 
 **Save as** offers two forms, each with its size shown:
 
-- **Folder**: `index.html`, the viewer's script, the core as WebAssembly, `export.json` and the data in chunks. Any size. It needs a web server or a static host (a file share that serves pages works too): a browser won't let a page opened from your disk by double-click load its own script, the core or the data. If someone does that, the page says so. To look at a folder export yourself, serve it, for example with `python3 -m http.server` inside the folder, and open the address it prints.
+- **Folder**: `index.html`, the viewer's script, the core as WebAssembly, `export.json` and the data in chunks. Any size. It needs a web server or a static host (a file share that serves pages works too): a browser won't let a page opened from your disk by double-click load its own script, the core or the data. If someone does that, the page says so. To look at a folder export yourself, serve it, for example with `python3 -m http.server` inside the folder, and open the address it prints. Its **Size limit (MB)** starts at 250 MB.
 - **One file**: a single `.html` that opens from anywhere: email, a file share, a double-click. It is still static and fetches nothing. The price is size: the data is stored as text, a third bigger, so the file has a limit. It starts at 25 MB; change it with **Size limit (MB)**.
 
 ### Full or Light
@@ -49,13 +49,13 @@ Writes the tab's view, with its data and a viewer, as static files. Whoever open
 
 - **Full** carries every raw sample of every channel. Charts, tables, values and exact statistics all work.
 - **Light** carries the min/max summaries (the pyramid) for every channel, and raw samples only where needed: channels shown as a table, values or XY, and windows around events and check violations. Charts are drawn from summaries and labelled *coarse* where raw samples aren't there; a table, a value at the cursor or an exact statistic is left blank rather than guessed.
-- **Automatic** picks Full when it fits the size budget, otherwise Light.
+- **Automatic** picks Full when it fits the size limit, otherwise Light.
 
 For Light, **Raw around events**, **At least (s)** and **At most (s)** set the raw windows kept around each event or violation (a multiple of its length, with a minimum and a cap). The default is 3 times the length, at least 30 s and at most 10 min.
 
-### The size budget
+### The size limit
 
-A folder export has a budget of 250 MB. A one-file export has the limit you set. The dialog shows the size of what you'd write against it, for example *Full: about 118 MB of the 250 MB budget*. If even Light is over, the finest detail of the biggest channels is left out, and the viewer says so when you zoom past it. If a one-file export can't fit at all, the command-line version says so and suggests fewer channels, a shorter time range, a higher limit or a folder.
+Each form has its own **Size limit (MB)**: 250 MB for a folder and 25 MB for one file to start, both remembered. The dialog shows the size of what you'd write against it, for example *Full: about 118 MB of the 250 MB limit*. If even Light is over, the finest detail of the biggest channels is left out, and the viewer says so when you zoom past it. If a one-file export can't fit at all, the command-line version says so and suggests fewer channels, a shorter time range, a higher limit or a folder.
 
 ### What goes in
 

@@ -61,7 +61,7 @@ Reads a view, values or statistics. Each takes `<file>`, and `-c, --channel <nam
 | --- | --- | --- |
 | `query view` | The points a chart of the span draws (M4, or raw samples when few), as CSV: `channel,time_ns,value` | `--from`, `--until`; `--width <px>` pixel columns (1000); `--gap-factor <n>` a time jump over this many median intervals breaks the line; `--coarse` from the pyramid alone, as a cold file first draws; `--raw-max <n>` return up to this many samples raw (0: only up to four per pixel column); `--connect-gaps` connect across gaps and add a `dashed` column |
 | `query values` | Each channel's sample nearest a time, as CSV: `channel,index,time_ns,value` | `--at <time>` (required) |
-| `query rows` | The rows of the span a table shows, as CSV: `row,time_ns`, then the channels | `--from`, `--until`; `--filter "channel=expression"` (repeat; all must pass; `> 1.5`, `1..2`, `blank`, joined with `and` or `or`; the channel `time` filters time in ns); `--sort "channel[:desc]"` (repeat; first is the main key); `--offset <n>` rows to skip (0); `--limit <n>` rows at most (1000) |
+| `query rows` | The rows of the span a table shows, as CSV: `row,time_ns`, then the channels | `--from`, `--until`; `--filter "channel=expression"` (repeat; all must pass; `> 1.5`, `1..2`, `blank`, `changed`, joined with `and` or `or`; the channel `time` filters time in ns); `--sort "channel[:desc]"` (repeat; first is the main key); `--offset <n>` rows to skip (0); `--limit <n>` rows at most (1000) |
 | `query stats` | Exact count, min, max, mean and standard deviation over a span, as CSV (builds the pyramid first) | `--from`, `--until` |
 
 ```sh

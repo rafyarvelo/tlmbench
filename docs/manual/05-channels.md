@@ -213,6 +213,23 @@ Filters run forward and backward on recorded files (no phase shift) and forward 
 | Function | Arguments | What it does |
 | --- | --- | --- |
 | `since` | cond | Seconds since cond last held. It is a gap before the first time it held. |
+| `first_time`, `last_time` | cond | One number: when cond first and last held, in seconds from the recording's first sample (a gap if it never did). For a channel's own ends, `first_time(present(x))` and `last_time(present(x))`: `first_time(x)` alone treats 0 as false. |
+
+**Dropouts** (where a channel has no samples)
+
+| Function | Arguments | What it does |
+| --- | --- | --- |
+| `time` | x | Each sample's time in seconds from the recording's first sample, where x has a value (a gap where it's missing). Works in every format, fixed-rate or timestamped. |
+| `present` | x | 1 where x has a value, 0 where it's missing. |
+| `longest_gap` | x | One number: the longest time, in seconds, between two samples of x that have a value. With no dropouts it is the sample interval. |
+| `gaps` | x, seconds | One number: how many times two samples of x with a value are more than that many seconds apart. |
+| `pct_present` | x | One number: the percentage of x's samples that have a value. |
+
+A dropout is a stretch with no value: missing values in a fixed-rate file, or a hole in a file's timestamps. A check
+such as `longest_gap(gps_alt) < 0.5` or `gaps(imu_ax, 0.05) < 1` finds both; `pct_present(x) > 99` finds only
+missing values, since a hole in the timestamps has no samples to count. Use them without **When**: samples outside
+a check's **When** count as missing, so they would count as dropouts. `duration(cond)` adds up the sample intervals
+where cond holds, so it says how long a condition held, not how long a hole lasted.
 
 **Limits**
 
