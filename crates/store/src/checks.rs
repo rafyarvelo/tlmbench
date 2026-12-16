@@ -556,9 +556,37 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
     // often has hundreds of thousands of spans, and this runs for every masked sample)
     let in_scope_at =
         |t: f64| !scoped || scope.get(scope.partition_point(|&(_, b)| b <= t)).is_some_and(|&(a, _)| a <= t);
-    let got = stream(&expect, env, &mut |s| {
+    // `quantity < 5` reads the quantity and compares here: a summary's number is then known from its one pass, which
+    // took two (the comparison, then the number again for the row) (D-perf-03); the values are the ones the
+    // expression's own comparison gives (missing stays missing)
+    let direct = match (&expect, rhs) {
+        (Expr::Bin { op, .. }, Some(Expr::Num(c))) => Some((*op, *c)),
+        _ => None,
+    };
+    let cmp = |v: f64| -> f64 {
+        let Some((op, c)) = direct else { return v };
+        if v.is_nan() || c.is_nan() {
+            return f64::NAN;
+        }
+        let y = match op {
+            BinOp::Lt => v < c,
+            BinOp::Le => v <= c,
+            BinOp::Gt => v > c,
+            _ => v >= c,
+        };
+        y as i32 as f64
+    };
+    let target = if direct.is_some() { lhs.expect("a comparison has a left side") } else { &expect };
+    // with the quantity read here, each violation's worst value is found in the same pass (the samples between a
+    // violation's own are on the right side of the limit, so they're never the worst); `up`: the larger is worse
+    let up = matches!(op, Some(BinOp::Lt | BinOp::Le)) != mark;
+    let fresh = (if up { f64::NEG_INFINITY } else { f64::INFINITY }, None::<f64>);
+    let mut worst: Vec<(f64, Option<f64>)> = Vec::new(); // each run's worst value and when
+    let mut cur_w = fresh;
+    let got = stream(target, env, &mut |s| {
         for i in 0..s.len() {
-            let v = s.v[i];
+            let raw = s.v[i];
+            let v = cmp(raw);
             if v.is_nan() && !(missing_fails && in_scope_at(s.time(i))) {
                 continue;
             }
@@ -570,9 +598,14 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
                     c => {
                         if let Some(done) = c.take() {
                             runs.push(done);
+                            worst.push(cur_w);
                         }
                         *c = Some((t, t));
+                        cur_w = fresh;
                     }
+                }
+                if direct.is_some() && !raw.is_nan() && (if up { raw > cur_w.0 } else { raw < cur_w.0 }) {
+                    cur_w = (raw, Some(t));
                 }
             }
         }
@@ -583,10 +616,12 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
     };
     if let Some(done) = cur.take() {
         runs.push(done);
+        worst.push(cur_w);
     }
     let sev = if k.severity == Severity::Warn { Verdict::Warn } else { Verdict::Fail };
 
-    if let Got::Number(x) = got {
+    if let Got::Number(raw) = got {
+        let x = cmp(raw);
         // a summary: one number for the scope
         if mark {
             return bail(
@@ -596,11 +631,13 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
             );
         }
         if let Some(l) = lhs {
-            let mut num = None;
-            if let Ok(Got::Number(v)) = stream(l, env, &mut |_| {}) {
-                num = Some(v);
-            }
-            out.value = num;
+            out.value = match direct {
+                Some(_) => Some(raw),
+                None => match stream(l, env, &mut |_| {}) {
+                    Ok(Got::Number(v)) => Some(v),
+                    _ => None,
+                },
+            };
             out.function = function_of(l);
             out.limit = rhs.and_then(|r| if let Expr::Num(v) = r { Some(*v) } else { None });
         }
@@ -617,8 +654,9 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
         return bail(out, Verdict::Na, if when.is_some() { "its When never held" } else { "no samples" });
     }
     out.scope_secs.get_or_insert(in_scope as f64 * dt);
-    let kept: Vec<(f64, f64)> =
-        runs.into_iter().filter(|(a, b)| b - a + dt + 1e-6 >= k.grace).take(k.runs_kept()).collect();
+    type Worst = (f64, Option<f64>);
+    let (kept, kept_w): (Vec<(f64, f64)>, Vec<Worst>) =
+        runs.into_iter().zip(worst).filter(|((a, b), _)| b - a + dt + 1e-6 >= k.grace).take(k.runs_kept()).unzip();
     if kept.is_empty() {
         return out;
     }
@@ -633,10 +671,15 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
         .map(|&(a, b)| Span { start: ns_of(t_first, a), end: ns_of(t_first, if mark { b } else { b + dt }) })
         .collect();
 
-    // the worst value: furthest past the limit, within the violations
-    if let (Some(l), Some(op)) = (lhs, op) {
-        let up = matches!(op, BinOp::Lt | BinOp::Le) != mark;
-        let (mut w, mut wt) = (if up { f64::NEG_INFINITY } else { f64::INFINITY }, None);
+    // the worst value: furthest past the limit, within the violations (the earliest of equals)
+    if direct.is_some() {
+        let (w, wt) = kept_w.into_iter().fold(fresh, |b, x| if if up { x.0 > b.0 } else { x.0 < b.0 } { x } else { b });
+        if w.is_finite() {
+            out.worst = Some(w);
+            out.worst_t = wt.map(|t| ns_of(t_first, t));
+        }
+    } else if let (Some(l), Some(_)) = (lhs, op) {
+        let (mut w, mut wt) = fresh;
         let mut at = 0;
         let _ = stream(l, env, &mut |s| {
             for i in 0..s.len() {
