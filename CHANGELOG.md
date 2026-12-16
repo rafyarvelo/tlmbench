@@ -2,6 +2,17 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+**New**
+
+- The top bar's ⋯ has Every pane as ▸: Chart and values, Values, Gauges, Stats, Spectrum or Checks for every pane
+  with channels. Charts, Tables and Both bring back panes that all show one of those views.
+
+**Changed**
+
+- A layout's tab leads with the layout's name: the file's name after it is smaller and gives up its room first.
+
 ## 1.0.0-rc.9
 
 **New**
