@@ -790,13 +790,33 @@ const KEEPS: Partial<Record<PaneMode, string>> = { values: 'values', spectrum: '
  * Windows test plan note 7). */
 export function setAllModes(mode: 'chart' | 'table' | 'both'): void {
   if (viewLocked()) return edit(() => {});
-  const kept = [...new Set(stack.panes.flatMap((p) => (p.mode && KEEPS[p.mode] ? [KEEPS[p.mode]!] : [])))];
+  // when every pane with channels shows one of those views (as Every pane as… leaves them), they all change: else
+  // there'd be no way back from it
+  const one = allView();
+  const keep = (p: Pane) => !!(p.mode && KEEPS[p.mode]) && !(one && KEEPS[one] && p.channels.length);
+  const kept = [...new Set(stack.panes.flatMap((p) => (keep(p) ? [KEEPS[p.mode!]!] : [])))];
   edit(() => {
-    for (const p of stack.panes) if (!(p.mode && KEEPS[p.mode])) p.mode = mode;
+    for (const p of stack.panes) if (!keep(p)) p.mode = mode;
   });
   if (!kept.length) return;
   const names = kept.length === 1 ? kept[0] : `${kept.slice(0, -1).join(', ')} and ${kept[kept.length - 1]}`;
   note(`${names[0].toUpperCase()}${names.slice(1)} panes stay as they are.`);
+}
+
+/** The views "every pane as…" offers besides chart, table and both (the top bar's ⋯; XY is left out: it needs a pair). */
+export type AllView = 'cv' | 'values' | 'gauges' | 'stats' | 'spectrum' | 'checks';
+/** Every pane with channels as `mode`, whatever it showed (owner, Dec 15); a pane with no channels stays as it is. */
+export function setAllViews(mode: AllView): void {
+  if (viewLocked()) return edit(() => {});
+  edit(() => {
+    for (const p of stack.panes) if (p.channels.length) p.mode = mode;
+  });
+}
+
+/** The view every pane with channels shares, of any kind, when they do (else null). */
+export function allView(): PaneMode | null {
+  const ms = new Set(stack.panes.filter((p) => p.channels.length).map((p) => p.mode ?? 'chart'));
+  return ms.size === 1 ? [...ms][0] : null;
 }
 
 /** The view every pane shares, when they do (else null). */

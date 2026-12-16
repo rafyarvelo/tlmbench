@@ -8,7 +8,7 @@
   import { play, playActions } from '../play.svelte';
   import { moveTab, tabs } from '../tabs.svelte';
   import { TIME_FORMATS } from '../axes';
-  import { addPaneBelowSelected, allMode, clearChannels, clearPanes, setAllModes, stack } from '../stack.svelte';
+  import { addPaneBelowSelected, allMode, allView, clearChannels, clearPanes, setAllModes, setAllViews, stack, type AllView } from '../stack.svelte';
   import { actions, isLocked, setLocked, ui, viewLocked } from '../ui.svelte';
   import { cfg } from '../share.svelte';
   import CheckBadge from './CheckBadge.svelte';
@@ -111,7 +111,22 @@
   const lockTip = () =>
     (isLocked() ? 'Locked. Click to unlock (L)' : `Lock the view so zoom, pan and fit can't change it${settings.lockLayout || ui.viewer ? ', and panes stay put' : ''} (L)`) +
     (ui.viewer && provenance() ? `. ${provenance()}` : '');
-  const moreItems = (): MenuItem[] => [
+  /** The ⋯ menu shows the other views every pane can take, in place of its own list (owner, Dec 15). */
+  let moreViews = $state(false);
+  const VIEWS: [AllView, string, string][] = [
+    ['cv', 'chart and values', 'Show every pane with channels as its chart with value tiles below'],
+    ['values', 'values', 'Show every pane with channels as value tiles'],
+    ['gauges', 'gauges', 'Show every pane with channels as gauges, one per channel'],
+    ['stats', 'stats', 'Show every pane with channels as exact statistics'],
+    ['spectrum', 'spectrum', 'Show every pane with channels as the frequency content of its channels'],
+    ['checks', 'checks', 'Show every pane with channels as the checks that read them'],
+  ];
+  const viewItems = (): MenuItem[] => [
+    { label: '‹ Back', data: { more: 'views-back' }, keep: true, run: () => (moreViews = false) },
+    { heading: 'Every pane with channels as' },
+    ...VIEWS.filter(([m]) => !(m === 'checks' && ui.browserOnly)).map(([m, label, tip]): MenuItem => ({ label: label[0].toUpperCase() + label.slice(1), checked: allView() === m, radio: true, data: { allview: m }, disabled: lk, tip: lk ? LOCKED : tip, run: () => setAllViews(m) })),
+  ];
+  const moreItems = (): MenuItem[] => moreViews ? viewItems() : [
     ...(ui.viewer ? [] : [{ label: 'Open recording…', kbd: '⌘O', run: actions.open }]),
     ...(narrow
       ? [
@@ -136,6 +151,7 @@
     { label: 'Overview above the panes', checked: settings.overviewTop, run: () => setSetting('overviewTop', !settings.overviewTop) },
     { heading: 'All panes' },
     ...ALL.map(([m, label, , tip]): MenuItem => ({ label: `Every pane as ${m === 'both' ? 'chart and table' : label.toLowerCase().replace(/s$/, '')}`, checked: allMode() === m, radio: true, data: { allmode: m }, disabled: lk, tip: lk ? LOCKED : tip, run: () => setAllModes(m) })),
+    { label: 'Every pane as ▸', data: { more: 'views' }, keep: true, disabled: lk || !stack.panes.some((p) => p.channels.length), tip: lk ? LOCKED : 'Values, gauges, stats and the other views, for every pane', run: () => (moreViews = true) },
     // New pane below the selected one, here in the app too (owner, rc.1 test plan 3.5: the prototype's All panes has it)
     { label: 'New pane', kbd: '⌘⇧N', data: { more: 'addpane' }, disabled: !ui.file || lk, tip: lk ? LOCKED : 'Add an empty pane below the selected one', run: addPaneBelowSelected },
     // the desktop app's menu bar (Pane, File) and the top bar's Export say the rest; a page without them keeps these here
@@ -498,7 +514,7 @@
     />
   {/if}
   {#if more}
-    <Menu class="moremenu" label="More" first anchor={moreBtn} onclose={() => (more = false)} items={moreItems()} />
+    <Menu class="moremenu" label="More" first anchor={moreBtn} onclose={() => ((more = false), (moreViews = false))} items={moreItems()} />
   {/if}
   {#if exporting}
     <Menu

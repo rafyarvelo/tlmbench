@@ -44,4 +44,25 @@ run('allmodes', async ({ p, check, until, wait }) => {
   await p.click('#b-more');
   await p.click('.menu [data-allmode="table"]');
   check('⋯ has the same choices', await until(() => window.__tlmApp.modes().every((m) => m === 'table')), await modes());
+
+  // the other views, under Every pane as ▸ in ⋯ (owner, Dec 15): every pane with channels takes it, whatever it showed;
+  // XY isn't offered (it needs a pair) and a pane with no channels stays as it is
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }, { channels: [1], mode: 'xy' }, { channels: [] }, { channels: [2], mode: 'values' }]));
+  await until(() => document.querySelectorAll('#stack section.pane').length === 4);
+  await p.click('#b-more');
+  check('⋯ has Every pane as ▸', await until(() => !!document.querySelector('.menu [data-more="views"]')));
+  await p.click('.menu [data-more="views"]');
+  const offered = await p.$$eval('.menu [data-allview]', (b) => b.map((x) => x.dataset.allview));
+  check('...it lists the other views, not XY', offered.join() === 'cv,values,gauges,stats,spectrum,checks', offered);
+  await p.click('.menu [data-allview="stats"]');
+  check('Stats makes every pane with channels a Stats pane, an XY pane and a Values pane too', await until(() => window.__tlmApp.modes().join() === 'stats,stats,chart,stats'), await modes());
+  await p.click('#b-more');
+  await p.click('.menu [data-more="views"]');
+  check('...and it shows as picked', (await p.getAttribute('.menu [data-allview="stats"]', 'aria-checked')) === 'true', await p.$$eval('.menu [data-allview]', (b) => b.map((x) => x.getAttribute('aria-checked'))));
+  await p.click('.menu [data-more="views-back"]');
+  check('‹ Back returns to the menu', await until(() => !!document.querySelector('.menu [data-allmode="chart"]') && !document.querySelector('.menu [data-allview]')));
+  await p.click('.menu [data-allmode="chart"]');
+  check('Charts afterwards turns them back into charts', await until(() => window.__tlmApp.modes().join() === 'chart,chart,chart,chart'), await modes());
+  check('...and no note says Stats panes stay', !/Stats panes stay/.test((await p.evaluate(() => document.querySelector('#wsNote')?.textContent)) ?? ''));
 });
