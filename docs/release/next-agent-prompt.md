@@ -35,8 +35,8 @@ at a time.
 
 ## Open, in this order
 
-1. **S4.2-17 and D-cli-04/D-perf-03 are signed off as is for v1** (owner, Dec 16; the ledger has them Done). Waiting
-   for the owner: 15.18 (recommendation: keep the shared gutter). Then the owner's rc.9 test results as
+1. **S4.2-17 and D-cli-04/D-perf-03 are signed off as is for v1** (owner, Dec 16; the ledger has them Done). 15.18 closed:
+   the shared gutter stays (owner, Dec 16). Default line width stays Normal (owner, Dec 16: Thick is opt-in). Then the owner's rc.9 test results as
    they come (`docs/release/test-plan-macos.md`, the quick sheet, the Windows copy): copy each in by item number,
    committed as the owner's (`--author "Rafy <…>"`, the address in `git log`); fix every F, most serious first.
 2. **rc.10** as rc.9 was (`docs/developers/releasing.md` steps 1 to 3; the agent tags and publishes it, owner Dec 14):
