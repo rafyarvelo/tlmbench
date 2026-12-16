@@ -518,3 +518,9 @@ deleted at the release tag (R8).
 - **Dec 15: reopening with a file gone.** For the design's Sessions section: when a folder's session reopens and a file
   of a tab of several is gone, the note naming it stays for its usual 12 s after the app has opened (it was cleared with
   restoring's own messages), and that file isn't tried again for its own tab, a layout on it or the tab in front.
+- **Dec 15: a layout's tab and Every pane as ▸ (owner).** For the design's Tabs section: a layout's tab leads with the
+  layout's name; the file's name after it is smaller, regular and cut first. For the Panes section: the top bar's ⋯ has
+  Every pane as ▸ with Chart and values, Values, Gauges, Stats, Spectrum and Checks (not XY, which needs a pair): every
+  pane with channels takes it, whatever it showed. Charts, Tables and Both still leave Values, XY and the other views
+  as they are in a mixed stack, but when every pane with channels shows one of them (as Every pane as… leaves it) they
+  all change, so there is a way back.
