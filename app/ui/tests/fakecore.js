@@ -616,10 +616,14 @@
           const op = m[1] || '=';
           tests.push((v) => ({ '>': v > a, '<': v < a, '>=': v >= a, '<=': v <= a, '=': Math.abs(v - a) < 1e-9, '!=': !Number.isNaN(v) && Math.abs(v - a) >= 1e-9 })[op]);
         } else return { error: `can't read "${x}"` };
+        const same = (v, p) => v === p || (Number.isNaN(v) && Number.isNaN(p));
       }
+        else if (x === 'changed') tests.push((v, p) => p === undefined || !same(v, p));
+        else if (x === 'not changed' || x === '!changed' || x === 'unchanged') tests.push((v, p) => p !== undefined && same(v, p));
       atoms.push(tests);
     }
-    return { test: (v) => atoms.some((g) => g.every((t) => t(v))) };
+    // `p`: the row before's value (undefined for the file's first row), for `changed`
+    return { test: (v, p) => atoms.some((g) => g.every((t) => t(v, p))) };
   };
   const listeners = new Map();
   const send = (ch, message) => callbacks.get(ch.id)?.({ message, index: ch.next++ });
@@ -1205,7 +1209,7 @@
       const val = colValue(file, r);
       const preds = filters.map((f) => [f.col === 't' && f.unit === 'samples' ? 'n' : f.col, parseFilter(f.expr).test]);
       let ids = [];
-      for (let i = a; i < b; i++) if (preds.every(([c, t]) => t(val(c, i)))) ids.push(i - a);
+      for (let i = a; i < b; i++) if (preds.every(([c, t]) => t(val(c, i), i > 0 ? val(c, i - 1) : undefined))) ids.push(i - a);
       const cmp = (x, y) => {
         for (const k of sort) {
           const [p, q] = [val(k.col, a + x), val(k.col, a + y)];

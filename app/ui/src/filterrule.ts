@@ -1,6 +1,7 @@
 // A table's column filters as the expression of a rule ("Save as rule", S5.3-14). The filter language is the core's
 // (`crates/core/src/table.rs`): `> 1.5`, `1..2`, `blank`, joined with and / or. A rule says the same in the check
-// language: `accel_x > 1 && accel_x < 2`. Blank and not-blank tests have no rule form and are left out.
+// language: `accel_x > 1 && accel_x < 2`; `changed` is `delta(accel_x) != 0`. Blank and not-blank tests have no rule form
+// and are left out.
 
 const NUM = /^-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/;
 
@@ -9,6 +10,8 @@ export const quoted = (name: string): string => (/^[A-Za-z_][A-Za-z0-9_]*$/.test
 
 function atom(name: string, s: string): string | null {
   if (['blank', 'empty', 'missing', '!blank', 'not blank', '!empty', 'not empty'].includes(s)) return null;
+  if (s === 'changed') return `delta(${name}) != 0`;
+  if (['!changed', 'not changed', 'unchanged'].includes(s)) return `delta(${name}) == 0`;
   const r = s.split('..');
   if (r.length === 2 && NUM.test(r[0].trim()) && NUM.test(r[1].trim())) {
     const [a, b] = [Number(r[0]), Number(r[1])];

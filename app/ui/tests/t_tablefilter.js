@@ -35,6 +35,17 @@ run('tablefilter', async ({ p, check, text, until, settingsLS, wait, fake }) => 
   await p.keyboard.press('Escape');
   await until(() => !document.querySelector('#recDlg'));
 
+  // changed (owner, Dec 16): rows where the value differs from the row before; as a rule, delta(x) != 0
+  await p.fill(`${T} [data-filter="c0"]`, 'changed');
+  check('changed is a filter the core reads', await until(() => window.__tlmFake.queriesRun.at(-1)?.filters?.some((f) => f.expr === 'changed') && !document.querySelector('[data-table] [data-filter="c0"].bad')), await fake(() => window.__tlmFake.queriesRun.at(-1)?.filters));
+  check('the filter\'s tip names it', /changed/.test((await p.getAttribute(`${T} [data-filter="c0"]`, 'data-tip')) ?? ''), await p.getAttribute(`${T} [data-filter="c0"]`, 'data-tip'));
+  await p.click(`${T} [data-fsave]`);
+  check('Save as rule writes it as delta(x) != 0', await until(() => [...document.querySelectorAll('#recDlg .ckrow.focus input')].some((i) => /^delta\(.+\) != 0$/.test(i.value))), await text('#recDlg .ckrow.focus'));
+  await p.keyboard.press('Escape');
+  await until(() => !document.querySelector('#recDlg'));
+  await p.fill(`${T} [data-filter="c0"]`, '> 1.2');
+  await until(() => window.__tlmFake.queriesRun.at(-1)?.filters?.some((f) => f.expr === '> 1.2'));
+
   // Whole file asks about every row
   await p.click(`${T} [data-fscope="file"]`);
   check('Whole file is on', await until(() => document.querySelector('[data-table] [data-fscope="file"]')?.getAttribute('aria-pressed') === 'true'));

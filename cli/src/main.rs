@@ -348,8 +348,8 @@ enum Query {
         pick: Pick,
         #[command(flatten)]
         span: Span,
-        /// A column filter, `channel=expression` (repeat; all must pass): `> 1.5`, `1..2`, `blank`, joined with
-        /// `and` / `or`. The channel `time` filters the time in seconds from the file's first sample, as the app's
+        /// A column filter, `channel=expression` (repeat; all must pass): `> 1.5`, `1..2`, `blank`, `changed` (differs
+        /// from the row before), joined with `and` / `or`. The channel `time` filters the time in seconds from the file's first sample, as the app's
         /// table does, and `row` the sample index
         #[arg(long = "filter")]
         filters: Vec<String>,

@@ -1001,7 +1001,7 @@
                   spellcheck="false"
                   aria-label="Filter {col.label}"
                   disabled={sortLocked()}
-                  data-tip={sortLocked() ? 'Filters are locked. Unlock, or allow table sort and filter while locked in Settings.' : (errors[col.id] ?? (col.id === 't' ? (tSamples ? 'Sample numbers: > 500, 100..200; join with and / or' : 'Seconds from the start: > 60, 10..20; join with and / or') : '> 1.5, 1..2, blank; join with and / or'))}
+                  data-tip={sortLocked() ? 'Filters are locked. Unlock, or allow table sort and filter while locked in Settings.' : (errors[col.id] ?? (col.id === 't' ? (tSamples ? 'Sample numbers: > 500, 100..200; join with and / or' : 'Seconds from the start: > 60, 10..20; join with and / or') : '> 1.5, 1..2, blank, changed; join with and / or'))}
                   value={filters[col.id] ?? ''}
                   oninput={(e) => setFilter(col.id, e.currentTarget.value)}
                 />

@@ -21,10 +21,22 @@ pub enum Cond {
     Range(f64, f64),
     Blank,
     NotBlank,
+    /// The value differs from the row before in the file (held repeats of a slow channel are left out); the first
+    /// row has none before it, so it has changed.
+    Changed,
+    /// The value is the row before's.
+    Unchanged,
 }
 
 impl Cond {
+    /// The test for a value with no row before it.
     pub fn test(self, v: f64) -> bool {
+        self.test_after(v, None)
+    }
+
+    /// The test for a value `v` whose row before holds `prev` (`None` for the file's first row).
+    pub fn test_after(self, v: f64, prev: Option<f64>) -> bool {
+        let same = |p: f64| (v.is_nan() && p.is_nan()) || v == p;
         let tol = |a: f64| (a.abs() * 1e-6).max(1e-9);
         match self {
             Cond::Gt(a) => v > a,
@@ -36,6 +48,8 @@ impl Cond {
             Cond::Range(a, b) => v >= a.min(b) && v <= a.max(b),
             Cond::Blank => v.is_nan(),
             Cond::NotBlank => !v.is_nan(),
+            Cond::Changed => !prev.is_some_and(same),
+            Cond::Unchanged => prev.is_some_and(same),
         }
     }
 }
@@ -65,7 +79,17 @@ impl Filter {
     }
 
     pub fn test(&self, v: f64) -> bool {
-        self.groups.iter().any(|g| g.iter().all(|c| c.test(v)))
+        self.test_after(v, None)
+    }
+
+    /// The test for a value whose row before holds `prev` (`None` for the file's first row).
+    pub fn test_after(&self, v: f64, prev: Option<f64>) -> bool {
+        self.groups.iter().any(|g| g.iter().all(|c| c.test_after(v, prev)))
+    }
+
+    /// Whether it compares a row with the row before (`changed`).
+    pub fn needs_prev(&self) -> bool {
+        self.groups.iter().flatten().any(|c| matches!(c, Cond::Changed | Cond::Unchanged))
     }
 }
 
@@ -92,6 +116,8 @@ fn atom(s: &str) -> Option<Cond> {
     match s {
         "blank" | "empty" | "missing" => return Some(Cond::Blank),
         "!blank" | "not blank" | "!empty" | "not empty" => return Some(Cond::NotBlank),
+        "changed" => return Some(Cond::Changed),
+        "!changed" | "not changed" | "unchanged" => return Some(Cond::Unchanged),
         _ => {}
     }
     if let Some((a, b)) = s.split_once("..") {
@@ -179,8 +205,18 @@ pub fn select(
         let hi = (lo + BLOCK).min(q.first + q.count);
         let mut keep: Vec<bool> = vec![true; hi - lo];
         for (col, f) in &q.filters {
-            let v = read(*col, lo..hi);
-            keep.iter_mut().zip(&v).for_each(|(k, x)| *k = *k && f.test(*x));
+            if f.needs_prev() {
+                // the row before each row, in the file: the one before the block too (before the query's rows)
+                let v = read(*col, lo.saturating_sub(1)..hi);
+                let off = v.len() - (hi - lo);
+                for (i, k) in keep.iter_mut().enumerate() {
+                    let prev = (off + i).checked_sub(1).map(|j| v[j]);
+                    *k = *k && f.test_after(v[off + i], prev);
+                }
+            } else {
+                let v = read(*col, lo..hi);
+                keep.iter_mut().zip(&v).for_each(|(k, x)| *k = *k && f.test(*x));
+            }
             if !step(&mut done) {
                 return None;
             }
@@ -306,6 +342,31 @@ mod tests {
 
     fn q(count: usize) -> Query {
         Query { first: 0, count, filters: vec![], sort: vec![] }
+    }
+
+    /// `changed` (owner, Dec 16): a row only where the value differs from the row before in the file, so a slow
+    /// channel's held repeats are left out; across a block's edge and from the middle of the file it looks at the
+    /// row before the first one asked for.
+    #[test]
+    fn changed_keeps_the_rows_where_a_value_changes() {
+        let nan = f64::NAN;
+        let v = vec![1.0, 1.0, 1.0, 2.0, 2.0, nan, nan, 2.0, 3.0, 3.0];
+        let filt = |t: &str| vec![(Col::Channel(0), f(t))];
+        let read = col(v.clone());
+        assert_eq!(run(&Query { filters: filt("changed"), ..q(10) }, &read), [0, 3, 5, 7, 8]);
+        assert_eq!(run(&Query { filters: filt("not changed"), ..q(10) }, &read), [1, 2, 4, 6, 9]);
+        assert_eq!(run(&Query { filters: filt("changed and > 1.5"), ..q(10) }, &read), [3, 7, 8]);
+        // from row 2: row 1 is the one before it, so row 2 hasn't changed
+        assert_eq!(run(&Query { first: 2, count: 8, filters: filt("changed"), sort: vec![] }, &read), [1, 3, 5, 6]);
+        // a block's first row looks at the last row of the block before
+        let n = BLOCK + 10;
+        let long: Vec<f64> = (0..n).map(|i| (i / 7) as f64).collect();
+        let want: Vec<u32> = (0..n as u32).filter(|i| i % 7 == 0).collect();
+        assert_eq!(run(&Query { filters: filt("changed"), ..q(n) }, &col(long.clone())), want);
+        let edge = (BLOCK / 7 + 1) * 7;
+        assert!(edge > BLOCK && want.contains(&(edge as u32)));
+        assert_eq!(Filter::parse("unchanged").unwrap(), Filter::parse("!changed").unwrap());
+        assert!(f("changed").needs_prev() && !f("> 1").needs_prev());
     }
 
     #[test]
