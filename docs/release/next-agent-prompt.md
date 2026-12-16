@@ -8,7 +8,8 @@ fix this prompt.
 
 Rewritten Dec 16 by the Opus run that tagged rc.9. **rc.9 is out** (a pre-release:
 https://github.com/rafyarvelo/tlmbench/releases/tag/v1.0.0-rc.9). **The goal now is v1.0.0:** the owner's small findings
-from Dec 15–16 (below, and more to come in chat) go in, then rc.10 with its gates, then the owner tags v1.0.0. The owner
+from Dec 15–16 (below, and more to come in chat) go in, then the gates, then the owner tags v1.0.0 (an rc.10 first only
+if the changes are risky, as item 3 defines). The owner
 placed these findings in v1 (Dec 16: "pick up all these little findings and get them in for a 1.0.0 release"); bigger
 ideas still go to `docs/post-v1.md`. **Recommended model: Opus**; Sonnet subagents for small UI items, one at a time.
 
@@ -76,14 +77,23 @@ ideas still go to `docs/post-v1.md`. **Recommended model: Opus**; Sonnet subagen
    frame misses 17% of frames, p95 49 ms; measure with `python3 ci/perf_app.py table --file … --zoom all`) and
    **D-cli-04 / D-perf-03** (three check rows over 10 GB are about two plain reads, the bar is one). Still waiting for
    the owner: 15.18, where the recommendation is to keep the shared gutter.
-3. **rc.10** (`docs/developers/releasing.md`, steps 1 to 3) once the list above is done: CHANGELOG's Unreleased becomes
-   `## 1.0.0-rc.10`, the version moves everywhere (`just versions`), CI green with no rerun on the commit to tag, every
-   gate on its release build (reports read, not just exit codes; every run recorded in `gates.md`). The agent tags and
-   publishes it (owner, Dec 14), checks the draft as releasing.md step 7 says, and tells the owner the link. A failing
-   gate or release job stops it: find the cause, fix it on a new commit, never weaken a gate or re-tag.
-4. **v1.0.0 is the owner's tag** (it publishes to PyPI). When the owner's pass of rc.10 has no F, prepare it: the
-   CHANGELOG's `## 1.0.0`, the version, the ledger with no Partial the owner hasn't signed off, R8 (the owner syncs
-   `docs/design.md` from `follow-ups.md`) and R9, then hand it to the owner.
+3. **Straight to v1.0.0, unless the changes are risky** (owner, Dec 16: "I don't know if an rc.10 is necessary unless
+   the changes are risky, maybe just go straight to v1"). When the list above is done, decide and tell the owner which,
+   with the reason:
+   - **Risky, so rc.10 first:** a change to what a check, rule or recipe computes, or to which files they run on (the
+     per-set file patterns, First only, a time variable in expressions); to how files are read, cached or exported; to
+     the release workflow, the installers or the version tooling; or anything a gate measures. Then rc.10 as rc.9 was
+     (`docs/developers/releasing.md` steps 1 to 3; the agent tags and publishes it, owner Dec 14), the owner tries it,
+     then v1.0.0.
+   - **Not risky, so v1.0.0 directly:** the UI, its copy, the docs and the reference, and settings that only remember a
+     choice (the folder budget field).
+   Either way the commit to tag gets everything an rc does: CHANGELOG's Unreleased becomes the release's section, the
+   version moves everywhere (`just versions`), CI green with no rerun, every gate on its release build (reports read,
+   every run recorded in `gates.md`). A failing gate or release job stops it: find the cause, fix it on a new commit,
+   never weaken a gate or re-tag.
+4. **v1.0.0 is the owner's tag** (it publishes to PyPI). Prepare it: the CHANGELOG's `## 1.0.0`, the version, the ledger
+   with no Partial the owner hasn't signed off, R8 (the owner syncs `docs/design.md` from `follow-ups.md`) and R9; the
+   gates as above; then hand it to the owner with what to read in the draft (releasing.md step 7) before they publish.
 - **Still after v1 in a browser tab** (the manual's chapter 18 list): several files, events, rules and checks, saved
   layouts, a folder's recipes and sets, a phone layout.
 - **Measuring coverage:** delete `target/llvm-cov-target` first (leftover binaries count a file twice). Timing tests can
@@ -98,7 +108,7 @@ ideas still go to `docs/post-v1.md`. **Recommended model: Opus**; Sonnet subagen
 
 The "Open, in this order" list above. Also:
 
-- If the owner's rc.10 pass finds Fs: fix them and make rc.11 the same way; v1.0.0 only from a candidate the owner passed.
+- If an rc.10 was made and the owner's pass of it finds Fs: fix them and decide again as item 3 says.
 - Owner pass rows close with the owner's sign-off.
 - Still owed from rc.6 (no owner request since): One pane each on `wide/wide-58M.bin` timed on a release build; the
   soak's hour needs a USB 3 SSD (memory owner-decisions-dec6).
