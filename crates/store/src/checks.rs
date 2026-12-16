@@ -106,6 +106,16 @@ pub struct Check {
     /// `false` keeps the row in the set without running it.
     #[serde(default = "yes")]
     pub enabled: bool,
+    /// A rule marks only the first stretch where its condition holds (after `grace`), not every one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub first_only: bool,
+}
+
+impl Check {
+    /// How many of its stretches count: one for a rule marked First only, else all.
+    fn runs_kept(&self) -> usize {
+        if self.first_only && self.kind == Kind::Rule { 1 } else { usize::MAX }
+    }
 }
 
 /// A named list of checks.
@@ -424,11 +434,25 @@ fn ns_of(t_first: i64, secs: f64) -> i64 {
 }
 
 fn function_of(e: &Expr) -> Option<String> {
-    if let Expr::Call { f, .. } = e { Some(f.clone()) } else { None }
+    let Expr::Call { f, args, .. } = e else { return None };
+    let call = |e: &Expr, name: &str| match e {
+        Expr::Call { f, args, .. } if f == name && args.len() == 1 => Some(args[0].clone()),
+        _ => None,
+    };
+    let spacing = |e: &Expr| call(e, "delta").and_then(|t| call(&t, "time")).is_some();
+    let own = match (f.as_str(), args.as_slice()) {
+        ("max", [a]) if spacing(a) => Some("longest_gap"),
+        ("sum", [Expr::Bin { op: BinOp::Gt, a, .. }]) if spacing(a) => Some("gaps"),
+        ("pct", [a]) if call(a, "present").is_some() => Some("pct_present"),
+        _ => None,
+    };
+    Some(own.map_or_else(|| f.clone(), str::to_string))
 }
 
 /// Runs one check on a recording. Times in the result are nanoseconds on the recording's own clock (`t_first` is the
 /// first sample's); `recipes` are the library, for names that aren't channels.
+/// The one-number function a summary check's row names: a dropout function by its own name, though it runs as the
+/// calls it stands for (`longest_gap(x)` is `max(delta(time(x)))`).
 pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> Outcome {
     let mark = k.kind == Kind::Rule;
     let mut out = Outcome {
@@ -587,7 +611,8 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
         return bail(out, Verdict::Na, if when.is_some() { "its When never held" } else { "no samples" });
     }
     out.scope_secs.get_or_insert(in_scope as f64 * dt);
-    let kept: Vec<(f64, f64)> = runs.into_iter().filter(|(a, b)| b - a + dt + 1e-6 >= k.grace).collect();
+    let kept: Vec<(f64, f64)> =
+        runs.into_iter().filter(|(a, b)| b - a + dt + 1e-6 >= k.grace).take(k.runs_kept()).collect();
     if kept.is_empty() {
         return out;
     }
@@ -905,8 +930,14 @@ impl LiveCheck {
             return na(out, if plan.when.is_some() { "its When never held" } else { "no samples" });
         }
         out.scope_secs.get_or_insert(self.in_scope as f64 * dt);
-        let kept: Vec<LiveRun> =
-            self.runs.iter().chain(&self.cur).filter(|r| r.b - r.a + dt + 1e-6 >= k.grace).copied().collect();
+        let kept: Vec<LiveRun> = self
+            .runs
+            .iter()
+            .chain(&self.cur)
+            .filter(|r| r.b - r.a + dt + 1e-6 >= k.grace)
+            .take(k.runs_kept())
+            .copied()
+            .collect();
         if kept.is_empty() {
             return out;
         }

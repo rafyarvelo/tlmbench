@@ -107,6 +107,14 @@ const EXACT: &[&str] = &[
     "since(x > mean(x))",
     "max(x - min(x))",
     "cumsum(x) / count(x)",
+    "time(x)",
+    "present(x)",
+    "longest_gap(x)",
+    "gaps(x, 0.015)",
+    "pct_present(x)",
+    "first_time(x > 2)",
+    "last_time(x > 2)",
+    "last_time(present(x)) - first_time(x < 0)",
 ];
 const FILTERED: &[&str] = &[
     "lowpass(x, 5)",
@@ -134,7 +142,17 @@ fn chunk_size_does_not_matter() {
 #[test]
 fn irregular_times_chunk_the_same() {
     let r = rec(1500);
-    for src in ["rate(t)", "integral(t)", "sma(t, 0.1s)", "ema(t, 0.2s)", "duration(t > 0)", "since(t > 2)"] {
+    for src in [
+        "rate(t)",
+        "integral(t)",
+        "sma(t, 0.1s)",
+        "ema(t, 0.2s)",
+        "duration(t > 0)",
+        "since(t > 2)",
+        "time(t)",
+        "longest_gap(t)",
+        "gaps(t, 0.012)",
+    ] {
         let e = parse(src).unwrap();
         let whole = eval_chunked(&e, &r, usize::MAX).unwrap();
         for chunk in [1, 13, 500] {

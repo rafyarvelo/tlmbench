@@ -219,3 +219,46 @@ fn every_function_in_the_table_is_tested_here() {
         assert!(src.contains(&format!("{name}(")), "{name} has no test");
     }
 }
+
+/// Dropouts (owner, Dec 15): a sample's time in any format, whether it has a value, and the gaps between samples
+/// that have one; a channel named `time` is still a channel.
+#[test]
+fn dropout_functions() {
+    // 10 Hz with a missing stretch of 3 samples (0.4 s from the sample before it to the one after) and one more
+    let m = M::default().with("x", &[1.0, 2.0, NAN, NAN, NAN, 3.0, 4.0, NAN, 5.0, 6.0], 10.0);
+    is("time(x)", &m, &[0.0, 0.1, NAN, NAN, NAN, 0.5, 0.6, NAN, 0.8, 0.9]);
+    is("present(x)", &m, &[1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0]);
+    assert!(same(num("longest_gap(x)", &m), 0.4));
+    assert_eq!(num("gaps(x, 0.15)", &m), 2.0);
+    assert_eq!(num("gaps(x, 0.3)", &m), 1.0);
+    assert!(same(num("pct_present(x)", &m), 60.0));
+    assert!(same(num("longest_gap(x)", &m), num("max(delta(time(x)))", &m)));
+    // timestamps with a hole and no missing values: the hole is the gap
+    let mut s = M::default();
+    s.ch.insert(
+        "y".into(),
+        Series::new(vec![1.0; 5], tlmbench_expr::Grid::Stamps(vec![0.0, 0.01, 0.02, 0.5, 0.51].into())),
+    );
+    assert!(same(num("longest_gap(y)", &s), 0.48));
+    assert_eq!(num("gaps(y, 0.05)", &s), 1.0);
+    assert!(same(num("pct_present(y)", &s), 100.0));
+    // `time` without parentheses is a channel
+    let t = M::default().with("time", &[0.0, 0.1, 0.3], 10.0);
+    assert!(same(num("max(delta(time))", &t), 0.2));
+    assert!(err("gaps(x)", &m).contains("takes 2 arguments"), "{}", err("gaps(x)", &m));
+}
+
+/// The ends of a condition, or of a channel (owner, Dec 16): when it first and last held, in seconds from the start;
+/// a gap when it never did.
+#[test]
+fn first_time_and_last_time() {
+    let m = M::default().with("x", &[0.0, NAN, 3.0, 0.0, 5.0, 1.0, NAN, 0.0], 10.0);
+    assert!(same(num("first_time(x > 2)", &m), 0.2));
+    assert!(same(num("last_time(x > 2)", &m), 0.4));
+    assert!(same(num("first_time(x)", &m), 0.2), "0 is false");
+    assert!(same(num("last_time(x)", &m), 0.5));
+    assert!(same(num("first_time(present(x))", &m), 0.0), "a channel's own ends: where it has a value");
+    assert!(same(num("last_time(present(x))", &m), 0.7));
+    assert!(num("first_time(x > 9)", &m).is_nan());
+    assert!(same(num("last_time(x > 2) - first_time(x > 2)", &m), 0.2));
+}

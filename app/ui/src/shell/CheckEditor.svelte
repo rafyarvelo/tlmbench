@@ -180,7 +180,7 @@
   $effect(() => {
     if (!ed) return;
     const rows = $state.snapshot(ed.set.check);
-    const sig = rows.map((k) => JSON.stringify([k.expect, k.when, k.grace, k.settle, k.missing, k.severity, k.kind, k.enabled]));
+    const sig = rows.map((k) => JSON.stringify([k.expect, k.when, k.grace, k.settle, k.missing, k.severity, k.kind, k.enabled, k.first_only]));
     clearTimeout(timer);
     timer = setTimeout(async () => {
       for (let i = 0; i < rows.length; i++) {
@@ -366,6 +366,7 @@
             <label class="lvg" data-tip={FIELD_HELP.grace}>Grace <input class="sel num" data-kf="grace" type="number" min="0" step="any" bind:value={row.grace} /> s</label>
             {#if row.when !== undefined}<label class="lvg" data-tip={FIELD_HELP.settle}>Settle <input class="sel num" data-kf="settle" type="number" min="0" step="any" bind:value={row.settle} /> s</label>{/if}
             {#if row.kind === 'check'}<label class="lvg" data-tip={FIELD_HELP.missing}><input type="checkbox" data-kf="missing" checked={row.missing === 'fail'} onchange={(e) => (row.missing = e.currentTarget.checked ? 'fail' : undefined)} /> Missing values fail</label>{/if}
+            {#if row.kind === 'rule'}<label class="lvg" data-tip={FIELD_HELP.first}><input type="checkbox" data-kf="first" checked={!!row.first_only} onchange={(e) => (row.first_only = e.currentTarget.checked || undefined)} /> First only</label>{/if}
             {#if row.kind === 'check' && limitOfCheck(row.expect, row.severity, row.when)}<button class="linkbtn" data-ksetlim data-tip={limTip(i)} onclick={() => setAsLimit(i)}>Set as limit</button>{/if}
             <span class="kp muted" data-kp>{said(i) ? `Limit set. ${said(i)}` : (prev[i] ?? 'Checking on the open file…')}</span>
           </div>

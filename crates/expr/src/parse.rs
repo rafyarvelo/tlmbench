@@ -80,7 +80,7 @@ impl Parser {
                 if !crate::functions::exists(&f) {
                     return Err(ExprError::new(format!("There's no function called {f}"), t.at));
                 }
-                Ok(Expr::Call { f, args, at: t.at })
+                Ok(expand(f, args, t.at))
             }
             Tok::Op("(") => {
                 let e = self.expr(0)?;
@@ -118,5 +118,28 @@ pub fn parse(src: &str) -> Result<Expr, ExprError> {
         Tok::End => Ok(e),
         Tok::Op(o) => Err(ExprError::new(format!("Unexpected \"{o}\""), p.peek().at)),
         _ => Err(ExprError::new("Unexpected name or number", p.peek().at)),
+    }
+}
+
+/// The dropout functions, written with the ones they stand for, so they run as those do (in pieces, live, in one pass
+/// with other rows): `longest_gap(x)` is `max(delta(time(x)))`, `gaps(x, secs)` is `sum(delta(time(x)) > secs)`,
+/// `pct_present(x)` is `pct(present(x))`. `delta` skips missing samples, so a gap is the time between two samples
+/// that have a value.
+fn expand(f: String, mut args: Vec<Expr>, at: usize) -> Expr {
+    // a wrong count stays as written, for the evaluator's "takes n arguments"
+    if crate::functions::arity(&f).is_some_and(|(lo, hi)| args.len() < lo || args.len() > hi) {
+        return Expr::Call { f, args, at };
+    }
+    let call = |f: &str, args: Vec<Expr>| Expr::Call { f: f.into(), args, at };
+    let spacing = |x: Expr| call("delta", vec![call("time", vec![x])]);
+    match f.as_str() {
+        "longest_gap" => call("max", vec![spacing(args.remove(0))]),
+        "gaps" => {
+            let secs = args.pop().expect("two arguments");
+            let gt = Expr::Bin { op: BinOp::Gt, a: Box::new(spacing(args.remove(0))), b: Box::new(secs) };
+            call("sum", vec![gt])
+        }
+        "pct_present" => call("pct", vec![call("present", vec![args.remove(0)])]),
+        _ => Expr::Call { f, args, at },
     }
 }

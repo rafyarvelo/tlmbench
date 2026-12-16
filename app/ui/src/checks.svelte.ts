@@ -22,6 +22,8 @@ export interface Check {
   /** "fail": a missing value counts as breaking the check (else missing values are no data; D-check-02). */
   missing?: 'fail';
   enabled: boolean;
+  /** A rule marks only the first stretch where its condition holds. */
+  first_only?: boolean;
 }
 
 export interface CheckSet {
@@ -96,6 +98,7 @@ export const FIELD_HELP = {
   missing: 'On: a missing value breaks the check. Off: missing values are no data.',
   sev: 'Fail or Warn: how a broken check counts in the summary.',
 } as const;
+  first: 'Mark only the first time it holds, not every time.',
 export const ICONCH: Record<Verdict, string> = { fail: '✗', warn: '!', err: '?', cant: '–', pass: '✓', na: '·', mark: '⚑', off: '○' };
 
 export const checks = $state({

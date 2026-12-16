@@ -269,6 +269,9 @@ enum Metric {
     Pct,
     Duration,
     Occurrences,
+    /// When the argument first and last held (was neither 0 nor missing), in seconds from the recording's start.
+    FirstTime,
+    LastTime,
 }
 
 fn metric_kind(f: &str, nargs: usize) -> Option<Metric> {
@@ -284,6 +287,8 @@ fn metric_kind(f: &str, nargs: usize) -> Option<Metric> {
         "pct" => Metric::Pct,
         "duration" => Metric::Duration,
         "occurrences" => Metric::Occurrences,
+        "first_time" => Metric::FirstTime,
+        "last_time" => Metric::LastTime,
         _ => return None,
     })
 }
@@ -325,6 +330,8 @@ fn is_elementwise(f: &str) -> bool {
             | "interp"
             | "past_warn"
             | "past_alarm"
+            | "time"
+            | "present"
     ) || (matches!(f, "min" | "max"))
 }
 
@@ -869,6 +876,11 @@ fn accumulate(kind: Metric, st: &mut St, arg: &Val, commit: usize) {
                 }
                 st.flag = x != 0.0;
             }
+            Metric::FirstTime | Metric::LastTime => {
+                if x != 0.0 && (kind == Metric::LastTime || !st.flag) {
+                    (st.a, st.flag) = (s.time(i), true);
+                }
+            }
         }
     }
 }
@@ -895,6 +907,14 @@ fn finish(kind: Metric, st: &St) -> f64 {
         Metric::Pct => 100.0 * st.a / n,
         // the last sample's interval is taken to be the one before it
         Metric::Duration => st.a + if st.flag { st.d } else { 0.0 },
+        // a gap when it never held
+        Metric::FirstTime | Metric::LastTime => {
+            if st.flag {
+                st.a
+            } else {
+                f64::NAN
+            }
+        }
     }
 }
 
@@ -958,6 +978,18 @@ fn call(f: &str, args: &[Expr], at: usize, cx: &mut Ctx) -> R<Val> {
             [n] => n.clone(),
             _ => ew(&|x| x.iter().copied().fold(f64::NEG_INFINITY, f64::max))?,
         },
+        // a sample's time in seconds from the recording's first, where x has a value; any format, fixed rate or stamped
+        "time" => {
+            let s = ser(0)?;
+            Val::Ser(Series::new(
+                (0..s.len()).map(|i| if s.v[i].is_nan() { f64::NAN } else { s.time(i) }).collect(),
+                s.grid.clone(),
+            ))
+        }
+        "present" => {
+            let s = ser(0)?;
+            Val::Ser(Series::new(s.v.iter().map(|x| if x.is_nan() { 0.0 } else { 1.0 }).collect(), s.grid.clone()))
+        }
         "delta" | "diff" => sample_op(cx, id, ser(0)?, false, |st, v, t| {
             let (p, _) = lag(st, v, t, 1);
             v.iter().zip(p).map(|(x, p)| x - p).collect()

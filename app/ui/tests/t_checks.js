@@ -225,6 +225,7 @@ run(
     await p.fill(`${nrow} [data-kf="group"]`, 'Power');
     check('a check offers Missing values fail, off at first (missing values are no data; D-check-02)', !(await p.isChecked(`${nrow} [data-kf="missing"]`)));
     await p.check(`${nrow} [data-kf="missing"]`);
+    check('a check has no First only (rules only)', !(await p.$(`${nrow} [data-kf="first"]`)));
     await p.fill('#recDlg [data-sdetail]', '2x,10s,2min');
     await p.click('#recDlg [data-ssave]');
     check('Save keeps the set in the core', await until(() => window.__tlmFake.checkSetSaves.length === 1), await fake(() => window.__tlmFake.checkSetSaves.length));
@@ -258,6 +259,15 @@ run(
     check('prefilled from the channel', await p.evaluate(() => /battery_v/.test(document.querySelector('#recDlg .ckrow.focus [data-kf="name"]').value)));
     await p.click('#recDlg [data-x]');
     check('nothing was saved by the cancelled edits', (await fake(() => window.__tlmFake.checkSetSaves.length)) === 1);
+    // First only (owner, Dec 15): a rule can mark only the first stretch where it holds
+    await p.click('#explorer .row.chan[data-ch="1"] .nm', { button: 'right' });
+    await p.evaluate(() => [...document.querySelectorAll('.chanmenu .mi')].find((x) => x.textContent === 'Mark when…').click());
+    await until(() => !!document.querySelector('#recDlg .ckrow.focus [data-kf="first"]'));
+    check('a rule offers First only, off at first', !(await p.isChecked('#recDlg .ckrow.focus [data-kf="first"]')));
+    await p.check('#recDlg .ckrow.focus [data-kf="first"]');
+    await p.click('#recDlg [data-ssave]');
+    check('First only is saved with the rule', await until(() => window.__tlmFake.checkSetSaves.length === 2 && window.__tlmFake.checkSetSaves[1].set.check.some((k) => k.kind === 'rule' && k.first_only === true)), await fake(() => window.__tlmFake.checkSetSaves[1]?.set.check));
+    await until(() => !document.querySelector('#recDlg'));
 
     // a Checks pane with no channels shows every check, and says so rather than "Empty pane." (owner, rc.4 plan 7.1's note)
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [0] }]));
