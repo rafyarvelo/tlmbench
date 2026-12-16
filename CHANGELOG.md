@@ -28,6 +28,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 **Changed**
 
 - A layout's tab leads with the layout's name: the file's name after it is smaller and gives up its room first.
+- A wide table scrolls more smoothly in the Mac app: with 773 channels, scrolling 60 rows a frame misses about 1% of
+  frames (was 7%), each row laid out on its own.
 
 ## 1.0.0-rc.9
 

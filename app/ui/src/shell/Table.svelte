@@ -1519,6 +1519,8 @@
   .trw {
     display: flex;
     height: 26px;
+    /* a row's layout stays its own: refilling one doesn't lay out the others (S4.2-17) */
+    contain: layout style;
     font: 12px var(--font-data);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
