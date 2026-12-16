@@ -115,7 +115,11 @@ Phase 1 (at most 1% missed, none over 3 periods) and also against the display's 
 Gate 3. `just gate3 app` now also reports the display latency: the sender writes when its schedule starts
 (`tlmbench-gen --start-stamp`), a record is due `n / rate` after it, and the page times the newest sample on screen from
 its due time to the end of the frame's draw (the pixel follows at the next vsync: one refresh period more, which the
-check adds). It is gated at 50 ms for the 95th percentile and reports how often the drawn data moved on. It also reports
+check adds). It is gated at 50 ms for the 95th percentile and reports how often the drawn data moved on, the latency
+by minute of the run (`latency_by_minute`), and the page's clock against the system's at the start and end
+(`clock_gap_ms`). With a start stamp the sender keeps its schedule on the system clock, the one the stamp and the page
+use: on its own clock (Instant, the raw clock on macOS) it drifted 1.2 ms a minute from the system clock on Dec 15, which
+a 15 min run read as 18 ms more latency (see rc.9). It also reports
 each run of the live tab's check sets (every 2 s): `check_pass_ms`, and the slowest runs by when they began, to tell a
 long frame caused by checks from one caused elsewhere. The app runs on your own settings and cache, so a set of yours
 that runs on any file runs there too; the soak writes about 2 GB a minute (the raw recording and its decoded copy), so
@@ -164,6 +168,45 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `tools/testdata/make.py`), `just gen-gate` and `just gate`; `just gen-gate2` and `just gate2`; `just gate3 core` and
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
+
+### 1.0.0-rc.9 (Dec 15, 2026, `af13586`)
+
+MacBook Air M1, 8 GB, 59 Hz; under `caffeinate -d -i -u`, the app on the owner's settings and cache. Every gate ran first
+on the release build of `d78313f` (overnight, Dec 15); gates 1, 2 and 3 app ran again on the release build of `af13586`,
+which adds a reopening fix, gate 2's handling of a saved layout, gate 3's reports and the sender's clock. Gates 3 core, 4
+and 5 test the CLI, the formats and exports, unchanged since `d78313f`.
+
+| Gate | Result |
+| --- | --- |
+| `just testdata big` | written |
+| `just gate` | pass on the settled file (`af13586`, runs 2 and 3): 1 and 0 of 1,800 frames missed, longest 2.1 and 1.4 periods; zoomed reduce p95 0.73 and 0.75 ms; round trip p50 4 ms. The run straight after the gate file was written failed by one 54 ms frame, 3.2 periods, as on rc.1 and rc.3. On `d78313f`: pass, 1 missed, longest 1.8 periods |
+| `just gate2` | pass (`af13586`): reopen first paint 102 ms (coarse), exact 0.48 s; the 20-trace sweep 0 of 1,801 frames missed, longest 1.2 periods, 59 Hz, zoomed reduce p95 0.92 ms. First-ever open: axes and progress 111 ms, build 6.4 s (1,560 MB/s). On `d78313f` it passed but swept at 20 Hz: the owner's settings held a layout saved for `gate2-10G.tlm`, three table panes (found by setting the settings' keys aside in halves). Gate 2 now sets a layout saved for its own file aside (`833f49c`); its pass rule (first paint) is unchanged |
+| `just gate3 core` | pass (`d78313f`): 4 × 1 MHz (60M records) and 32 × 125 kHz (7.5M) over TCP, every record identical, none missing, ring at most 0.54%; UDP and CSV tails reported, both kept up |
+| `just gate3 app` | **pass, display latency included** (`af13586`): 4 × 1 MHz 1 of 3,530 frames missed, latency p50 38 ms, p95 42 ms; 32 × 125 kHz 0 of 3,534 missed, p50 38 ms, p95 42 ms; round trip p95 13 and 7 ms. On `d78313f` also a pass: p95 43 ms for both |
+| `just gate4` | pass (`d78313f`): the format and convert matrix with no failures; the 10 GB packet file's first open and build 81.3 s, cached reopen whole view 0.17 s |
+| `just gate4 app` | pass (`d78313f`): every file of the matrix reads the same in the app |
+| `just gate5` | pass (`d78313f`): the 2 h flight's Full export, 120.8 MB; first chart view 327 ms |
+| Soak | **pass, 15 min** (not the hour: no drive for its 120 GB, as for rc.8), on the app of `af13586`'s release build with its sender: `ci/gate3.py --app --shape 32 --seconds 900`, internal disk, 37 GB free. 112.5M records sent, recorded and verified, none dropped or missing, the ring under half full; 7 of 53,925 frames missed; latency p50 38 ms, p95 42 ms, and flat by minute (p95 24 to 26 ms before the frame allowance, from the first minute to the last) |
+
+The soak took seven runs to get there; each is kept here as it went:
+
+1. `d78313f`, 06:09: invalid. The disk filled (31 GB free at the start; the soak writes about 2 GB a minute).
+2. `d78313f`, 06:25, after space was freed: invalid. 69 frames missed in stalls around 06:00 that later runs didn't have.
+3. `d78313f`, 08:50: fail on latency only, p95 52.6 ms. Free space fell to 1.9 GB during the run, and late frames
+   were slow.
+4. `6d18836`, 13:53, 37 GB free: fail on latency only, p95 61.9 ms. Spotlight was indexing at over one core
+   afterwards.
+5. 14:22, Spotlight idle throughout: invalid (the sender fell behind), p95 74.2 ms.
+6. Two A/B runs of 60 s followed, one per build. They put rc.8's published build at p95 65 ms and this build at 41 ms,
+   so the build had not regressed. Five minutes of this build gave 40.6 ms.
+7. 16:07, with latency by minute: fail, p95 57.9 ms. The median climbed steadily from 21 ms in the first minute to
+   42 ms in the fifteenth, while the page's clock stayed within 1 ms of the system's. The system clock was measured
+   against the raw clock: it gained 1.20 ms a minute, the climb. The sender scheduled records on the raw clock and
+   the gate dated them from the system clock. With the sender on the system clock (`af13586`), the run at 16:36
+   passed (above).
+
+Rc.8's soak passed on Dec 13 at p95 39 ms, likely on a day the system clock was trimmed less. Earlier latency
+readings of gate 3 over 30 to 60 s runs carry under 1.2 ms of this.
 
 ### 1.0.0-rc.8 (Dec 13, 2026, `c2c85f8`; tagged on `7e5703c`, which changes only CI's link checker, a test and docs)
 
