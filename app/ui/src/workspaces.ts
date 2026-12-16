@@ -5,32 +5,42 @@
 import type { AxisKey, AxisSettings, CheckTile, Pane, PaneMode, StatOver, TileStat, WidgetCfg } from './stack.svelte';
 
 export interface WsPane {
+  /** The pane's channels by name, in order; a `·n` suffix names file n of a shared view of several files (`speed·2`). */
   channels: string[];
   /** The pane's own name, where it has one. */
   name?: string;
+  /** Right of the pane before, in the same row (a new column). */
   beside?: boolean;
+  /** Below the pane before, in the same column. */
   under?: boolean;
-  /** The pane's view; left out for a chart. */
+  /** The pane's view (`cv` is chart and values); left out for a chart. */
   view?: PaneMode;
+  /** The value axes' settings: `u0` for the first unit (left), `u1` for the second (right). */
   axis?: Partial<Record<AxisKey, AxisSettings>>;
-  /** Table column widths: 'n' and 't' for sample and time, 'c:<channel name>' for a channel. */
+  /** Table column widths in px: `n` and `t` for the sample and time columns, `c:<channel name>` for a channel's. */
   widths?: Record<string, number>;
+  /** The table's height in px under a chart (`both`), where dragged. */
   tableH?: number;
   /** The pane's height in px, where dragged (a chart's plot, or a Values, Stats, Checks, Gauges or XY pane). */
   h?: number;
   /** Its column's share of a row's width, where dragged (1 each by default). */
   grow?: number;
-  /** Table sort and filters, with columns named as `widths` does. */
+  /** Table sort keys in order, with columns named as `widths` does (the sample column can't sort). */
   sort?: { col: string; desc: boolean }[];
+  /** Table filters by column, named as `widths` does: the text typed (`> 1.5`, `1..2`, `blank`, joined with `and` / `or`). */
   filters?: Record<string, string>;
+  /** Where the table's filter looks: `scope` `"file"` for every row (else the rows in view); `apply` leaves the rows it
+   *  filters out of this file's charts, statistics and values. */
   tfilt?: { scope?: 'file'; apply?: boolean };
   /** Channels (by name) whose columns the table leaves out. */
   hide?: string[];
   /** Gauges: widget choices by channel name. */
   widgets?: Record<string, WidgetCfg>;
-  /** XY: the X channel by name, equal scale and local zoom. */
+  /** XY: the X channel by name (the pane's first channel when left out). */
   x?: string;
+  /** XY: the axes keep equal scale (on for a longitude/latitude pair). */
   xyEqual?: boolean;
+  /** XY: the local zoom as `[x0, x1, y0, y1]`. */
   xyView?: [number, number, number, number];
   /** A Stats pane's span (D-ui-89). */
   over?: StatOver;
@@ -43,16 +53,24 @@ export interface WsPane {
 /** How a shared view's file lines up with the primary: the method and what it found (the knots are the map itself, so the
  * file opens exactly as it was left; the method says how to make it again). */
 export interface SavedAlign {
+  /** How it was lined up, as the Alignment section names it. */
   method: string;
+  /** The offset found, in seconds. */
   seconds: number;
+  /** The channel it was lined up on, where the method uses one. */
   channel?: string;
+  /** Locked in the Alignment section: nothing realigns it. */
   locked: boolean;
+  /** The map: `[file time, shared time]` pairs in nanoseconds, as text. */
   knots: [string, string][];
+  /** Sync points as seconds from each file's first sample. */
   pairs: [number, number][];
 }
 
 export interface Workspace {
+  /** The format's version. */
   schema: 1;
+  /** The layout's name, as the Layouts menu shows it. */
   name: string;
   /** Who shared it (shared views only). */
   by?: string;
@@ -60,11 +78,12 @@ export interface Workspace {
   files?: { path: string; slot: number; align?: SavedAlign }[];
   /** A shared view's time range: seconds from the primary file's first sample. */
   view?: [number, number];
-  panes: WsPane[];
   /** A shared layout's recipes: the ones its panes plot, so a person who lacks them can add them (D-cfg-07). */
   recipes?: { name: string; expr: string; unit?: string | null; category?: string | null; decimals?: number | null }[];
-  /** The Events panel's filters in its tab (S5.2-16): hidden categories and whether charts follow the chips. */
+  /** The Events panel's filters in its tab: hidden categories and whether charts follow the chips. */
   events?: { hidden: string[]; follow: boolean };
+  /** The panes, top to bottom; `beside` and `under` place a pane next to or below the one before. */
+  panes: WsPane[];
 }
 
 /** The channel names a layout's panes use, without a file's `·n` slot suffix. */

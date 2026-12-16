@@ -16,7 +16,9 @@ export type StatOver = 'file' | 'view' | 'ab';
 /** What a Values or Gauges tile shows (D-ui-90): the live value, or one statistic. */
 export type StatShow = 'value' | 'min' | 'max' | 'mean' | 'std' | 'count' | 'missing' | 'atA' | 'atB' | 'delta';
 export interface TileStat {
+  /** What the tile shows. */
   show: StatShow;
+  /** What a statistic is taken over (in view when left out). */
   over?: StatOver;
 }
 /** One channel's statistics as shown (formatted), with where its min and max are (raw times, and as read). */
@@ -42,10 +44,15 @@ export const OVER_WORDS: [StatOver, string][] = [['file', 'Whole file'], ['view'
 export interface AxisSettings {
   /** Fit ignoring outliers (the 0.1st–99.9th percentile; spikes are clipped and marked), fit including zero, or fixed. */
   range?: 'robust' | 'zero' | 'fixed';
+  /** The fixed range's low end (with `range` `"fixed"`). */
   min?: number;
+  /** The fixed range's high end. */
   max?: number;
+  /** Decimals on the axis's labels (automatic when left out). */
   dec?: number;
+  /** The axis's title (the unit when left out). */
   label?: string;
+  /** A logarithmic scale. */
   log?: boolean;
 }
 
@@ -99,8 +106,11 @@ export interface Pane {
 /** A tile bound to one check. `snap` is its result as an HTML export took it (owner, Dec 12: a snapshot, no checks run
  *  in the page); the app reads the live result. */
 export interface CheckTile {
+  /** The check's set, by name. */
   set: string;
+  /** The check, by name. */
   check: string;
+  /** The result as an HTML export took it; the app ignores it and shows the live result. */
   snap?: { verdict: string; key: string; count: number; secs: number; first: [string, string] | null };
 }
 
@@ -108,8 +118,11 @@ export interface CheckTile {
 export interface WidgetCfg {
   /** A built-in type (`arc`, `ring`, ...) or the id of a widget of your own. */
   type?: string;
+  /** The scale's low end; with `max`, else the recording's range widened to its limits. */
   min?: number;
+  /** The scale's high end. */
   max?: number;
+  /** The tile's size. */
   size?: 'S' | 'M' | 'L' | '2x2';
   /** Min and max in view marks (on unless false). */
   hold?: boolean;
@@ -117,8 +130,9 @@ export interface WidgetCfg {
   tol?: number;
   /** XY dot: the trail's length in seconds. */
   trail?: number;
-  /** A code widget's inputs: its roles bound to channels by name, and its parameters' values. */
+  /** A code widget's inputs: its roles bound to channels by name. */
   inputs?: Record<string, string>;
+  /** A code widget's parameters' values, by parameter name. */
   params?: Record<string, string>;
 }
 

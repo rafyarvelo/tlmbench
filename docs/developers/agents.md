@@ -103,6 +103,19 @@ with: <e.g. "time from the column `t` in ms; `volts` named battery_v in V; skip 
 `tlmbench validate <folder> --sample <the CSV>` and `tlmbench info <the CSV>`.
 ```
 
+### A layout for a folder's recordings
+
+```text
+I use TelemetryBench (https://github.com/rafyarvelo/tlmbench). Read the layouts section (`views/<name>.tlmview.json`)
+of https://github.com/rafyarvelo/tlmbench/blob/main/docs/reference/config.md and the examples in
+https://github.com/rafyarvelo/tlmbench/tree/main/examples/recordings/.tlmbench/views. Run `tlmbench info <recording>`
+for the channel names. Write <folder>/.tlmbench/views/<name>.tlmview.json, a layout named "<name>" with: <e.g. "the
+four motor speeds in a 2 × 2 grid of charts, then battery_v and current_a in one chart with a table below, then a
+Gauges pane of the cell voltages">. Name channels exactly as `info` prints them, and leave out what should stay at
+its default. Check it with `tlmbench validate <folder> --sample <recording>`: it notes any channel the recording
+lacks. Write nothing outside <folder>/.tlmbench/.
+```
+
 ### Decode a binary format (descriptor)
 
 ```text

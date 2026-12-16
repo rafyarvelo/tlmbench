@@ -254,6 +254,118 @@ class Page:
         return out
 
 
+# ---- reading TypeScript (layouts are read by the UI, not the core) -------------------------------------------------
+
+UI = "app/ui/src"
+TS_FILES = [f"{UI}/workspaces.ts", f"{UI}/stack.svelte.ts"]
+TS_SCALARS = {"string": "text", "number": "number", "boolean": "`true` or `false`"}
+
+
+def ts_split(body: str, sep: str) -> list[str]:
+    """`body` split at `sep` outside brackets and strings."""
+    out, cur, depth, q = [], "", 0, None
+    for c in body:
+        if q:
+            q = None if c == q else q
+        elif c in "'\"`":
+            q = c
+        elif c in "<[({":
+            depth += 1
+        elif c in ">])}":
+            depth -= 1
+        if c == sep and depth == 0 and not q:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += c
+    return [*out, cur] if cur.strip() else out
+
+
+def ts_members(body: str) -> list[tuple[str, bool, str, str]]:
+    """An interface's or object type's members: (key, optional, type, doc)."""
+    out, doc, i = [], "", 0
+    body = re.sub(r"//[^\n]*", "", body)
+    while i < len(body):
+        if body.startswith("/**", i):
+            end = body.index("*/", i)
+            doc = " ".join(ln.strip().lstrip("*").strip() for ln in body[i + 3 : end].splitlines()).strip()
+            i = end + 2
+            continue
+        m = re.compile(r"\s*(\w+)(\??)\s*:\s*").match(body, i)
+        if not m:
+            i += 1
+            continue
+        rest = ts_split(body[m.end() :], ";")
+        t = rest[0] if rest else body[m.end() :]
+        out.append((m.group(1), m.group(2) == "?", t.strip(), doc))
+        doc, i = "", m.end() + len(t) + 1
+    return out
+
+
+class Ts:
+    """The layout format's interfaces and type aliases, read from the UI's source."""
+
+    def __init__(self) -> None:
+        self.ifaces: dict[str, str] = {}
+        self.aliases: dict[str, str] = {}
+        for path in TS_FILES:
+            src = (ROOT / path).read_text(encoding="utf-8")
+            for m in re.finditer(r"^export interface (\w+) \{", src, re.M):
+                depth, j = 0, m.end() - 1
+                while True:
+                    depth += {"{": 1, "}": -1}.get(src[j], 0)
+                    if depth == 0:
+                        break
+                    j += 1
+                self.ifaces[m.group(1)] = src[m.end() : j]
+            for m in re.finditer(r"^export type (\w+) = ([^;]+);", src, re.M):
+                self.aliases[m.group(1)] = m.group(2).strip()
+        self.anchors: dict[str, tuple[str, str]] = {}
+        self.missing: list[str] = []
+
+    def ty(self, t: str) -> str:
+        t = t.strip()
+        if t in TS_SCALARS:
+            return TS_SCALARS[t]
+        if re.fullmatch(r"\d+", t):
+            return f"`{t}`"
+        raw = ts_split(t, "|")
+        alts = [a for a in raw if a.strip() not in ("null", "undefined")]
+        if len(alts) == 1 and len(raw) > 1:
+            return self.ty(alts[0])
+        if len(alts) > 1:
+            vals = [self.ty(a) for a in alts]
+            return ", ".join(vals[:-1]) + " or " + vals[-1]
+        if re.fullmatch(r"'[^']*'", t):
+            return f'`"{t[1:-1]}"`'
+        if t.endswith("[]"):
+            return f"list of {self.ty(t[:-2])}"
+        m = re.fullmatch(r"(?:Partial<)?Record<(\w+),\s*(.+?)>>?", t)
+        if m:
+            by = "name" if m.group(1) == "string" else self.ty(m.group(1))
+            return f"object of {self.ty(m.group(2))} by {by}"
+        if t.startswith("[") and t.endswith("]"):
+            return "[" + ", ".join(self.ty(x) for x in ts_split(t[1:-1], ",")) + "]"
+        if t.startswith("{"):
+            parts = []
+            for k, opt, st, doc in ts_members(t[1:-1]):
+                parts.append(f"`{k}` ({self.ty(st)}{', optional' if opt else ''})")
+            return "object: " + ", ".join(parts)
+        if t in self.anchors:
+            return f"[{self.anchors[t][0]}](#{self.anchors[t][1]})"
+        if t in self.aliases:
+            return self.ty(self.aliases[t])
+        raise SystemExit(f"reference: the layout type {t} has no table on the config page")
+
+    def table(self, name: str) -> list[str]:
+        rows = []
+        for k, opt, t, doc in ts_members(self.ifaces[name]):
+            if not doc:
+                self.missing.append(f"{UI}: {name}.{k}")
+            rows.append((f"`{k}`", self.ty(t), "—" if opt else "required", plain(doc)))
+        return Page.table(None, rows)  # type: ignore[arg-type]
+
+
 def plain(doc: str) -> str:
     """A doc comment without the project's own notes: `(owner, Dec 3)`, `(design: …)`, `(D-check-02)`."""
     return re.sub(r"\s*\((?:owner|design|D-[a-z]+-\d+|security review)[^()]*\)", "", doc)
@@ -411,10 +523,42 @@ def config() -> tuple[str, list[str]]:
         "",
         *top("TimeMapFile", f"{store}/config.rs"),
         "",
+        *layouts(p),
+        "",
         "## Also in `.tlmbench/`",
         "",
-        "- `views/<name>.tlmview.json`: a shared layout, as the app saves it (make it in the app and Share it).",
         "- `icons/<name>.svg`: icons that categories and widgets name; an SVG that uses `currentColor`.",
         "- `plugins/<name>.wasm`: sandboxed plugins (never native ones); see [Plugins](../developers/plugins.md).",
     ]
     return "\n".join(L) + "\n", p.missing
+
+
+def layouts(p: Page) -> list[str]:
+    """The `views/*.tlmview.json` section, from the UI's own types (`app/ui/src/workspaces.ts`), so it can't drift."""
+    ts = Ts()
+    heads = [("Workspace", None), ("WsPane", "`panes`"), ("AxisSettings", "`axis`"), ("WidgetCfg", "`widgets`"),
+             ("TileStat", "`tileStat`"), ("CheckTile", "`checkTiles`"), ("SavedAlign", "`files[].align`")]
+    for name, head in heads[1:]:
+        slug = re.sub(r"[^a-z0-9 _-]", "", head.lower()).replace(" ", "-")
+        n = sum(1 for _, a in p.anchors.values() if re.fullmatch(rf"{re.escape(slug)}(-\d+)?", a))
+        ts.anchors[name] = (head, slug if n == 0 else f"{slug}-{n}")
+    rel = "views/flight-review.tlmview.json"
+    out = [
+        "",
+        "## `views/<name>.tlmview.json`: a shared layout",
+        "",
+        "JSON, not TOML. A layout names its channels instead of numbering them, so it fits any recording that has them;",
+        "the panes it names that a file lacks open empty, and `tlmbench validate --sample <recording>` notes them (a",
+        "folder can hold layouts for other recordings). The app writes one when a layout is shared, and what it leaves out",
+        "is the default: a pane with only `channels` is a chart that fits its data. A view of several files also names",
+        "them (`files`) and its time range (`view`). Read by the app's interface, not the core; this section is",
+        "generated from `app/ui/src/workspaces.ts`.",
+        "",
+        *ts.table("Workspace"),
+    ]
+    for name, head in heads[1:]:
+        out += ["", f"### {head}", "", *ts.table(name)]
+    text = (ROOT / EXAMPLES / rel).read_text(encoding="utf-8").rstrip()
+    out += ["", f"From [`{EXAMPLES}/{rel}`](../../{EXAMPLES}/{rel}):", "", "```json", text, "```"]
+    p.missing += ts.missing
+    return out
