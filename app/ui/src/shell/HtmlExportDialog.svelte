@@ -21,15 +21,17 @@
   /** A one-file export's size for data of `n` bytes: the page and the core, and the data in base64 (4 bytes for every 3). */
   const wrap = (n: number) => (html.sizes?.overhead ?? 0) + Math.ceil((n * 4) / 3);
   const limit = $derived(Math.max(1, o.limit || 25) * 1048576);
+  /** A Folder's budget: yours (250 MB to start), as `--budget` takes it. */
+  const budget = $derived(Math.max(1, o.budget || 250) * 1048576);
   const s = $derived.by(() => {
     const z = html.sizes;
-    return z && one ? { full: wrap(z.full), light: wrap(z.light), budget: limit, overhead: z.overhead } : z;
+    return z && (one ? { full: wrap(z.full), light: wrap(z.light), budget: limit, overhead: z.overhead } : { ...z, budget });
   });
   /** What Auto picks: Full (every raw sample) when it fits the budget or the limit. */
   const auto = $derived(s ? (s.full <= s.budget ? 'full' : 'light') : null);
   const mode = $derived(o.mode === 'auto' ? auto : o.mode);
   const fits = $derived(s && mode ? (mode === 'full' ? s.full : s.light) <= s.budget : true);
-  const budgetText = $derived(one ? `${Math.round(limit / 1048576)} MB limit` : `${Math.round((s?.budget ?? 0) / 1048576)} MB budget`);
+  const budgetText = $derived(`${Math.round((one ? limit : budget) / 1048576)} MB limit`);
   /** `--detail`: the factor, the minimum and the cap; `0` when both the factor and the minimum are 0. */
   const d = $derived({ ...DEFAULT_DETAIL, ...o.detail });
   const detail = $derived(d.factor <= 0 && d.min <= 0 ? '0' : `${d.factor}x,${d.min}s,${Math.max(d.cap, d.min)}s`);
@@ -41,7 +43,7 @@
   const cli = $derived(
     `tlmbench export html ${ctx?.base ?? 'recording'} --out …` +
       (o.channels === 'all' ? ' --all-channels' : '') +
-      (one ? ` --single-file${o.limit !== 25 ? ` --single-limit ${o.limit}MB` : ''}` : '') +
+      (one ? ` --single-file${o.limit !== 25 ? ` --single-limit ${o.limit}MB` : ''}` : (o.budget ?? 250) !== 250 ? ` --budget ${o.budget}MB` : '') +
       (o.mode !== 'auto' ? ` --mode ${o.mode}` : '') +
       (mode === 'light' && detail !== '3x,30s,600s' ? ` --detail ${detail}` : '') +
       (o.checks && html.sets.length ? html.sets.map((n) => ` --checks "${n}"`).join('') : ''),
@@ -65,12 +67,15 @@
       <div class="lvrow">
         <label class="lvf"><span>Save as</span>
           <select class="sel" id="htmlFormat" value={o.format} onchange={(e) => set('format', e.currentTarget.value as typeof o.format)}>
-            <option value="folder">Folder{html.sizes ? ` (${size(pick(html.sizes.full, html.sizes.light, html.sizes.budget))})` : ''}</option>
+            <option value="folder">Folder{html.sizes ? ` (${size(pick(html.sizes.full, html.sizes.light, budget))})` : ''}</option>
             <option value="file" disabled={html.sizes ? html.sizes.overhead === 0 : false}>One file{html.sizes && html.sizes.overhead ? ` (${size(pick(wrap(html.sizes.full), wrap(html.sizes.light), limit))})` : ''}</option>
           </select></label>
         {#if one}
           <label class="lvf"><span>Size limit (MB)</span>
             <input class="sel" id="htmlLimit" type="number" min="1" value={o.limit} onchange={(e) => set('limit', Math.max(1, Number(e.currentTarget.value) || 25))} /></label>
+        {:else}
+          <label class="lvf"><span>Size limit (MB)</span>
+            <input class="sel" id="htmlBudget" type="number" min="1" value={o.budget ?? 250} onchange={(e) => set('budget', Math.max(1, Number(e.currentTarget.value) || 250))} data-tip="Light when Full is over it; trimmed if Light is too" /></label>
         {/if}
       </div>
       <div class="lvrow">
@@ -105,8 +110,8 @@
       <div class="exsum" id="htmlSummary">
         <b>{nchan} channel{nchan === 1 ? '' : 's'}</b>{#if s && mode}{' · '}{mode === 'full' ? 'Full' : 'Light'}: about {size(mode === 'full' ? s.full : s.light)} of the {budgetText}{/if}
       </div>
-      {#if s && !fits}<p class="hint">Even Light is over the {one ? 'limit' : 'budget'}: the finest detail of the biggest channels is left out, and the viewer says so when you zoom past it.</p>
-      {:else if s && o.mode === 'auto' && auto === 'light'}<p class="hint">Every raw sample doesn't fit the {one ? 'limit' : 'budget'}, so this is Light: tables and XY keep their raw samples, the other charts the exact summaries.{one ? ' A folder has no such limit.' : ''}</p>{/if}
+      {#if s && !fits}<p class="hint">Even Light is over the limit: the finest detail of the biggest channels is left out, and the viewer says so when you zoom past it.</p>
+      {:else if s && o.mode === 'auto' && auto === 'light'}<p class="hint">Every raw sample doesn't fit the limit, so this is Light: tables and XY keep their raw samples, the other charts the exact summaries.{one ? ' A folder can be bigger.' : ''}</p>{/if}
       <p class="hint">Same as <code>{cli}</code></p>
     </div>
     <footer><span class="muted">{one ? 'You choose the file' : 'You choose the folder'}</span><span class="spacer"></span>

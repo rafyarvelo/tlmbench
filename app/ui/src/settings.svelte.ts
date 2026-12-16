@@ -121,6 +121,8 @@ export interface HtmlOpts {
   format: 'folder' | 'file';
   /** The size limit of One file, in MB. */
   limit: number;
+  /** The size budget of a Folder, in MB (the command line's `--budget`). */
+  budget: number;
   mode: 'auto' | 'full' | 'light';
   range: 'view' | 'all';
   channels: 'layout' | 'all';
@@ -396,7 +398,7 @@ export const DEFAULTS: Settings = {
   importWhere: 'tabs',
   exportData: { format: 'csv', range: 'view', channels: 'tab', layout: 'wide', resample: false, hz: 100, time: 'auto', raw: false },
   exportImage: { format: 'png', what: 'all', scale: 2 },
-  exportHtml: { format: 'folder', limit: 25, mode: 'auto', range: 'all', channels: 'layout', checks: true, detail: { ...DEFAULT_DETAIL } },
+  exportHtml: { format: 'folder', limit: 25, budget: 250, mode: 'auto', range: 'all', channels: 'layout', checks: true, detail: { ...DEFAULT_DETAIL } },
   fileRecipes: {},
   fileRecipesOff: {},
   filePrefix: {},

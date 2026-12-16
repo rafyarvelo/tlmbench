@@ -5987,7 +5987,7 @@ async function htmlGo(): Promise<void> {
   const stop = await listen<{ done: number; total: number }>('html-export-progress', (e) => ui.task && Object.assign(ui.task, e.payload));
   try {
     const w = await invoke<{ out: string; viewer: boolean; bytes: number; report: { mode: string; bytes: number; trimmed: boolean } }>('export_html', {
-      req: { file: f.id, out, layout, channels: chans, raw, mode: o.mode, budget: null, from: span ? String(span[0]) : null, until: span ? String(span[1]) : null, sets: o.checks ? html.sets : [], widgets: settings.customWidgets, detail: htmlDetail(o), connectGaps: settings.gapLines === 'connect', single: one, singleLimit: one ? Math.round(Math.max(1, o.limit) * 1048576) : null },
+      req: { file: f.id, out, layout, channels: chans, raw, mode: o.mode, budget: one ? null : Math.round(Math.max(1, o.budget || 250) * 1048576), from: span ? String(span[0]) : null, until: span ? String(span[1]) : null, sets: o.checks ? html.sets : [], widgets: settings.customWidgets, detail: htmlDetail(o), connectGaps: settings.gapLines === 'connect', single: one, singleLimit: one ? Math.round(Math.max(1, o.limit) * 1048576) : null },
     });
     const sz = one ? w.bytes : w.report.bytes;
     const mb = (sz / 1048576).toFixed(sz > 1e7 ? 0 : 1);
