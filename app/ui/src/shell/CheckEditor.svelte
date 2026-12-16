@@ -291,6 +291,7 @@
             {#if layout}<label class="radio"><input type="checkbox" data-slayout checked={attachedLayout} onchange={(e) => attach('layouts', layout, e.currentTarget.checked)} /><span>Whenever the layout {layout} is in front</span></label>{/if}
           {/if}
           <span class="hint">Runs where it's attached; a check whose channel is missing says "can't run".</span>
+          <label class="lvf"><span>Only files named</span><input class="sel" data-sfiles placeholder="Every file" aria-label="Only files named these patterns, separated by commas" value={(ed.set.files ?? []).join(', ')} onchange={(e) => (ed.set.files = e.currentTarget.value.split(',').map((x) => x.trim()).filter(Boolean))} spellcheck="false" data-tip="Patterns, comma-separated: flight-*.csv, rig/*.tlm. Other files don't run this set." /></label>
           <label class="lvf sdetail"><span>Light export keeps raw data around its violations</span><input class="sel" data-sdetail placeholder="3x,30s,10min" aria-label="Raw windows for this set in a Light export" value={ed.set.detail ?? ''} oninput={(e) => (ed.set.detail = e.currentTarget.value.trim() || undefined)} spellcheck="false" /><small class="muted">A factor of the event's length, the least and the most: 3x,30s,10min. 30s alone is the least; 0 keeps none. The export dialog's own fields win when changed.</small></label>
         </div>
       </div>
@@ -365,8 +366,8 @@
             {#if row.when === undefined}<button class="linkbtn" data-kwhen data-tip={FIELD_HELP.when} onclick={() => ((row.when = ''), (asText[`${i}.when`] = true))}>+ When</button>{/if}
             <label class="lvg" data-tip={FIELD_HELP.grace}>Grace <input class="sel num" data-kf="grace" type="number" min="0" step="any" bind:value={row.grace} /> s</label>
             {#if row.when !== undefined}<label class="lvg" data-tip={FIELD_HELP.settle}>Settle <input class="sel num" data-kf="settle" type="number" min="0" step="any" bind:value={row.settle} /> s</label>{/if}
-            {#if row.kind === 'check'}<label class="lvg" data-tip={FIELD_HELP.missing}><input type="checkbox" data-kf="missing" checked={row.missing === 'fail'} onchange={(e) => (row.missing = e.currentTarget.checked ? 'fail' : undefined)} /> Missing values fail</label>{/if}
             {#if row.kind === 'rule'}<label class="lvg" data-tip={FIELD_HELP.first}><input type="checkbox" data-kf="first" checked={!!row.first_only} onchange={(e) => (row.first_only = e.currentTarget.checked || undefined)} /> First only</label>{/if}
+            {#if row.kind === 'check'}<label class="lvg" data-tip={FIELD_HELP.missing}><input type="checkbox" data-kf="missing" checked={row.missing === 'fail'} onchange={(e) => (row.missing = e.currentTarget.checked ? 'fail' : undefined)} /> Missing values fail</label>{/if}
             {#if row.kind === 'check' && limitOfCheck(row.expect, row.severity, row.when)}<button class="linkbtn" data-ksetlim data-tip={limTip(i)} onclick={() => setAsLimit(i)}>Set as limit</button>{/if}
             <span class="kp muted" data-kp>{said(i) ? `Limit set. ${said(i)}` : (prev[i] ?? 'Checking on the open file…')}</span>
           </div>

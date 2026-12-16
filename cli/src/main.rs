@@ -586,7 +586,25 @@ fn try_sample(folder: &std::path::Path, file: &std::path::Path, common: &Common)
     }
     let checks_dir = folder.join("checks");
     if checks_dir.is_dir() {
+        // a set's file pattern that matches nothing beside the sample is likely a typo: noted, not a problem
+        let beside: Vec<PathBuf> = file
+            .parent()
+            .and_then(|d| std::fs::read_dir(if d.as_os_str().is_empty() { std::path::Path::new(".") } else { d }).ok())
+            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect())
+            .unwrap_or_default();
         for set in tlmbench_store::checks::Sets::in_dir(&checks_dir).list() {
+            for pat in &set.files {
+                let one = tlmbench_store::checks::CheckSet { files: vec![pat.clone()], ..Default::default() };
+                if !beside.iter().any(|p| one.is_for(p)) {
+                    println!("{at}: set {:?}: no file beside it matches {pat:?}", set.name);
+                }
+            }
+        }
+        for set in tlmbench_store::checks::Sets::in_dir(&checks_dir).list() {
+            if !set.is_for(file) {
+                println!("{at}: set {:?} is for other files ({})", set.name, set.files.join(", "));
+                continue;
+            }
             match store.run_checks(&base, &set, &usable) {
                 Ok(r) => {
                     let cant: Vec<_> =

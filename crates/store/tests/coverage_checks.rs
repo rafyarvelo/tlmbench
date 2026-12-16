@@ -76,7 +76,15 @@ fn run(k: &Check) -> Outcome {
 }
 
 fn set(name: &str, checks: Vec<Check>) -> CheckSet {
-    CheckSet { schema: SCHEMA, name: name.into(), runs_on_any_file: false, info_groups: vec![], detail: None, checks }
+    CheckSet {
+        schema: SCHEMA,
+        name: name.into(),
+        runs_on_any_file: false,
+        files: vec![],
+        info_groups: vec![],
+        detail: None,
+        checks,
+    }
 }
 
 #[test]

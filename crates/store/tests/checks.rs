@@ -246,6 +246,7 @@ fn set(checks: Vec<Check>, info: &[&str]) -> CheckSet {
         schema: SCHEMA,
         name: "Test".into(),
         runs_on_any_file: true,
+        files: Vec::new(),
         info_groups: info.iter().map(|s| s.to_string()).collect(),
         detail: None,
         checks,
@@ -569,6 +570,7 @@ fn rows_run_together_give_what_they_give_one_after_another() {
         Check { when: Some("mode == 2".into()), settle: 5.0, ..check("temp when mode 2", "temp < 70") },
         Check { grace: 3.0, ..check("temp with grace", "temp < 75") },
         Check { kind: Kind::Rule, ..check("peaks", "abs(wave) > 9.99") },
+        Check { kind: Kind::Rule, first_only: true, grace: 0.002, ..check("first peak", "abs(wave) > 9.99") },
         check("mean temp", "mean(temp) < 70"),
         check("above its mean", "max(wave - mean(wave)) < 20"),
         Check { missing: Missing::Fail, ..check("gappy present", "gappy > 0") },
@@ -626,6 +628,12 @@ fn a_when_that_flips_often_keeps_live_steps_short_and_outcomes_whole() {
         Check { when: Some("flip > 0".into()), ..check("wave when flip", "wave < 9.9") },
         Check { when: Some("flip > 0".into()), missing: Missing::Fail, ..check("gappy when flip", "gappy < 10") },
         Check { when: Some("flip > 0".into()), kind: Kind::Rule, ..check("peaks when flip", "abs(wave) > 9.99") },
+        Check {
+            when: Some("flip > 0".into()),
+            kind: Kind::Rule,
+            first_only: true,
+            ..check("first peak when flip", "abs(wave) > 9.99")
+        },
     ];
     let s = set(rows, &[]);
     let g = Prefix { inner: &long, n: std::cell::Cell::new(0) };
@@ -646,4 +654,129 @@ fn a_when_that_flips_often_keeps_live_steps_short_and_outcomes_whole() {
     let mean = |x: &[f64]| x.iter().sum::<f64>() / x.len() as f64;
     let (early, late) = (mean(&times[10..60]), mean(&times[steps - 50..]));
     assert!(late < 4.0 * early + 0.002, "a step took {early:.4} s early and {late:.4} s late");
+}
+
+/// First only (owner, Dec 15): a rule marks the first stretch where its condition holds, after grace, as the
+/// `cond && cumsum(cond && !prev(cond)) <= 1` workaround did; a check ignores it; the key is written only when on.
+#[test]
+fn a_rule_marked_first_only_marks_its_first_stretch() {
+    let n = 50_000;
+    let mut ch = HashMap::new();
+    // three stretches of `hot`: 2 samples (shorter than the grace), then 50, then 50
+    ch.insert(
+        "hot",
+        Series::rate(
+            (0..n)
+                .map(|i| {
+                    if (100..102).contains(&i) || (1_000..1_050).contains(&i) || (9_000..9_050).contains(&i) {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                })
+                .collect(),
+            HZ,
+        ),
+    );
+    let env = Long { ch, n };
+    let rule = Check { kind: Kind::Rule, grace: 0.05, ..check("hot", "hot > 0") };
+    let every = run_set(&env, &set(vec![rule.clone()], &[]), 0, &[]).outcomes.remove(0);
+    let first = run_set(&env, &set(vec![Check { first_only: true, ..rule.clone() }], &[]), 0, &[]).outcomes.remove(0);
+    assert_eq!(every.count, 2, "{every:?}");
+    assert_eq!((first.count, first.runs.len(), first.verdict), (1, 1, Verdict::Mark), "{first:?}");
+    assert_eq!(first.runs[0], every.runs[0], "the first stretch the grace keeps");
+    assert!(first.secs < every.secs);
+    // the same with the workaround expression
+    let by_hand =
+        Check { expect: "hot > 0 && cumsum(hot > 0 && !prev(hot > 0)) <= 1".into(), grace: 0.0, ..rule.clone() };
+    let hand = run_set(&env, &set(vec![by_hand], &[]), 0, &[]).outcomes.remove(0);
+    let no_grace = run_set(&env, &set(vec![Check { first_only: true, grace: 0.0, ..rule.clone() }], &[]), 0, &[])
+        .outcomes
+        .remove(0);
+    assert_eq!(hand.runs, no_grace.runs);
+    // a check is unchanged by it
+    let chk = check("cool", "hot < 1");
+    let a = run_set(&env, &set(vec![chk.clone()], &[]), 0, &[]).outcomes.remove(0);
+    let b = run_set(&env, &set(vec![Check { first_only: true, ..chk }], &[]), 0, &[]).outcomes.remove(0);
+    assert_eq!((a.count, b.count), (3, 3));
+    // TOML: `first_only = true` reads, and is left out when off
+    let s = set(vec![Check { first_only: true, ..rule.clone() }, rule], &[]);
+    let text = to_toml(&s);
+    assert_eq!(text.matches("first_only = true").count(), 1, "{text}");
+    assert_eq!(from_toml(&text).unwrap(), CheckSet { schema: s.schema, ..s });
+}
+
+/// A dropout check's row names its own function and the number (owner, Dec 15), on any time grid.
+#[test]
+fn a_dropout_check_names_its_function() {
+    let n = 1_000;
+    let mut ch = HashMap::new();
+    ch.insert("x", Series::rate((0..n).map(|i| if (400..440).contains(&i) { f64::NAN } else { 1.0 }).collect(), HZ));
+    let env = Long { ch, n };
+    let rows = vec![
+        check("gap", "longest_gap(x) < 0.05"),
+        check("count", "gaps(x, 0.05) < 1"),
+        check("pct", "pct_present(x) > 99"),
+    ];
+    let r = run_set(&env, &set(rows, &[]), 0, &[]);
+    let got: Vec<_> = r.outcomes.iter().map(|o| (o.function.clone().unwrap_or_default(), o.verdict)).collect();
+    assert_eq!(got[0].0, "longest_gap");
+    assert_eq!(got[1].0, "gaps");
+    assert_eq!(got[2].0, "pct_present");
+    assert!(got.iter().all(|(_, v)| *v == Verdict::Fail), "{r:?}");
+    assert!((r.outcomes[0].value.unwrap() - 0.41).abs() < 1e-9, "{:?}", r.outcomes[0].value);
+    assert_eq!(r.outcomes[1].value, Some(1.0));
+    assert!((r.outcomes[2].value.unwrap() - 96.0).abs() < 1e-9);
+}
+
+/// Sets for some files of a folder (owner, Dec 16): a set names its files with patterns on the name, or on the end
+/// of the path when a pattern has a `/`; with none it is for every file.
+#[test]
+fn a_set_names_the_files_it_is_for() {
+    use std::path::Path;
+    let mut s = set(vec![], &[]);
+    assert!(s.is_for(Path::new("/data/anything.bin")), "no patterns: every file");
+    s.files = vec!["flight-*.csv".into(), "bench-??".into(), "rig/*.tlm".into()];
+    for yes in
+        ["/data/flight-01.csv", "C:/data/FLIGHT-7.CSV", "flight-.csv", "/x/bench-ab", "/data/rig/run.tlm", "rig/a.tlm"]
+    {
+        assert!(s.is_for(Path::new(yes)), "{yes}");
+    }
+    for no in [
+        "/data/flight-01.csv.bak",
+        "/data/xflight-01.csv",
+        "/x/bench-abc",
+        "/data/run.tlm",
+        "/rig/sub/run.tlm",
+        "/data/rigs/run.tlm",
+    ] {
+        assert!(!s.is_for(Path::new(no)), "{no}");
+    }
+    s.files = vec!["*".into()];
+    assert!(s.is_for(Path::new("/a/b.c")));
+    s.files = vec!["a*b*c".into()];
+    assert!(s.is_for(Path::new("aXbYbZc")) && !s.is_for(Path::new("aXbYcZ")));
+    // in a set's file: written only when there are some
+    s.files = vec!["flight-*.csv".into()];
+    let text = to_toml(&s);
+    assert!(text.contains("files = [\"flight-*.csv\"]"), "{text}");
+    assert_eq!(from_toml(&text).unwrap().files, s.files);
+    assert!(!to_toml(&set(vec![], &[])).contains("files"));
+}
+
+/// A set that runs on every file with its channels doesn't count on a file where none of its rows can run.
+#[test]
+fn a_set_for_any_file_counts_only_where_it_can_run() {
+    let n = 100;
+    let mut ch = HashMap::new();
+    ch.insert("x", Series::rate(vec![1.0; n], HZ));
+    let env = Long { ch, n };
+    let mut s = set(vec![check("needs y", "y < 1"), check("needs z", "z < 1")], &[]);
+    let r = run_set(&env, &s, 0, &[]);
+    assert!(!s.counts(&r), "{r:?}");
+    s.runs_on_any_file = false;
+    assert!(s.counts(&r), "attached by hand: its Can't run is shown");
+    s.runs_on_any_file = true;
+    s.checks.push(check("x", "x < 2"));
+    assert!(s.counts(&run_set(&env, &s, 0, &[])), "one row can run");
 }

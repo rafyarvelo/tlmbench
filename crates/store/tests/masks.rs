@@ -133,6 +133,7 @@ fn masked_samples_are_still_there_for_derived_channels_checks_and_exports() {
         schema: SCHEMA,
         name: "Mask".into(),
         runs_on_any_file: true,
+        files: Vec::new(),
         info_groups: Vec::new(),
         detail: None,
         checks: vec![Check {

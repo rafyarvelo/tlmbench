@@ -20,7 +20,7 @@
     if (!r) return { v: 'na', text: folderRun.busy ? '…' : '' };
     if (!r.res) return { v: 'err', text: 'error' };
     const res = r.res[set];
-    if (!res) return { v: 'na', text: 'not run' };
+    if (!res) return { v: 'na', text: r.not?.includes(set) ? 'not for this file' : 'not run' };
     const roll = res.rollup.groups.find((x) => x.name === g);
     if (!roll) return { v: 'na', text: '' };
     return { v: roll.verdict, text: roll.verdict === 'cant' || roll.verdict === 'err' ? "can't run" : WORD[roll.verdict] };
@@ -31,7 +31,7 @@
     if (!r) return { v: 'na' as Verdict, text: '' };
     if (!r.res) return { v: 'err' as Verdict, text: 'error' };
     const vs = sets.map((s) => r.res![s.name]?.rollup.verdict).filter((v): v is Verdict => !!v);
-    if (!vs.length) return { v: 'na' as Verdict, text: 'not run' };
+    if (!vs.length) return { v: 'na' as Verdict, text: sets.every((s) => r.not?.includes(s.name)) ? 'not for this file' : 'not run' };
     const v = vs.reduce(worse);
     return { v, text: WORD[v] };
   };
@@ -142,7 +142,7 @@
                   {#each sets as set (set.name)}
                     {#each groupsOf(set) as g, gi (g)}
                       {@const c = cell(p, set.name, g)}
-                      <td class="cv {c.v}" class:setfirst={many && gi === 0} data-cset={set.name}>{#if c.text && c.text !== 'not run'}<button class="cgo" data-go data-tip="Open {name(p)} at its first violation in {many ? `${set.name} › ` : ''}{g}" onclick={() => actions.checkOpenCell(p, set.name, g)}>{ICONCH[c.v]} {c.text}</button>{:else if c.text}<span class="muted">{c.text}</span>{/if}</td>
+                      <td class="cv {c.v}" class:setfirst={many && gi === 0} data-cset={set.name}>{#if c.text && c.text !== 'not run' && c.text !== 'not for this file'}<button class="cgo" data-go data-tip="Open {name(p)} at its first violation in {many ? `${set.name} › ` : ''}{g}" onclick={() => actions.checkOpenCell(p, set.name, g)}>{ICONCH[c.v]} {c.text}</button>{:else if c.text && !(gi > 0 && c.text === 'not for this file')}<span class="muted" data-cnot={c.text === 'not for this file' ? set.name : undefined}>{c.text}</span>{/if}</td>
                     {/each}
                   {/each}
                 </tr>

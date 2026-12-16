@@ -30,6 +30,8 @@ export interface CheckSet {
   schema: number;
   name: string;
   runs_on_any_file: boolean;
+  /** Only the files whose name matches one of these patterns (`flight-*.csv`; with a `/`, the end of the path). */
+  files?: string[];
   info_groups: string[];
   /** Light's raw windows around this set's violations and events, as `--detail` says them (`3x,30s,10min`, `30s`, `0`): the default an HTML export uses when the dialog's fields are untouched (D-cli-06). */
   detail?: string;
@@ -96,9 +98,9 @@ export const FIELD_HELP = {
   grace: 'How long it may break before it counts, in seconds. Short blips under this are ignored.',
   settle: 'How long to wait after When starts before looking, in seconds.',
   missing: 'On: a missing value breaks the check. Off: missing values are no data.',
+  first: 'Mark only the first time it holds, not every time.',
   sev: 'Fail or Warn: how a broken check counts in the summary.',
 } as const;
-  first: 'Mark only the first time it holds, not every time.',
 export const ICONCH: Record<Verdict, string> = { fail: '✗', warn: '!', err: '?', cant: '–', pass: '✓', na: '·', mark: '⚑', off: '○' };
 
 export const checks = $state({
@@ -139,7 +141,9 @@ export const folderRun = $state({
   files: [] as string[],
   busy: false,
   done: 0,
-  rows: {} as Record<string, { error?: string; res?: Record<string, SetResult>; first?: string }>,
+  /** Each file's result per set; `not` lists the sets that aren't for it (their file patterns, or a set for any file
+   *  with nothing that runs there). */
+  rows: {} as Record<string, { error?: string; res?: Record<string, SetResult>; first?: string; not?: string[] }>,
   /** When the rows were run (ms since 1970); 0 for none yet. */
   at: 0,
   /** The report a run is going for (its key, `reportKey`). */
@@ -155,12 +159,30 @@ export const reportSets = (key: string): string[] => key.split('\n').filter(Bool
 /** The worse of two results, for a file's result over several sets. */
 export const worse = (a: Verdict, b: Verdict): Verdict => (RANK[b] > RANK[a] ? b : a);
 
+/** `pat` against one part of a path: `*` any characters, `?` one, case ignored. */
+const glob = (pat: string, text: string) => {
+  const re = pat.replace(/[.+^$()|[\]{}\\]/g, (c) => '\\' + c).replace(/\*/g, '.*').replace(/\?/g, '.');
+  return new RegExp('^' + re + '$', 'is').test(text);
+};
+
+/** Whether a set is for the file at `path`: it names no files, or one of its patterns matches the file's name (a pattern
+ *  with a `/`, the end of its path). The core's `CheckSet::is_for`, which decides where a set runs. */
+export function isFor(set: CheckSet, path: string): boolean {
+  const pats = (set.files ?? []).map((p) => p.trim()).filter(Boolean);
+  if (!pats.length) return true;
+  const parts = path.split(/[\\/]/).filter((x) => x && x !== '.');
+  return pats.some((p) => {
+    const segs = p.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').split('/');
+    return segs.length <= parts.length && segs.every((s, i) => glob(s, parts[parts.length - segs.length + i]));
+  });
+}
+
 /** The sets that run on a file: the ones that run on any file, the ones attached to the file, to the layout in front
- *  and to the file's import profile. */
+ *  and to the file's import profile; only those for the file (`isFor`). */
 export function setsFor(path: string, layout: string | null, profile: string[] = profileOf[path]?.check_sets ?? []): CheckSet[] {
   const A = settings.checkAttach;
   const names = new Set([...(A.files[path] ?? []), ...(layout ? (A.layouts[layout] ?? []) : []), ...profile]);
-  return checks.sets.filter((s) => s.runs_on_any_file || names.has(s.name));
+  return checks.sets.filter((s) => (s.runs_on_any_file || names.has(s.name)) && isFor(s, path));
 }
 
 export const resultsOf = (path: string): SetResult[] => Object.values(checks.runs[path] ?? {}).filter((r) => r.rollup.applies || r.rollup.events > 0 || r.rollup.verdict === 'mark');

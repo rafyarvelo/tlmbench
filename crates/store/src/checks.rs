@@ -125,9 +125,15 @@ pub struct CheckSet {
     pub schema: u32,
     /// The set's name, as the app, `tlmbench check --set` and a profile's `check_sets` name it.
     pub name: String,
-    /// Runs on every file that has its channels, not only where it is attached.
+    /// Runs on every file that has its channels, not only where it is attached. A folder run leaves out the files
+    /// where none of its rows can run.
     #[serde(default)]
     pub runs_on_any_file: bool,
+    /// Only the files whose name matches one of these patterns (`flight-*.csv`: `*` is any characters, `?` one, case
+    /// ignored); a pattern with a `/` matches the end of the file's path (`bench/*.csv`). Every file when empty. A file
+    /// it isn't for isn't counted: not run, not "Can't run".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
     /// Groups that show their results but never fail the set.
     #[serde(default)]
     pub info_groups: Vec<String>,
@@ -433,6 +439,8 @@ fn ns_of(t_first: i64, secs: f64) -> i64 {
     t_first + (secs * 1e9).round() as i64
 }
 
+/// The one-number function a summary check's row names: a dropout function by its own name, though it runs as the
+/// calls it stands for (`longest_gap(x)` is `max(delta(time(x)))`).
 fn function_of(e: &Expr) -> Option<String> {
     let Expr::Call { f, args, .. } = e else { return None };
     let call = |e: &Expr, name: &str| match e {
@@ -451,8 +459,6 @@ fn function_of(e: &Expr) -> Option<String> {
 
 /// Runs one check on a recording. Times in the result are nanoseconds on the recording's own clock (`t_first` is the
 /// first sample's); `recipes` are the library, for names that aren't channels.
-/// The one-number function a summary check's row names: a dropout function by its own name, though it runs as the
-/// calls it stands for (`longest_gap(x)` is `max(delta(time(x)))`).
 pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> Outcome {
     let mark = k.kind == Kind::Rule;
     let mut out = Outcome {
@@ -1316,11 +1322,58 @@ impl Sets {
 }
 
 impl CheckSet {
+    /// Whether the set is for the file at `path`: it names no files, or one of its patterns matches the file's name
+    /// (a pattern with a `/`, the end of its path).
+    pub fn is_for(&self, path: &Path) -> bool {
+        if self.files.iter().all(|p| p.trim().is_empty()) {
+            return true;
+        }
+        let parts: Vec<String> = path
+            .components()
+            .filter_map(|c| match c {
+                std::path::Component::Normal(s) => Some(s.to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect();
+        self.files.iter().any(|p| {
+            let p = p.trim().replace('\\', "/");
+            let segs: Vec<&str> = p.trim_matches('/').split('/').collect();
+            !p.is_empty()
+                && segs.len() <= parts.len()
+                && segs.iter().zip(&parts[parts.len() - segs.len()..]).all(|(s, t)| glob(s, t))
+        })
+    }
+
+    /// Whether a result on a file counts in a folder run: not where the set runs on every file with its channels and
+    /// none of its rows could run there (the panel leaves those out too).
+    pub fn counts(&self, res: &SetResult) -> bool {
+        !(self.runs_on_any_file && !res.rollup.applies && res.rollup.events == 0)
+    }
+
     /// 32 hex digits that change when anything that changes a result changes.
     pub fn version(&self) -> String {
         let text = format!("{:?}", (&self.checks, &self.info_groups));
         blake3::hash(text.as_bytes()).to_hex()[..32].to_owned()
     }
+}
+
+/// A file name pattern: `*` any characters, `?` one, case ignored.
+fn glob(pat: &str, text: &str) -> bool {
+    let (p, t): (Vec<char>, Vec<char>) = (pat.to_lowercase().chars().collect(), text.to_lowercase().chars().collect());
+    let (mut i, mut j, mut star, mut mark) = (0, 0, None, 0);
+    while j < t.len() {
+        if i < p.len() && (p[i] == '?' || p[i] == t[j]) {
+            (i, j) = (i + 1, j + 1);
+        } else if i < p.len() && p[i] == '*' {
+            (star, mark, i) = (Some(i), j, i + 1);
+        } else if let Some(s) = star {
+            (i, mark) = (s + 1, mark + 1);
+            j = mark;
+        } else {
+            return false;
+        }
+    }
+    p[i..].iter().all(|c| *c == '*')
 }
 
 fn result_path(root: &Path, key: &str) -> PathBuf {

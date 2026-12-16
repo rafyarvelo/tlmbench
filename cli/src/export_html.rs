@@ -277,7 +277,7 @@ pub fn run(a: Args) -> Result<(), Fail> {
         }
         if !sets.is_empty() {
             let (recipes, _) = recipe_library(&info.path, &a.common, true, true)?;
-            for set in &sets {
+            for set in sets.iter().filter(|s| s.is_for(&info.path)) {
                 let res = store.run_checks(o, set, &recipes)?;
                 // a redacted channel leaves the export: so do the checks that read it, and their violations
                 let (set, res) = if a.redact.is_empty() {

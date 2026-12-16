@@ -4,7 +4,7 @@
      cached by the file's contents and the set's version. -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
-  import { type Check, type CheckSet, checks, ICONCH, KIND_HELP, type Outcome, outcomeText, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
+  import { type Check, type CheckSet, checks, ICONCH, isFor, KIND_HELP, type Outcome, outcomeText, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
   import { ICON } from '../icons';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
@@ -217,7 +217,7 @@
     <div class="cother">
       <div class="muted cotitle">Not running on this file</div>
       {#each idle as s (s.name)}
-        <div class="coset" data-cother={s.name}><span class="csn">{s.name}</span><button class="linkbtn" data-cattach={s.name} onclick={() => attach(cpath, s.name)}>Run here</button><button class="cedit show" data-cedit={s.name} aria-label="Edit {s.name}" onclick={() => actions.checkEditor(s.name)}>{@html ICON.edit}</button></div>
+        <div class="coset" data-cother={s.name}><span class="csn">{s.name}</span>{#if !isFor(s, cpath)}<span class="muted" data-cfor={s.name} data-tip="Only for files named {(s.files ?? []).join(', ')}. Edit the set to change it.">For other files</span>{:else}<button class="linkbtn" data-cattach={s.name} onclick={() => attach(cpath, s.name)}>Run here</button>{/if}<button class="cedit show" data-cedit={s.name} aria-label="Edit {s.name}" onclick={() => actions.checkEditor(s.name)}>{@html ICON.edit}</button></div>
       {/each}
     </div>
   {/if}

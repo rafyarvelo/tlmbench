@@ -248,7 +248,12 @@ fn check_files(
                                             path,
                                             &args.common.config,
                                         ));
+                                        // a set for other files, or for any file and nothing in it runs here: not counted
+                                        if !set.is_for(path) {
+                                            continue;
+                                        }
                                         match store.run_checks_with(&base, &set, &recipes, env) {
+                                            Ok(r) if !set.counts(&r) => {}
                                             Ok(r) => res.sets.push((set, r)),
                                             Err(e) => res.error = Some(e.to_string()),
                                         }

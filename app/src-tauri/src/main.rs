@@ -1077,8 +1077,10 @@ async fn checks_run(file: u32, sets: Vec<String>, files: State<'_, Files>) -> Re
     spawn_blocking(move || -> Result<Vec<CheckRun>, String> {
         let library = tlmbench_store::checks::Sets::new(store.root());
         let recipes = tlmbench_store::Library::new(store.root()).list();
+        let path = base.recording().info().path.clone();
         sets.iter()
             .filter_map(|n| library.get(n))
+            .filter(|set| set.is_for(&path))
             .map(|set| {
                 // a recording that grows is checked afresh each time, and not kept
                 let result = if live {
@@ -1125,10 +1127,15 @@ async fn checks_run_path(
             .map_err(|e| e.to_string())?;
         let library = tlmbench_store::checks::Sets::new(store.root());
         let recipes = tlmbench_store::Library::new(store.root()).list();
+        // a set the file isn't for, or one for any file with nothing that runs here, isn't in the reply: the report
+        // shows it as not for this file
         sets.iter()
             .filter_map(|n| library.get(n))
-            .map(|set| {
-                let result = store.run_checks(&base, &set, &recipes).map_err(|e| e.to_string())?;
+            .filter(|set| set.is_for(Path::new(&path)))
+            .map(|set| store.run_checks(&base, &set, &recipes).map(|r| (set, r)).map_err(|e| e.to_string()))
+            .filter(|r| r.as_ref().map_or(true, |(set, res)| set.counts(res)))
+            .map(|r| {
+                let (set, result) = r?;
                 let events = tlmbench_store::checks::events_of(&set, &result);
                 Ok(CheckRun {
                     set: set.name,
@@ -3479,7 +3486,7 @@ async fn export_html<R: tauri::Runtime>(
         let library = tlmbench_store::checks::Sets::new(store.root());
         let recipes = tlmbench_store::Library::new(store.root()).list();
         let mut checks = Vec::new();
-        for set in req.sets.iter().filter_map(|n| library.get(n)) {
+        for set in req.sets.iter().filter_map(|n| library.get(n)).filter(|s| s.is_for(&info.path)) {
             let res = store.run_checks(&base, &set, &recipes).map_err(|e| e.to_string())?;
             let marked = tlmbench_store::checks::events_of(&set, &res);
             checks.push(serde_json::json!({

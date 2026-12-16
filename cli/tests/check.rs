@@ -314,3 +314,57 @@ fn watch_checks_each_new_recording_once_it_is_complete() {
     let json = std::fs::read_to_string(out.path().join("new.csv").join("results.json")).unwrap();
     assert!(json.contains("\"fail\""), "{json}");
 }
+
+/// Sets for some files of a folder (owner, Dec 16): a set's `files` patterns leave the other files out (not "Can't
+/// run"), and a set for any file with its channels leaves out the files where none of its rows can run.
+#[test]
+fn a_set_runs_only_on_the_files_it_is_for() {
+    let (data, cache, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let f = folder(data.path());
+    // a bench recording with its own channel, and none of the flights'
+    let mut t = String::from("time,torque_nm\n");
+    for i in 0..100 {
+        t.push_str(&format!("{:.1},{}\n", i as f64 / 10.0, if i == 30 { 9.0 } else { 1.0 }));
+    }
+    std::fs::write(f.join("bench-1.csv"), t).unwrap();
+    let flights = "schema = 1\nname = \"Flights\"\nfiles = [\"good*\", \"BAD.csv\"]\n\n[[check]]\nname = \"Battery\"\ngroup = \"Power\"\nexpect = \"battery_v > 12\"\n";
+    let bench = "schema = 1\nname = \"Bench\"\nruns_on_any_file = true\n\n[[check]]\nname = \"Torque\"\ngroup = \"Rig\"\nexpect = \"torque_nm < 5\"\n";
+    std::fs::write(f.join(".tlmbench/checks/flights.toml"), flights).unwrap();
+    std::fs::write(f.join(".tlmbench/checks/bench.toml"), bench).unwrap();
+    let o = run(
+        cache.path(),
+        &[
+            f.to_str().unwrap(),
+            "--set",
+            "Flights",
+            "--set",
+            "Bench",
+            "--report",
+            "json",
+            "--out",
+            out.path().to_str().unwrap(),
+        ],
+    );
+    // bad.csv fails Flights and bench-1.csv fails Bench; nothing is "Can't run", so 1, not 2
+    assert_eq!(code(&o), 1, "{}", text(&o));
+    let json: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.path().join("results.json")).unwrap()).unwrap();
+    let sets = |name: &str| -> Vec<String> {
+        let file = json.as_array().unwrap().iter().find(|x| x["file"].as_str().unwrap().ends_with(name)).unwrap();
+        file["sets"].as_array().unwrap().iter().map(|s| s["set"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!(sets("good.csv"), ["Flights"]);
+    assert_eq!(sets("bad.csv"), ["Flights"], "the pattern ignores case");
+    assert_eq!(sets("bench-1.csv"), ["Bench"]);
+    // validate --sample notes a pattern that matches no file beside the sample, and a set for other files
+    let typo = "schema = 1\nname = \"Typo\"\nfiles = [\"flihgt-*.csv\"]\n\n[[check]]\nname = \"x\"\nexpect = \"battery_v > 0\"\n";
+    std::fs::write(f.join(".tlmbench/checks/typo.toml"), typo).unwrap();
+    let v = Command::new(env!("CARGO_BIN_EXE_tlmbench"))
+        .args(["validate", f.to_str().unwrap(), "--sample", f.join("good.csv").to_str().unwrap(), "--cache"])
+        .arg(cache.path())
+        .output()
+        .unwrap();
+    let vt = text(&v);
+    assert!(vt.contains("set \"Typo\": no file beside it matches \"flihgt-*.csv\""), "{vt}");
+    assert!(vt.contains("set \"Typo\" is for other files (flihgt-*.csv)"), "{vt}");
+}

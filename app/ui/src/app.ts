@@ -4696,7 +4696,9 @@ async function checkFolderRun(sets: string[]): Promise<void> {
       const path = paths[i];
       try {
         const runs = await invoke<{ set: string; result: SetResult; t_first: string }[]>('checks_run_path', { path, sets: [...sets], adjust: adjustList() });
-        folderRun.rows[path] = runs.length ? { res: Object.fromEntries(runs.map((r) => [r.set, r.result])), first: runs[0].t_first } : { error: `No set called ${sets.join(' or ')}` };
+        // a set the core left out isn't for this file (its file patterns, or nothing in a set for any file runs here)
+        const not = sets.filter((n) => checks.sets.some((s) => s.name === n) && !runs.some((r) => r.set === n));
+        folderRun.rows[path] = runs.length || not.length ? { res: Object.fromEntries(runs.map((r) => [r.set, r.result])), first: runs[0]?.t_first, ...(not.length ? { not } : {}) } : { error: `No set called ${sets.join(' or ')}` };
       } catch (e) {
         folderRun.rows[path] = { error: String(e) };
       }
@@ -4716,7 +4718,9 @@ function saveFolderReport(set: string, folder: string): void {
   const rows: Record<string, unknown> = {};
   for (const [path, r] of Object.entries(folderRun.rows)) {
     const res = r.res?.[set];
-    rows[path] = res
+    rows[path] = r.not?.includes(set)
+      ? { not: true }
+      : res
       ? {
           first: r.first,
           res: { set: res.set, rollup: plain(res.rollup), outcomes: res.outcomes.map((o) => ({ verdict: o.verdict, count: o.count, secs: o.secs, ...(o.value != null ? { value: o.value } : {}), ...(o.worst != null ? { worst: o.worst } : {}), runs: [], channels: [], message: '' })) },
@@ -4738,9 +4742,10 @@ function checkFolderLoad(sets: string[]): void {
     if (!r || r.folder !== ui.folder?.path) continue;
     at = Math.max(at, r.at);
     for (const f of r.files) if (!files.includes(f)) files.push(f);
-    for (const [path, row] of Object.entries(structuredClone(plain(r.rows)) as Record<string, { error?: string; res?: SetResult; first?: string }>)) {
+    for (const [path, row] of Object.entries(structuredClone(plain(r.rows)) as Record<string, { error?: string; res?: SetResult; first?: string; not?: boolean }>)) {
       const to = (rows[path] ??= {});
       if (row.res) ((to.res ??= {})[set] = row.res), (to.first ??= row.first);
+      else if (row.not) (to.res ??= {}), (to.not ??= []).push(set);
       else if (!to.res) to.error = row.error;
     }
   }
@@ -4759,7 +4764,7 @@ async function checkFolderCsv(): Promise<void> {
     else
       for (const set of sets) {
         const res = r.res[set.name];
-        if (!res) lines.push(`${q(path)},${q(set.name)},,,,not run,,`);
+        if (!res) lines.push(`${q(path)},${q(set.name)},,,,${r.not?.includes(set.name) ? 'not for this file' : 'not run'},,`);
         else set.check.forEach((k, n) => lines.push([q(path), q(set.name), q(k.group), q(k.name), k.kind, res.outcomes[n].verdict, res.outcomes[n].count, res.outcomes[n].secs.toFixed(3)].join(',')));
       }
   }

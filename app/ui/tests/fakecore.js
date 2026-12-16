@@ -598,6 +598,13 @@
     out.hex = [...bytes.subarray(out.hex_at, out.hex_at + 64)];
     return out;
   }
+  // a set's file patterns, as the core's `CheckSet::is_for`: `*` and `?` on the name (with a `/`, the end of the path)
+  const forFile = (set, path) => {
+    const pats = (set.files ?? []).filter((p) => p.trim());
+    const parts = path.split(/[\\/]/).filter(Boolean);
+    const glob = (p, t) => new RegExp('^' + p.replace(/[.+^$()|[\]{}\\]/g, (c) => '\\' + c).replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i').test(t);
+    return !pats.length || pats.some((p) => { const g = p.trim().split('/'); return g.length <= parts.length && g.every((x, i) => glob(x, parts[parts.length - g.length + i])); });
+  };
   // the filter language: atoms joined by `and`, groups joined by `or`
   const parseFilter = (text) => {
     const s = String(text || '').trim().toLowerCase();
@@ -609,17 +616,17 @@
       for (const part of g.split(/\s+and\s+/)) {
         const x = part.trim();
         let m;
+        const same = (v, p) => v === p || (Number.isNaN(v) && Number.isNaN(p));
         if (x === 'blank') tests.push((v) => Number.isNaN(v));
+        else if (x === 'changed') tests.push((v, p) => p === undefined || !same(v, p));
+        else if (x === 'not changed' || x === '!changed' || x === 'unchanged') tests.push((v, p) => p !== undefined && same(v, p));
         else if ((m = x.match(new RegExp(`^${num}\\s*\\.\\.\\s*${num}$`)))) tests.push((v) => v >= +m[1] && v <= +m[2]);
         else if ((m = x.match(new RegExp(`^(>=|<=|!=|>|<|=)?\\s*${num}$`)))) {
           const a = +m[2];
           const op = m[1] || '=';
           tests.push((v) => ({ '>': v > a, '<': v < a, '>=': v >= a, '<=': v <= a, '=': Math.abs(v - a) < 1e-9, '!=': !Number.isNaN(v) && Math.abs(v - a) >= 1e-9 })[op]);
         } else return { error: `can't read "${x}"` };
-        const same = (v, p) => v === p || (Number.isNaN(v) && Number.isNaN(p));
       }
-        else if (x === 'changed') tests.push((v, p) => p === undefined || !same(v, p));
-        else if (x === 'not changed' || x === '!changed' || x === 'unchanged') tests.push((v, p) => p !== undefined && same(v, p));
       atoms.push(tests);
     }
     // `p`: the row before's value (undefined for the file's first row), for `changed`
@@ -795,7 +802,7 @@
     checks_run({ file, sets }) {
       const r = fake.open.get(file).r;
       fake.checkRuns.push({ path: r.path, sets: sets.slice() });
-      return sets.map((n) => fake.checkSets.find((s) => s.name === n)).filter(Boolean).map((set) => checkRun(r, set));
+      return sets.map((n) => fake.checkSets.find((s) => s.name === n)).filter((s) => s && forFile(s, r.path)).map((set) => checkRun(r, set));
     },
     /** A file that isn't open, checked by the folder run: its outcomes are `fake.checkFileOutcomes[path][check name]`, else the general ones. */
     checks_run_path({ path, sets }) {
@@ -805,7 +812,12 @@
       const saved = fake.checkOutcomes;
       fake.checkOutcomes = { ...saved, ...(fake.checkFileOutcomes?.[path] ?? {}) };
       try {
-        const out = sets.map((n) => fake.checkSets.find((s) => s.name === n)).filter(Boolean).map((set) => ({ ...checkRun(r, set), t_first: String(timeAt(r, 0)) }));
+        // as the core: a set for other files is left out, and so is one for any file where nothing can run
+        const out = sets
+          .map((n) => fake.checkSets.find((s) => s.name === n))
+          .filter((s) => s && forFile(s, path))
+          .map((set) => ({ ...checkRun(r, set), t_first: String(timeAt(r, 0)) }))
+          .filter((x) => { const set = fake.checkSets.find((s) => s.name === x.set); return !(set.runs_on_any_file && !x.result.rollup.applies && !x.result.rollup.events); });
         if (fake.checkFileOutcomes?.[path]?.__error) throw fake.checkFileOutcomes[path].__error;
         return out;
       } finally {
