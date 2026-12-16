@@ -865,15 +865,22 @@
   .wstab:has(.wsfile) {
     max-width: 300px;
   }
-  /* the file a layout's tab shows, after the layout's name */
+  /* the file a layout's tab shows, after the layout's name: quieter than the name, and the first to give up its room
+     (owner, Dec 15: the file's name overpowered the layout's) */
   .wsfile {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     min-width: 24px;
-    margin-left: 4px;
+    margin-left: -2px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--fg-muted);
+    font-size: 11.5px;
+    font-weight: 400;
+  }
+  .wstab:has(.wsfile) .nm {
+    flex: 0 1 auto;
+    min-width: 40px;
   }
   .rangebar {
     display: flex;

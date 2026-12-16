@@ -34,6 +34,16 @@ run(
     // owner's 15.11/15.15 (Dec 14): nothing told those tabs apart; each says its file, and its tooltip (never retired) the path
     const marks = await p.$$eval('#wsTabs .wstab', (e) => e.map((x) => [x.querySelector('[data-wsfile]')?.textContent ?? '', x.dataset.tip, x.hasAttribute('data-tip-always')]));
     check('...each tab shows its file after the layout, and keeps its path as a tooltip', names.slice(0, 3).every((n) => marks.some(([f, tip, always]) => f === `· ${n}` && tip.endsWith(n) && always)), marks);
+    // the layout's name leads (owner, Dec 15: the file's name overpowered it): the file's is regular and smaller, and
+    // gives up its room first, so a long file name never cuts the layout's
+    const look = await p.$eval('#wsTabs .wstab[aria-selected=true]', (t) => {
+      const f = t.querySelector('[data-wsfile]'), n = t.querySelector('.nm');
+      if (!f || !n) return null;
+      f.textContent = '· ' + 'a-very-long-recording-name-'.repeat(6) + '.csv';
+      const cf = getComputedStyle(f), cn = getComputedStyle(n);
+      return { fw: cf.fontWeight, fs: cf.fontSize, nw: cn.fontWeight, nameCut: n.scrollWidth > n.clientWidth + 1, fileCut: f.scrollWidth > f.clientWidth + 1 };
+    });
+    check("...the layout's name leads: the file's is regular and smaller, and a long one is cut before the layout's", look && Number(look.fw) < Number(look.nw) && look.fs === '11.5px' && !look.nameCut && look.fileCut, look);
     check("...with the layout's pane", (await p.evaluate(() => window.__tlmApp.panes())).length === 1, await p.evaluate(() => window.__tlmApp.panes()));
     check('the selection is cleared', !(await p.isVisible('#fileSelBar')));
     check('no question for three files', (await fake(() => window.__tlmFake.asked)) == null);
