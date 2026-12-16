@@ -515,3 +515,6 @@ deleted at the release tag (R8).
   panes are its recording's layout, so the recording reopens with them. Windows: closing the last window with its
   close button keeps only that window for the next start; Quit keeps them all (11.5 stays as built). The User
   Manual's cover has the app's icon.
+- **Dec 15: reopening with a file gone.** For the design's Sessions section: when a folder's session reopens and a file
+  of a tab of several is gone, the note naming it stays for its usual 12 s after the app has opened (it was cleared with
+  restoring's own messages), and that file isn't tried again for its own tab, a layout on it or the tab in front.

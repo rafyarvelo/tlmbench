@@ -30,6 +30,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 **Fixed**
 
+- Reopening a folder whose tab of several files has lost a file: the note naming it ("gps.tlm isn't where it was…")
+  disappeared at once, cleared after the session was restored, or was replaced by a plainer one; it now stays, and the
+  app doesn't try the missing file again for its other tabs.
+- Gate 3's sender keeps its schedule on the system clock when it writes a start stamp, so a long run no longer reads
+  the gap between the raw and system clocks as display latency.
 - In a tab of several files, Apply to charts by any file's column left the other files' charts whole: every file
   now leaves out its samples in the time of the rows it hides (the app and HTML exports).
 - A Report cell of a set that didn't run on its file opened it with the set under "Not running on this file": the
