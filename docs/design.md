@@ -1132,3 +1132,103 @@ This section folds in everything the code settled after the sections above were 
 - Exports: `export.json` holds the format version, what each channel holds and its size, the layout as a shared view, events, check results, provenance and a BLAKE3 checksum per file; `data/f<k>/` has `t.<j>.bin` (i64 ns, chunks of 2^20; none when times come from a rate), `c<n>.<j>.bin` (f64 shown values, NaN missing; scale, offset and adjustments applied) and `c<n>.pyr.bin` (88-byte summaries, finest stored level first). Tiers (owner): Save as Folder (any size, needs a web server) or One file (opens from anywhere), raw samples when they fit, a Size limit field (25 MB to start; `--single-limit`). Light picks raw channels from the panes' views and keeps raw windows around events and violations (`--detail`). Export to HTML, Export data and Save image close as they start or finish and say what they wrote. The viewer draws the app's min/max band under coarse lines, opens Locked, and an unlocked arrangement is not kept across reloads. Exports of a tab of several files are named for the tab and open as one viewer tab; a `#show=` link from a check report still frames its span in a locked export.
 - `just viewer` packs the page into `app/viewer/viewer.pack`, which the export crate embeds, so the CLI and the app need no files beside them. `TLMBENCH_SLOW_BUILD=<ms>` slows a pyramid build so a person can watch it.
 - The prototype suite has 29 tests, and the view reply's trace header is 32 bytes at wire version 3.
+
+## Final sync (Dec 17, 2026)
+
+This section folds in what the code settled from Nov 25 to Dec 16, up to 1.0.0-rc.10 (`docs/follow-ups.md`). Where it differs from an earlier decision, the Nov 24 sync included, this section wins. Every item is Accepted: the owner's own calls say so, the rest were settled while building and are checked by tests.
+
+### Storage, formats and ingestion
+
+- The pyramid cache is `pyr/v3/<key>/levels.pyr`: every channel's levels in one file, created, flushed and mapped once (replaces `pyr/v2/`, a file per channel). A build's blocks stay under 256 MB of records. While a file builds, a view reads at most 32 MB of its unread part raw, and a coarse first view comes from the summaries alone.
+- Cache limits are settings (replaces the fixed 20 GB): Settings › Cache › Size limit (whole GB, at least 1, 20 by default) and Keep the newest file's cache over the limit (on). Clear cache removes every entry not in use and says how much it cleared. The limits are written to `limits.json` in the cache root, so the CLI and Python trim by the same rules. The 10 GB free-disk minimum stays and isn't a setting.
+- A descriptor's time field may be an integer or f32/f64, read in its `unit` and rounded to the nanosecond; NaN reads as 0 and holds.
+- The time column is also a channel, on by default: a CSV's "Also keep it as a channel" in the import dialog (`time_only: true` when off), a descriptor's `[time] channel = false` to leave it out. ISO dates read as seconds since 1970. Starter charts leave it out unless it is the only channel.
+- HDF5 (`.h5`, `.hdf5`) and MAT (v5, v7, v7.3) open directly into the columnar cache. Numeric arrays of the most common length are the channels; a matrix of up to 64 columns gives one per column; names are paths (`imu/ax`, `data.rpm`). The time is the first array named like a time; with none, samples are numbered. Other lengths, text, cells, complex, sparse and 3-D arrays are left out and listed. The first open of such a file shows the import dialog with arrays for columns; its profile is the CSV one, keyed by the array names. The browser builds read MAT v5/v7 only.
+- Explorer lists a folder from its directory entries alone and opens no file. Descriptors' `files` patterns are read once per `decoders/` folder, and binary files nothing names are sniffed in the background. A listing over a quarter of a second shows "Reading <folder>… N files so far", and Explorer says how many files its filter hides.
+- A folder's colours in `channels.toml` and `categories.toml` must be `#rrggbb` or a palette slot 1 to 8; any other text makes the file a problem and it is left out.
+
+### The window
+
+- New panes go below the selected pane's row and are selected: Add pane, ⋯ › New pane, ⌘⇧N, and every "new chart" or "new table" (selection bar, Explorer, a table's columns, a check's row). The desktop app's ⋯ › All panes has New pane again.
+- A pane moves by its ⋮⋮ grip (shown on header hover) or a drag from the header's empty part. Drop zones are fractions of the part of the pane in view. The pane stack shows a 10 px scrollbar whenever the layout is taller than the window.
+- A pane's ⋯ has Clear all channels (with Undo). The top bar's ⋯ has Every pane as ▸ (Chart and values, Values, Gauges, Stats, Spectrum, Checks). Charts, Tables and Both leave other views as they are and say which stayed; when every pane shows one of those views, they all change.
+- Right-click menus everywhere there are actions: a chart's plot (Set cursor A or B here, Marker here, Clear cursors, Fit, Back, then the pane's menu), a gauge, a table's column header, an event, any other view's body. The desktop window shows no webview menu outside text fields.
+- Slow work: a command to the core that takes over half a second says what it is doing under the top bar with a sweeping bar; a file being opened shows "Opening <name>…" where its tab will be after 150 ms. Work with its own progress keeps it.
+- A shortcut pressed while the window starts is held and runs once the app has loaded. Arrows on a focused grip only resize.
+- Each y axis shows its channels' unit in the plot's corner (Settings › Display › Show units on axes, on); a label set for the axis wins. The charts' left gutter widens to the widest value label in the tab, shared by every pane, and is 52 px again for the next tab. Default line width stays Normal; Thick is a setting.
+- The XY pane's wheel zooms as much as the wheel moved and follows Zoom speed. A double-click on a plot fits. XY and Spectrum repaint on a theme change.
+- Readouts of an absolute time over a view of more than a day say the date first. Measure's statistics and Δ keep at least three significant digits beyond the channel's decimals, and learned decimals follow the range's span (up to 9).
+- A values tile without limits shows "Click to set limits" only while pointed at in the selected pane, and never with Quiet interface on. Quiet interface stays off by default (owner, Dec 12).
+- Files opened for the first time get light starter charts (owner, Dec 2): a pane for each of the first three groups, up to two channels of one unit each, never more than six channels charted. One table, every channel stays a choice and opens at twice a table's height. The overview draws one channel (the pinned one, else the selected pane's first). A pane header draws at most 48 chips, the rest in "+N", whose list has × and a right-click menu.
+- Tabs: a layout's tab reads "layout · file", the file part smaller and cut first, its tooltip the path. A layout tab's right-click has Pin to the top bar or Unpin; a rename carries the pin.
+- Start page: Live recordings (each session newest first, × deletes a finished one after asking) and Recent folders (the last six, each reopening the folder with its session; a missing one says Not found).
+- Closing the last window with its close button keeps only that window for the next start; Quit keeps them all. Settings ends with `TelemetryBench <version>`. Install command-line tool shows the PATH line in a dialog with Copy. Help › Third-party licences opens the bundled notices.
+
+### Explorer
+
+- The selected channel row, the open file's row and a category row on hover show icons over the row's end: add to the selected pane, new chart, new table, and remove from every pane for a plotted channel. Select first is how the app always works (no "Clicking a row" setting).
+- A click on a category selects it as well as folding it; the selection bar names it and acts on its channels.
+- The selection bar: Add to pane N (or New chart with no pane), new chart, new table, One pane each (its arrangement a setting: In a grid by default, In a row, Stacked), Remove from pane N, ƒ Derive (one or two channels of one file), and × to clear. Every action but Add to pane N is a glyph. The right-click menu of several channels carries the bar's actions, One pane each's three arrangements and Move to a category… (one Undo step).
+- A folder's or file's right-click has Show in Finder (Show in File Explorer on Windows, Open in file manager on Linux); not in browser-only mode or an export.
+- Several picked files' right-click has Open each with layout ▸: a tab per file, each laid out with it; more than eight ask first. A tab's own row acts on every file's channels, a file's row under it on that file's.
+
+### Tables
+
+- Columns are virtualised as rows are: Sample and Time stay pinned, and only the columns in view and 600 px either side are drawn and read. Rows are read in blocks of 64 and are blank at their height until read; the charts' band follows the table once scrolling pauses (120 ms). Rows contain their layout. A read over half a second says "Reading the table…".
+- A table reads raw samples, so sort and filter run at once on a file still building, with their own progress (replaces "Sorting and filtering when X is read…").
+- The Time filter reads seconds from the file's first sample whatever the time format, or sample numbers on a file with no time. The CLI's `query rows --filter time=` follows, and `--filter row=` takes the sample index.
+- A filter takes `changed` (the value differs from the row before in the file) and `not changed`; Save as rule writes `delta(x) != 0`.
+- A click on a row no longer places cursor A (replaces "Link to charts": a click places A): the A and B keys over a row and the row's right-click do it.
+- In browser-only mode and an export's viewer, sort, filter, ▲ ▼ and Apply to charts work as in the app.
+
+### Several files, derived channels and alignment
+
+- A recipe kept for an import profile, or for any file with its channels, is computed for every open tab it applies to when saved. "Files with this import profile" includes HDF5 and MAT files.
+- In a tab of several files, a recipe made from one other file's channels is that file's own and comes back wherever it opens; a recipe reading several files stays file 1's. Share of a view carries the recipes its panes plot. The Recipes list has Add to this file. Derive's name follows Start from until the user types one.
+- Masks are per tab: Apply to charts leaves rows out of that tab's views only, saved with the tab's layout. In a tab of several files it leaves out every file's samples in the time of the rows it hides.
+- A session keeps every file of a layout tab. When a file is gone, the note naming it stays 12 s after opening and that file isn't tried again.
+- Opening a shared view, or a file with Open with layout ▸, when the file has no tab of its own opens it straight into the layout's tab. Add to this tab works for a file open in a tab of its own.
+- `.tlmbench/alignment.toml` names a method (`starts`, `clock`, `timesrc`, `xcorr`, `events`, `plugin`) and what it needs. A new pair from the folder lines up by it at once. "Use for new files in this folder" makes your rule, which Share writes; yours win over the folder's, a pair's own time map over both. The app's default alignment is not kept as a pair's time map. Compare follows a time map or the rule.
+
+### Rules, checks and the Report
+
+- The Checks pane keeps its own height and scrolls inside. A set's or group's heading folds it to one line with its counts, and the right-click has Collapse all and Expand all. With no channels it lists every check, then the sets not running on this file with Run here.
+- A check's right-click in Rules & checks has Move to set ▸. A new set made while a file is open runs on it (This file ticked).
+- A simple check (one channel against a number, no When) has Set as limit: a Fail check sets the alarm limit, a Warn check the warn limit. + From limits makes Warn checks from warn limits and Fail checks from alarm limits. Check against limits… is in the Rules & checks panel's ⋯ (the app has no Sets… menu) and opens a new set named Limits.
+- The Report shows several sets at once (a Sets menu; at least one stays). A file's result is the worst of its sets'. The CSV is `file,set,group,check,kind,verdict,count,seconds`. A cell of a set the file doesn't run makes it run there (with Undo).
+- A rule can be First only (`first_only = true`): it marks just the first stretch where its condition holds, after grace; a check ignores it.
+- A set can name the files it is for: Only files named, `files = ["flight-*.csv"]`, with `*` and `?`, case ignored; a pattern with `/` matches the end of the path; globs, not regular expressions. A file a set isn't for doesn't run it anywhere (panel, folder run, Report, `tlmbench check`, live, exports) and isn't counted. The panel lists such a set as For other files; the Report says "not for this file"; `tlmbench check` lists the sets each file was left out of.
+- A folder run leaves a set marked to run on every file with these channels out of a file where none of its rows can run.
+- One read per file serves every row of every set. A comparison with a number reads its quantity once, keeping the worst values in the same pass.
+- Expressions: `time(x)`; `present(x)`; `gap(x)`, the seconds since x's value before; the dropout functions `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)` (written as `max(gap(x))`, `sum(gap(x) > s)`, `pct(present(x))`); `first_time(cond)` and `last_time(cond)`, one number in seconds from the recording's first sample. In a check with a When, a hole between the When's stretches isn't a gap and `present(x)` is missing outside it.
+
+### Views, widgets and images
+
+- A Stats pane (Count, Min, Max, Mean, Std, Missing; Whole file, In view by default, or A–B; a min or max gives where, and a click puts A there).
+- Stat tiles: a Values tile's or Gauges card's ⋯ sets Show (Value, Min, Max, Mean, Std, Count, Missing, At A, At B, A–B change) and Over. Check tiles in a Gauges pane (⋯ › Add check tile ▸, or a check dragged in); an HTML export carries each one's result as a snapshot taken at export.
+- Widgets update in turns (half of those on screen per frame) when a frame would take over 4 ms. A gauge's size is its Size setting; the pane's width only changes how many fit a row.
+- Save image is the whole layout as laid out: every pane, those scrolled out of view too, every view, each header; hover buttons left out; a code widget's frame drawn as a note. A PNG past 16,384 px a side is saved smaller. SVG keeps charts as vectors. In the browser builds it is a download.
+
+### Live
+
+- Recordings are always raw (owner, Dec 1): the bytes as received, `source-N.<ext>`, one file per connection; live capture never writes a `.tlm`. This replaces the Nov 24 sync's packet types recorded one source each and its next part on a clock reset. The extension comes from the Connect dialog or `record --ext` (default: the descriptor's or plugin's pattern, else `bin`). A descriptor stream keeps a copy as `.tlmbench/decoders/source-N.toml` in the session folder, so it reopens anywhere.
+- TCP and serial records are kept strictly raw; a reconnect starts `source-N-2.<ext>`. UDP datagrams are written back to back as received, and senders should put whole records in each datagram. A followed file is recorded under its own extension, a part per rotation. A replay records its records with their layout's copy.
+- A device's clock going back: the recording keeps the times as written; the live view's decoded records start their next part there, and the tab says "The device's clock went back". The live view reads records decoded into the cache's `live/`, dropped with the tab.
+- Decoder plugins on live streams: the WIT gains a `growing-decoder` world (`follows-growth`); the host calls `next` again once the file has grown. A plain `decoder` component is decoded by reopening the whole file at most once a second. Native plugins may export `tlm_follows_growth`. Connect's Decode with picks a loaded plugin; `tlmbench record --plugin` is the same.
+- A following live tab asks the core how far it has recorded about every frame, and a pane appends only what changed since its newest point. The display updates about every frame, not 30 Hz; rc.10's gate 3 measured latency p95 42 ms.
+- With Reconnect on, a TCP or serial source whose first connection fails opens its tab at once, Reconnecting, and records when the device comes up. With it off, Connect fails within about 3 s: "nothing is listening at host:port".
+- A live tab's panes are its recording's layout, so the recording reopens with them.
+
+### Sharing and folder configuration
+
+- `.tlmbench/channels.toml` holds per channel: unit, decimals, value labels, warn and alarm limits, colour, width, dash and step. The folder's unit, decimals, labels and limits win over yours unless you choose "Use mine instead" for that channel. Your colour and line win over the folder's. This is the one shared kind where the folder wins. The CLI and Python read its labels and limits.
+- Your copy of a folder's descriptor keeps the folder's file name and wins it. The form says which version it shows. Share… writes over the folder's file. When the folder's file changes after you saved yours, the form says so, with Show the folder's and Use the folder's.
+- The `.tlmbench/` reference describes `views/*.tlmview.json`, generated from the app's types.
+
+### Exports, browser-only mode and distribution
+
+- Export to HTML's Folder has its own Size limit (MB, 250 to start, remembered; `--budget`). An export's viewer has no + Marker at A, + Range A–B or Rules….
+- Browser-only mode: a page without WebAssembly says it needs it. A folder picker the browser refuses says so and the page carries on without one. A CSV or MAT file's import dialog keeps its choices in the browser's storage. Derived channels, scale, offset and missing values are computed in the page, recipes kept in the browser's storage (a descriptor's own scale is applied when read, so those compare scaled values). Export offers only the image. The manual's browser chapter is the one list of what the browser builds don't do (after v1: several files, events, rules and checks, saved layouts, a folder's recipes and sets, a phone layout).
+- Python: `tlmbench.open()` takes `plugins` and `native_plugins`, with the app's sandbox and trust rules; `tlmbench.plugins()` lists what loaded, and plugin problems raise `PluginError`. The wheels carry wasmtime, the licences and the notices.
+- Windows installers put the command line on PATH (setup.exe: the user's; .msi: the system's), and uninstalling takes it off. v1 is unsigned on Windows (SignPath Foundation declined, Dec 1; replaces the Nov 30 signing plan) and ad-hoc signed on macOS; `SHA256SUMS` and build attestations are what to check. Every download carries `THIRD_PARTY_LICENSES.md` (the HDF5 notice included).
+- Testing adds the app's self-test in its real window on each system's webview in CI, golden images of plot areas, stored CLI output matched byte for byte by Python, and a fuzz target for the MAT reader. Each release candidate's gate results are kept in `docs/developers/gates.md`.
