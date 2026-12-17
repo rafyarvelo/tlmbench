@@ -321,6 +321,19 @@ run(
     check('Check against limits… opens a new set named Limits', await until(() => document.querySelector('#recDlg [data-sname]')?.value === 'Limits'), await p.$eval('#recDlg [data-sname]', (e) => e.value).catch(() => 'no editor'));
     const lim = await p.$$eval('#recDlg .ckrow', (rows) => rows.map((r) => [r.querySelector('[data-kf="name"]').value, r.querySelector('[data-kf="sev"]')?.value]));
     check('...filled with a check for each limit: Fail for the alarm limit, Warn for the warn limit', JSON.stringify(lim) === JSON.stringify([['motor_rpm within alarm limits', 'fail'], ['motor_rpm within warn limits', 'warn']]), lim);
+
+    // + Rule in the sidebar: a new rule row in Event rules (owner, Dec 17: it opened an empty set, and its row was a check)
+    await p.click('#recDlg [data-x]');
+    await until(() => !document.querySelector('#recDlg'));
+    const s0 = await fake(() => window.__tlmFake.checkSetSaves.length);
+    await p.click('#checksBody [data-cnewrule]');
+    await until(() => document.querySelector('#recDlg [data-sname]')?.value === 'Event rules');
+    const rows = await p.$$eval('#recDlg .ckrow', (r) => r.map((x) => [x.querySelector('[data-kf="kind"]').value, x.querySelector('[data-kf="name"]').value]));
+    check('+ Rule opens Event rules with a new rule row last', rows.length > 1 && rows.every(([k]) => k === 'rule') && rows[rows.length - 1][1] === 'New rule', rows);
+    await p.click('#recDlg [data-ssave]');
+    const ruleSave = await until((n) => window.__tlmFake.checkSetSaves[n], s0);
+    const newRule = ruleSave?.set.check[ruleSave.set.check.length - 1];
+    check('Save keeps it as a rule in the same set, not a new one', ruleSave?.replacing === 'Event rules' && ruleSave.set.check.length === rows.length && newRule.kind === 'rule' && newRule.category === 'alarm', ruleSave);
   },
   {
     files: { '/data/flight.tlm': { channels: ['motor_rpm', 'battery_v', 'flight_mode', 'accel_x', 'gps_sats'] }, '/data/other.tlm': { channels: ['motor_rpm'] } },

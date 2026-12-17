@@ -4872,9 +4872,22 @@ function checkShow(start: string, end: string, force = false): void {
  * channel's limits (Check against limits…, design: Rules and checks). */
 function checkEditor(name: string | null, focus = -1, rule = false, fromLimits = false): void {
   if (ui.viewer) return;
+  // + Rule (the sidebar): a new rule row in Event rules, yours if you have it, ready to fill in (owner, Dec 17: it
+  // opened an empty set, and the row added there was a check)
+  if (rule && !name) {
+    const had = checks.sets.find((s) => s.name === EVENT_RULES);
+    const set = structuredClone(plain(had ?? { ...newSet(EVENT_RULES), runs_on_any_file: true }));
+    if (!had) set.runs_on_any_file = true;
+    const row = newCheck(true, set.check.at(-1)?.group ?? 'Alarm');
+    const first = state.file?.info.channels[0]?.name;
+    if (first) row.expect = `${/^[A-Za-z_][A-Za-z0-9_]*$/.test(first) ? first : `"${first}"`} > 0`;
+    set.check.push(row);
+    checks.editor = { set, was: had ? EVENT_RULES : null, focus: set.check.length - 1, cats: false };
+    return;
+  }
   const found = name ? checks.sets.find((s) => s.name === name) : null;
   const fresh = fromLimits && !checks.sets.some((s) => s.name === 'Limits') ? 'Limits' : 'New set';
-  const set = found ? structuredClone(plain(found)) : newSet(rule ? EVENT_RULES : fresh);
+  const set = found ? structuredClone(plain(found)) : newSet(fresh);
   // a new set made while a file is open starts attached to it ("This file" ticked; owner, Dec 1)
   checks.editor = { set, was: found?.name ?? null, focus, cats: false, fromLimits: !found && fromLimits, file: found ? null : ui.path || null };
 }

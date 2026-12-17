@@ -50,6 +50,8 @@ A set refers to channels by name, so one set works on any file that has them.
 2. Name the set. Choose where it runs (below).
 3. Press **Check** or **Rule** to add a row. Give it a name and a group (a new group name starts a group), then a severity or an event category.
 4. Fill in **Expect** (or **Mark when**), and optionally **When**, **Grace** and **Settle**.
+
+For one rule, the panel's **Rule** button is quicker: it opens your **Event rules** set (a set that runs on any file with its channels) with a new rule ready to fill in.
 5. Read the grey line at the end of the row: it previews the result on the open file, for example "fails · 3× · 6.58 min · worst 7995 rpm · first at 00:25:47".
 6. Press **Save**.
 
