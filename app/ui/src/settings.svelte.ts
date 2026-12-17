@@ -280,7 +280,7 @@ export interface Settings {
   /** Your icons, and what is pinned to the top bar (at most 8). */
   userIcons: UserIcon[];
   pins: Pin[];
-  folderReports: Record<string, { folder: string; at: number; files: string[]; rows: Record<string, unknown> }>;
+  folderReports: Record<string, { folder: string; at: number; files: string[]; rows: Record<string, unknown>; stopped?: boolean }>;
   /** Play pauses at an event: 'off', 'any', or 'cat:<id>' for one category's events. */
   stopAt: string;
   /** Event markers show on charts and the overview (E); the Events panel's chips decide too unless unlinked. */

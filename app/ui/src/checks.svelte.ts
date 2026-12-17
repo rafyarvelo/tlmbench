@@ -146,6 +146,8 @@ export const folderRun = $state({
   rows: {} as Record<string, { error?: string; res?: Record<string, SetResult>; first?: string; not?: string[] }>,
   /** When the rows were run (ms since 1970); 0 for none yet. */
   at: 0,
+  /** The run was stopped (owner, Dec 17): the files it didn't reach have no row and show "not run". */
+  stopped: false,
   /** The report a run is going for (its key, `reportKey`). */
   ran: '',
   tab: 'grid' as 'grid' | 'report',

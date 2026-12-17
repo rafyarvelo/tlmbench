@@ -270,6 +270,7 @@ export const actions = {
   checkRun: () => {},
   /** The folder run: run a set on Explorer's folder, write its results as CSV, open a grid cell's file at its first violation in the group. */
   checkFolderRun: (_sets: string[]) => {},
+  checkFolderStop: () => {},
   checkFolderCsv: () => {},
   checkOpenCell: (_path: string, _set: string, _group: string) => {},
   /** Opens (or brings to the front) the Report tab of a set run on the folder; the set reported can change there. */

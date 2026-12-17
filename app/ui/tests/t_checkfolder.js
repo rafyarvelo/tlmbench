@@ -125,6 +125,25 @@ run(
     check('Run opens each file once for both sets', runs.length === 5 && runs.every((r) => r.sets.join() === 'Flight acceptance,Power check'), runs.map((r) => r.sets));
     const g2 = await p.evaluate(() => [...document.querySelectorAll('#reportTab .cgrid tbody tr')].map((tr) => [...tr.children].map((td) => td.innerText.replace(/\s+/g, ' ').trim()).join(' | ')));
     check("each file's row has both sets' groups; its result is the worst of them", g2.some((r) => /flight_0418\.tlm \| ✗ Fail \| ✗ Fail \| ✓ Pass \| ✗ Fail/.test(r)) && g2.some((r) => /flight_0412\.tlm \| ✓ Pass \| ✓ Pass \| ✓ Pass \| ✓ Pass/.test(r)), g2);
+    // Stop (owner, Dec 17): no file starts after it; the files done keep their results, the rest say not run
+    await fake(() => (window.__tlmFake.holdFolderRun = true));
+    const n0 = await fake(() => window.__tlmFake.checkRuns.filter((r) => r.folder).length);
+    await p.click('#reportTab [data-frun]');
+    check('while it runs, Stop shows beside it', await until(() => window.__tlmFake.folderHeld.length === 3) && (await p.isVisible('#reportTab [data-fstop]')), await text('#reportTab .frow'));
+    await fake(() => window.__tlmFake.releaseFolderRun());
+    await until(() => /Running 1 of 5/.test(document.querySelector('#reportTab [data-frun]').textContent));
+    await p.click('#reportTab [data-fstop]');
+    check('Stop ends the run at once: Run again, and the line says where it stopped', await until(() => document.querySelector('#reportTab [data-frun]').textContent === 'Run again') && /stopped after 1 of 5 files/.test(await text('#reportTab [data-fwhen]')) && !(await p.$('#reportTab [data-fstop]')), await text('#reportTab .frow'));
+    // the files the core was reading finish there; their results are left out and no other file starts
+    await fake(() => { while (window.__tlmFake.folderHeld.length) window.__tlmFake.releaseFolderRun(); });
+    await p.waitForTimeout(150);
+    const ran = await fake((n) => window.__tlmFake.checkRuns.filter((r) => r.folder).length - n, n0);
+    const gs = await p.evaluate(() => [...document.querySelectorAll('#reportTab .cgrid tbody tr')].map((tr) => tr.children[1].innerText.trim()));
+    check('no file starts after Stop (one done, three being read), and the ones it was reading are left out', ran === 4 && gs.filter((t) => /Pass|Fail/.test(t)).length === 1 && gs.filter((t) => /not run$/.test(t)).length === 4, [ran, gs]);
+    check('the stopped report is kept with its sets', await p.evaluate(() => window.__tlmSettings.get('folderReports')['Flight acceptance']?.stopped === true));
+    await fake(() => (window.__tlmFake.holdFolderRun = false));
+    await p.click('#reportTab [data-frun]');
+    check('Run again runs every file, and the stopped line goes', await until(() => document.querySelector('#reportTab [data-frun]').textContent === 'Run again' && !/…|not run/.test([...document.querySelectorAll('#reportTab .cgrid tbody tr')].map((tr) => tr.children[1].textContent).join()), null, 10000) && !(await p.$('#reportTab [data-fstopped]')) && (await p.evaluate(() => !window.__tlmSettings.get('folderReports')['Flight acceptance']?.stopped)), await text('#reportTab .frow'));
     // many sets make the grid wider than the tab: it scrolls sideways, cells keep one line, the file names and the
     // header (two rows: each set over its groups) stay in place
     await p.setViewportSize({ width: 420, height: 900 });
@@ -156,11 +175,12 @@ run(
     check('each set\'s results are kept with it', !!(await settingsLS()).folderReports?.['Power check']?.rows?.['/data/flights/flight_0418.tlm']?.res && !!(await settingsLS()).folderReports?.['Flight acceptance']?.rows);
     check('and the session keeps the tab with both', await until(() => window.__tlmSettings.get('sessions')?.['/data/flights']?.reports?.some((r) => r.set === 'Flight acceptance\nPower check')), await p.evaluate(() => window.__tlmSettings.get('sessions')?.['/data/flights']?.reports));
     // unticking one shows the other alone, from what was kept, nothing run again
+    const kept = await fake(() => window.__tlmFake.checkRuns.filter((r) => r.folder).length);
     await p.click('#reportTab [data-ffold-set]');
     await p.click('.setpickmenu [data-fset="Flight acceptance"]');
     await p.keyboard.press('Escape');
     await p.click('#reportTab [data-ftab="grid"]');
-    check('unticking one reports the other alone, as kept, without running', await until(() => /Report · Power check$/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText.trim() ?? '') && document.querySelectorAll('#reportTab .cgrid thead tr').length === 1 && /flight_0418.*Fail/.test(document.querySelector('#reportTab .cgrid tbody')?.innerText.replace(/\s+/g, ' ') ?? '')) && (await fake((n) => window.__tlmFake.checkRuns.filter((r) => r.folder).length - n, before)) === 5, await text('#reportTab'));
+    check('unticking one reports the other alone, as kept, without running', await until(() => /Report · Power check$/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText.trim() ?? '') && document.querySelectorAll('#reportTab .cgrid thead tr').length === 1 && /flight_0418.*Fail/.test(document.querySelector('#reportTab .cgrid tbody')?.innerText.replace(/\s+/g, ' ') ?? '')) && (await fake((n) => window.__tlmFake.checkRuns.filter((r) => r.folder).length - n, kept)) === 0, await text('#reportTab'));
 
     // owner's 5.9 (Dec 14): a cell of a set that doesn't run on the file opened it with the set under "Not running on
     // this file" and Run here: the set now runs there, so the sidebar shows the result the Report has

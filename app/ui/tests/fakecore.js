@@ -312,6 +312,8 @@
   // ---------- IPC ----------
 
   const fake = {
+    folderHeld: [],
+    releaseFolderRun: () => fake.folderHeld.shift()?.(),
     /** Windows the app opened (name, what they open with, where). */
     windows: [],
     cache: [{ bytes: 900 * 2 ** 20, open: false }, { bytes: 300 * 2 ** 20, open: false }, { bytes: 64 * 2 ** 20, open: true }],
@@ -805,7 +807,12 @@
       return sets.map((n) => fake.checkSets.find((s) => s.name === n)).filter((s) => s && forFile(s, r.path)).map((set) => checkRun(r, set));
     },
     /** A file that isn't open, checked by the folder run: its outcomes are `fake.checkFileOutcomes[path][check name]`, else the general ones. */
-    checks_run_path({ path, sets }) {
+    // a test can hold the folder run's files (`holdFolderRun`) and let them go one at a time with `releaseFolderRun()`
+    checks_run_path(args) {
+      if (!fake.holdFolderRun) return commands.checks_run_path_now(args);
+      return new Promise((res, rej) => fake.folderHeld.push(() => { try { res(commands.checks_run_path_now(args)); } catch (e) { rej(e); } }));
+    },
+    checks_run_path_now({ path, sets }) {
       const r = recording(path, fake.files[path] ?? {});
       if (fake.checkFileTimes?.[path]) r.t0 = BigInt(fake.checkFileTimes[path]);
       fake.checkRuns.push({ path, sets: sets.slice(), folder: true });

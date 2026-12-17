@@ -17,7 +17,7 @@
   const groupsOf = (set: CheckSet) => [...new Set(set.check.map((k) => k.group))];
   const cell = (path: string, set: string, g: string): { v: Verdict; text: string } => {
     const r = folderRun.rows[path];
-    if (!r) return { v: 'na', text: folderRun.busy ? '…' : '' };
+    if (!r) return { v: 'na', text: folderRun.busy ? '…' : folderRun.stopped ? 'not run' : '' };
     if (!r.res) return { v: 'err', text: 'error' };
     const res = r.res[set];
     if (!res) return { v: 'na', text: r.not?.includes(set) ? 'not for this file' : 'not run' };
@@ -28,7 +28,7 @@
   /** A file's result: the worst of its sets'. */
   const total = (path: string) => {
     const r = folderRun.rows[path];
-    if (!r) return { v: 'na' as Verdict, text: '' };
+    if (!r) return { v: 'na' as Verdict, text: folderRun.stopped && !folderRun.busy ? 'not run' : '' };
     if (!r.res) return { v: 'err' as Verdict, text: 'error' };
     const vs = sets.map((s) => r.res![s.name]?.rollup.verdict).filter((v): v is Verdict => !!v);
     if (!vs.length) return { v: 'na' as Verdict, text: sets.every((s) => r.not?.includes(s.name)) ? 'not for this file' : 'not run' };
@@ -117,7 +117,8 @@
       <span class="lvf"><span>{many ? 'Sets' : 'Set'}</span>
         <button class="sel setpick" data-ffold-set aria-haspopup="menu" disabled={folderRun.busy} data-tip="The sets this report shows; tick several to see them side by side" onclick={(e) => (pick = pick ? null : (e.currentTarget as HTMLElement))}><span class="nm">{label}</span> ▾</button></span>
       <button class="tbtn primary" data-frun disabled={folderRun.busy || !sets.length} onclick={() => actions.checkFolderRun(folderRun.sets)}>{folderRun.busy ? `Running ${folderRun.done} of ${files.length}…` : Object.keys(folderRun.rows).length ? 'Run again' : 'Run'}</button>
-      {#if when && !folderRun.busy}<span class="muted" data-fwhen>Run {when}</span>{/if}
+      {#if folderRun.busy}<button class="tbtn" data-fstop data-tip="Start no more files; keep the results so far" onclick={actions.checkFolderStop}>Stop</button>{/if}
+      {#if when && !folderRun.busy}<span class="muted" data-fwhen>Run {when}{#if folderRun.stopped}<span data-fstopped>, stopped after {Object.keys(folderRun.rows).length} of {files.length} files</span>{/if}</span>{/if}
       <span class="spacer"></span>
       <button class="tbtn" data-fcsv disabled={!Object.keys(folderRun.rows).length || folderRun.busy} onclick={actions.checkFolderCsv}>Results as CSV…</button>
     </div>
@@ -142,7 +143,7 @@
                   {#each sets as set (set.name)}
                     {#each groupsOf(set) as g, gi (g)}
                       {@const c = cell(p, set.name, g)}
-                      <td class="cv {c.v}" class:setfirst={many && gi === 0} data-cset={set.name}>{#if c.text && c.text !== 'not run' && c.text !== 'not for this file'}<button class="cgo" data-go data-tip="Open {name(p)} at its first violation in {many ? `${set.name} › ` : ''}{g}" onclick={() => actions.checkOpenCell(p, set.name, g)}>{ICONCH[c.v]} {c.text}</button>{:else if c.text && !(gi > 0 && c.text === 'not for this file')}<span class="muted" data-cnot={c.text === 'not for this file' ? set.name : undefined}>{c.text}</span>{/if}</td>
+                      <td class="cv {c.v}" class:setfirst={many && gi === 0} data-cset={set.name}>{#if c.text && c.text !== 'not run' && c.text !== 'not for this file'}<button class="cgo" data-go data-tip="Open {name(p)} at its first violation in {many ? `${set.name} › ` : ''}{g}" onclick={() => actions.checkOpenCell(p, set.name, g)}>{ICONCH[c.v]} {c.text}</button>{:else if c.text && !(gi > 0 && (c.text === 'not for this file' || c.text === 'not run'))}<span class="muted" data-cnot={c.text === 'not for this file' ? set.name : undefined}>{c.text}</span>{/if}</td>
                     {/each}
                   {/each}
                 </tr>

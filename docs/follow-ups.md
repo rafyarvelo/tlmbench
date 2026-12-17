@@ -6,12 +6,17 @@ notes up to Nov 24 went into its "Final sync (Nov 24, 2026)".
 
 New notes go here, with the date, when behaviour differs from the design; they are folded at the next export. This file is
 deleted at the release tag (R8).
+
 - **Dec 17, Shift-click in Explorer (owner, on Windows: "it didn't select multiple").** A Shift-click's range of channels
   starts at the channel last clicked or whose box was ticked last; with none (nothing clicked yet, or a category, a
   file or Esc since) it selects the channel clicked. Before, a range started only from a clicked channel, and otherwise
   a Shift-click did nothing. The range (and Ctrl+A) is the channel rows as shown: a filter matching the file's name shows
   every channel, and the range used to count only channels whose own name, unit or category matched, so it picked
   nothing. For the design's Explorer section (selection).
+- **Dec 17, Stop on a folder run (owner: before v1).** While Run on folder runs, Stop beside "Running N of M…" starts
+  no more files. The files done keep their results, the rest show "not run", the line reads "Run <time>, stopped after
+  N of M files", and the partial report is the one kept with the sets. The up to three files the core is reading finish
+  there and their results are left out. For the design's Report section.
 - **Dec 17, files a set isn't for are never opened (owner: "the checks are still walking files that don't match").** A
   folder run lists a file none of its sets is for as not for this file without asking the core, the core's folder run
   checks the sets' file patterns before opening a file, and `tlmbench check` does the same. Before, each file was opened

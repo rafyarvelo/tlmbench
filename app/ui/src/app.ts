@@ -4683,16 +4683,18 @@ async function checkPreview(check: Check): Promise<import('./checks.svelte').Out
 
 /** The folder run: the report's sets on every recording in Explorer's folder, three files at a time, each opened by the
  *  core without showing it; every set runs in the one opening of a file (`tlmbench check --set a --set b`). */
+let folderRunId = 0;
 async function checkFolderRun(sets: string[]): Promise<void> {
   const root = ui.folder;
   if (!root || folderRun.busy || !sets.length) return;
+  const id = ++folderRunId;
   // every recording under the folder, sub-folders included, in the tree's order
   const walk = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? walk(c.children ?? []) : c.openable !== false && !c.needsDescriptor && !c.sniff ? [c.path] : []));
   const paths = walk(root.children);
-  Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files: paths, busy: true, done: 0, rows: {}, at: 0 });
+  Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files: paths, busy: true, done: 0, rows: {}, at: 0, stopped: false });
   let next = 0;
   const work = async () => {
-    for (let i = next++; i < paths.length; i = next++) {
+    for (let i = next++; i < paths.length && id === folderRunId; i = next++) {
       const path = paths[i];
       // a file none of the sets is for is listed at once and never opened (owner, Dec 17: the run read every file)
       if (sets.every((n) => { const s = checks.sets.find((x) => x.name === n); return s && !isFor(s, path); })) {
@@ -4702,19 +4704,33 @@ async function checkFolderRun(sets: string[]): Promise<void> {
       }
       try {
         const runs = await invoke<{ set: string; result: SetResult; t_first: string }[]>('checks_run_path', { path, sets: [...sets], adjust: adjustList() });
+        // stopped while this file ran: the core finishes it, and its result is left out
+        if (id !== folderRunId) return;
         // a set the core left out isn't for this file (its file patterns, or nothing in a set for any file runs here)
         const not = sets.filter((n) => checks.sets.some((s) => s.name === n) && !runs.some((r) => r.set === n));
         folderRun.rows[path] = runs.length || not.length ? { res: Object.fromEntries(runs.map((r) => [r.set, r.result])), first: runs[0]?.t_first, ...(not.length ? { not } : {}) } : { error: `No set called ${sets.join(' or ')}` };
       } catch (e) {
+        if (id !== folderRunId) return;
         folderRun.rows[path] = { error: String(e) };
       }
       folderRun.done++;
     }
   };
   await Promise.all([work(), work(), work()]);
+  if (id !== folderRunId) return;
   folderRun.busy = false;
   folderRun.at = Date.now();
   for (const set of sets) saveFolderReport(set, root.path);
+}
+
+/** Stop (owner, Dec 17): no file is started after it, and the report keeps the files done so far. The up to three files
+ *  the core is reading go on in the background; their results are left out. */
+function checkFolderStop(): void {
+  const root = ui.folder;
+  if (!folderRun.busy) return;
+  folderRunId++;
+  Object.assign(folderRun, { busy: false, stopped: true, at: Date.now() });
+  if (root) for (const set of folderRun.sets) saveFolderReport(set, root.path);
 }
 
 /** A folder run's results are kept with each set (settings, this computer) so the Report can be opened again without
@@ -4733,7 +4749,7 @@ function saveFolderReport(set: string, folder: string): void {
         }
       : { error: r.error ?? 'error' };
   }
-  setSetting('folderReports', { ...settings.folderReports, [set]: { folder, at: folderRun.at, files: [...folderRun.files], rows } });
+  setSetting('folderReports', { ...settings.folderReports, [set]: { folder, at: folderRun.at, files: [...folderRun.files], rows, ...(folderRun.stopped ? { stopped: true } : {}) } });
 }
 
 /** Opens what was kept of each of `sets` when it was last run on this folder, side by side: its grid and Report, as
@@ -4743,10 +4759,12 @@ function checkFolderLoad(sets: string[]): void {
   const files: string[] = [];
   const rows: typeof folderRun.rows = {};
   let at = 0;
+  let stopped = false;
   for (const set of sets) {
     const r = settings.folderReports[set];
     if (!r || r.folder !== ui.folder?.path) continue;
     at = Math.max(at, r.at);
+    stopped ||= !!r.stopped;
     for (const f of r.files) if (!files.includes(f)) files.push(f);
     for (const [path, row] of Object.entries(structuredClone(plain(r.rows)) as Record<string, { error?: string; res?: SetResult; first?: string; not?: boolean }>)) {
       const to = (rows[path] ??= {});
@@ -4756,7 +4774,7 @@ function checkFolderLoad(sets: string[]): void {
     }
   }
   for (const r of Object.values(rows)) if (r.res) delete r.error;
-  Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files, busy: false, done: files.length, rows, at });
+  Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files, busy: false, done: Object.keys(rows).length, rows, at, stopped });
 }
 
 /** A folder run's results as CSV, a row per file, set and check, written where the person chooses. */
@@ -7073,6 +7091,7 @@ Object.assign(actions, {
   reportSets: reportSetsPick,
   checkRun: () => scheduleChecks(0),
   checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
+  checkFolderStop,
   checkFolderCsv: () => void checkFolderCsv(),
   checkOpenCell,
   redraw: () => scheduleDraw(),

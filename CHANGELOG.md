@@ -4,6 +4,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+**New**
+
+- The Report's folder run has Stop: no more files start, and the report keeps the files done so far.
+
 **Fixed**
 
 - Explorer: a Shift-click on channels picked nothing under a filter that matched the file's name (which shows every
