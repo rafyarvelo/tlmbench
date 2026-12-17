@@ -6,28 +6,19 @@ This prompt is only a hand-off. **Where each step stands is the status table in 
 row holds rc.6's story); what is done is `docs/release/ledger.md`.** If this prompt and those disagree, they win, and you
 fix this prompt.
 
-Rewritten Dec 16 (evening) by the Opus run that built the owner's 1.0.0 findings. **rc.9 is out** (a pre-release:
-https://github.com/rafyarvelo/tlmbench/releases/tag/v1.0.0-rc.9). **The goal now is v1.0.0, through an rc.10:** the
-findings change what checks compute and which files they run on, so they are risky by item 3 below. Bigger ideas still
-go to `docs/post-v1.md`. **Recommended model: Opus** (release work and gates); Sonnet subagents for small UI items, one
-at a time.
+Rewritten Dec 17 by the Opus run that tagged rc.10. **rc.10 is out, the last RC** (a pre-release:
+https://github.com/rafyarvelo/tlmbench/releases/tag/v1.0.0-rc.10). **The goal now is v1.0.0**, after the owner tries
+rc.10. Bigger ideas still go to `docs/post-v1.md`. **Recommended model: Opus** (release work and gates); Sonnet
+subagents for small UI items, one at a time.
 
-## Where things stand (Dec 16 evening)
+## Where things stand (Dec 17)
 
-- **`main` is `fb5d9f4`** (pushed, CI green on all three OSes and the wheels). Since rc.9, all in CHANGELOG's Unreleased:
-  layouts for agents (`6fcd894`), the folder export's Size limit (`a03f2f2`), the `changed` table filter (`4475d1f`),
-  First only for rules, `longest_gap`/`gaps`/`pct_present` and `first_time`/`last_time` (`4109999`), set file patterns
-  as globs (`d052487`), docs (`14f3743`), wide tables (`038b943`), the one-read comparison (`418bf3d`), and from the pre-rc.10 audit the CLI's "not for this file" (`a1c5ba8`) and
-  dropouts inside a When (`fb5d9f4`).
-- **S4.2-17** (`038b943`, `contain: layout style` on table rows): 773 channels × 100,000 rows at 60 rows a frame misses
-  3 to 5 of ~355 frames (bar: 1%), p95 18 to 21 ms, passing in 2 of 4 runs; it was 24 of 311, p95 49 ms. 10 rows a frame
-  still has one frame of ~160 ms at ~1.4 s (rc.9 too; cause unknown) and jumps cost one ~85 ms frame. Tried and worse
-  in WebKit: rows reused by slot (keyed `(lo+k) % slots`); no change: per-column CSS. Playwright's WebKit crashes on
-  this Mac, so `ci/perf_app.py table` on the release app is the only measure.
-- **D-cli-04/D-perf-03** (`418bf3d`): `run_check` streams a comparison's left side once when the right side is a
-  number, comparing in place and keeping the worst values in the same pass. 10 GB cold (internal SSD, `ci/evict.py`
-  first): plain read 3.7 s; three rows 6.0 to 6.25 s (were 11.4 to 12.1); the summary row 4.9 s (was 10.1). The bar is
-  about one read; the rest is the element-wise sweep's expression cost.
+- **`v1.0.0-rc.10` is `f8be266`** (CI green on all three OSes and the wheels with no rerun; release run 49991342061
+  green first time; every gate passed once, none repeated: `docs/developers/gates.md`, "1.0.0-rc.10"). `main` has
+  only docs commits after it. Ledger 429 rows: Done 407, Partial 1 (D-cli-12: PyPI at v1.0.0), Owner pass 21.
+- **Signed off as is for v1 (owner, Dec 16):** S4.2-17 (773-channel table scroll: 3 to 5 of ~355 frames missed at 60
+  rows a frame) and D-cli-04/D-perf-03 (10 GB cold, three rows 6.0 to 6.25 s against a 3.7 s plain read). 15.18 keeps
+  the shared gutter; the default line width stays Normal (Thick is opt-in).
 - **Gates on this Mac:** the owner's settings and cache are used, so back up
   `~/Library/Application Support/io.github.rafyarvelo.tlmbench/settings.json` and restore it after. The soak writes
   ~2 GB a minute (15 min: ~30 GB free at the start); delete `~/Library/Caches/tlmbench/live/{live-*,raw-*}` after. Let
@@ -36,15 +27,11 @@ at a time.
 
 ## Open, in this order
 
-1. **S4.2-17 and D-cli-04/D-perf-03 are signed off as is for v1** (owner, Dec 16; the ledger has them Done). 15.18 closed:
-   the shared gutter stays (owner, Dec 16). Default line width stays Normal (owner, Dec 16: Thick is opt-in). Then the owner's rc.9 test results as
-   they come (`docs/release/test-plan-macos.md`, the quick sheet, the Windows copy): copy each in by item number,
-   committed as the owner's (`--author "Rafy <…>"`, the address in `git log`); fix every F, most serious first.
-2. **rc.10, the last RC (owner, Dec 16), when the owner says go** ("not ready for the tag yet"). As rc.9 was (`docs/developers/releasing.md` steps 1 to 3; the agent tags and publishes it, owner Dec 14):
-   CHANGELOG's Unreleased becomes `## 1.0.0-rc.10`, `just versions`, CI green with no rerun, every gate on its release
-   build (reports read, every run recorded in `gates.md`), the draft checked. A failing gate or release job stops it:
-   find the cause, fix it on a new commit, never weaken a gate or re-tag. Then the owner tries rc.10.
-3. **v1.0.0 is the owner's tag** (it publishes to PyPI). Prepare it: the CHANGELOG's `## 1.0.0`, the version, the ledger
+1. **The owner's rc.10 results** as they come (`docs/release/test-plan-macos.md`, the quick sheet, the Windows copy):
+   copy each in by item number, committed as the owner's (`--author "Rafy <…>"`, the address in `git log`); fix every
+   F, most serious first. A risky fix means another rc (the owner's call; the agent may tag rc.11+ as rc.9 and rc.10
+   were: releasing.md steps 1 to 3, CI green with no rerun, every gate, the draft checked).
+2. **v1.0.0 is the owner's tag** (it publishes to PyPI). Prepare it: the CHANGELOG's `## 1.0.0`, the version, the ledger
    with no Partial the owner hasn't signed off, R8 (the owner syncs `docs/design.md` from `follow-ups.md`) and R9; the
    gates as above; then hand it to the owner with what to read in the draft (releasing.md step 7) before they publish.
 - **Still after v1 in a browser tab** (the manual's chapter 18 list): several files, events, rules and checks, saved
@@ -53,7 +40,7 @@ at a time.
   fail under its load.
 - **Machine:** 8 GB Mac; `export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$PATH" CARGO_INCREMENTAL=0
   CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=2`. The local `target/release/tlmbench-app` and the bundle are current as of
-  `038b943` (rebuild for rc.10) (a release app rebuild after a UI change: `cd app/src-tauri && cargo tauri build --no-bundle`, ~6 min; after a
+  `f8be266` (rc.10) (a release app rebuild after a UI change: `cd app/src-tauri && cargo tauri build --no-bundle`, ~6 min; after a
   Cargo feature change, ~15 min). `run.sh` needs Homebrew's PATH (GNU timeout).
 - **Scope is frozen (owner, Dec 1)** with the owner's later additions (the Dec 15–16 findings above are in v1); new ideas go to `docs/post-v1.md`.
 
@@ -61,7 +48,6 @@ at a time.
 
 The "Open, in this order" list above. Also:
 
-- If the owner's pass of rc.10 finds Fs: fix them; a risky fix means another rc.
 - Owner pass rows close with the owner's sign-off.
 - Still owed from rc.6 (no owner request since): One pane each on `wide/wide-58M.bin` timed on a release build; the
   soak's hour needs a USB 3 SSD (memory owner-decisions-dec6).
