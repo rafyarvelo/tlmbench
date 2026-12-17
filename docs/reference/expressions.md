@@ -94,6 +94,7 @@ The manual's [function reference](../manual/05-channels.md) says what each one d
 | --- | --- |
 | `time` | 1 |
 | `present` | 1 |
+| `gap` | 1 |
 | `longest_gap` | 1 |
 | `gaps` | 2 |
 | `pct_present` | 1 |

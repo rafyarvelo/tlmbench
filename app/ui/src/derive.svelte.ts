@@ -53,7 +53,7 @@ export const TEMPLATES2: Template[] = [
   { id: 'sum2', label: 'A + B', expr: 'A + B', unit: (a) => a },
 ];
 
-const FUNCTIONS = new Set(['abs', 'sqrt', 'ln', 'log', 'log10', 'exp', 'pow', 'min', 'max', 'clamp', 'round', 'floor', 'ceil', 'sign', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'deg', 'rad', 'if', 'delta', 'diff', 'prev', 'pct_change', 'rate', 'cumsum', 'integral', 'running_max', 'running_min', 'sma', 'rolling_mean', 'rolling_std', 'rolling_min', 'rolling_max', 'rolling_sum', 'ema', 'movavg', 'median', 'lowpass', 'highpass', 'bandpass', 'interp', 'mean', 'sum', 'std', 'first', 'last', 'count', 'pct', 'duration', 'occurrences', 'since', 'first_time', 'last_time', 'time', 'present', 'longest_gap', 'gaps', 'pct_present', 'past_warn', 'past_alarm', 'pi', 'e']);
+const FUNCTIONS = new Set(['abs', 'sqrt', 'ln', 'log', 'log10', 'exp', 'pow', 'min', 'max', 'clamp', 'round', 'floor', 'ceil', 'sign', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2', 'deg', 'rad', 'if', 'delta', 'diff', 'prev', 'pct_change', 'rate', 'cumsum', 'integral', 'running_max', 'running_min', 'sma', 'rolling_mean', 'rolling_std', 'rolling_min', 'rolling_max', 'rolling_sum', 'ema', 'movavg', 'median', 'lowpass', 'highpass', 'bandpass', 'interp', 'mean', 'sum', 'std', 'first', 'last', 'count', 'pct', 'duration', 'occurrences', 'since', 'first_time', 'last_time', 'time', 'present', 'gap', 'longest_gap', 'gaps', 'pct_present', 'past_warn', 'past_alarm', 'pi', 'e']);
 
 /** A channel's name as an expression writes it: bare when it can be, else in quotes. */
 export const quoteName = (n: string) => (/^[A-Za-z_][A-Za-z0-9_.]*$/.test(n) && !FUNCTIONS.has(n.toLowerCase()) ? n : `"${n}"`);
@@ -66,7 +66,7 @@ export const FN_HELP =
   'Sample to sample: delta prev(x, n) pct_change rate cumsum integral running_max running_min. Rolling (20 samples or 30d): sma ema rolling_std rolling_min rolling_max rolling_sum. ' +
   'Filters: lowpass(x, Hz) highpass(x, Hz) bandpass(x, Hz, Hz) movavg(x, 20) median(x, 5); interp(x) resamples linearly. ' +
   'One number: mean std min max first last sum, pct(cond) duration(cond) occurrences(cond). since(cond): seconds since it last held; first_time(cond) last_time(cond): when it first and last held. ' +
-  'Dropouts: time(x) present(x), longest_gap(x) gaps(x, s) pct_present(x). ' +
+  'Dropouts: time(x) present(x) gap(x), longest_gap(x) gaps(x, s) pct_present(x). ' +
   'Names with spaces go in quotes; "Close|Adj Close" takes whichever exists.';
 
 /** The recipe library, as the core has it. */

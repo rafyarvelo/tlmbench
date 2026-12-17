@@ -487,6 +487,8 @@ fn a_live_check_follows_a_growing_recording_and_reads_only_what_is_new() {
         check("smooth", "rolling_mean(temp, 50) < 66"),
         check("summary", "max(temp) < 70"),
         check("never", "idle > 0"),
+        scoped_row("dropout", "longest_gap(sat) < 0.5", "armed > 0"),
+        scoped_row("present", "pct_present(sat) > 99", "armed > 0"),
     ];
     let all = set(rows.clone(), &[]);
     let g = Grow { rec: rec(), n: std::cell::Cell::new(0), read: std::cell::Cell::new(0) };
@@ -727,6 +729,41 @@ fn a_dropout_check_names_its_function() {
     assert!((r.outcomes[0].value.unwrap() - 0.41).abs() < 1e-9, "{:?}", r.outcomes[0].value);
     assert_eq!(r.outcomes[1].value, Some(1.0));
     assert!((r.outcomes[2].value.unwrap() - 96.0).abs() < 1e-9);
+}
+
+fn scoped_row(name: &str, expect: &str, when: &str) -> Check {
+    let mut k = check(name, expect);
+    k.when = Some(when.into());
+    k
+}
+
+/// A When's hole isn't a dropout: the dropout functions count gaps and missing samples within the check's scope only,
+/// and a real gap inside it still counts.
+#[test]
+fn a_dropout_check_looks_only_inside_its_when() {
+    let n = 3_000; // 30 s at 100 Hz
+    let mut ch = HashMap::new();
+    // armed 0..10 s and 20..30 s; x has every sample, y drops out for 0.4 s at 25 s (in scope)
+    ch.insert("armed", Series::rate((0..n).map(|i| if (1000..2000).contains(&i) { 0.0 } else { 1.0 }).collect(), HZ));
+    ch.insert("x", Series::rate(vec![1.0; n], HZ));
+    ch.insert("y", Series::rate((0..n).map(|i| if (2500..2540).contains(&i) { f64::NAN } else { 1.0 }).collect(), HZ));
+    let env = Long { ch, n };
+    let rows = vec![
+        scoped_row("gap", "longest_gap(x) < 0.05", "armed > 0"),
+        scoped_row("count", "gaps(x, 0.05) < 1", "armed > 0"),
+        scoped_row("pct", "pct_present(x) > 99", "armed > 0"),
+        scoped_row("real gap", "longest_gap(y) < 0.05", "armed > 0"),
+        scoped_row("real pct", "pct_present(y) > 99", "armed > 0"),
+    ];
+    let r = run_set(&env, &set(rows, &[]), 0, &[]);
+    let v: Vec<_> = r.outcomes.iter().map(|o| (o.verdict, o.value)).collect();
+    assert_eq!(v[0].0, Verdict::Pass, "{r:?}");
+    assert!((v[0].1.unwrap() - 0.01).abs() < 1e-9, "{v:?}");
+    assert_eq!(v[1], (Verdict::Pass, Some(0.0)));
+    assert_eq!(v[2], (Verdict::Pass, Some(100.0)));
+    assert_eq!(v[3].0, Verdict::Fail);
+    assert!((v[3].1.unwrap() - 0.41).abs() < 1e-9, "{v:?}");
+    assert!((v[4].1.unwrap() - 98.0).abs() < 1e-9, "{v:?}");
 }
 
 /// Sets for some files of a folder (owner, Dec 16): a set names its files with patterns on the name, or on the end

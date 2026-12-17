@@ -32,7 +32,7 @@ Checks use the same language as derived channels (chapter 5), plus these helpers
 - `occurrences(cond)`: how many times it became true.
 - `since(cond)`: seconds since it last held.
 - `first_time(cond)` and `last_time(cond)`: when it first and last held, in seconds from the start: `first_time(armed) < 30` (armed within 30 s), `last_time(present(gps_alt)) - first_time(present(gps_alt)) > 600` (GPS altitude spans 10 min).
-- `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`: dropouts, in every file format: the longest time between samples with a value, how many gaps are longer than that, and the percentage of samples present (chapter 5, Dropouts). For example `longest_gap(gps_alt) < 0.5`. Use them in a check without **When**.
+- `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`: dropouts, in every file format: the longest time between samples with a value, how many gaps are longer than that, and the percentage of samples present (chapter 5, Dropouts). For example `longest_gap(gps_alt) < 0.5`; with a **When**, only dropouts inside it count.
 - `past_warn(channel)` and `past_alarm(channel)`: 1 where the channel is at or beyond its warn or alarm limits (chapter 5, Warn and alarm limits). A check or rule that uses them runs again when you change the limits.
 - `max(x)`, `min(x)`, `mean(x)` and the other one-number functions.
 

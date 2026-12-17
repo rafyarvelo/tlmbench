@@ -68,6 +68,7 @@ pub const TABLE: &[(&str, usize, usize)] = &[
     // dropouts: a sample's time, whether it has a value, and the gaps between those that do
     ("time", 1, 1),
     ("present", 1, 1),
+    ("gap", 1, 1),
     ("longest_gap", 1, 1),
     ("gaps", 2, 2),
     ("pct_present", 1, 1),

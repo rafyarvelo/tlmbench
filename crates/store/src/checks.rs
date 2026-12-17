@@ -394,6 +394,12 @@ impl Env for Masked<'_> {
     fn limits(&self, c: &str, alarm: bool) -> Option<(Option<f64>, Option<f64>)> {
         self.inner.limits(c, alarm)
     }
+    fn grid(&self, r: Range<usize>) -> Option<Grid> {
+        self.inner.grid(r)
+    }
+    fn in_scope(&self, t: f64) -> bool {
+        self.scope.get(self.scope.partition_point(|&(_, b)| b <= t)).is_some_and(|&(a, _)| a <= t)
+    }
 }
 
 /// What evaluating a (sub)expression over the whole recording gave.
@@ -440,14 +446,14 @@ fn ns_of(t_first: i64, secs: f64) -> i64 {
 }
 
 /// The one-number function a summary check's row names: a dropout function by its own name, though it runs as the
-/// calls it stands for (`longest_gap(x)` is `max(delta(time(x)))`).
+/// calls it stands for (`longest_gap(x)` is `max(gap(x))`).
 fn function_of(e: &Expr) -> Option<String> {
     let Expr::Call { f, args, .. } = e else { return None };
     let call = |e: &Expr, name: &str| match e {
         Expr::Call { f, args, .. } if f == name && args.len() == 1 => Some(args[0].clone()),
         _ => None,
     };
-    let spacing = |e: &Expr| call(e, "delta").and_then(|t| call(&t, "time")).is_some();
+    let spacing = |e: &Expr| call(e, "gap").is_some();
     let own = match (f.as_str(), args.as_slice()) {
         ("max", [a]) if spacing(a) => Some("longest_gap"),
         ("sum", [Expr::Bin { op: BinOp::Gt, a, .. }]) if spacing(a) => Some("gaps"),

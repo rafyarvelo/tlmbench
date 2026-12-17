@@ -19,8 +19,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   held repeats are left out (also `tlmbench query rows --filter`; Save as rule writes `delta(x) != 0`).
 - `first_time(cond)` and `last_time(cond)`: when a condition first and last held, in seconds from the start (with
   `present(x)`, a channel's own ends), for checks such as `first_time(armed) < 30`.
-- Dropout checks in every file format: `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`, with `time(x)` and
-  `present(x)` for your own (expressions could read time only from a CSV column named `time`).
+- Dropout checks in every file format: `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`, with `time(x)`,
+  `gap(x)` and `present(x)` for your own (expressions could read time only from a CSV column named `time`). In a check
+  with a When they look only inside it.
 - Export to HTML's Folder has a Size limit (MB) of its own, 250 to start and remembered, as the command line's
   `--budget`.
 - The `.tlmbench/` reference describes layouts (`views/*.tlmview.json`), generated from the app's own types, and

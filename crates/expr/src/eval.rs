@@ -46,6 +46,11 @@ pub trait Env {
     fn grid(&self, _r: Range<usize>) -> Option<Grid> {
         None
     }
+    /// Whether time `t` (seconds from the recording's start) is in the check's scope (its When). A sample out of
+    /// scope reads as missing; the dropout functions tell the two apart, so a When's hole isn't a dropout.
+    fn in_scope(&self, _t: f64) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -332,6 +337,7 @@ fn is_elementwise(f: &str) -> bool {
             | "past_alarm"
             | "time"
             | "present"
+            | "gap"
     ) || (matches!(f, "min" | "max"))
 }
 
@@ -986,9 +992,56 @@ fn call(f: &str, args: &[Expr], at: usize, cx: &mut Ctx) -> R<Val> {
                 s.grid.clone(),
             ))
         }
+        // 1 where x has a value, 0 where it's missing, missing itself out of the check's scope (a When's hole isn't
+        // a dropout)
         "present" => {
             let s = ser(0)?;
-            Val::Ser(Series::new(s.v.iter().map(|x| if x.is_nan() { 0.0 } else { 1.0 }).collect(), s.grid.clone()))
+            let env = cx.env;
+            let v = (0..s.len())
+                .map(|i| {
+                    if !env.in_scope(s.time(i)) {
+                        f64::NAN
+                    } else if s.v[i].is_nan() {
+                        0.0
+                    } else {
+                        1.0
+                    }
+                })
+                .collect();
+            Val::Ser(Series::new(v, s.grid.clone()))
+        }
+        // seconds since x's value before, where x has one; none for its first value and none across a hole in the
+        // check's scope (its When), so a dropout is a gap within the scope
+        "gap" => {
+            let s = ser(0)?;
+            let env = cx.env;
+            // out of scope -1 (kept, it breaks the run), missing NaN (skipped), else 1
+            let v = (0..s.len())
+                .map(|i| {
+                    if !env.in_scope(s.time(i)) {
+                        -1.0
+                    } else if s.v[i].is_nan() {
+                        f64::NAN
+                    } else {
+                        1.0
+                    }
+                })
+                .collect();
+            let marked = Series::new(v, s.grid.clone());
+            sample_op(cx, id, &marked, true, |st, v, t| {
+                v.iter()
+                    .zip(t)
+                    .map(|(&x, &t)| {
+                        if x < 0.0 {
+                            st.flag = false;
+                            return f64::NAN;
+                        }
+                        let g = if st.flag { t - st.a } else { f64::NAN };
+                        (st.a, st.flag) = (t, true);
+                        g
+                    })
+                    .collect()
+            })
         }
         "delta" | "diff" => sample_op(cx, id, ser(0)?, false, |st, v, t| {
             let (p, _) = lag(st, v, t, 1);

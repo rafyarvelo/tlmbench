@@ -122,16 +122,15 @@ pub fn parse(src: &str) -> Result<Expr, ExprError> {
 }
 
 /// The dropout functions, written with the ones they stand for, so they run as those do (in pieces, live, in one pass
-/// with other rows): `longest_gap(x)` is `max(delta(time(x)))`, `gaps(x, secs)` is `sum(delta(time(x)) > secs)`,
-/// `pct_present(x)` is `pct(present(x))`. `delta` skips missing samples, so a gap is the time between two samples
-/// that have a value.
+/// with other rows): `longest_gap(x)` is `max(gap(x))`, `gaps(x, secs)` is `sum(gap(x) > secs)`, `pct_present(x)` is
+/// `pct(present(x))`. A gap is the time between two samples that have a value, within the check's scope.
 fn expand(f: String, mut args: Vec<Expr>, at: usize) -> Expr {
     // a wrong count stays as written, for the evaluator's "takes n arguments"
     if crate::functions::arity(&f).is_some_and(|(lo, hi)| args.len() < lo || args.len() > hi) {
         return Expr::Call { f, args, at };
     }
     let call = |f: &str, args: Vec<Expr>| Expr::Call { f: f.into(), args, at };
-    let spacing = |x: Expr| call("delta", vec![call("time", vec![x])]);
+    let spacing = |x: Expr| call("gap", vec![x]);
     match f.as_str() {
         "longest_gap" => call("max", vec![spacing(args.remove(0))]),
         "gaps" => {
