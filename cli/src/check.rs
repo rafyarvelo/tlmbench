@@ -232,6 +232,13 @@ fn check_files(
                             }
                         }
                     }
+                    // a file no named set is for isn't opened: listed as left out, never read (owner, Dec 17)
+                    let named: Vec<_> = names.iter().filter_map(|n| lookup(n)).collect();
+                    if !named.is_empty() && named.len() == names.len() && named.iter().all(|s| !s.is_for(path)) {
+                        res.not_for = named.into_iter().map(|s| s.name).collect();
+                        *slots[i].lock().unwrap() = Some(res);
+                        continue;
+                    }
                     match store.open_part(path, args.common.descriptor.as_deref(), args.common.part.as_deref()) {
                         Err(e) => res.error = Some(e.to_string()),
                         Ok(base) => {

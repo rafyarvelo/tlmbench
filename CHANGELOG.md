@@ -11,6 +11,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   to start from it selects that channel. Ctrl+A picks the rows shown.
 - Rules & checks' + Rule opens Event rules with a new rule ready to fill in. It opened an empty set (a second Event
   rules), and the row added there was a check.
+- A folder run (and `tlmbench check`) no longer opens files none of its sets is for: they are listed as not for this
+  file without being read.
 
 ## 1.0.0-rc.10
 

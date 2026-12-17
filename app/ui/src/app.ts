@@ -30,7 +30,7 @@ import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type Chann
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
-import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, keyText, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
+import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
@@ -4694,6 +4694,12 @@ async function checkFolderRun(sets: string[]): Promise<void> {
   const work = async () => {
     for (let i = next++; i < paths.length; i = next++) {
       const path = paths[i];
+      // a file none of the sets is for is listed at once and never opened (owner, Dec 17: the run read every file)
+      if (sets.every((n) => { const s = checks.sets.find((x) => x.name === n); return s && !isFor(s, path); })) {
+        folderRun.rows[path] = { res: {}, not: [...sets] };
+        folderRun.done++;
+        continue;
+      }
       try {
         const runs = await invoke<{ set: string; result: SetResult; t_first: string }[]>('checks_run_path', { path, sets: [...sets], adjust: adjustList() });
         // a set the core left out isn't for this file (its file patterns, or nothing in a set for any file runs here)

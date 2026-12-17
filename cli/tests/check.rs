@@ -379,4 +379,17 @@ fn a_set_runs_only_on_the_files_it_is_for() {
     let vt = text(&v);
     assert!(vt.contains("set \"Typo\": no file beside it matches \"flihgt-*.csv\""), "{vt}");
     assert!(vt.contains("set \"Typo\" is for other files (flihgt-*.csv)"), "{vt}");
+    // a file no named set is for isn't opened (owner, Dec 17: a folder run read every file): one nothing can read is
+    // listed as left out, not as an error
+    std::fs::write(f.join("scratch.csv"), [0xffu8, 0xfe, 0x00, 0x01, 0x02]).unwrap();
+    let o = run(cache.path(), &[f.to_str().unwrap(), "--set", "Flights"]);
+    let t = text(&o);
+    let s = t
+        .split('\n')
+        .skip_while(|l| !l.ends_with("scratch.csv"))
+        .skip(1)
+        .take_while(|l| l.starts_with(' '))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(s.contains("not for this file: Flights") && !s.to_lowercase().contains("error"), "{t}");
 }

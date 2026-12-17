@@ -72,6 +72,20 @@ run(
     const csv = await until(() => window.__tlmFake.written?.text, null, 4000);
     check('the CSV says not for this file', /bench_1\.csv,Flights,,,,not for this file/.test(csv ?? ''), csv);
 
+    // a file none of the report's sets is for isn't sent to the core at all (owner, Dec 17: the run read every file)
+    await p.click('#reportTab [data-ffold-set]');
+    await p.click('.setpickmenu [data-fset="Bench"]');
+    await p.keyboard.press('Escape');
+    await until(() => /Report · Flights$/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText.trim() ?? ''));
+    const r0 = await fake(() => window.__tlmFake.checkRuns.filter((r) => r.folder).length);
+    await p.click('#reportTab [data-frun]');
+    await until(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again' && !/…/.test(document.querySelector('#reportTab .cgrid tbody').textContent), null, 10000);
+    const asked = await fake((n) => window.__tlmFake.checkRuns.filter((r) => r.folder).slice(n).map((r) => r.path.split('/').pop()), r0);
+    check('Flights alone: the bench file is listed, not for this file, and never opened', !asked.includes('bench_1.csv') && asked.length === 2 && (await cell('bench_1.csv', 'Flights')) === 'not for this file', [asked, await row('bench_1.csv')]);
+    await p.click('#reportTab [data-ffold-set]');
+    await p.click('.setpickmenu [data-fset="Bench"]');
+    await p.keyboard.press('Escape');
+
     // the sidebar on the bench file: Flights is under Not running on this file, For other files, without Run here
     await p.click('[data-rail="explorer"]').catch(() => {});
     await p.dblclick(`#explorer .row.file[data-path="${DIR}/bench_1.csv"]`);

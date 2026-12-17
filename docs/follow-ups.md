@@ -12,6 +12,10 @@ deleted at the release tag (R8).
   a Shift-click did nothing. The range (and Ctrl+A) is the channel rows as shown: a filter matching the file's name shows
   every channel, and the range used to count only channels whose own name, unit or category matched, so it picked
   nothing. For the design's Explorer section (selection).
+- **Dec 17, files a set isn't for are never opened (owner: "the checks are still walking files that don't match").** A
+  folder run lists a file none of its sets is for as not for this file without asking the core, the core's folder run
+  checks the sets' file patterns before opening a file, and `tlmbench check` does the same. Before, each file was opened
+  (and its cache built) and then left out. For the design's Rules and checks section (set file patterns).
 - **Dec 17, + Rule (owner: "a rule still creates a check").** The Rules & checks panel's + Rule opens Event rules (yours,
   else a new one for any file) with a new rule row last, in focus, as a channel's Mark when… does. Before, it opened an
   empty new set named Event rules, beside yours, and the row added there was whatever its buttons picked. For the design's

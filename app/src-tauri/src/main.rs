@@ -1118,6 +1118,13 @@ async fn checks_run_path(
     let store = files.store.clone();
     let adjust = adjusts(adjust);
     spawn_blocking(move || -> Result<Vec<CheckRun>, String> {
+        let library = tlmbench_store::checks::Sets::new(store.root());
+        // the sets this file is for, before it is opened: a folder's other files are listed, never read
+        let sets: Vec<_> =
+            sets.iter().filter_map(|n| library.get(n)).filter(|set| set.is_for(Path::new(&path))).collect();
+        if sets.is_empty() {
+            return Ok(Vec::new());
+        }
         let profile = saved_profile(store.root(), Path::new(&path));
         let base = store
             .clone()
@@ -1125,13 +1132,10 @@ async fn checks_run_path(
             .with_adjust(adjust)
             .open_part(Path::new(&path), None, None)
             .map_err(|e| e.to_string())?;
-        let library = tlmbench_store::checks::Sets::new(store.root());
         let recipes = tlmbench_store::Library::new(store.root()).list();
-        // a set the file isn't for, or one for any file with nothing that runs here, isn't in the reply: the report
-        // shows it as not for this file
-        sets.iter()
-            .filter_map(|n| library.get(n))
-            .filter(|set| set.is_for(Path::new(&path)))
+        // a set the file isn't for (left out above), or one for any file with nothing that runs here, isn't in the
+        // reply: the report shows it as not for this file
+        sets.into_iter()
             .map(|set| store.run_checks(&base, &set, &recipes).map(|r| (set, r)).map_err(|e| e.to_string()))
             .filter(|r| r.as_ref().map_or(true, |(set, res)| set.counts(res)))
             .map(|r| {
