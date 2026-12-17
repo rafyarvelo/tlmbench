@@ -169,6 +169,24 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.0.0-rc.10 (Dec 16–17, 2026, `f8be266`)
+
+MacBook Air M1, 8 GB, 59 Hz; under `caffeinate -d -i -u`, the app on the owner's settings and cache (backed up and
+restored afterwards). Every gate ran once, in order, on the release build of `f8be266`, overnight from 22:57 to 01:21,
+with 32 to 35 GB free and two minutes' rest after each gate file was written. No run was invalid and none was repeated.
+
+| Gate | Result |
+| --- | --- |
+| `just testdata big` | written |
+| `just gate` | pass, twice: straight after the gate file was written, 1 of 1,799 frames missed, longest 2.9 periods; on the settled file 0 of 1,801, longest 1.3 periods. Zoomed reduce p95 0.78 and 0.80 ms; round trip p50 4 ms |
+| `just gate2` | pass: reopen first paint 100 ms (coarse), exact 0.45 s; the 20-trace sweep 1 of 1,801 frames missed, longest 1.6 periods, 59 Hz, zoomed reduce p95 0.91 ms. First-ever open: axes and progress 101 ms, build 5.7 s (1,760 MB/s) |
+| `just gate3 core` | pass: 4 × 1 MHz (60M records) and 32 × 125 kHz (7.5M) over TCP, every record identical, none missing, ring at most 0.46%; UDP and CSV tails reported, both kept up |
+| `just gate3 app` | **pass, display latency included**: 4 × 1 MHz 2 of 3,527 frames missed, latency p50 38 ms, p95 42 ms; 32 × 125 kHz 0 of 3,534 missed, p50 38 ms, p95 42 ms; round trip p95 13 and 7 ms |
+| `just gate4` | pass: the format and convert matrix with no failures; the 10 GB packet file's first open and build 71.4 s, cached reopen whole view 0.16 s |
+| `just gate4 app` | pass: every file of the matrix reads the same in the app |
+| `just gate5` | pass: the 2 h flight's Full export, 120.8 MB; first chart view 342 ms; the folder check exits 1 with its three reports, as it should |
+| Soak | **pass, 15 min** (not the hour: no drive for its 120 GB, as for rc.8 and rc.9): `ci/gate3.py --app --shape 32 --seconds 900`, internal disk, 35 GB free. 112.5M records sent, recorded and verified, none dropped or missing, the ring under half full; 10 of 53,912 frames missed; latency p50 38 ms, p95 43 ms, and flat by minute (p95 25.0 ms before the frame allowance in the first minute, 25.9 ms in the fifteenth) |
+
 ### 1.0.0-rc.9 (Dec 15, 2026, `af13586`)
 
 MacBook Air M1, 8 GB, 59 Hz; under `caffeinate -d -i -u`, the app on the owner's settings and cache. Every gate ran first
