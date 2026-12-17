@@ -24,6 +24,8 @@
   let sel = $state<string | null>(null);
   /** Channels picked together (Ctrl/Cmd-click, Shift-click a range, Ctrl+A); `sel` is the one last clicked. */
   let picked = $state<number[]>([]);
+  /** Where a Shift-click's range starts: the channel last clicked or ticked (its box plots it without selecting it). */
+  let anchorCh: number | null = null;
   let fmenu = $state<null | { at: { x: number; y: number }; path: string; layouts?: boolean; each?: boolean; paths?: string[]; tab?: boolean }>(null);
   /** The right-click menu of several channels picked together (one channel's is the app's channel menu). */
   let smenu = $state<null | { at: { x: number; y: number }; chs: number[] }>(null);
@@ -45,6 +47,7 @@
   /** A category's click: plain opens or closes it and selects it (its channels are the ones the selection bar acts on,
    * as the prototype's); Cmd/Ctrl picks it with the others, Shift a range. Returns whether it was a pick. */
   function clickCat(e: MouseEvent, name: string, visible: Group[]): boolean {
+    anchorCh = null;
     if (!(e.metaKey || e.ctrlKey || e.shiftKey)) {
       pickedCats = settings.clickMode === 'act' ? [] : [name];
       picked = pickedCats.length ? catChans(visible, pickedCats) : [];
@@ -277,25 +280,36 @@
   const shownChans = $derived(
     categorised ? groups.filter((g) => !settings.exCatClosed.includes(g.name)).flatMap((g) => g.chs.filter((ch) => chanMatch(ui.channels[ch]))) : ui.channels.flatMap((c, ch) => (chanMatch(c) ? [ch] : [])),
   );
+  /** The channel rows as drawn, in order: what a filter shows (a file whose name matches shows every channel) and what
+   * folded categories hide, by the same markup that draws them. */
+  const chanRows = () => [...document.querySelectorAll<HTMLElement>('#explorer .row.chan')].map((r) => Number(r.dataset.ch));
   function clickChan(e: MouseEvent, ch: number) {
     const id = `ch:${ch}`;
     pickedCats = [];
+    const rows = e.shiftKey ? chanRows() : [];
+    const [a, b] = [anchorCh === null ? -1 : rows.indexOf(anchorCh), rows.indexOf(ch)];
     if (e.metaKey || e.ctrlKey) {
       const cur = picked.length ? picked : sel?.startsWith('ch:') ? [Number(sel.slice(3))] : [];
       picked = cur.includes(ch) ? cur.filter((c) => c !== ch) : [...cur, ch];
-    } else if (e.shiftKey && sel?.startsWith('ch:')) {
-      const [a, b] = [shownChans.indexOf(Number(sel.slice(3))), shownChans.indexOf(ch)];
-      if (a >= 0 && b >= 0) picked = shownChans.slice(Math.min(a, b), Math.max(a, b) + 1);
+    } else if (e.shiftKey && a >= 0 && b >= 0) {
+      picked = rows.slice(Math.min(a, b), Math.max(a, b) + 1);
+    } else if (e.shiftKey) {
+      // nothing to start from (no channel clicked yet, or a category, a file or Esc since): this row, and the next range starts here
+      picked = [];
     } else {
       picked = [];
       if (settings.clickMode === 'act') toggleChannel(ch);
     }
-    if (!e.shiftKey) sel = id;
+    if (!(e.shiftKey && a >= 0 && b >= 0)) {
+      sel = id;
+      anchorCh = ch;
+    }
     pickedFiles = [];
   }
   /** A click on a file row: selects it; Cmd/Ctrl adds or takes it out of the files picked, Shift picks a range. */
   function clickFile(e: MouseEvent, path: string) {
     picked = [];
+    anchorCh = null;
     pickedCats = [];
     if (e.metaKey || e.ctrlKey) {
       const cur = pickedFiles.length ? pickedFiles : sel && !sel.startsWith('ch:') ? [sel] : [];
@@ -321,11 +335,12 @@
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && ui.file) {
       e.preventDefault();
-      picked = [...shownChans];
+      picked = [...new Set(chanRows())];
     } else if (e.key === 'Escape' && picked.length) {
       e.stopPropagation();
       picked = [];
       pickedCats = [];
+      anchorCh = null;
     }
   }
   function dragChan(e: DragEvent, ch: number) {
@@ -687,7 +702,7 @@
       <!-- Remove as an icon and Derive… as the ƒ of Explorer's header, so the bar keeps one row with One pane each (owner, Dec 13 and 14) -->
       {#if targets.some(inSel)}<button class="tbtn ico" data-sel="remove" aria-label="Remove from pane {stack.sel + 1}" data-tip="Remove from pane {stack.sel + 1}" onclick={() => removeChannelsFrom(stack.sel, targets)}>{@html ICON.unpane}</button>{/if}
       {#if !pickedCats.length && deriveFits(targets)}<button class="tbtn ico" data-sel="derive" aria-label="Derive…" data-tip={targets.length === 2 ? 'Derive: a new channel computed from these two' : 'Derive: a new channel computed from this one'} onclick={() => actions.deriveOpen(targets)}>ƒ</button>{/if}
-      <button class="ibtn" data-selclear aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => ((picked = []), (pickedCats = []), (sel = null))}>{@html ICON.close}</button>
+      <button class="ibtn" data-selclear aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => ((picked = []), (pickedCats = []), (sel = null), (anchorCh = null))}>{@html ICON.close}</button>
     </div>
   {/if}
   </div>
@@ -873,7 +888,7 @@
     oncontextmenucapture={(e) => chanMenu(e, ch)}
     onkeydown={(e) => key(e, { kind: 'chan', ch })}
   >
-    <button class="box" role="checkbox" aria-checked={inSel(ch)} disabled={viewLocked()} data-tip={viewLocked() ? 'Unlock to change panes' : undefined} aria-label="Plot {c.name} in pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), toggleChannel(ch))}>{#if inSel(ch)}{@html ICON.check}{/if}</button>
+    <button class="box" role="checkbox" aria-checked={inSel(ch)} disabled={viewLocked()} data-tip={viewLocked() ? 'Unlock to change panes' : undefined} aria-label="Plot {c.name} in pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), (anchorCh = ch), toggleChannel(ch))}>{#if inSel(ch)}{@html ICON.check}{/if}</button>
     {#if c.derived}<span class="dglyph" data-tip="Derived: {c.derived.expr}" aria-label="Derived channel">ƒ</span>{/if}<span class="nm">{ui.slots.length > 1 ? chBase(ch) : chName(ch)}</span>{#if failing.has(c.name)}<span class="chkdot" class:warn={failing.get(c.name) === 'warn'} data-chkdot data-tip="Used by a failing check" aria-label="used by a failing check"></span>{/if}{#if where.length}<span class="where" data-where>pane {where.join(', ')}</span>{/if}{#if c.missing && !settings.quietUI}<span class="miss" data-miss={c.missing} data-tip="{c.missing.toLocaleString()} samples are missing in this file" aria-label="{c.missing} missing">⌀ {c.missing.toLocaleString()}</span>{/if}{#if chUnit(ch)}<span class="unit">{chUnit(ch)}</span>{/if}
     <!-- only the selected row shows its actions (see .hov): a row of every channel drawing four icon buttons it never shows
          was most of Explorer's page for a file of 773 channels (owner, Dec 1) -->

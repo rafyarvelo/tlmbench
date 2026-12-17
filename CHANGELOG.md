@@ -2,6 +2,14 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+**Fixed**
+
+- Explorer: a Shift-click on channels picked nothing under a filter that matched the file's name (which shows every
+  channel); a range is now the rows shown. It also starts from the channel whose box you ticked last, and with nothing
+  to start from it selects that channel. Ctrl+A picks the rows shown.
+
 ## 1.0.0-rc.10
 
 **New**

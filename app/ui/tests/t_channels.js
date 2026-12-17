@@ -64,6 +64,35 @@ run('channels', async ({ p, check, text, visible, fake, paneCount, until, wait }
   check('Shift-click selects the range from the last click', /[345] selected/i.test(await text('#selBar')), await text('#selBar'));
   await p.keyboard.press('Escape');
   check('Esc clears the picked channels', !/selected/i.test(await text('#selBar').catch(() => '') ?? ''));
+  // with nothing to start from, a Shift-click selects that row, and the next Shift-click's range starts there (owner, Windows, Dec 17)
+  await p.click(`${ch(2)} .nm`, { modifiers: ['Shift'] });
+  check('Shift-click with nothing selected selects that row', (await p.$$('#explorer .row.chan.sel')).length === 1 && (await p.$(`${ch(2)}.sel`)) !== null, await text('#selBar'));
+  await p.click(`${ch(4)} .nm`, { modifiers: ['Shift'] });
+  check('the next Shift-click picks the range from it', /\d selected/i.test(await text('#selBar')) && (await p.$(`${ch(2)}.sel`)) !== null && (await p.$(`${ch(4)}.sel`)) !== null, await text('#selBar'));
+  await p.keyboard.press('Escape');
+  // a channel's box plots it, and a Shift-click's range starts there too
+  const plotted0 = (await app('panes'))[await app('sel')].includes(1);
+  await p.click(`${ch(1)} .box`);
+  await p.click(`${ch(3)} .nm`, { modifiers: ['Shift'] });
+  check('Shift-click picks the range from the box last ticked', /\d selected/i.test(await text('#selBar')) && (await p.$(`${ch(1)}.sel`)) !== null && (await p.$(`${ch(3)}.sel`)) !== null, await text('#selBar'));
+  await p.keyboard.press('Escape');
+  await p.click(`${ch(1)} .box`);
+  check('the box toggles back', (await app('panes'))[await app('sel')].includes(1) === plotted0, await app('panes'));
+  // a filter that matches the file's name shows every channel: Shift-click ranges over the rows shown (owner, Windows, Dec 17)
+  await p.fill('#explorer input[type="search"]', 'flight');
+  await until(() => document.querySelectorAll('#explorer .row.chan').length === 6);
+  await p.click(`${ch(1)} .nm`);
+  await p.click(`${ch(3)} .nm`, { modifiers: ['Shift'] });
+  check('Shift-click picks a range under a filter', /\d selected/i.test(await text('#selBar')) && (await p.$(`${ch(1)}.sel`)) !== null && (await p.$(`${ch(3)}.sel`)) !== null, await text('#selBar'));
+  await p.keyboard.press('Escape');
+  await p.fill('#explorer input[type="search"]', 'motor');
+  await until(() => document.querySelectorAll('#explorer .row.chan').length === 2);
+  const [m0, m1] = await p.$$eval('#explorer .row.chan', (r) => r.map((x) => x.dataset.ch));
+  await p.click(`${ch(m0)} .nm`);
+  await p.click(`${ch(m1)} .nm`, { modifiers: ['Shift'] });
+  check('and under a filter on channel names', /2 selected/i.test(await text('#selBar')), await text('#selBar'));
+  await p.keyboard.press('Escape');
+  await p.fill('#explorer input[type="search"]', '');
   await p.focus(ch(2));
   await p.keyboard.press('ControlOrMeta+a');
   check('Ctrl+A picks every channel', /6 selected/i.test(await text('#selBar')), await text('#selBar'));

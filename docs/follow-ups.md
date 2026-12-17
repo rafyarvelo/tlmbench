@@ -6,3 +6,9 @@ notes up to Nov 24 went into its "Final sync (Nov 24, 2026)".
 
 New notes go here, with the date, when behaviour differs from the design; they are folded at the next export. This file is
 deleted at the release tag (R8).
+- **Dec 17, Shift-click in Explorer (owner, on Windows: "it didn't select multiple").** A Shift-click's range of channels
+  starts at the channel last clicked or whose box was ticked last; with none (nothing clicked yet, or a category, a
+  file or Esc since) it selects the channel clicked. Before, a range started only from a clicked channel, and otherwise
+  a Shift-click did nothing. The range (and Ctrl+A) is the channel rows as shown: a filter matching the file's name shows
+  every channel, and the range used to count only channels whose own name, unit or category matched, so it picked
+  nothing. For the design's Explorer section (selection).
