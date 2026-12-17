@@ -14,10 +14,11 @@ at a time.
 
 ## Where things stand (Dec 16 evening)
 
-- **`main` is `418bf3d`**, pushed, CI green on all three OSes and the wheels. Since rc.9, all in CHANGELOG's Unreleased:
+- **`main` is `fb5d9f4`** (pushed, CI green on all three OSes and the wheels). Since rc.9, all in CHANGELOG's Unreleased:
   layouts for agents (`6fcd894`), the folder export's Size limit (`a03f2f2`), the `changed` table filter (`4475d1f`),
   First only for rules, `longest_gap`/`gaps`/`pct_present` and `first_time`/`last_time` (`4109999`), set file patterns
-  as globs (`d052487`), docs (`14f3743`), wide tables (`038b943`), the one-read comparison (`418bf3d`).
+  as globs (`d052487`), docs (`14f3743`), wide tables (`038b943`), the one-read comparison (`418bf3d`), and from the pre-rc.10 audit the CLI's "not for this file" (`a1c5ba8`) and
+  dropouts inside a When (`fb5d9f4`).
 - **S4.2-17** (`038b943`, `contain: layout style` on table rows): 773 channels × 100,000 rows at 60 rows a frame misses
   3 to 5 of ~355 frames (bar: 1%), p95 18 to 21 ms, passing in 2 of 4 runs; it was 24 of 311, p95 49 ms. 10 rows a frame
   still has one frame of ~160 ms at ~1.4 s (rc.9 too; cause unknown) and jumps cost one ~85 ms frame. Tried and worse
@@ -39,7 +40,7 @@ at a time.
    the shared gutter stays (owner, Dec 16). Default line width stays Normal (owner, Dec 16: Thick is opt-in). Then the owner's rc.9 test results as
    they come (`docs/release/test-plan-macos.md`, the quick sheet, the Windows copy): copy each in by item number,
    committed as the owner's (`--author "Rafy <…>"`, the address in `git log`); fix every F, most serious first.
-2. **rc.10** as rc.9 was (`docs/developers/releasing.md` steps 1 to 3; the agent tags and publishes it, owner Dec 14):
+2. **rc.10, the last RC (owner, Dec 16), when the owner says go** ("not ready for the tag yet"). As rc.9 was (`docs/developers/releasing.md` steps 1 to 3; the agent tags and publishes it, owner Dec 14):
    CHANGELOG's Unreleased becomes `## 1.0.0-rc.10`, `just versions`, CI green with no rerun, every gate on its release
    build (reports read, every run recorded in `gates.md`), the draft checked. A failing gate or release job stops it:
    find the cause, fix it on a new commit, never weaken a gate or re-tag. Then the owner tries rc.10.
