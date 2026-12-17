@@ -32,7 +32,7 @@ subagents for small UI items, one at a time.
    F, most serious first. A risky fix means another rc (the owner's call; the agent may tag rc.11+ as rc.9 and rc.10
    were: releasing.md steps 1 to 3, CI green with no rerun, every gate, the draft checked).
 2. **v1.0.0 is the owner's tag** (it publishes to PyPI). Prepare it: the CHANGELOG's `## 1.0.0`, the version, the ledger
-   with no Partial the owner hasn't signed off, R8 (the owner syncs `docs/design.md` from `follow-ups.md`) and R9; the
+   with no Partial the owner hasn't signed off, R8 (the design doc is synced: "Final sync (Dec 17, 2026)", done by the agent at the owner's word; then the delete list) and R9; the
    gates as above; then hand it to the owner with what to read in the draft (releasing.md step 7) before they publish.
 - **Still after v1 in a browser tab** (the manual's chapter 18 list): several files, events, rules and checks, saved
   layouts, a folder's recipes and sets, a phone layout.
