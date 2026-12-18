@@ -9,7 +9,7 @@ Everything you define in TelemetryBench (layouts, rule and check sets, recipes, 
 | Folder or file | What it holds | Format |
 | --- | --- | --- |
 | `views/<name>.tlmview.json` | Layouts: panes, channels, time range | JSON |
-| `checks/<set>.toml` | Rule and check sets, one `[[check]]` table per row | TOML |
+| `checks/<set>.toml` | Rule and check sets, one `[[check]]` table per row; a rule is a row with `kind = "rule"` (no `kind` means a check) | TOML |
 | `categories.toml` | Event categories: name, colour, shown on charts | TOML |
 | `recipes/<recipe>.toml` | Derived-channel recipes | TOML |
 | `profiles/<profile>.toml` | Import profiles: what you chose for a CSV header or a set of HDF5 or MAT arrays | TOML |

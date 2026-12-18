@@ -594,6 +594,36 @@ end of the view" line; a file's right-click › **One pane each ▸**; the impor
 columns that differ; with no file open, your layouts say "open a file first" and a shared one opens from the start
 page; Settings' cache size follows a file being built. Result: Pass
 
+## 16. Before 1.0.0: do these first
+
+The fixes from the rc.10 pass (Dec 17), on macOS only, on a local release build of `main` rather than a published
+candidate (owner, Dec 18: these, then 1.0.0; CI covers Windows and Linux, so write **–** in those copies). The app is
+at `target/release/bundle/macos/TelemetryBench.app` in the repository: quit any other copy, then open it. Use the test
+data folder (`tlmbench-testdata`). Anything that doesn't match the words here is worth an F with a note.
+
+**16.1** Open `flights/flight-1.csv`. In Explorer's filter, type `flight-1` (the file's name): every channel
+shows. Click `altitude`, then Shift-click `temp`: the rows between are picked and the bar says "4 selected". Esc. Now
+tick `speed`'s box (it plots), then Shift-click `temp`: the range starts at `speed`. Esc, untick `speed`, clear the
+filter. Result:
+
+**16.2** In Rules & checks press **+ Rule**: the editor opens on **Event rules** with a row named "New rule" at
+the bottom, its kind **Rule**. Set **Mark when** to `temp > 40`, Save. Event rules lists it as a rule (it marks events,
+no pass or fail), and the events show on `flight-bad.csv`'s charts. Result:
+
+**16.3** **New set**, named `Peaks`: add a **Check** `max(temp) < 30`, Save. Open `flights/flight-bad.csv`: the
+row fails and its result reads "max … (limit 30) at …" with a time. Click the row: the charts move to that time. It has
+no ▲ ▼ (one place). Then click **Battery above 12 V** (Flight limits): the charts move to the battery drop, and ▲ ▼
+step through its violations. Result:
+
+**16.4** Edit `Peaks`: **Only files named** `flight-bad*`, Save. Open the `tlmbench-testdata` folder itself in
+Explorer, then Rules & checks › **Run on folder…**, with Peaks: `flight-bad.csv` runs; every other file says **not for
+this file** at once, without being read (the run takes about as long as one file). Result:
+
+**16.5** With the test data made by `make.py big` (the 400 MB file), in the same Report pick **Flight limits**
+and **Run**. While it says "Running N of M…", press **Stop**: the button goes back to **Run again**, the line beside it
+says "stopped after N of M files", the files done keep their results and the rest say **not run**. Close the Report tab
+and reopen it (Run on folder…): it shows the same stopped report. **Run again** runs every file. Result:
+
 ---
 
 **Signed off:** ______ (all items P or –, or the F items accepted for after v1)
