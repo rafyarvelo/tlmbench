@@ -30,7 +30,7 @@ import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type Chann
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
-import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
+import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, places, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
@@ -4541,7 +4541,7 @@ const runKey = (ms: Member[], i: number) => (i > 0 && ms.slice(0, i).some((x) =>
 function resultOnTab(r: SetResult, m: Member, slot: number): SetResult {
   const at = (t: string) => String(mapAt(m.knots, BigInt(t)));
   const name = (c: string) => (slot > 1 ? `${c}·${slot}` : c);
-  return { ...r, outcomes: r.outcomes.map((o) => ({ ...o, runs: o.runs.map((x) => ({ ...x, start: at(x.start), end: at(x.end) })), ...(o.worst_t ? { worst_t: at(o.worst_t) } : {}), channels: o.channels.map(name) })) };
+  return { ...r, outcomes: r.outcomes.map((o) => ({ ...o, runs: o.runs.map((x) => ({ ...x, start: at(x.start), end: at(x.end) })), ...(o.at ? { at: { start: at(o.at.start), end: at(o.at.end) } } : {}), ...(o.worst_t ? { worst_t: at(o.worst_t) } : {}), channels: o.channels.map(name) })) };
 }
 
 /** Puts what every file of the tab found on its timeline: the results each file's row reads, the events they made. */
@@ -4568,8 +4568,8 @@ function gotoFirst(path: string): void {
   const res = checks.runs[path]?.[g.set];
   const first = set?.check
     .map((k, n) => ({ k, o: res?.outcomes[n] }))
-    .filter((x) => x.k.group === g.group && x.o?.runs.length)
-    .map((x) => x.o!.runs[0])
+    .filter((x) => x.k.group === g.group && places(x.o).length)
+    .map((x) => places(x.o)[0])
     .sort((a, b) => (BigInt(a.start) < BigInt(b.start) ? -1 : 1))[0];
   if (first) checkShow(first.start, first.end);
 }
@@ -6019,7 +6019,7 @@ async function htmlGo(): Promise<void> {
   for (const p of layout.panes)
     p.checkTiles = p.checkTiles?.map((t) => {
       const o = outcomeOf(ui.path, t.set, t.check);
-      return o ? { set: t.set, check: t.check, snap: { verdict: o.verdict, key: keyText(o), count: o.count, secs: o.secs, first: o.runs[0] ? [o.runs[0].start, o.runs[0].end] : null } } : { set: t.set, check: t.check };
+      return o ? { set: t.set, check: t.check, snap: { verdict: o.verdict, key: keyText(o), count: o.count, secs: o.secs, first: places(o)[0] ? [places(o)[0].start, places(o)[0].end] : null } } : { set: t.set, check: t.check };
     });
   const span = o.range === 'all' ? null : ctx.view;
   const out = one ? file! : `${folder!.replace(/[\\/]$/, '')}${sep(folder!)}${ctx.base}-export`;

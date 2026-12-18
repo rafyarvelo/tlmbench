@@ -4,7 +4,7 @@
      cached by the file's contents and the set's version. -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
-  import { type Check, type CheckSet, checks, ICONCH, isFor, KIND_HELP, type Outcome, outcomeText, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
+  import { type Check, type CheckSet, checks, ICONCH, isFor, KIND_HELP, type Outcome, outcomeText, places, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
   import { ICON } from '../icons';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
@@ -66,10 +66,11 @@
   };
 
   function go(k: string, o: Outcome | undefined, n: number) {
-    if (!o?.runs.length) return;
-    const m = (n + o.runs.length) % o.runs.length;
+    const ps = places(o);
+    if (!ps.length) return;
+    const m = (n + ps.length) % ps.length;
     at_[k] = m;
-    actions.checkShow(o.runs[m].start, o.runs[m].end);
+    actions.checkShow(ps[m].start, ps[m].end);
   }
   function pick(k: string, o: Outcome | undefined) {
     if (checks.sel === k) return void (checks.sel = null);

@@ -108,6 +108,12 @@ run(
     const v2 = await view();
     await row('RPM below 7500').locator('[data-cprev]').click();
     check('▲ steps back to the one before', await until((a) => window.__tlmApp.view().t0 === a, v1, 4000), [v1, v2, await view()]);
+    // a failed summary (one number) goes to where it comes from, with no ▲ ▼ (owner, Dec 17: max and min did nothing)
+    const v3 = await view();
+    await row('Peak current under 40 A').click({ position: { x: 40, y: 8 } });
+    check('clicking a failed max goes to its sample', await until((a) => window.__tlmApp.view().t0 !== a, v3, 4000), [v3, await view()]);
+    check('...and its result says where, with no ▲ ▼', /max 9500 \(limit 9000\) at /.test(await row('Peak current under 40 A').innerText()) && !(await row('Peak current under 40 A').locator('[data-cnext]').count()), await row('Peak current under 40 A').innerText());
+    await row('RPM below 7500').click({ position: { x: 40, y: 8 } });
 
     // selecting
     const selN = () => p.evaluate(() => document.querySelectorAll('#checksBody .crow.sel').length);
@@ -345,7 +351,7 @@ run(
       fake.checkOutcomes = {
         'RPM below 7500 in Mission': { verdict: 'fail', runs: [[3, 4.5], [10, 11]], worst: 7995 },
         'Battery above 21 V': { verdict: 'pass' },
-        'Peak current under 40 A': { verdict: 'warn', value: 9500, function: 'max', limit: 9000, runs: [] },
+        'Peak current under 40 A': { verdict: 'warn', value: 9500, function: 'max', limit: 9000, runs: [], at: [25, 25] },
         'Air temperature under 30 °C': { verdict: 'fail', runs: [[20, 21]] },
         Shock: { verdict: 'mark', runs: [[5, 5], [6, 6.5], [7, 7]] },
         'ESC hot': { verdict: 'mark', runs: [[12, 14]] },

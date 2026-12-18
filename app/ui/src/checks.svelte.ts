@@ -51,6 +51,8 @@ export interface Outcome {
   runs: Span[];
   worst?: number;
   worst_t?: string;
+  /** A failed summary check: where its number comes from (a max's sample, a longest gap, a first time; owner, Dec 17). */
+  at?: Span;
   value?: number;
   function?: string;
   limit?: number;
@@ -247,6 +249,9 @@ export const EVENT_RULES = 'Event rules';
 export const newSet = (name: string): CheckSet => ({ schema: 1, name, runs_on_any_file: false, info_groups: [], check: [] });
 
 /** The wording of one result: "Fail · 3× · worst 7995 at …", "max 16.2 (limit 20)", or why it didn't run. */
+/** Where a click on a row goes: its violations, else a failed summary's one place (none for a mean or a pass). */
+export const places = (o: Outcome | undefined): Span[] => (o?.runs.length ? o.runs : o?.at ? [o.at] : []);
+
 export function outcomeText(o: Outcome, fmtTime: (ns: string) => string, fmtSecs: (s: number) => string): string {
   const num = (x: number) => (Math.abs(x) >= 1000 || Number.isInteger(x) ? x.toFixed(0) : String(+x.toFixed(3)));
   if ((o.verdict === 'fail' || o.verdict === 'warn' || o.verdict === 'mark') && o.count > 0) {
@@ -255,7 +260,7 @@ export function outcomeText(o: Outcome, fmtTime: (ns: string) => string, fmtSecs
     if (o.runs[0]) p.push(`first at ${fmtTime(o.runs[0].start)}`);
     return p.join(' · ');
   }
-  if (o.value != null && o.function) return `${o.function} ${num(o.value)}${o.limit != null ? ` (limit ${num(o.limit)})` : ''}`;
+  if (o.value != null && o.function) return `${o.function} ${num(o.value)}${o.limit != null ? ` (limit ${num(o.limit)})` : ''}${o.at ? ` at ${fmtTime(o.at.start)}` : ''}`;
   if (o.verdict === 'mark') return 'no events';
   return o.message ?? '';
 }

@@ -200,7 +200,7 @@
     const runs = (o.runs ?? []).map(([a, b]) => ({ start: String(timeAt(r, 0) + BigInt(Math.round(a * 1e9))), end: String(timeAt(r, 0) + BigInt(Math.round(b * 1e9))) }));
     const verdict = !k.enabled ? 'off' : (o.verdict ?? (k.kind === 'rule' ? 'mark' : 'pass'));
     const names = [...new Set([...(k.expect + ' ' + (k.when ?? '')).matchAll(/"[^"]+"|[A-Za-z_][A-Za-z0-9_]*/g)].map((m) => m[0].replace(/"/g, '')).filter((n) => r.chans.some((c) => c.name === n)))];
-    return { name: k.name, verdict, count: runs.length, secs: runs.reduce((a, x) => a + Number(BigInt(x.end) - BigInt(x.start)) / 1e9, 0), runs, channels: o.channels ?? names, ...(o.worst != null ? { worst: o.worst, worst_t: runs[0]?.start } : {}), ...(o.value != null ? { value: o.value, function: o.function, limit: o.limit } : {}), ...(o.message ? { message: o.message } : {}) };
+    return { name: k.name, verdict, count: runs.length, secs: runs.reduce((a, x) => a + Number(BigInt(x.end) - BigInt(x.start)) / 1e9, 0), runs, channels: o.channels ?? names, ...(o.worst != null ? { worst: o.worst, worst_t: runs[0]?.start } : {}), ...(o.value != null ? { value: o.value, function: o.function, limit: o.limit } : {}), ...(o.at ? { at: { start: String(timeAt(r, 0) + BigInt(Math.round(o.at[0] * 1e9))), end: String(timeAt(r, 0) + BigInt(Math.round(o.at[1] * 1e9))) } } : {}), ...(o.message ? { message: o.message } : {}) };
   };
   const RANK = { fail: 5, warn: 4, err: 3, cant: 2, pass: 1, na: 0, mark: 0, off: 0 };
   /** The same roll-up as the core's. */

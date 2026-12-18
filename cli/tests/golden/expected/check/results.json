@@ -169,6 +169,10 @@
             "group": "Power",
             "kind": "check",
             "result": {
+              "at": {
+                "end": "15000000000",
+                "start": "15000000000"
+              },
               "channels": [
                 "current_a"
               ],

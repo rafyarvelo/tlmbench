@@ -226,6 +226,11 @@ pub struct Outcome {
     pub worst: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "opt_ns")]
     pub worst_t: Option<i64>,
+    /// A failed summary check: where its number comes from (owner, Dec 17), so a click can go there: the earliest
+    /// sample of a `max` or `min`, the gap a `longest_gap` measured, the moment of a `first_time` or `last_time`.
+    /// None for a summary with no one place (a mean, a percentage).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Span>,
     /// A summary check: the number it computed, the function that made it, and the limit it was held to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<f64>,
@@ -463,6 +468,28 @@ fn function_of(e: &Expr) -> Option<String> {
     Some(own.map_or_else(|| f.clone(), str::to_string))
 }
 
+/// Where a summary's number `v` comes from, in seconds from the first sample: the earliest sample where a `max` or
+/// `min` reaches it (a `longest_gap`, which is `max(gap(x))`, the gap itself), or a `first_time` or `last_time`'s
+/// moment. None for the others, or when `v` isn't one sample's value.
+fn summary_at(l: &Expr, env: &dyn Env, v: f64) -> Option<(f64, f64)> {
+    let Expr::Call { f, args, .. } = l else { return None };
+    match (f.as_str(), args.as_slice()) {
+        ("first_time" | "last_time", [_]) => Some((v, v)),
+        ("max" | "min", [a]) => {
+            let gap = matches!(a, Expr::Call { f, args, .. } if f == "gap" && args.len() == 1);
+            let mut at = None;
+            let _ = stream(a, env, &mut |s| {
+                if at.is_some() {
+                    return;
+                }
+                at = (0..s.len()).find(|&i| s.v[i] == v).map(|i| s.time(i));
+            });
+            at.map(|t| if gap { (t - v, t) } else { (t, t) })
+        }
+        _ => None,
+    }
+}
+
 /// Runs one check on a recording. Times in the result are nanoseconds on the recording's own clock (`t_first` is the
 /// first sample's); `recipes` are the library, for names that aren't channels.
 pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> Outcome {
@@ -652,6 +679,9 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
         }
         if x == 0.0 {
             out.verdict = sev;
+            if let (Some(l), Some(v)) = (lhs, out.value) {
+                out.at = summary_at(l, env, v).map(|(a, b)| Span { start: ns_of(t_first, a), end: ns_of(t_first, b) });
+            }
         }
         return out;
     }
@@ -1452,6 +1482,8 @@ impl Store {
         h.update(base.fingerprint().as_bytes());
         h.update(&rec.layout_id());
         h.update(set.version().as_bytes());
+        // what a result holds: v2 keeps a failed summary's place (`at`)
+        h.update(b"results v2");
         let uses_env = set.checks.iter().any(|k| {
             let t = format!("{}{}", k.expect, k.when.as_deref().unwrap_or(""));
             t.contains('\'')

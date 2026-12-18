@@ -766,6 +766,39 @@ fn a_dropout_check_looks_only_inside_its_when() {
     assert!((v[4].1.unwrap() - 98.0).abs() < 1e-9, "{v:?}");
 }
 
+/// A failed summary check keeps where its number comes from (owner, Dec 17), so a click goes there: a max's or min's
+/// earliest sample, a longest gap's gap, a first or last time's moment; a mean has no one place, and a pass keeps none.
+#[test]
+fn a_failed_summary_check_says_where() {
+    let n = 3_000; // 30 s at 100 Hz
+    let mut ch = HashMap::new();
+    // z peaks at 9 at 15 s and again at 20 s; y drops out from 25.00 s to 25.39 s
+    ch.insert("z", Series::rate((0..n).map(|i| if i == 1500 || i == 2000 { 9.0 } else { 1.0 }).collect(), HZ));
+    ch.insert("y", Series::rate((0..n).map(|i| if (2500..2540).contains(&i) { f64::NAN } else { 1.0 }).collect(), HZ));
+    let env = Long { ch, n };
+    let rows = vec![
+        check("max", "max(z) < 5"),
+        check("min", "min(z) > 0"),
+        check("gap", "longest_gap(y) < 0.1"),
+        check("first", "first_time(z > 5) > 20"),
+        check("last", "last_time(z > 5) < 18"),
+        check("mean", "mean(z) < 1"),
+    ];
+    let r = run_set(&env, &set(rows, &[]), 0, &[]);
+    let at: Vec<_> =
+        r.outcomes.iter().map(|o| (o.verdict, o.at.map(|s| (s.start as f64 / 1e9, s.end as f64 / 1e9)))).collect();
+    let near = |got: Option<(f64, f64)>, a: f64, b: f64| {
+        got.is_some_and(|(x, y)| (x - a).abs() < 1e-6 && (y - b).abs() < 1e-6)
+    };
+    assert!(at[0].0 == Verdict::Fail && near(at[0].1, 15.0, 15.0), "max: the earliest peak {at:?}");
+    assert_eq!(at[1], (Verdict::Pass, None), "a pass keeps no place");
+    assert!(at[2].0 == Verdict::Fail && near(at[2].1, 24.99, 25.40), "the gap, from the last sample before it {at:?}");
+    assert!(at[3].0 == Verdict::Fail && near(at[3].1, 15.0, 15.0), "{at:?}");
+    assert!(at[4].0 == Verdict::Fail && near(at[4].1, 20.0, 20.0), "{at:?}");
+    assert_eq!(at[5].0, Verdict::Fail);
+    assert_eq!(at[5].1, None, "a mean has no one place");
+}
+
 /// Sets for some files of a folder (owner, Dec 16): a set names its files with patterns on the name, or on the end
 /// of the path when a pattern has a `/`; with none it is for every file.
 #[test]

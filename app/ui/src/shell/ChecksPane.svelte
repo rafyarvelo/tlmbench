@@ -5,7 +5,7 @@
      with Run here, as the sidebar does (owner, Dec 1). -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
-  import { checks, ICONCH, outcomeText, setsFor, WORD } from '../checks.svelte';
+  import { checks, ICONCH, outcomeText, places, setsFor, WORD } from '../checks.svelte';
   import { setSetting, settings } from '../settings.svelte';
   import { setFold, stack } from '../stack.svelte';
   import { tabs } from '../tabs.svelte';
@@ -66,7 +66,7 @@
           ><span class="tw" class:shut={fold.has(gk)}>{@html ICON.chev}</span>{g}{#if set.info_groups.includes(g)} <span class="muted">info only</span>{/if}{#if fold.has(gk)}<span class="muted cpc" data-cpcount>{counts(gr)}</span>{/if}</button>
         {#if !fold.has(gk)}
         {#each gr as { k, o, n } (n)}
-          <button class="cpr" onclick={() => (o?.runs[0] ? actions.checkShow(o.runs[0].start, o.runs[0].end) : actions.checkEditor(set.name, n))}>
+          <button class="cpr" onclick={() => (places(o)[0] ? actions.checkShow(places(o)[0].start, places(o)[0].end) : actions.checkEditor(set.name, n))}>
             <span class="cv {o?.verdict ?? 'na'}" data-tip={WORD[o?.verdict ?? 'na']}>{ICONCH[o?.verdict ?? 'na']}</span>
             <span class="cpn">{k.name}</span>
             <span class="muted cpd">{o ? outcomeText(o, at, secs) : ''}</span>

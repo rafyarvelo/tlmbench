@@ -7,6 +7,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 **New**
 
 - The Report's folder run has Stop: no more files start, and the report keeps the files done so far.
+- A failed summary check (one number) goes to where its number comes from when you click it: a `max` or `min`'s
+  sample, the longest gap, the moment of `first_time` or `last_time`. Its result says when. `tlmbench check`'s JSON
+  has it as `at`.
 
 **Fixed**
 

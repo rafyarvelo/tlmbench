@@ -25,3 +25,8 @@ deleted at the release tag (R8).
   else a new one for any file) with a new rule row last, in focus, as a channel's Mark when… does. Before, it opened an
   empty new set named Event rules, beside yours, and the row added there was whatever its buttons picked. For the design's
   Rules and checks section.
+- **Dec 17, a failed summary check says where (owner: yes, in v1).** A summary check that fails keeps the place its
+  number comes from (`at`, a span in ns): the earliest sample of a `max` or `min`, the gap of a `longest_gap`, the
+  moment of a `first_time` or `last_time`; none for a mean or a percentage, nor for a pass. A click on the row goes there
+  (no ▲ ▼: one place), and its result ends "at <time>". Kept check results from before are read again (their key
+  changed). For the design's Rules and checks section (summary checks).

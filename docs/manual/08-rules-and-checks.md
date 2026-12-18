@@ -92,7 +92,7 @@ An import profile can also name sets, so every file with that CSV header (or HDF
 
 The panel shows the sets that run on the open file: set, then groups, then rows. A badge on the title shows the file's count: ✗ failed, ! warned or ✓ passed. A row shows a symbol for its result (✓ pass, ✗ fail, ! warn, – can't run, ⚑ a rule with its event count), its name and a line such as "Fail · 3× · 6.58 min · worst 7995 at 00:25:47".
 
-- Click a row to select it and go to its first violation. **▲** and **▼** step through the others.
+- Click a row to select it and go to its first violation. **▲** and **▼** step through the others. A check that gives one number (a summary) has one place to go when it fails: where a `max` or `min` is reached, the longest gap of `longest_gap`, or the moment of `first_time` and `last_time`; its result says when ("max 9.2 (limit 5) at 00:15.000"). A summary with no one place, such as `mean`, has nowhere to go.
 - The chart button on a row opens the channels it reads in a new chart, in the selected pane, or in a new table.
 - Double-click a row, or press the pencil on a set, to edit it. Right-click a row for **Edit this check**, **Select** and the channel actions.
 - In a tab with several files each file has its own folding row with its slot number and a badge.
