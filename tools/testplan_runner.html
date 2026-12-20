@@ -120,7 +120,15 @@ function md(s) {
 const key = () => `tlmbench-testplan:${DATA.os}:${$("ver").value.trim() || "unnamed"}`;
 let results = {};
 let at = 0;
-function load() { try { results = JSON.parse(localStorage.getItem(key()) || "{}"); } catch { results = {}; } }
+// Reads the results kept for the version in the box; false when they are already the ones shown. A change event
+// comes again when the box loses focus, and a redraw then would replace the list row being clicked.
+let loaded = null;
+function load() {
+  if (key() === loaded) return false;
+  loaded = key();
+  try { results = JSON.parse(localStorage.getItem(loaded) || "{}"); } catch { results = {}; }
+  return true;
+}
 function store() { localStorage.setItem(key(), JSON.stringify(results)); localStorage.setItem(`tlmbench-testplan:${DATA.os}:last`, $("ver").value); }
 function shown() {
   const f = $("show").value;
@@ -187,7 +195,7 @@ $("bP").onclick = () => mark("P"); $("bF").onclick = () => mark("F"); $("bS").on
 $("prev").onclick = () => move(-1); $("next").onclick = () => move(1);
 $("note").oninput = () => { const n = DATA.items[at].num; results[n] = { ...(results[n] || {}), note: $("note").value }; store(); };
 $("show").onchange = () => drawList();
-$("ver").onchange = () => { load(); draw(); };
+$("ver").onchange = () => { if (load()) draw(); };
 $("copy").onclick = async () => { await navigator.clipboard.writeText(text()); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy results"), 1500); };
 $("save").onclick = () => {
   const a = document.createElement("a");
