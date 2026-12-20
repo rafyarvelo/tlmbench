@@ -75,7 +75,7 @@ and newer, abi3).
 - [ ] Python wheels workflow green on that commit (Auto: `python.yml`, each wheel installed in a clean venv on its OS).
 - [ ] Advisories workflow green (Auto: `advisories.yml`).
 - [ ] `python3 ci/ledger_check.py` passes; no row is Missing, Partial (D-cli-12 aside, until PyPI), Diverged or
-  Unverified. No CI job runs it: run it by hand.
+  Unverified (Auto: `just release-docs` in CI `linux`, with the test plan copies' check and `tools/check_versions.py`).
 - [ ] `just versions` agrees on `1.0.0` across `Cargo.toml`, `tauri.conf.json`, `python/pyproject.toml`,
   `python/Cargo.toml` and the WASM crates (Auto: `release.yml` `version` job fails the tag otherwise).
 - [ ] `THIRD_PARTY_LICENSES.md`, `sbom.cdx.json` and their copies in `python/` are current, and the SBOM names 1.0.0
@@ -120,7 +120,10 @@ Each format is read the same in the app, the CLI, the viewer and Python, because
 - [ ] Auto: `crates/plugin/tests` (decoder, payload, estimator, native, install), `crates/decode/tests` (plugin faults
   and types), `cli/tests/plugins.rs`, `python/tests/test_plugins.py`, UI `t_plugins`, `t_liveplugin`,
   `t_browserplugin`, `t_browserpayload`.
-- [ ] The templates build (`cargo generate` and `cargo test` under `plugins/`) on the commit (by hand).
+- [ ] The templates build for wasm32-wasip2 (Auto: the plugin tests build and load `template-decoder`,
+  `template-estimator` and `template-payload`).
+- [ ] The decoder guide's worked examples (`examples/decoders/`, one per tier) build, pass their tests and decode their
+  samples through the CLI (Auto: `just decoder-examples` in CI `linux`).
 - [ ] Manual: X-win-10's native plugins on Windows and Linux (no test plan item yet: load a template's native build
   once on each OS).
 

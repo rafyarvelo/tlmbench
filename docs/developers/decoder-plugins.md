@@ -372,7 +372,8 @@ is 32 bits).
 
 ```sh
 cd examples/decoders/native-demo
-cc -shared -fPIC -O2 -I ../../../crates/plugin/include -o libdemo_native.so demo_native.c   # .dylib on macOS, cl /LD on Windows
+mkdir -p DIR   # your plugins folder: --native-plugin names a file in it
+cc -shared -fPIC -O2 -I ../../../crates/plugin/include -o DIR/libdemo_native.so demo_native.c   # .dylib on macOS, cl /LD on Windows
 ```
 
 ```text

@@ -26,7 +26,9 @@ cargo build --release --target wasm32-wasip2
 tlmbench plugins --check target/wasm32-wasip2/release/blog_decoder.wasm /tmp/samples/bench.blog
 ```
 
-The native example builds with any C compiler:
+The native example builds with any C compiler. Put the library in a plugins folder (`DIR` below): `tlmbench`'s
+`--native-plugin` turns on a file of that folder by its name (`tlmbench info FILE --plugins DIR --native-plugin
+libdemo_native.so`).
 
 ```sh
 cd examples/decoders/native-demo

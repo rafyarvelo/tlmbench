@@ -313,11 +313,23 @@ derived-bench:
 linkcheck *args:
     python3 ci/linkcheck.py {{args}}
 
+# The release's own records agree with themselves: the ledger's rows and evidence (ci/ledger_check.py), the test plan's
+# per-OS copies against the plan (tools/testplan.py --check) and one version in every manifest (tools/check_versions.py)
+release-docs:
+    python3 ci/ledger_check.py
+    python3 tools/testplan.py --check
+    python3 tools/check_versions.py
+
+# The decoder plugin guide's examples build, pass their tests and decode their samples through the CLI
+decoder-examples:
+    cargo build -q --bin tlmbench
+    ci/decoder_examples.sh target/debug/tlmbench
+
 # Everything the Linux CI job runs (inside the CI image)
 # viewer before test: the CLI's tests of exports and check reports need the embedded viewer
 # app-build before app-test: the tests that run the real app (t_browser, t_watchreal, t_sharero…) need its binary, and
 # CI sets STRICT_SKIP so none of them passes by skipping (owner, Dec 7)
-ci-linux: lint linkcheck manual viewer test bench-smoke proto-test app-build app-test ro-test fuzz-smoke app-selftest
+ci-linux: lint release-docs linkcheck manual viewer test bench-smoke proto-test app-build app-test ro-test fuzz-smoke app-selftest decoder-examples
 
 # Everything the macOS and Windows CI jobs run
 ci-native: lint test app-build app-selftest
