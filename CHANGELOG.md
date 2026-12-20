@@ -21,6 +21,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - A folder run (and `tlmbench check`) no longer opens files none of its sets is for: they are listed as not for this
   file without being read.
 
+**Under the hood**
+
+- The WebAssembly runtime for plugins is wasmtime 50.0.5, for three security advisories published Dec 17
+  (RUSTSEC-2026-0691, -0692 and -0693 in 50.0.4).
+
 ## 1.0.0-rc.10
 
 **New**

@@ -23,6 +23,8 @@ plan copies, CI runs). Tick a box when that evidence exists for the commit being
   Rules & checks' + Rule (`dcb87f7`), a folder run skipping files no set is for (`8a57fb7`), Stop on a folder run
   (`eeaeca3`), and a failed summary check saying where its number comes from, which adds a key to kept check results
   (`85d34b2`). CI is green on `85d34b2` (CI, Python wheels, Advisories). No RC and no gate has run on them yet.
+- Three wasmtime advisories published Dec 17 (RUSTSEC-2026-0691, -0692, -0693) hit wasmtime 50.0.4, which rc.10 ships.
+  This branch moves every lock file to 50.0.5; the next RC carries it.
 - Ledger: 429 rows, Done 407, Partial 1 (D-cli-12, closes when the wheels publish), Owner pass 21.
 - Test plan results in the repo: `test-plan-macos.md` holds the rc.8 pass (111 P; the 6 F were fixed in rc.8 and rc.9 or
   kept as is by the owner; 10 items have no result). `test-plan-windows.md` and `test-plan-linux.md` have no results.
@@ -32,7 +34,7 @@ plan copies, CI runs). Tick a box when that evidence exists for the commit being
 
 These are the items that stand between today's `main` and a tag. Each is the owner's call.
 
-- [ ] **The five commits after rc.10.** By the hand-off's rule a risky fix means another RC, and `85d34b2` changes
+- [ ] **The five commits after rc.10, and wasmtime 50.0.5.** By the hand-off's rule a risky fix means another RC, and `85d34b2` changes
   what the cache keeps. Either tag `v1.0.0-rc.11` on the commit to release (CI green with no rerun, every gate, the
   draft checked) and give it a short pass on each OS, or decide that rc.10's pass covers them. Recommended: rc.11.
 - [ ] **A recorded pass on each OS for the candidate being released.** macOS: rc.10 (or rc.11) results copied into

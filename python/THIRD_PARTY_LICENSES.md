@@ -96,15 +96,15 @@ texts it ships. Written by `tools/third_party.py`.
 | cpp_demangle (Rust) | 0.5.1 | MIT OR Apache-2.0 |
 | cpufeatures (Rust) | 0.2.17 | MIT OR Apache-2.0 |
 | cpufeatures (Rust) | 0.3.1 | MIT OR Apache-2.0 |
-| cranelift-assembler-x64 (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-bforest (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-bitset (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-codegen (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-codegen-shared (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-control (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-entity (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-frontend (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
-| cranelift-native (Rust) | 0.137.4 | Apache-2.0 WITH LLVM-exception |
+| cranelift-assembler-x64 (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-bforest (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-bitset (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-codegen (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-codegen-shared (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-control (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-entity (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-frontend (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
+| cranelift-native (Rust) | 0.137.5 | Apache-2.0 WITH LLVM-exception |
 | crc32fast (Rust) | 1.5.4 | MIT OR Apache-2.0 |
 | crc32fast (Rust) | 1.5.5 | MIT OR Apache-2.0 |
 | crossbeam-channel (Rust) | 0.5.17 | MIT OR Apache-2.0 |
@@ -369,8 +369,8 @@ texts it ships. Written by `tools/third_party.py`.
 | proc-macro-error (Rust) | 1.0.4 | MIT OR Apache-2.0 |
 | proc-macro-error-attr (Rust) | 1.0.4 | MIT OR Apache-2.0 |
 | proc-macro2 (Rust) | 1.0.107 | MIT OR Apache-2.0 |
-| pulley-interpreter (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| pulley-macros (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| pulley-interpreter (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| pulley-macros (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
 | pyo3 (Rust) | 0.30.1 | MIT OR Apache-2.0 |
 | pyo3-ffi (Rust) | 0.30.1 | MIT OR Apache-2.0 |
 | pyo3-macros (Rust) | 0.30.1 | MIT OR Apache-2.0 |
@@ -528,20 +528,20 @@ texts it ships. Written by `tools/third_party.py`.
 | wasm-streams (Rust) | 0.5.0 | MIT OR Apache-2.0 |
 | wasmparser (Rust) | 0.261.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | wasmprinter (Rust) | 0.261.0 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| wasmtime (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-environ (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-component-macro (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-component-util (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-core (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-cranelift (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-fiber (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-jit-debug (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-jit-icache-coherence (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-unwinder (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-versioned-export-macros (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-internal-wit-bindgen (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-wasi (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
-| wasmtime-wasi-io (Rust) | 50.0.4 | Apache-2.0 WITH LLVM-exception |
+| wasmtime (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-environ (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-component-macro (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-component-util (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-core (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-cranelift (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-fiber (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-jit-debug (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-jit-icache-coherence (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-unwinder (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-versioned-export-macros (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-internal-wit-bindgen (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-wasi (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
+| wasmtime-wasi-io (Rust) | 50.0.5 | Apache-2.0 WITH LLVM-exception |
 | web-sys (Rust) | 0.3.107 | MIT OR Apache-2.0 |
 | web-time (Rust) | 1.1.0 | MIT OR Apache-2.0 |
 | web_atoms (Rust) | 0.2.6 | MIT OR Apache-2.0 |
@@ -4964,7 +4964,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### cranelift-bforest 0.137.4, cranelift-codegen 0.137.4, cranelift-codegen-shared 0.137.4, cranelift-control 0.137.4, cranelift-entity 0.137.4, cranelift-frontend 0.137.4, cranelift-native 0.137.4, linux-raw-sys 0.12.1, regalloc2 0.15.2, rustix 1.1.6, rustix-linux-procfs 0.1.1, target-lexicon 0.13.5, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-encoder 0.261.0, wasm-metadata 0.261.0, wasmparser 0.261.0, wasmprinter 0.261.0, wasmtime 50.0.4, wasmtime-environ 50.0.4, wasmtime-internal-cranelift 50.0.4, wasmtime-internal-fiber 50.0.4, wasmtime-internal-unwinder 50.0.4, wasmtime-wasi 50.0.4, wit-bindgen 0.57.1, wit-component 0.261.0, wit-parser 0.261.0, @bytecodealliance/jco-node-fs 0.3.2, @bytecodealliance/jco-transpile 0.23.0, @bytecodealliance/preview2-shim 0.31.0, @bytecodealliance/preview3-shim 0.13.0
+### cranelift-bforest 0.137.5, cranelift-codegen 0.137.5, cranelift-codegen-shared 0.137.5, cranelift-control 0.137.5, cranelift-entity 0.137.5, cranelift-frontend 0.137.5, cranelift-native 0.137.5, linux-raw-sys 0.12.1, regalloc2 0.15.2, rustix 1.1.6, rustix-linux-procfs 0.1.1, target-lexicon 0.13.5, wasi 0.11.1+wasi-snapshot-preview1, wasip2 1.0.4+wasi-0.2.12, wasm-encoder 0.261.0, wasm-metadata 0.261.0, wasmparser 0.261.0, wasmprinter 0.261.0, wasmtime 50.0.5, wasmtime-environ 50.0.5, wasmtime-internal-cranelift 50.0.5, wasmtime-internal-fiber 50.0.5, wasmtime-internal-unwinder 50.0.5, wasmtime-wasi 50.0.5, wit-bindgen 0.57.1, wit-component 0.261.0, wit-parser 0.261.0, @bytecodealliance/jco-node-fs 0.3.2, @bytecodealliance/jco-transpile 0.23.0, @bytecodealliance/preview2-shim 0.31.0, @bytecodealliance/preview3-shim 0.13.0
 
 ```
 Apache License
