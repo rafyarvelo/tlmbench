@@ -568,3 +568,68 @@ fn help_lists_the_options_the_gates_use() {
         assert!(h.contains(flag), "{flag} missing");
     }
 }
+
+/// `--stress all` at the small preset: every file opens through the real readers (the folder's descriptors found by
+/// name), with the rows `expected.json` lists, the power cycles flagged as time going backwards, the damaged packets'
+/// records left out and the Parquet file with no footer refused.
+#[test]
+fn stress_files_open_with_the_rows_and_trouble_expected_json_says() {
+    use tlmbench_core::{Recording, TimeSource};
+    use tlmbench_decode::{OpenOptions, open_all};
+
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("stress");
+    let o = run_gen(&["--stress", "all", "--out", s(&out)]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let expected: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(out.join("expected.json")).unwrap()).unwrap();
+    assert_eq!(expected["preset"], "small");
+    let opts = OpenOptions { cache_dir: Some(dir.path().join("cache")), ..Default::default() };
+    let files = expected["files"].as_array().unwrap();
+    assert_eq!(files.len(), 21, "{files:?}");
+    for f in files {
+        let name = f["file"].as_str().unwrap();
+        let path = out.join(name);
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), f["bytes"].as_u64().unwrap(), "{name}");
+        if name.ends_with("no-footer.parquet") {
+            let e = open_all(&path, &opts).err().unwrap_or_else(|| panic!("{name} opened"));
+            assert!(e.to_string().contains("no-footer.parquet"), "{e}");
+            continue;
+        }
+        let recs = open_all(&path, &opts).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let samples = |part: Option<&str>| {
+            let r = recs.iter().find(|r| r.info().part.as_deref() == part).unwrap_or_else(|| panic!("{name} {part:?}"));
+            r.info().samples as u64
+        };
+        let notes = recs.iter().flat_map(|r| r.info().notes.clone()).collect::<Vec<_>>().join("\n");
+        if let Some(types) = f["types"].as_object() {
+            assert_eq!(recs.len(), types.len(), "{name}");
+            for (t, v) in types {
+                assert_eq!(samples(Some(t)), v["rows"].as_u64().unwrap(), "{name} · {t}");
+            }
+        } else if name.ends_with("damaged.zstd.bin") {
+            let lost = f["rows_in_damaged_packets"].as_u64().unwrap();
+            assert!(lost > 0);
+            assert_eq!(samples(None), f["rows"].as_u64().unwrap() - lost, "{name}");
+        } else if name.ends_with("messy.csv") {
+            // rows whose time doesn't parse (text, the header again) and blank lines aren't samples
+            let b = &f["broken"];
+            let gone =
+                ["time_unparsable", "header_again", "blank_line"].iter().map(|k| b[k].as_u64().unwrap()).sum::<u64>();
+            assert_eq!(samples(None), f["rows"].as_u64().unwrap() - gone, "{name}");
+            let back = b["time_backwards"].as_u64().unwrap();
+            assert!(notes.contains(&format!("Time goes backwards in {back} rows")), "{name}: {notes}");
+        } else {
+            assert_eq!(samples(None), f["rows"].as_u64().unwrap(), "{name}");
+        }
+        if let Some(n) = f["rows_with_time_backwards"].as_u64() {
+            assert!(n > 0 && notes.contains(&format!("Time goes backwards in {n} ")), "{name}: {notes}");
+        }
+        if f["resets_read_as_backwards"].as_u64().is_some_and(|n| n > 0) {
+            assert!(notes.contains("Time goes backwards"), "{name}: {notes}");
+        }
+        if name.starts_with("no-time/") {
+            assert_eq!(recs[0].info().time, TimeSource::Index, "{name}");
+        }
+    }
+}

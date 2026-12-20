@@ -7,8 +7,12 @@
 //! 2 s with no rows in CSV (a time jump).
 //!
 //! `--send` streams the same signal live instead, and `--verify` checks a recording of it (see `stream`).
+//!
+//! `--stress` writes files shaped to push the readers instead: many rows, 2,000 channels, no time, power cycles,
+//! mixed packet types and damaged files (see `stress`).
 
 mod stream;
+mod stress;
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
@@ -80,6 +84,13 @@ struct Args {
     /// Packet files: records per packet
     #[arg(long, default_value_t = 1000)]
     per_packet: usize,
+    /// Write stress files instead, a folder per case (`all` for every one), with `expected.json` beside them:
+    /// --samples, --channels, --rate and --format don't apply (see tools/gen/STRESS.md)
+    #[arg(long, value_enum, value_delimiter = ',', conflicts_with_all = ["send", "append", "verify"])]
+    stress: Vec<stress::Case>,
+    /// How big the stress files are (small: a few MB a case; large: 1 to 3 GB a file; huge: 10 to 30 GB a file)
+    #[arg(long, value_enum, default_value = "small", requires = "stress")]
+    preset: stress::Preset,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -455,6 +466,11 @@ fn main() -> io::Result<()> {
             .map(PathBuf::from)
             .unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join("tlmbench-data"))
     });
+    if !a.stress.is_empty() {
+        let out = if a.out.is_some() { out } else { out.join(format!("stress-{:?}", a.preset).to_lowercase()) };
+        std::fs::create_dir_all(&out)?;
+        return stress::write(&out, &a.stress, a.preset, a.seed, t0);
+    }
     std::fs::create_dir_all(&out)?;
     let name = a.name.clone().unwrap_or_else(|| format!("synth-{}-{}ch", a.samples, a.channels));
     for f in &a.format {
