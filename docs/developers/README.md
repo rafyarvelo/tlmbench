@@ -13,6 +13,8 @@ Using the app is in the [User Manual](../manual/README.md). What the product pro
 6. [File formats](formats.md): `.tlm`, the cache, descriptors, `.tlmbench/`, exports, the wire protocol.
    [What an HTML export holds](viewer-store.md): the manifest, pyramid levels, raw windows and which data each view reads.
 7. [Plugins](plugins.md): decoders, payload decoders and alignment estimators (WASM), native decoders (C).
+   [Writing a decoder](decoder-plugins.md): a guide through the four tiers (descriptor, payload plugin, decoder plugin,
+   native decoder), with a worked example of each in [`examples/decoders/`](../../examples/decoders).
 8. [Changing the UI](ui-conventions.md): the conventions a new control follows.
 9. [Releasing](releasing.md): the release workflow as a runbook.
 10. [Reference pages](../reference/): the CLI's help, the expression functions, the settings keys, the menu shortcuts and

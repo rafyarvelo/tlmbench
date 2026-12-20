@@ -1,0 +1,25 @@
+[package]
+name = "blog-decoder"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "MIT-0"
+
+# Tier 3 of the decoder plugin guide (docs/developers/decoder-plugins.md): a decoder plugin for the made-up BLOG
+# format (bench.blog). Build: cargo build --release --target wasm32-wasip2
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wit-bindgen = "0.57.1"
+# zlib in pure Rust: it builds for wasm32-wasip2 with no C toolchain
+miniz_oxide = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+
+# (not part of tlmbench's workspace)
+[workspace]

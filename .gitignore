@@ -11,7 +11,7 @@ __pycache__/
 .venv/
 .ci-cache/
 
-# never commit recordings or caches; examples/ holds configuration only
+# never commit recordings or caches; examples/ holds configuration and example code only
 *.bin
 # small wire-format fixtures the tests compare against (not recordings)
 !crates/*/tests/fixtures/*.bin
@@ -28,6 +28,10 @@ app/src-tauri/gen/
 # the app UI tests
 app/ui/tests/out/
 /plugins/*/target/
+/examples/decoders/*/target/
+/examples/decoders/native-demo/*.so
+/examples/decoders/native-demo/*.dylib
+/examples/decoders/native-demo/*.dll
 /crates/web/target/
 /crates/web-parquet/target/
 /app/viewer/
