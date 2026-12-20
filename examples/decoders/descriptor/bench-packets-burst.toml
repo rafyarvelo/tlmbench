@@ -1,0 +1,54 @@
+# Tier 2: bench-packets.toml with one more packet type, "burst", handed to the payload plugin "burst"
+# (../payload-burst). The guide: docs/developers/decoder-plugins.md.
+schema = 1
+name = "Bench packets with bursts"
+files = ["*.pkt"]
+endian = "little"
+
+# Every packet: sync A5 5A, a u16 length of the stored payload, a u8 type, a u8 flags byte and two reserved bytes
+# (8 bytes of header), then the gzip-compressed payload, then a CRC-16 over header and payload. The host finds the
+# packets, drops those whose CRC fails, and decompresses the rest before any field is read.
+[packets]
+sync = "A55A"
+header_size = 8
+length = { offset = 2, type = "u16" }       # counts the payload as stored (compressed), the default
+id = { offset = 4, type = "u8" }
+checksum = "crc16-ccitt"
+compression = "gzip"
+
+# Field offsets count from the packet's start: the 8-byte header, then the record. A payload of several records
+# (imu has four a packet) is read as several records, each behind a copy of the header.
+[[packet_types]]
+id = 1
+name = "imu"
+record_size = 10
+# A 1 kHz tick counter in 16 bits: it wraps every 65.536 s, and the wraps are counted (a drop of more than half the
+# range is a wrap; a smaller drop is time going backwards, flagged and held).
+time = { source = "counter", field = "ticks", clock_hz = 1000.0, channel = false }
+fields = [
+  { name = "ticks", type = "u16", offset = 8 },
+  { name = "accel_x", type = "i16", offset = 10, scale = 0.001, unit = "g", category = "IMU" },
+  { name = "accel_y", type = "i16", offset = 12, scale = 0.001, unit = "g", category = "IMU" },
+  { name = "accel_z", type = "i16", offset = 14, scale = 0.001, unit = "g", category = "IMU" },
+  { name = "mode", type = "u16", offset = 16, bits = { shift = 0, width = 4 } },
+  { name = "fault", type = "u16", offset = 16, bits = { shift = 15, width = 1 } },
+]
+
+[[packet_types]]
+id = 2
+name = "env"
+record_size = 8
+time = { source = "field", field = "t_ms", unit = "ms", channel = false }
+fields = [
+  { name = "t_ms", type = "u32", offset = 8 },
+  { name = "temp", type = "i16", offset = 12, scale = 0.1, unit = "°C" },
+  { name = "pressure", type = "u16", offset = 14, scale = 0.1, unit = "hPa" },
+]
+
+# A burst is one start time and many samples at their own rate: one packet, many rows. A descriptor can't say that,
+# so the plugin named here gets each burst's payload (framed, CRC-checked and un-gzipped by the host) and returns rows.
+[[packet_types]]
+id = 3
+name = "burst"
+plugin = "burst"
+params = { scale = 0.001 }

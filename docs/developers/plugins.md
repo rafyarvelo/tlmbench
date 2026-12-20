@@ -14,6 +14,8 @@ speed). The app never runs Python or other programs. Three kinds of plugin use t
 [`crates/plugin/wit/tlmbench.wit`](../../crates/plugin/wit/tlmbench.wit) (`tlmbench:plugin`, four worlds) and, for
 native decoders, [`crates/plugin/include/tlmbench_plugin.h`](../../crates/plugin/include/tlmbench_plugin.h) (C, ABI 1).
 The WIT file is the reference: read it for the exact records and what each function must do.
+[Writing a decoder](decoder-plugins.md) walks through choosing a tier and building each, with worked examples in
+[`examples/decoders/`](../../examples/decoders).
 
 ## Start a plugin
 
