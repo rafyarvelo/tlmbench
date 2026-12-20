@@ -339,6 +339,15 @@ gen-gate:
 gen-gate2:
     cargo run -q --release -p tlmbench-gen -- --size 10G --channels 20 --format tlm --out "{{data}}/gate2" --name gate2-10G
 
+# Stress files (tools/gen/STRESS.md): just gen-stress [small|large|huge] [cases]; large is ~22 GB, huge ~10 times that
+gen-stress preset="small" cases="all":
+    cargo run -q --release -p tlmbench-gen -- --stress {{cases}} --preset {{preset}} --out "{{data}}/stress-{{preset}}"
+
+# Read every stress file with the CLI, timed (`just gen-stress` first)
+stress-read preset="small":
+    cargo build -q --release -p tlmbench
+    tools/gen/stress-read.sh "{{data}}/stress-{{preset}}"
+
 # Remove Rust build output (it grows to 10+ GB over time)
 clean:
     cargo clean

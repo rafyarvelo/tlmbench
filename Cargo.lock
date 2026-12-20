@@ -5435,7 +5435,10 @@ dependencies = [
 name = "tlmbench-gen"
 version = "1.0.0-rc.10"
 dependencies = [
+ "arrow-array",
+ "arrow-schema",
  "clap",
+ "parquet",
  "serde_json",
  "tempfile",
  "tlmbench-core",
