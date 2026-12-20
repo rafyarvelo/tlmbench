@@ -190,6 +190,10 @@ owner's settings backed up and restored. Read each report, not only the exit cod
 
 From the candidate's installers on the release page, following `test-plan.md` section 0 (`make.py big`).
 
+`test-plan-auto.toml` names the automated tests behind each item; on macOS 92 of the 139 items are covered by them and
+47 need a person (`mac-at-the-machine.md` lists those in order, with who can do each). `just testplan-runner mac`
+writes a page that walks through the items one at a time and saves the results for `just testplan-apply`.
+
 - [ ] **macOS:** `test-plan-macos.md`, every item P or – , copied in by number. Includes the ad-hoc signed first open
   (1.2), file associations (2.7, 2.8, ledger D-ui-72), drops (2.9, X-win-01), native dialogs (X-win-02), drags
   (11.1, X-win-03 and -04), the menu bar and shortcuts (D-ui-32), reduced motion (13.2, D-ui-04).

@@ -3,17 +3,30 @@
 test-plan-windows.md and test-plan-linux.md from it, each with only its own system's items and wording.
 
     python3 tools/testplan.py            write the three copies
-    python3 tools/testplan.py --check    exit 1 when a copy is out of date with the plan
+    python3 tools/testplan.py --check    exit 1 when a copy is out of date with the plan (or test-plan-auto.toml
+                                         names an item the plan doesn't have)
+    python3 tools/testplan.py --runner mac OUT.html
+                                         the guided runner for one system's copy (mac, win or linux): a page that
+                                         shows one item at a time, with what automated tests already cover and what
+                                         only a person can judge (test-plan-auto.toml), and keeps the results in the
+                                         browser until they are copied out
+    python3 tools/testplan.py --apply mac RESULTS.txt
+                                         writes the runner's results ("2.4: P", "3.1: F the zoom jumps", "1.5: –")
+                                         after each item's `Result:` in that system's copy
 
 A copy that exists keeps what was written in it: each item's result (everything after `Result:`), found by the
 item's number, and the header's OS line. So edit the plan, run this, and the copies follow without losing results.
 """
+import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAN = ROOT / "docs/release/test-plan.md"
+AUTO = ROOT / "docs/release/test-plan-auto.toml"
+RUNNER = ROOT / "tools/testplan_runner.html"
 OSES = {"mac": ("macOS", "test-plan-macos.md"), "win": ("Windows", "test-plan-windows.md"), "linux": ("Linux", "test-plan-linux.md")}
 
 # Text of the plan that names more than one system, and what each copy says instead (an exact match is required:
@@ -150,9 +163,77 @@ def carry(new, old):
     return text
 
 
-def main():
-    check = "--check" in sys.argv[1:]
+def auto_map(plan):
+    """test-plan-auto.toml's items, each checked against the plan's numbers."""
+    items = tomllib.loads(AUTO.read_text(encoding="utf-8"))["items"]
+    nums = {num for num, _, _ in blocks(plan) if num}
+    unknown = sorted(set(items) - nums, key=lambda n: [int(p) for p in n.split(".")])
+    missing = sorted(nums - set(items), key=lambda n: [int(p) for p in n.split(".")])
+    if unknown or missing:
+        sys.exit(f"testplan.py: test-plan-auto.toml names items the plan doesn't have ({', '.join(unknown) or 'none'}) "
+                 f"or leaves some out ({', '.join(missing) or 'none'})")
+    return items
+
+
+def runner(os_key, out):
+    """The guided runner for one system: tools/testplan_runner.html with that copy's items and the automation map."""
     plan = PLAN.read_text(encoding="utf-8")
+    items = auto_map(plan)
+    copy = (PLAN.parent / OSES[os_key][1]).read_text(encoding="utf-8")
+    section, intro, data = "", [], []
+    for num, _, b in blocks(copy):
+        if b.startswith("## "):
+            section = b.splitlines()[0][3:].strip()
+            if not data:
+                intro.append(b)
+            continue
+        if not num:
+            if not data:
+                intro.append(b)
+            continue
+        text, earlier = (b[: b.rindex("Result:")], b[b.rindex("Result:") + 7:].strip()) if "Result:" in b else (b, "")
+        text = re.sub(r"^\*\*\d+\.\d+\*\*\s*", "", text).strip()
+        m = items.get(num, {})
+        plain = re.sub(r"[*`]", "", text).replace("\n", " ")
+        data.append({"num": num, "section": section, "text": text, "plain": plain, "earlier": earlier,
+                     "tests": m.get("tests", []), "person": m.get("person")})
+    intro_text = "\n\n".join(b for b in intro if not b.startswith("# "))
+    payload = {"os": os_key, "name": OSES[os_key][0], "intro": intro_text, "items": data}
+    html = RUNNER.read_text(encoding="utf-8").replace("/*DATA*/null", json.dumps(payload, ensure_ascii=False).replace("</", "<\\/"), 1)
+    Path(out).write_text(html, encoding="utf-8", newline="\n")
+    need = sum(1 for d in data if d["person"] is not None)
+    print(f"wrote {out}: {len(data)} items, {need} need a person")
+
+
+def apply(os_key, results_path):
+    """The runner's result lines written after each item's `Result:` in that system's copy."""
+    path = PLAN.parent / OSES[os_key][1]
+    got = {}
+    for line in Path(results_path).read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^\s*(\d+\.\d+):\s*([PF–-])(?=\s|$)\s*(.*)$", line)
+        if m:
+            got[m.group(1)] = ("–" if m.group(2) in "–-" else m.group(2)) + (f" {m.group(3).strip()}" if m.group(3).strip() else "")
+    out, done = [], set()
+    for num, _, b in blocks(path.read_text(encoding="utf-8")):
+        if num in got and "Result:" in b:
+            b = b[: b.rindex("Result:")] + "Result: " + got[num]
+            done.add(num)
+        out.append(b)
+    path.write_text("\n\n".join(out), encoding="utf-8", newline="\n")
+    left = sorted(set(got) - done)
+    print(f"wrote {len(done)} results into {path.relative_to(ROOT)}" + (f"; not in that copy: {', '.join(left)}" if left else ""))
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["--runner"], ["--apply"]):
+        if len(args) != 3 or args[1] not in OSES:
+            sys.exit(f"usage: testplan.py {args[0]} mac|win|linux PATH")
+        (runner if args[0] == "--runner" else apply)(args[1], args[2])
+        return
+    check = "--check" in args
+    plan = PLAN.read_text(encoding="utf-8")
+    auto_map(plan)
     stale = []
     for key, (_, file) in OSES.items():
         path = PLAN.parent / file

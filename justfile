@@ -320,6 +320,14 @@ release-docs:
     python3 tools/testplan.py --check
     python3 tools/check_versions.py
 
+# The release test plan's guided runner for one system (mac, win or linux) in target/testplan/: open the page in a
+# browser; it keeps results there until Save results file. `just testplan-apply mac FILE` writes them into the copy
+testplan-runner os="mac":
+    mkdir -p target/testplan && python3 tools/testplan.py --runner {{os}} target/testplan/runner-{{os}}.html
+
+testplan-apply os file:
+    python3 tools/testplan.py --apply {{os}} {{file}}
+
 # The decoder plugin guide's examples build, pass their tests and decode their samples through the CLI
 decoder-examples:
     cargo build -q --bin tlmbench

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TelemetryBench test plan</title>
+<!-- The guided runner for the release test plan, written by tools/testplan.py --runner from test-plan-<os>.md and
+     test-plan-auto.toml. One item at a time; results are kept in this browser and copied out as lines that
+     `tools/testplan.py --apply` writes into the plan's copy. No network, no build step. -->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfbfc; --panel: #ffffff; --line: #e3e5ea; --text: #1d2129; --muted: #626a78; --accent: #2f6fe4;
+    --pass: #1e8a4c; --fail: #c4382f; --skip: #8a8f99; --auto: #eef3fd; --person: #fff6e5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181d; --panel: #1e2128; --line: #2e323b; --text: #e6e8ec; --muted: #9aa1ad; --accent: #6b9bff;
+      --pass: #4cc27d; --fail: #f0675d; --skip: #8a8f99; --auto: #1f2a3f; --person: #3a2f17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg); color: var(--text); display: grid; grid-template-columns: 300px 1fr; height: 100vh; }
+  aside { border-right: 1px solid var(--line); overflow: auto; background: var(--panel); }
+  main { overflow: auto; padding: 24px 32px 48px; }
+  header.top { padding: 12px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  label { font-size: 12px; color: var(--muted); }
+  input[type=text], textarea, select { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line);
+    border-radius: 4px; padding: 4px 6px; }
+  textarea { width: 100%; min-height: 64px; resize: vertical; }
+  button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+    padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.pass[aria-pressed=true] { background: var(--pass); color: #fff; border-color: var(--pass); }
+  button.fail[aria-pressed=true] { background: var(--fail); color: #fff; border-color: var(--fail); }
+  button.skip[aria-pressed=true] { background: var(--skip); color: #fff; border-color: var(--skip); }
+  .progress { font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+  ol.list { list-style: none; margin: 0; padding: 4px 0; }
+  ol.list li { padding: 3px 14px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; font-size: 12px; }
+  ol.list li.sec { cursor: default; font-weight: 600; color: var(--muted); padding-top: 10px; font-size: 11px; }
+  ol.list li.on { background: var(--auto); }
+  ol.list li .n { font-family: ui-monospace, Menlo, monospace; min-width: 36px; }
+  ol.list li .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--line); }
+  .dot.P { background: var(--pass); } .dot.F { background: var(--fail); } .dot.S { background: var(--skip); }
+  .num { font-family: ui-monospace, Menlo, monospace; font-size: 26px; font-weight: 600; }
+  .sec-title { color: var(--muted); font-size: 12px; }
+  .text { font-size: 15px; max-width: 760px; margin: 12px 0 16px; }
+  .text code, .box code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--auto);
+    padding: 0 3px; border-radius: 4px; }
+  .text pre { background: var(--auto); padding: 8px 10px; border-radius: 8px; overflow: auto; font-size: 12px; }
+  .box { border-radius: 8px; padding: 10px 12px; margin: 8px 0; max-width: 760px; }
+  .box.auto { background: var(--auto); } .box.person { background: var(--person); }
+  .box b { display: block; font-size: 12px; margin-bottom: 2px; }
+  .earlier { font-size: 12px; color: var(--muted); margin: 8px 0; max-width: 760px; white-space: pre-wrap; }
+  .actions { margin: 16px 0 8px; }
+  .keys { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .intro { max-width: 760px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<aside>
+  <header class="top">
+    <h1 id="title">Test plan</h1>
+    <div class="row">
+      <label for="ver">Version</label><input id="ver" type="text" size="16" placeholder="1.0.0-rc.11">
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label for="show">Show</label>
+      <select id="show">
+        <option value="person">Items that need you</option>
+        <option value="all">Every item</option>
+        <option value="todo">Not done yet</option>
+      </select>
+    </div>
+    <div class="progress" id="progress"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="copy">Copy results</button><button id="save">Save results file</button>
+    </div>
+  </header>
+  <ol class="list" id="list"></ol>
+</aside>
+<main>
+  <section id="intro" class="intro"></section>
+  <section id="item" class="hidden">
+    <div class="sec-title" id="isec"></div>
+    <div class="num" id="inum"></div>
+    <div class="text" id="itext"></div>
+    <div class="box person" id="iperson"><b>What only you can judge</b><span></span></div>
+    <div class="box auto" id="iauto"><b>Also checked automatically, on every push</b><span></span></div>
+    <div class="earlier" id="iearlier"></div>
+    <div class="actions row">
+      <button class="pass" id="bP" aria-pressed="false">Pass</button>
+      <button class="fail" id="bF" aria-pressed="false">Fail</button>
+      <button class="skip" id="bS" aria-pressed="false">Doesn't apply</button>
+    </div>
+    <label for="note">Note (a few words, mostly for a Fail)</label>
+    <textarea id="note"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="prev">← Previous</button><button id="next">Next →</button>
+    </div>
+    <div class="keys">Keys: P pass · F fail · D doesn't apply · ← → move · N goes to the note</div>
+  </section>
+</main>
+<script>
+const DATA = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+// The plan's Markdown, the little of it the items use: code fences, `code`, **bold**, *italic*
+function md(s) {
+  const parts = s.split(/```[a-z]*\n?/);
+  return parts.map((p, i) => i % 2 ? `<pre>${esc(p.replace(/\n$/, ""))}</pre>` :
+    esc(p).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
+      .replace(/\*([^*]+)\*/g, "<i>$1</i>").replace(/\n\n/g, "<br><br>")).join("");
+}
+const key = () => `tlmbench-testplan:${DATA.os}:${$("ver").value.trim() || "unnamed"}`;
+let results = {};
+let at = 0;
+function load() { try { results = JSON.parse(localStorage.getItem(key()) || "{}"); } catch { results = {}; } }
+function store() { localStorage.setItem(key(), JSON.stringify(results)); localStorage.setItem(`tlmbench-testplan:${DATA.os}:last`, $("ver").value); }
+function shown() {
+  const f = $("show").value;
+  return DATA.items.filter((it) => f === "all" || (f === "person" ? it.person !== null : !results[it.num]?.r));
+}
+function drawList() {
+  const ol = $("list"); ol.innerHTML = "";
+  let sec = null;
+  const items = shown();
+  for (const it of items) {
+    if (it.section !== sec) { sec = it.section; const s = document.createElement("li"); s.className = "sec"; s.textContent = sec; ol.append(s); }
+    const li = document.createElement("li");
+    const r = results[it.num]?.r || "";
+    li.innerHTML = `<span class="dot ${r}"></span><span class="n">${it.num}</span><span class="t">${esc(it.plain)}</span>`;
+    if (DATA.items[at] === it) li.className = "on";
+    li.onclick = () => { at = DATA.items.indexOf(it); draw(); };
+    ol.append(li);
+  }
+  const done = DATA.items.filter((it) => results[it.num]?.r).length;
+  const need = DATA.items.filter((it) => it.person !== null).length;
+  const fails = DATA.items.filter((it) => results[it.num]?.r === "F").length;
+  $("progress").textContent = `${done} of ${DATA.items.length} done · ${need} need you · ${fails} failed`;
+}
+function draw() {
+  const it = DATA.items[at];
+  $("intro").classList.add("hidden"); $("item").classList.remove("hidden");
+  $("isec").textContent = it.section;
+  $("inum").textContent = it.num;
+  $("itext").innerHTML = md(it.text);
+  $("iperson").classList.toggle("hidden", it.person === null);
+  $("iperson").querySelector("span").textContent = it.person || "";
+  $("iauto").classList.toggle("hidden", !it.tests.length);
+  $("iauto").querySelector("span").innerHTML = it.tests.map((t) => `<code>${esc(t)}</code>`).join(", ") +
+    (it.person === null ? ". Nothing here needs a person: you may skip it." : "");
+  $("iearlier").textContent = it.earlier ? `In the plan's copy now: ${it.earlier}` : "";
+  const r = results[it.num] || {};
+  for (const k of ["P", "F", "S"]) $("b" + k).setAttribute("aria-pressed", String(r.r === k));
+  $("note").value = r.note || "";
+  drawList();
+}
+function mark(k) {
+  const it = DATA.items[at];
+  results[it.num] = { ...(results[it.num] || {}), r: results[it.num]?.r === k ? "" : k };
+  store(); draw();
+}
+function move(d) {
+  const items = shown();
+  const i = items.indexOf(DATA.items[at]);
+  const next = items[i < 0 ? 0 : Math.max(0, Math.min(items.length - 1, i + d))];
+  if (next) { at = DATA.items.indexOf(next); draw(); }
+}
+function text() {
+  // One line an item, as tools/testplan.py --apply reads them: "2.4: P", "3.1: F the zoom jumps"
+  const lines = [`# ${DATA.name} · ${$("ver").value.trim() || "version?"} · ${new Date().toISOString().slice(0, 10)}`];
+  for (const it of DATA.items) {
+    const r = results[it.num];
+    if (!r || !r.r) continue;
+    lines.push(`${it.num}: ${r.r === "S" ? "–" : r.r}${r.note ? " " + r.note.replace(/\s+/g, " ").trim() : ""}`);
+  }
+  return lines.join("\n") + "\n";
+}
+$("bP").onclick = () => mark("P"); $("bF").onclick = () => mark("F"); $("bS").onclick = () => mark("S");
+$("prev").onclick = () => move(-1); $("next").onclick = () => move(1);
+$("note").oninput = () => { const n = DATA.items[at].num; results[n] = { ...(results[n] || {}), note: $("note").value }; store(); };
+$("show").onchange = () => drawList();
+$("ver").onchange = () => { load(); draw(); };
+$("copy").onclick = async () => { await navigator.clipboard.writeText(text()); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy results"), 1500); };
+$("save").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text()], { type: "text/plain" }));
+  a.download = `results-${DATA.os}-${$("ver").value.trim() || "version"}.txt`; a.click();
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "p") mark("P"); else if (k === "f") mark("F"); else if (k === "d") mark("S");
+  else if (e.key === "ArrowRight") move(1); else if (e.key === "ArrowLeft") move(-1);
+  else if (k === "n") { e.preventDefault(); $("note").focus(); } else return;
+  e.preventDefault();
+});
+$("title").textContent = `Test plan: ${DATA.name}`;
+document.title = `TelemetryBench test plan: ${DATA.name}`;
+$("ver").value = localStorage.getItem(`tlmbench-testplan:${DATA.os}:last`) || "";
+$("intro").innerHTML = md(DATA.intro) + `<p><button id="start">Start with the first item</button></p>`;
+$("start").onclick = () => { at = DATA.items.indexOf(shown()[0] || DATA.items[0]); draw(); };
+load(); drawList();
+</script>
+</body>
+</html>
