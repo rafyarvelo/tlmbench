@@ -574,7 +574,7 @@ fn help_lists_the_options_the_gates_use() {
 /// records left out and the Parquet file with no footer refused.
 #[test]
 fn stress_files_open_with_the_rows_and_trouble_expected_json_says() {
-    use tlmbench_core::{Recording, TimeSource};
+    use tlmbench_core::TimeSource;
     use tlmbench_decode::{OpenOptions, open_all};
 
     let dir = tempfile::tempdir().unwrap();
