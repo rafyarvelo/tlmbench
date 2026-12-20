@@ -133,6 +133,7 @@ function drawList() {
   for (const it of items) {
     if (it.section !== sec) { sec = it.section; const s = document.createElement("li"); s.className = "sec"; s.textContent = sec; ol.append(s); }
     const li = document.createElement("li");
+    li.dataset.num = it.num;
     const r = results[it.num]?.r || "";
     li.innerHTML = `<span class="dot ${r}"></span><span class="n">${it.num}</span><span class="t">${esc(it.plain)}</span>`;
     if (DATA.items[at] === it) li.className = "on";

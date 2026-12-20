@@ -46,7 +46,7 @@ try {
 
   await page.fill('#ver', '1.0.0-rc.11');
   await page.dispatchEvent('#ver', 'change');
-  await page.click('#list li:not(.sec):has(.n:text-is("2.3"))');
+  await page.click('#list li[data-num="2.3"]');
   check('an item shows its number and text', (await page.textContent('#inum')) === '2.3' && (await page.textContent('#itext')).includes('flight-2.csv'));
   check('a fully automated item says so', (await page.textContent('#iauto')).includes('t_import') && (await page.textContent('#iauto')).includes('Nothing here needs a person'));
   check('and has no person box', await page.$eval('#iperson', (e) => e.classList.contains('hidden')));
@@ -57,7 +57,7 @@ try {
   await page.click('#bF');
   await page.fill('#note', 'the  descriptor\nwas not found');
   await page.dispatchEvent('#note', 'input');
-  await page.click('#list li:not(.sec):has(.n:text-is("1.2"))');
+  await page.click('#list li[data-num="1.2"]');
   check('an item for a person names what to judge', (await page.textContent('#iperson')).includes('Privacy & Security'));
   await page.click('#bS');
 
@@ -66,7 +66,7 @@ try {
   check('the version is kept', (await page.inputValue('#ver')) === '1.0.0-rc.11');
   check('the progress counts the three', (await page.textContent('#progress')).startsWith('3 of '), await page.textContent('#progress'));
   await page.selectOption('#show', 'all');
-  await page.click('#list li:not(.sec):has(.n:text-is("2.4"))');
+  await page.click('#list li[data-num="2.4"]');
   check('the Fail and its note are kept', (await page.getAttribute('#bF', 'aria-pressed')) === 'true' && (await page.inputValue('#note')).includes('descriptor'));
   await page.selectOption('#show', 'todo');
   const todo = await page.$$eval('#list li:not(.sec) .n', (ns) => ns.map((n) => n.textContent));
