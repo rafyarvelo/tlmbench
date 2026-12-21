@@ -613,3 +613,66 @@ fn a_mat_file_opened_with_other_import_settings_uses_them() {
         ImportProfile { time: TimeChoice::None, rate: RateChoice::Assume { hz: 100.0 }, ..Default::default() };
     assert_eq!(span(assumed).0, 5_990_000_000, "no time, 100 Hz assumed: 5.99 s");
 }
+
+/// A row over 4 KB makes a build's blocks 16k samples, shorter than a time-index chunk (64k): the index still has one
+/// time every 64k samples, so the built pyramid opens again (stress `wide`, Dec 20: every such file failed as damaged).
+#[test]
+fn a_wide_recording_with_blocks_shorter_than_a_time_chunk_builds_and_reopens() {
+    let data = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    const CHANNELS: usize = 1100;
+    const ROWS: usize = 70_000; // 5 blocks of 16k, 2 time chunks
+    let field = |name: String, dtype, offset| Field {
+        name,
+        dtype,
+        offset,
+        unit: None,
+        scale: 1.0,
+        value_offset: 0.0,
+        category: None,
+        bits: None,
+        plugin: None,
+        size: 0,
+        params: None,
+    };
+    let mut fields = vec![field("t".into(), DType::I64, 0)];
+    fields.extend((0..CHANNELS).map(|c| field(format!("c{c}"), DType::F32, 8 + 4 * c as u64)));
+    let desc = Descriptor {
+        sequence: None,
+        files: Vec::new(),
+        packet_types: Vec::new(),
+        events: Vec::new(),
+        packets: None,
+        schema: SCHEMA,
+        name: None,
+        endian: Endian::Little,
+        header_size: 0,
+        record_size: 8 + 4 * CHANNELS as u64,
+        time: TimeSpec::Field { field: "t".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false },
+        fields,
+    };
+    let path = data.path().join("wide.tlm");
+    let mut w = std::io::BufWriter::new(fs::File::create(&path).unwrap());
+    reference::write_header(&mut w, &desc).unwrap();
+    let mut row = vec![0u8; 8 + 4 * CHANNELS];
+    for i in 0..ROWS {
+        row[..8].copy_from_slice(&(i as i64 * 1000).to_le_bytes());
+        for c in 0..CHANNELS {
+            row[8 + 4 * c..12 + 4 * c].copy_from_slice(&((i + c) as f32).to_le_bytes());
+        }
+        w.write_all(&row).unwrap();
+    }
+    w.flush().unwrap();
+    drop(w);
+    let store = Store::new(Some(cache.path()));
+    let o = store.open(&path, None).unwrap();
+    o.build(&mut |_, _| {}).unwrap();
+    let index = fs::read(cache.path().join("pyr/v3").join(o.key()).join("times.bin")).unwrap();
+    assert_eq!(index.len(), 2 * 8, "one time every 64k samples, not one a block");
+    drop(o);
+    let o = store.open(&path, None).unwrap();
+    assert_eq!(o.status(), Status::Built);
+    let st = o.stats(&[CHANNELS - 1], 0, i64::MAX).unwrap().remove(0);
+    assert_eq!(st.count, ROWS as u64);
+    assert_eq!(st.max.unwrap().0, (ROWS - 1 + CHANNELS - 1) as f64);
+}
