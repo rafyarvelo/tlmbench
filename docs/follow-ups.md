@@ -30,6 +30,21 @@ deleted at the release tag (R8).
   moment of a `first_time` or `last_time`; none for a mean or a percentage, nor for a pass. A click on the row goes there
   (no ▲ ▼: one place), and its result ends "at <time>". Kept check results from before are read again (their key
   changed). For the design's Rules and checks section (summary checks).
+- **Dec 21, no limits guessed from a channel's name (owner's macOS pass: "fix all these things").** The starting limits
+  for common channels (battery and cell voltage, ESC temperature, current, rpm, GPS, roll and pitch) are gone: a 4-cell
+  `battery_v` read as an empty 6-cell pack and painted good data red. A channel has limits only when you or its folder
+  set them. For the design's Live section (Value board and limits: drop "Sensible starting limits exist…").
+- **Dec 21, an HTML export draws as the app did (owner's macOS pass).** The export's manifest carries each exported
+  channel's limits, look (alias, colour, line, unit) and decimals, and its value labels, as the app showed them, and the
+  viewer takes them as its settings. Before, the viewer had none of yours and painted a channel by the built-in limits.
+  For the design's HTML export section.
+- **Dec 21, a channel's decimals come from its whole file (owner's macOS pass).** The decimals a channel's values show
+  are learned from the whole file's range once it is read (the first view drawn until then), so the same file shows the
+  same decimals each time it opens. Before, they came from whichever view or table read drew the channel first (59.99
+  one day, 59.990 the next). For the design's Values section.
+- **Dec 21, the tank gauge's number is at its right.** The tank sits at the tile's left and its number ends at the
+  right, so a long value has room (33.96 lost its first digit); a value over eight characters is drawn smaller. For the
+  design's Gauges section.
 - **Dec 20, time that goes backwards is placed after, not held (owner: fix what the stress files found).** Where a row
   or record reads earlier than the latest time so far (a restarted logger: an uptime back at 0, a clock at 2000 until
   GPS sets it), it and the rows after it follow the latest time, one usual interval on, keeping their own spacing,

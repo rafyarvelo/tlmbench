@@ -156,12 +156,13 @@
   </svg>
 {:else if type === 'tank'}
   <svg viewBox="0 0 120 96" class="gsvg" data-widget="tank">
-    <rect x="44" y="12" width="16" height="70" rx="8" fill="var(--grid)" />
-    {#if x.ok}<rect x="44" y={(82 - 70 * x.p).toFixed(1)} width="16" height={Math.max(0, 70 * x.p).toFixed(1)} rx="8" fill={x.col} />{/if}
-    {#each x.zones as [a, b, col]}<rect x="62" y={82 - 70 * fr(x, b)} width="3" height={70 * (fr(x, b) - fr(x, a))} fill={col} />{/each}
-    {@render hold('tank', { X: 44, W: 16, Y: 12, H: 70 }, x)}
-    <text x="72" y="18" class="gtk">{gNum(x.hi, x.dec)}</text><text x="72" y="82" class="gtk">{gNum(x.lo, x.dec)}</text>
-    <text x="36" y="52" text-anchor="end" class="gval">{x.txt}</text><text x="36" y="64" text-anchor="end" class="gunit">{x.unit}</text>
+    <!-- the tank sits at the left and its number at the right, so a long value has the tile's width (a value anchored left of the tank was cut off) -->
+    <rect x="10" y="12" width="16" height="70" rx="8" fill="var(--grid)" />
+    {#if x.ok}<rect x="10" y={(82 - 70 * x.p).toFixed(1)} width="16" height={Math.max(0, 70 * x.p).toFixed(1)} rx="8" fill={x.col} />{/if}
+    {#each x.zones as [a, b, col]}<rect x="28" y={82 - 70 * fr(x, b)} width="3" height={70 * (fr(x, b) - fr(x, a))} fill={col} />{/each}
+    {@render hold('tank', { X: 10, W: 16, Y: 12, H: 70 }, x)}
+    <text x="35" y="18" class="gtk">{gNum(x.hi, x.dec)}</text><text x="35" y="82" class="gtk">{gNum(x.lo, x.dec)}</text>
+    <text x="112" y="52" text-anchor="end" class="gval{x.txt.length > 8 ? ' sm' : ''}">{x.txt}</text><text x="112" y="64" text-anchor="end" class="gunit">{x.unit}</text>
   </svg>
 {:else if type === 'spark'}
   <div class="gtrace">

@@ -16,6 +16,18 @@ run('measuredec', async ({ p, check }) => {
   await learn(2, -0.5, 0.5);
   check('an ordinary range keeps its decimals', (await m(2, 0.123456)) === '0.1235', await m(2, 0.123456));
 
+  // owner's macOS pass (Dec 21): decimals came from whichever view drew a channel first, so the same file read 59.99 one
+  // day and 59.990 the next; the whole file's range now settles them, and no view changes them after
+  const learnWhole = (ch, lo, hi) => p.evaluate(([ch, lo, hi]) => window.__tlmApp.learnDecimals(99, ch, lo, hi, true), [ch, lo, hi]);
+  await learn(3, 59.5, 60.4);
+  check('a narrow first view gives more decimals', (await m(3, 59.99)) === '59.990', await m(3, 59.99));
+  await learnWhole(3, 40, 61);
+  check("the whole file's range replaces them", (await m(3, 59.99)) === '59.99', await m(3, 59.99));
+  await learn(3, 59.5, 60.4);
+  check('and a view drawn after it leaves them', (await m(3, 59.99)) === '59.99', await m(3, 59.99));
+  await learnWhole(3, 59.5, 60.4);
+  check('as does a second whole-file range', (await m(3, 59.99)) === '59.99', await m(3, 59.99));
+
   // widgets (gauges, sparklines) and readouts (Values, tables, cursors) keep small numbers too (owner, Dec 3)
   const g = (v, d) => p.evaluate(([v, d]) => window.__tlmApp.gNum(v, d ?? undefined), [v, d ?? null]);
   check('a widget shows 0.0004123 as 0.000412, not 0.000', (await g(0.0004123)) === '0.000412', await g(0.0004123));

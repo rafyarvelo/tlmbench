@@ -32,6 +32,13 @@ run(
     await p.fill('#htmlDetMin', '60');
     await p.dispatchEvent('#htmlDetMin', 'change');
     check('changing one is in the command line (--detail) and remembered', await until(() => /--detail 3x,60s,600s/.test(document.querySelector('#htmlDlg .hint')?.textContent ?? '')) && (await settingsLS()).exportHtml?.detail?.min === 60, await text(`${dlg} .hint`));
+    // the channels' limits and looks as the app has them go with the export, for the viewer (owner, Dec 21: it showed
+    // limits the app didn't have and decimals of its own)
+    const name0 = await p.evaluate(() => document.querySelector('#explorer .row.chan .nm')?.textContent?.trim());
+    await p.evaluate((n) => {
+      window.__tlmSettings.set('limits', { [n]: { wh: 4, ah: 5 } });
+      window.__tlmSettings.set('chdisp', { [n]: { dec: 2, alias: 'First' } });
+    }, name0);
     await fake(() => Object.assign(window.__tlmFake, { pickFolder: '/out/dir', htmlSteps: 4, htmlStepMs: 200 }));
     await p.click('#htmlGo');
     // the dialog closes at once; the export runs on with a progress bar under the top bar (sheet F1)
@@ -51,6 +58,8 @@ run(
     check('the windows go with it', r.detail === '3x,60s,600s', r.detail);
     check('and the folder\'s size limit, in bytes', r.budget === 250 * 1048576, r.budget);
     check('the layout in front goes with it', r.layout?.schema === 1 && Array.isArray(r.layout?.panes) && Array.isArray(r.layout?.view), r.layout);
+    check('and each channel\'s limits and looks, by name', JSON.stringify(r.limits?.[name0]) === JSON.stringify({ wh: 4, ah: 5 }) && r.channelLooks?.[name0]?.dec === 2 && r.channelLooks[name0].alias === 'First', { name0, limits: r.limits, looks: r.channelLooks });
+    check('a channel with none of its own sends no limits, and of its looks only the decimals the app shows', Object.keys(r.limits ?? {}).length === 1 && Object.entries(r.channelLooks ?? {}).every(([n, l]) => n === name0 || Object.keys(l).join() === 'dec'), { limits: r.limits, looks: r.channelLooks });
     check('when done the progress goes and the note says where it went', await until(() => !document.querySelector('#wsTask') && /Exported to flight-export in \/out\/dir: 4\.0 MB, Light\./.test(document.querySelector('#wsNote .txt')?.textContent ?? ''), null, 8000), await text('#wsNote'));
     check('a finished export\'s dot is the accent colour, not a warning (UI audit, R2.1a)', await p.$eval('#wsNote .dot', (e) => e.classList.contains('ok')));
     const reveal = p.locator('#wsNote button', { hasText: /Show in (Finder|Explorer|folder)/ });

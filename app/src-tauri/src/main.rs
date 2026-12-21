@@ -3435,6 +3435,14 @@ struct HtmlRequest {
     /// The widgets of your own the layout can use (the settings' list): SVG goes in made safe, code as a value card.
     #[serde(default)]
     widgets: Vec<serde_json::Value>,
+    /// The exported channels' looks (alias, colour, decimals, unit, line), limits and value labels by name, as the app
+    /// shows them: the viewer draws with them.
+    #[serde(default)]
+    channel_looks: serde_json::Map<String, serde_json::Value>,
+    #[serde(default)]
+    limits: serde_json::Map<String, serde_json::Value>,
+    #[serde(default)]
+    labels: serde_json::Map<String, serde_json::Value>,
     /// One file (`out` names the HTML file) instead of a folder; its size limit in bytes (none: 25 MB).
     #[serde(default)]
     single: bool,
@@ -3510,7 +3518,10 @@ async fn export_html<R: tauri::Runtime>(
             "checks": checks,
             "provenance": provenance,
             "widgets": tlmbench_export::widgets::export_widgets(&req.widgets),
-            "display": { "gap_lines": if req.connect_gaps { "connect" } else { "break" } },
+            "display": {
+                "gap_lines": if req.connect_gaps { "connect" } else { "break" },
+                "limits": req.limits, "channels": req.channel_looks, "labels": req.labels,
+            },
             "tool": { "name": "tlmbench-app", "version": env!("CARGO_PKG_VERSION") },
         });
         let opts = html::Options {

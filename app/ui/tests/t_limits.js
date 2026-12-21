@@ -1,6 +1,6 @@
 // Limits: the channel editor's Limits tab sets warn and alarm limits by channel name (kept in settings); value tiles
 // are green inside them, yellow past warn and red past alarm, show them as text, and open the Limits tab on a click;
-// common channels start with sensible limits until a channel has an entry of its own.
+// a channel has none until you or its folder give it some (none are guessed from its name, owner Dec 21).
 import { run } from './lib.js';
 
 run(
@@ -36,9 +36,12 @@ run(
     await p.click('#chEditor [data-clear]');
     check('No limits empties them and stays empty', await until((c) => document.querySelector(`#stack [data-tile="${c}"]`).dataset.level === '', chans[0]) && JSON.stringify((await settingsLS()).limits?.accel_x) === '{}');
 
-    // a channel with starting limits: roll's tile is inside them
+    // no limits are guessed from a channel's name (owner, Dec 21: battery_v's 6-cell guess painted 4-cell data red): roll
+    // has none until it is given some
     const roll = await p.$$eval('#stack [data-tile]', (e) => e.find((x) => /roll/.test(x.textContent))?.dataset.tile);
-    check('a common channel starts with limits', roll == null || (await until((c) => document.querySelector(`#stack [data-tile="${c}"]`).dataset.level === 'ok', roll)));
+    check('a channel starts with no limits, whatever its name', roll == null || (await until((c) => document.querySelector(`#stack [data-tile="${c}"]`).dataset.level === '', roll)), roll == null ? null : await level(roll));
+    await p.evaluate(() => window.__tlmSettings.set('limits', { ...window.__tlmSettings.get('limits'), roll: { wl: -20, wh: 20, al: -35, ah: 35 } }));
+    check('given some, its tile is inside them', roll == null || (await until((c) => document.querySelector(`#stack [data-tile="${c}"]`).dataset.level === 'ok', roll)), roll == null ? null : await level(roll));
 
     await p.click('#chEditor [data-done], #chEditor button:has-text("Done")').catch(() => p.keyboard.press('Escape'));
     const rollCh = await p.$$eval('#explorer .row.chan', (r) => r.find((x) => x.querySelector('.nm')?.textContent === 'roll')?.dataset.ch);

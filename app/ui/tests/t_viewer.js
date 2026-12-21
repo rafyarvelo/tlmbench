@@ -38,6 +38,13 @@ writeFileSync(join(work, 'layout.json'), JSON.stringify({ schema: 1, name: 'Two 
 let site = join(work, 'site');
 const r = spawnSync(CLI, ['export', 'html', csv, '--layout', join(work, 'layout.json'), '--config', join(work, 'cfg'), '--checks', 'Test limits', '--cache', join(work, 'cache'), '--out', site, '--viewer', VIEWER], { encoding: 'utf8' });
 check('the CLI writes the export', r.status === 0 && existsSync(join(site, 'export.json')) && existsSync(join(site, 'index.html')), r.stderr);
+// the app's Export to HTML… adds the channels' limits, looks and value labels to `display` (owner, Dec 21); the viewer
+// draws with them. The CLI has none to add, so they are written in here as the app writes them
+{
+  const m = JSON.parse(readFileSync(join(site, 'export.json'), 'utf8'));
+  m.display = { ...(m.display ?? {}), limits: { rpm: { wh: 0.8, ah: 0.95 } }, channels: { temp: { dec: 1, alias: 'Air temp' } }, labels: {} };
+  writeFileSync(join(site, 'export.json'), JSON.stringify(m));
+}
 
 // a file server and nothing else
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
@@ -68,6 +75,8 @@ try {
   check('its time is noted (Gate 5 reads it)', (await p.evaluate(() => window.__tlmFirstView)) < 5000);
   check('the layout opens as the one tab', await until(() => document.querySelectorAll('#wsTabs .wstab').length === 1 && /Two panes/.test(document.querySelector('#wsTabs .wstab')?.textContent ?? '')), await p.$$eval('#wsTabs .wstab', (t) => t.map((x) => x.textContent)));
   check('the raw samples arrive in the background', await until(() => window.__tlmViewerLoaded === true));
+  check('the channels\' limits and looks come from the export', JSON.stringify(await p.evaluate(() => window.__tlmSettings.get('limits'))) === JSON.stringify({ rpm: { wh: 0.8, ah: 0.95 } }) && (await p.evaluate(() => window.__tlmSettings.get('chdisp')))?.temp?.alias === 'Air temp', await p.evaluate(() => [window.__tlmSettings.get('limits'), window.__tlmSettings.get('chdisp')]));
+  check('...and the chips show them: the alias', await until(() => [...document.querySelectorAll('#stack section.pane .chip')].some((c) => /Air temp/.test(c.textContent))), await p.$$eval('#stack section.pane .chip', (c) => c.map((x) => x.textContent)));
   await p.click('[data-rail="explorer"]');
   const vinfo = await p.$eval('#viewerInfo', (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
   check('the header has the one Lock, on, and the file and app version (decision 6; D-ui-62)', (await p.getAttribute('#b-lock', 'aria-label')) === 'Unlock' && (await p.getAttribute('#b-lock', 'aria-pressed')) === 'true' && !(await p.$('#b-vlock')) && /bench\.csv/.test(vinfo ?? '') && /\d{4}/.test(vinfo ?? '') && /TelemetryBench \d/.test(vinfo ?? ''), vinfo);

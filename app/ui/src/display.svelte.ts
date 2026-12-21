@@ -115,8 +115,8 @@ export const closeChannelEditor = (): void => void (editor.ch = null);
 
 // ---------- limits ----------
 // Warn and alarm limits, low and high, by channel name (so a limit applies in every pane and file: `temp`, `temp·2` and every
-// file's copy of a derived channel share the limits of `temp`). Common channels
-// start with sensible ones; once a channel has an entry of its own, even an empty one, the starting ones are gone.
+// file's copy of a derived channel share the limits of `temp`). A channel has none until you or the folder set them: limits
+// guessed from a name alone painted good data red (a 4-cell `battery_v` read as an empty 6-cell pack; owner, Dec 21).
 
 /** Alarm at or below / above, warn at or below / above. */
 export interface Limits {
@@ -127,19 +127,7 @@ export interface Limits {
 }
 export type Level = '' | 'ok' | 'warn' | 'alarm';
 
-const SEEDS: [RegExp, Limits][] = [
-  [/^battery_v$/, { wl: 22.2, al: 21.0 }],
-  [/^cell_\d_v$/, { wl: 3.65, al: 3.5 }],
-  [/^esc_temp_\d$/, { wh: 60, ah: 75 }],
-  [/^current_a$/, { wh: 30, ah: 38 }],
-  [/^motor(_\d)?_rpm$/, { wh: 7000, ah: 7600 }],
-  [/^gps_sats$/, { wl: 8, al: 6 }],
-  [/^gps_hdop$/, { wh: 1.5, ah: 2.5 }],
-  [/^(roll|pitch)$/, { wl: -20, wh: 20, al: -35, ah: 35 }],
-  [/^failsafe$/, { ah: 0.5 }],
-];
-
-/** The limits of channel `name`: the folder's where they win, else yours, else the starting ones for its name. */
+/** The limits of channel `name`: the folder's where they win, else yours. */
 export function limitsOf(name: string): Limits {
   const f = folderCh(name);
   if (f && folderWins(name) && [f.alarm_low, f.warn_low, f.warn_high, f.alarm_high].some((x) => x != null)) {
@@ -153,13 +141,13 @@ export function limitsOf(name: string): Limits {
   return mineLimits(name);
 }
 
-/** Your limits of channel `name` (else the starting ones for its name), whatever the folder says. */
+/** Your limits of channel `name` (none until you set some), whatever the folder says. */
 export function mineLimits(name: string): Limits {
   if (Object.hasOwn(settings.limits, name)) return settings.limits[name];
-  return { ...(SEEDS.find(([re]) => re.test(name))?.[1] ?? {}) };
+  return {};
 }
 
-/** Sets channel `name`'s limits (empty keeps "no limits" rather than bringing the starting ones back). */
+/** Sets channel `name`'s limits (empty for none). */
 export function setLimits(name: string, lim: Limits): void {
   setSetting('limits', { ...settings.limits, [name]: lim });
 }

@@ -37,8 +37,9 @@ export interface Manifest {
   events: { file: number; events: unknown[] }[];
   checks: { file: number; set: { name: string }; result: unknown; events: unknown[]; t_first: string }[];
   widgets?: unknown[];
-  /** How the viewer draws, as it was exported: gaps broken or connected. */
-  display?: { gap_lines?: 'break' | 'connect' } | null;
+  /** How the viewer draws, as it was exported: gaps broken or connected, and the channels' limits, looks and value
+   * labels by name. */
+  display?: { gap_lines?: 'break' | 'connect'; limits?: Record<string, unknown>; channels?: Record<string, unknown>; labels?: Record<string, unknown> } | null;
   /** Several files: each file after the first with the map from its clock to the shared timeline. */
   group?: { slots: { file: number; method: string; seconds: number; channel: string; plugin: string; params: string; locked: boolean; knots: [string, string][]; pairs: [number, number][] }[] } | null;
   /** BLAKE3 (hex) of every data file, by its path in the export. */

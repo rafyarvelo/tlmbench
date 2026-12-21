@@ -2,6 +2,23 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 1.0.0
+
+**Changed**
+
+- No limits are guessed from a channel's name any more. The starting limits for common channels (battery and cell
+  voltage, ESC temperature, current, rpm, GPS, roll and pitch) painted good data red: a 4-cell `battery_v` read as an
+  empty 6-cell pack. A channel has the limits you or its folder give it.
+
+**Fixed**
+
+- An HTML export now draws as the app did: it carries each exported channel's limits, name, colour, line, unit and
+  decimals, and its value labels. The viewer showed none of yours, and its own decimals.
+- A channel's values show the same decimals each time its file opens. They came from whichever view drew it first, so a
+  reading could show 59.99 one day and 59.990 the next; now they come from the whole file's range.
+- The tank gauge cut off the first digit of a value such as 33.96. Its number is now at the right of the tile.
+- Values and Stats panes no longer show "coarse": a coarse view of a chart that the pane once was stayed with it.
+
 ## 1.0.0-rc.11
 
 **New**

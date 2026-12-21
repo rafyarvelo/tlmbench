@@ -26,12 +26,12 @@ import { groupChannels, overrideKey } from './groups';
 import Menu, { type MenuItem } from './shell/Menu.svelte';
 import { bindTips, flash } from './tips';
 import { COMMANDS, matches, menuLabel } from './commands';
-import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
+import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelDisplay, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
 import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, places, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
-import { adjustList, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
+import { adjustList, chBase, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
   addPaneBelowSelected,
@@ -44,6 +44,8 @@ import {
   fmtMeasure,
   removeChannelsFrom,
   learnDecimals,
+  decimalsKnown,
+  decs,
   type AxisKey,
   axisKey,
   axisOf,
@@ -1076,7 +1078,9 @@ function drawFrame(): void {
   // "coarse" shows only when a coarse view stays up (a cold first paint), not when the exact one follows at once
   const now = performance.now();
   const coarsePanes = panes().map((chans, i) => {
-    const coarse = chans.some((ch) => state.layers[i]?.traces.get(ch)?.coarse);
+    // a pane with no plot (Values, Stats, a table) is never coarse: a coarse view its index once held stayed with it and
+    // labelled it, since no exact view is asked for it (owner's macOS pass, Dec 21: an export's Stats and Values panes)
+    const coarse = hasPlot(i) && chans.some((ch) => state.layers[i]?.traces.get(ch)?.coarse);
     state.coarseSince[i] = coarse ? (state.coarseSince[i] ?? now) : null;
     const since = state.coarseSince[i];
     if (since != null && now - since < COARSE_LABEL_AFTER_MS) setTimeout(scheduleDraw, COARSE_LABEL_AFTER_MS - (now - since) + 5);
@@ -1782,6 +1786,24 @@ function overSpan(over: StatOver, f: OpenFile): [bigint, bigint] | null {
   return [a, b + 1n];
 }
 
+/** The `file:channel`s whose whole-file range has been asked for. */
+const decAsked = new Set<string>();
+/** Learns the decimals of the channels in the panes from the whole file's range, once per channel: the same file shows
+ * the same decimals whatever view is drawn first (owner's macOS pass, Dec 21). Asked again while the file is still being
+ * read (no exact stats until it is). */
+async function wholeFileDecimals(f: OpenFile): Promise<void> {
+  const chs = [...new Set(stack.panes.flatMap((p) => p.channels))].filter((ch) => !decimalsKnown(f.id, ch) && !decAsked.has(`${f.id}:${ch}`));
+  if (!chs.length) return;
+  for (const ch of chs) decAsked.add(`${f.id}:${ch}`);
+  const st = await invoke<ChannelStats[] | null>('stats', { file: f.id, tab: tabs.active, channels: chs, span: { t0: f.first.toString(), t1: (f.last + 1n).toString() } }).catch(() => null);
+  if (!st) {
+    for (const ch of chs) decAsked.delete(`${f.id}:${ch}`);
+    return;
+  }
+  for (const s of st) if (s.min != null && s.max != null) learnDecimals(f.id, s.channel, s.min, s.max, true);
+  scheduleDraw();
+}
+
 async function refreshPaneStats(): Promise<void> {
   const f = state.file;
   const seq = ++paneStatsSeq;
@@ -1789,6 +1811,7 @@ async function refreshPaneStats(): Promise<void> {
     stack.stats = {};
     return;
   }
+  void wholeFileDecimals(f);
   // what the panes ask for: each span's channels, and the channels whose tiles show a value at A or B
   const want: Partial<Record<StatOver, Set<number>>> = {};
   const at = new Set<number>();
@@ -6022,6 +6045,24 @@ async function htmlGo(): Promise<void> {
       return o ? { set: t.set, check: t.check, snap: { verdict: o.verdict, key: keyText(o), count: o.count, secs: o.secs, first: places(o)[0] ? [places(o)[0].start, places(o)[0].end] : null } } : { set: t.set, check: t.check };
     });
   const span = o.range === 'all' ? null : ctx.view;
+  // the exported channels' limits, looks and value labels as they are now (the folder's where they win), so the viewer
+  // draws them as the app does; without them it showed no limits of yours and its own decimals (owner, Dec 21)
+  const looks: Record<string, ChannelDisplay> = {};
+  const limits: Record<string, Limits> = {};
+  const labels: Record<string, Record<string, string>> = {};
+  for (const c of chans) {
+    const name = ui.channels[c]?.name;
+    if (!name) continue;
+    const { alias, color, unit, width, dash, step } = chDisp(c);
+    // the decimals the app shows, the person's or those it learned, so the viewer's values read the same
+    const dec = chDisp(c).dec ?? decs[`${f.id}:${c}`];
+    const look = Object.fromEntries(Object.entries({ alias, color, dec, unit, width, dash, step }).filter(([, v]) => v != null)) as ChannelDisplay;
+    if (Object.keys(look).length) looks[name] = look;
+    const lim = chLimits(c);
+    if (hasLimits(lim)) limits[chBase(c)] = lim;
+    const lab = labelsOf(chBase(c));
+    if (lab && Object.keys(lab).length) labels[chBase(c)] = lab;
+  }
   const out = one ? file! : `${folder!.replace(/[\\/]$/, '')}${sep(folder!)}${ctx.base}-export`;
   const where = one ? ` in ${nameOf(file!.replace(/[\\/][^\\/]*$/, '')) || file}` : ` in ${folder}`;
   Object.assign(html, { open: false, busy: true, error: '', result: '' });
@@ -6029,7 +6070,7 @@ async function htmlGo(): Promise<void> {
   const stop = await listen<{ done: number; total: number }>('html-export-progress', (e) => ui.task && Object.assign(ui.task, e.payload));
   try {
     const w = await invoke<{ out: string; viewer: boolean; bytes: number; report: { mode: string; bytes: number; trimmed: boolean } }>('export_html', {
-      req: { file: f.id, out, layout, channels: chans, raw, mode: o.mode, budget: one ? null : Math.round(Math.max(1, o.budget || 250) * 1048576), from: span ? String(span[0]) : null, until: span ? String(span[1]) : null, sets: o.checks ? html.sets : [], widgets: settings.customWidgets, detail: htmlDetail(o), connectGaps: settings.gapLines === 'connect', single: one, singleLimit: one ? Math.round(Math.max(1, o.limit) * 1048576) : null },
+      req: { file: f.id, out, layout, channels: chans, raw, mode: o.mode, budget: one ? null : Math.round(Math.max(1, o.budget || 250) * 1048576), from: span ? String(span[0]) : null, until: span ? String(span[1]) : null, sets: o.checks ? html.sets : [], widgets: settings.customWidgets, detail: htmlDetail(o), connectGaps: settings.gapLines === 'connect', channelLooks: looks, limits, labels, single: one, singleLimit: one ? Math.round(Math.max(1, o.limit) * 1048576) : null },
     });
     const sz = one ? w.bytes : w.report.bytes;
     const mb = (sz / 1048576).toFixed(sz > 1e7 ? 0 : 1);
@@ -7511,7 +7552,7 @@ export const gateApi = {
   /** Whether a file dropped on the window now opens (tests wait for it before they drop one). */
   dropReady: () => dropListening,
   /** A channel's decimals learned from a range, and how a measurement of it reads (Stats, cursors). */
-  learnDecimals: (file: number, ch: number, lo: number, hi: number) => learnDecimals(file, ch, lo, hi),
+  learnDecimals: (file: number, ch: number, lo: number, hi: number, whole?: boolean) => learnDecimals(file, ch, lo, hi, whole),
   fmtMeasure: (file: number, ch: number, v: number) => fmtMeasure(file, ch, v),
   gNum: (v: number, dec?: number) => gNum(v, dec),
   /** The SVG sanitiser shared widgets and icons go through, in the app and in exports (R6's security review). */
@@ -7631,10 +7672,24 @@ else if (launch.gate === '1' && launch.file) {
   }
 }
 
+/** How an HTML export draws, as the app had it when it exported: gaps, and the exported channels' limits, looks and
+ * value labels (by channel name). */
+interface ExportDisplay {
+  gap_lines?: 'break' | 'connect';
+  limits?: Record<string, Limits>;
+  channels?: Record<string, ChannelDisplay>;
+  labels?: Record<string, Record<string, string>>;
+}
+
 // A viewer (an HTML export): open the export's files and show the layout it was exported with.
 if ((window as unknown as { __tlmViewer?: boolean }).__tlmViewer) {
-  const boot = await invoke<{ files: string[]; layout: Workspace | null; widgets?: CustomWidget[]; display?: { gap_lines?: 'break' | 'connect' } | null }>('viewer_boot');
+  const boot = await invoke<{ files: string[]; layout: Workspace | null; widgets?: CustomWidget[]; display?: ExportDisplay | null }>('viewer_boot');
   if (boot.display?.gap_lines) setSetting('gapLines', boot.display.gap_lines);
+  // the channels' limits, looks and value labels as the app had them; none in an export means none (the viewer's
+  // page storage may hold another export's)
+  setSetting('limits', boot.display?.limits ?? {});
+  setSetting('chdisp', boot.display?.channels ?? {});
+  setSetting('valueMaps', boot.display?.labels ?? {});
   // the export's widgets: SVG made safe and code as value cards, so nothing the file carries runs
   if (boot.widgets?.length) setSetting('customWidgets', boot.widgets);
   // several files are one tab: the first, and the others on its timeline (the export says how each lines up)

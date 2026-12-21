@@ -157,19 +157,29 @@ export const stack = $state({
   statsAt: { A: {} as Record<number, string>, B: {} as Record<number, string>, delta: {} as Record<number, string>, n: {} as Record<string, number> },
 });
 
-/** Decimals each channel's values show, by `file:channel`, learned from the first axis range that drew it. */
+/** Decimals each channel's values show, by `file:channel`: from the whole file's range once it is read, and until then
+ * from the first range that drew it. */
 export const decs: Record<string, number> = $state({});
+/** The `file:channel`s whose decimals came from the whole file's range: they no longer change. */
+const wholeDecs = new Set<string>();
 
 /** Learns channel `ch`'s decimals from a range it was drawn over: four digits at its largest magnitude, and enough to
- * tell values three digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9 decimals. */
-export function learnDecimals(file: number, ch: number, lo: number, hi: number): void {
+ * tell values three digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9 decimals. The
+ * whole file's range (`whole`) replaces one learned from a view: decimals learned from whichever view drew first
+ * changed when the same file was opened again (2 decimals, then 3; owner's macOS pass, Dec 21). */
+export function learnDecimals(file: number, ch: number, lo: number, hi: number, whole = false): void {
   const k = `${file}:${ch}`;
   const m = Math.max(Math.abs(lo), Math.abs(hi));
-  if (k in decs || !Number.isFinite(m) || m === 0) return;
+  if (wholeDecs.has(k) || (!whole && k in decs) || !Number.isFinite(m)) return;
+  if (whole) wholeDecs.add(k);
+  if (m === 0) return;
   const span = Math.abs(hi - lo);
   const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
   decs[k] = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
 }
+
+/** Whether channel `ch`'s decimals came from its whole file. */
+export const decimalsKnown = (file: number, ch: number): boolean => wholeDecs.has(`${file}:${ch}`);
 
 /** A channel's value labels: the person's value map over the file's own texts (a CSV text column, D-ingest-12). `at`,
  *  the channel's index when the caller has it, saves looking for it by name (a Gauges frame formats every card's value:

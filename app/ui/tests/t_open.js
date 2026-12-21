@@ -78,6 +78,12 @@ run('open', async ({ p, check, text, visible, fake, paneCount, plotAt, settingsL
   });
   await fake((c) => window.__tlmFake.drop([c]), COLD);
   check('coarse label shown first', await until(() => window.__coarseSeen.some((n) => n > 0)));
+  // owner's macOS pass (Dec 21): a pane that turns into one with no plot (Values, Stats) dropped no coarse label it had,
+  // since no exact view is asked for it; it has none
+  const coldPanes = await app('panes');
+  await p.evaluate((ps) => window.__tlmApp.setPanes(ps.map((channels, k) => ({ channels, mode: k % 2 ? 'stats' : 'values' }))), coldPanes);
+  check('a Values or Stats pane is never labelled coarse', await until(() => document.querySelectorAll('.pill[data-coarse]').length === 0, null, 600), await p.$$eval('.pill[data-coarse]', (x) => x.length));
+  await p.evaluate((ps) => window.__tlmApp.setPanes(ps.map((channels) => ({ channels }))), coldPanes);
   // the cold file's exact view is slow on purpose (800 ms in the fake core); under the full suite's load (three
   // browsers on an 8 GB Mac) it once took over the default 5 s (Dec 1)
   check('then the exact view hides it', await until(() => document.querySelectorAll('.pill[data-coarse]').length === 0, null, 12000));

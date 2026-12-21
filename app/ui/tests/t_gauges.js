@@ -67,6 +67,15 @@ run(
     await p.click('.widgetmenu [data-wt="tank"]');
     check('a type is applied', await until(() => document.querySelector('#stack [data-gw="battery_v"]')?.dataset.gtype === 'tank'));
     check('and kept in the pane with the layout', await until(() => JSON.stringify(JSON.parse(localStorage.getItem('tlmbench.settings') || '{}')).includes('"tank"') || Object.keys(localStorage).some((k) => localStorage.getItem(k)?.includes('"tank"'))));
+    // owner's macOS pass (Dec 21): the tank's number sat left of the tank, anchored at its end, and a value like 33.96 lost its
+    // first digit at the tile's edge; the number now ends at the tile's right, with the tank's width of room to its left
+    const tank = await p.evaluate((sel) => {
+      const svg = document.querySelector(`${sel} svg[data-widget="tank"]`);
+      const v = svg?.querySelector('.gval');
+      const r = svg?.querySelector('rect');
+      return v && r ? { anchor: v.getAttribute('text-anchor'), x: +v.getAttribute('x'), tankEnd: +r.getAttribute('x') + +r.getAttribute('width') } : null;
+    }, card('battery_v'));
+    check("the tank's number ends at the right, clear of the tank", tank && tank.anchor === 'end' && tank.x >= 108 && tank.x - tank.tankEnd >= 72, tank);
 
     // size
     await p.hover(card('battery_v'));

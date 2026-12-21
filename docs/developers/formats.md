@@ -150,7 +150,9 @@ raw channel message (payload `[index u32 LE]` then the message), 5 an event. `ap
 A folder: `index.html`, the viewer's script, the core as WebAssembly, `export.json` (the manifest) and the data in chunks
 with a BLAKE3 checksum each, under `data/f<k>/` per file: `t.<j>.bin` times (i64 ns, none for a fixed rate),
 `c<n>.<j>.bin` shown values (f64 little-endian, NaN for missing) and `c<n>.pyr.bin` pyramid levels.
-`crates/export/src/html.rs` is the reference. A single-file
+`crates/export/src/html.rs` is the reference. The manifest's `display` holds how the app drew the export when it was
+made: `gap_lines`, and by channel name `limits`, `channels` (alias, colour, decimals, unit, line) and `labels` (value
+maps); the viewer takes them as its settings. A single-file
 export holds the same in one page. [the manual's Exporting chapter](../manual/12-exporting.md) says what a user sees,
 [`viewer-store.md`](viewer-store.md) what the manifest lists (pyramid levels, raw windows, checksums) and the rule
 the viewer keeps: every value shown is a raw sample or an exact aggregate, and a view without the samples it needs says

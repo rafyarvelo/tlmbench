@@ -271,7 +271,7 @@ export interface Settings {
   fileLabel: 'name' | 'number';
   /** How each channel looks, by channel name (in every file): alias, colour, decimals, unit, line style. */
   chdisp: Record<string, ChannelDisplay>;
-  /** Warn and alarm limits by channel name; a channel without an entry has the starting ones for its name, if any. */
+  /** Warn and alarm limits by channel name; a channel without an entry has none. */
   limits: Record<string, Limits>;
   /** Widgets of your own (declarative SVG or code), and the shared folders whose code widgets you allowed to run. */
   customWidgets: CustomWidget[];

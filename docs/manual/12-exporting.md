@@ -63,7 +63,7 @@ Each form has its own **Size limit (MB)**: 250 MB for a folder and 25 MB for one
 - **Channels**: **The ones this tab's panes show** or **Every channel of the file**.
 - **Include the checks summary**: adds the result of the check sets that run on this file, with violations marked on the charts.
 
-The export carries the tab's panes as the opening layout. Widgets of your own travel without code: an SVG widget is sanitised (no scripts, images, event handlers or outside links), and a code widget becomes a card that shows the value, its unit and the widget's name. To leave channels out of everything (data, layout and checks that read them), use `--redact` on the command line.
+The export carries the tab's panes as the opening layout, and each exported channel's limits, look (name, colour, line, unit) and decimals as the app shows them, so the viewer reads the same. Widgets of your own travel without code: an SVG widget is sanitised (no scripts, images, event handlers or outside links), and a code widget becomes a card that shows the value, its unit and the widget's name. To leave channels out of everything (data, layout and checks that read them), use `--redact` on the command line.
 
 ### The viewer
 
