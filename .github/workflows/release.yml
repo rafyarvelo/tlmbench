@@ -458,8 +458,9 @@ jobs:
         run: |
           v=${{ needs.version.outputs.version }}
           notes="$RUNNER_TEMP/notes.md"
-          # the CHANGELOG's entry for this version, else a line saying where it is
-          if [ -f CHANGELOG.md ]; then awk -v v="$v" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} /^## / && on {exit} on' CHANGELOG.md > "$notes"; fi
+          # the CHANGELOG's entry for this version, else a line saying where it is: the heading is exactly the version
+          # (a plain match of "## 1.0.0" also took every "## 1.0.0-rc.N" after it, to the end of the file)
+          if [ -f CHANGELOG.md ]; then awk -v h="## $v" '!on && ($0 == h || index($0, h " ") == 1 || $0 == "## [" substr(h, 4) "]") {on=1; next} /^## / && on {exit} on' CHANGELOG.md > "$notes"; fi
           [ -s "$notes" ] || echo "TelemetryBench $v." > "$notes"
           pre=(); [ "${{ needs.version.outputs.final }}" = true ] || pre=(--prerelease)
           gh release create "$GITHUB_REF_NAME" files/* --draft "${pre[@]}" --title "TelemetryBench $v" --notes-file "$notes"
