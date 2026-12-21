@@ -180,19 +180,6 @@ fn iso_ms(ns: i64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{f:03}Z")
 }
 
-/// How many times would go backwards for a reader that holds each row at the latest time so far (`backwards.rs`).
-fn backwards(times: impl Iterator<Item = i64>) -> u64 {
-    let (mut max, mut n) = (i64::MIN, 0);
-    for t in times {
-        if t < max {
-            n += 1;
-        } else {
-            max = t;
-        }
-    }
-    n
-}
-
 fn csv_writer(path: &Path) -> io::Result<BufWriter<File>> {
     Ok(BufWriter::with_capacity(8 << 20, File::create(path)?))
 }
@@ -582,7 +569,6 @@ impl Stress {
             wall0.push(t);
         }
         let uptime_us = |i: u64| boot_of(i).1 as i64 * 10_000;
-        let uptime_back = backwards((0..rows).map(uptime_us));
 
         // CSV: time_s is seconds since power-on, back to 0 at each boot
         let path = dir.join("uptime.csv");
@@ -606,8 +592,8 @@ impl Stress {
         w.flush()?;
         self.done(
             &path,
-            json!({ "rows": rows, "channels": ch + 2, "power_cycles": resets, "rows_with_time_backwards": uptime_back,
-                    "note": "time is seconds since power-on: a reader that holds backward times stacks most rows of every boot after the first at one instant" }),
+            json!({ "rows": rows, "channels": ch + 2, "power_cycles": resets, "time_restarts": resets,
+                    "note": "time is seconds since power-on, back to 0 at each boot: a reader places each boot after the one before" }),
         );
 
         // CSV: a real-time clock that forgets the time at power-off and reads 2000-01-01 until GPS sets it (3 s)
@@ -635,7 +621,7 @@ impl Stress {
         w.flush()?;
         self.done(
             &path,
-            json!({ "rows": rows, "channels": ch + 1, "power_cycles": resets, "rows_with_time_backwards": backwards((0..rows).map(rtc)),
+            json!({ "rows": rows, "channels": ch + 1, "power_cycles": resets, "time_restarts": resets,
                     "note": "after each power-on the clock reads 2000-01-01 for 300 rows (3 s) until GPS sets it, then jumps to the real time (the logger was off 5 to 605 s)" }),
         );
 
@@ -664,7 +650,7 @@ impl Stress {
             i += n;
         }
         w.close().map_err(io::Error::other)?;
-        self.done(&path, json!({ "rows": rows, "channels": ch + 2, "power_cycles": resets, "rows_with_time_backwards": uptime_back }));
+        self.done(&path, json!({ "rows": rows, "channels": ch + 2, "power_cycles": resets, "time_restarts": resets }));
 
         // fixed-width: u32 boot, 4 spare bytes, u64 microseconds since power-on, six f32
         let mut text = String::from(
@@ -688,7 +674,7 @@ impl Stress {
         w.flush()?;
         self.done(
             &path,
-            json!({ "rows": rows, "channels": ch + 2, "power_cycles": resets, "rows_with_time_backwards": uptime_back, "descriptor": "uptime-fixed" }),
+            json!({ "rows": rows, "channels": ch + 2, "power_cycles": resets, "time_restarts": resets, "descriptor": "uptime-fixed" }),
         );
 
         // packets: one record a frame, timed by a u16 tick counter at 100 Hz that wraps every 655.36 s and starts again
@@ -1163,13 +1149,6 @@ mod tests {
         assert_eq!(s(0), "0.000000");
         assert_eq!(s(1_500_000), "1.500000");
         assert_eq!(s(-2_000_001), "-2.000001");
-    }
-
-    #[test]
-    fn backwards_counts_rows_under_the_latest_time_so_far() {
-        assert_eq!(backwards([0, 1, 2, 3].into_iter()), 0);
-        // a reset to 0 after 3: every row under 3 is backwards until the time passes it
-        assert_eq!(backwards([0, 1, 2, 3, 0, 1, 2, 3, 4].into_iter()), 3);
     }
 
     #[test]

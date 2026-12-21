@@ -622,11 +622,36 @@ fn stress_files_open_with_the_rows_and_trouble_expected_json_says() {
         } else {
             assert_eq!(samples(None), f["rows"].as_u64().unwrap(), "{name}");
         }
-        if let Some(n) = f["rows_with_time_backwards"].as_u64() {
+        // power cycles: each restart is flagged once, and the boots are placed one after another, not stacked
+        if let Some(n) = f["time_restarts"].as_u64() {
             assert!(n > 0 && notes.contains(&format!("Time goes backwards in {n} ")), "{name}: {notes}");
+            let i = recs[0].info();
+            let span = (i.t_last.unwrap() - i.t_first.unwrap()) as f64;
+            if name.contains("uptime") {
+                // 100 Hz, each boot one interval after the one before: the rows' own span
+                assert!((span - (i.samples - 1) as f64 * 1e7).abs() < 1e7 * n as f64, "{name}: {span}");
+            }
+            let t = |k: usize| recs[0].time_at(k);
+            assert!((1..i.samples).step_by(97).all(|k| t(k) > t(k - 1)), "{name}: times rise");
         }
         if f["resets_read_as_backwards"].as_u64().is_some_and(|n| n > 0) {
-            assert!(notes.contains("Time goes backwards"), "{name}: {notes}");
+            let n = f["resets_read_as_backwards"].as_u64().unwrap();
+            assert!(notes.contains(&format!("Time goes backwards in {n} ")), "{name}: {notes}");
+        }
+        // what was left out is said: damaged packets, rows whose time doesn't parse, cells that aren't numbers
+        if name.ends_with("damaged.zstd.bin") {
+            assert!(notes.contains("packets were damaged (a bad checksum"), "{name}: {notes}");
+        }
+        if name.ends_with("messy.csv") {
+            let b = &f["broken"];
+            // blank lines aren't rows; the ones whose time doesn't parse are counted
+            let left = b["time_unparsable"].as_u64().unwrap() + b["header_again"].as_u64().unwrap();
+            assert!(notes.contains(&format!("{left} rows were left out")), "{name}: {notes}");
+            // one `#VALUE!` no longer makes a column of numbers text
+            let names: Vec<&str> = recs[0].info().channels.iter().map(|c| c.name.as_str()).collect();
+            assert!(names.contains(&"Current") && names.contains(&"Current (2)"), "{names:?}");
+            assert!(notes.contains("Column \"Current\": ") && notes.contains("#VALUE!"), "{notes}");
+            assert!(recs[0].info().skipped.is_empty(), "{:?}", recs[0].info().skipped);
         }
         if name.starts_with("no-time/") {
             assert_eq!(recs[0].info().time, TimeSource::Index, "{name}");

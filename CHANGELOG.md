@@ -20,6 +20,21 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   rules), and the row added there was a check.
 - A folder run (and `tlmbench check`) no longer opens files none of its sets is for: they are listed as not for this
   file without being read.
+- A recording over about 4 KB a row (2,000 channels, or a CSV of 600 columns) with more than one build block failed to
+  build its summaries, as "the cache entry is damaged", every time, so its charts never drew. The release test's
+  `wide-10G.bin` has that shape.
+- A logger that restarts no longer piles every boot after the first up at one instant. Where the time goes back (an
+  uptime back at 0, a clock at 2000 until GPS sets it), the rows from there follow the ones before, one usual interval
+  later, keeping their spacing, until the file's own time passes them again. Still flagged, never reordered. CSV,
+  Parquet, HDF5 and MAT caches and packet indexes are built again once.
+- Rows left out for a time that is missing or doesn't parse, damaged packets and packets of a type the descriptor
+  doesn't name now say so in the file's notes; they were counted but never shown.
+- One cell that isn't a number (such as `#VALUE!`) in a CSV's first 10,000 rows no longer turns a column of numbers into
+  text (and, with many different values, leaves it out): 99% must parse, the rest read as missing, and a note names the
+  first.
+- `tlmbench cache build` builds every packet type of a file, or the one `--type` names; it refused the file.
+- Packet files build their summaries 13 to 32 times faster (50M zstd records: 49 s to 3 s): the gap scan decoded a packet for each record's time, and
+  each packet made a new Zstandard context.
 
 **Under the hood**
 
