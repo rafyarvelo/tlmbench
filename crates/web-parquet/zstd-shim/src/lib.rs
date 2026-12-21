@@ -59,6 +59,15 @@ pub mod zstd_safe {
     pub fn compress_bound(n: usize) -> usize {
         n + n / 128 + 512
     }
+
+    /// A decompression context to reuse (the packet reader keeps one a thread); ruzstd's decoder needs none.
+    pub struct DCtx<'a>(std::marker::PhantomData<&'a ()>);
+
+    impl DCtx<'_> {
+        pub fn create() -> Self {
+            Self(std::marker::PhantomData)
+        }
+    }
 }
 
 /// `zstd::stream::read::Decoder`, which the packet reader (`crates/decode/src/packets_core.rs`) decompresses a payload
@@ -84,6 +93,11 @@ pub mod stream {
         impl<R: Read> Decoder<R> {
             pub fn new(src: R) -> io::Result<Self> {
                 Ok(Self { src: Some(src), input: Cursor::new(Vec::new()), frame: FrameDecoder::new(), started: false })
+            }
+
+            /// As `new`: the context is the C library's, which ruzstd doesn't use.
+            pub fn with_context(src: R, _context: &mut crate::zstd_safe::DCtx<'static>) -> Self {
+                Self { src: Some(src), input: Cursor::new(Vec::new()), frame: FrameDecoder::new(), started: false }
             }
         }
 

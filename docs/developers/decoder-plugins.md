@@ -112,25 +112,28 @@ Check it with the CLI before opening the app (the full file is
 $ tlmbench info /tmp/samples/bench.pkt --descriptor examples/decoders/descriptor/bench-packets.toml
 /tmp/samples/bench.pkt · imu
   Format    Bench packets
-  Time      column "ticks", +0 s → +00:02:35.526 (00:02:35.526)
+  Time      column "ticks", +0 s → +00:02:59.99 (00:02:59.99)
   Samples   18,000
   Channels  5
     accel_x  i16  g
     ...
-  Note      Time goes backwards in 2446 records (first at record 9001: it says 65.536 s, after 89.99 s). The records
-            stay in file order and each takes the latest time before it, so they stack at one instant; the file isn't
-            reordered.
+  Note      Time goes backwards in 1 record (first at record 9001: it says 65.536 s, after 89.99 s). The time starts
+            again there, as after a restart: from each such record on, the records follow the ones before, keeping
+            their own spacing, until the file's own time passes them again. The file isn't reordered.
+  Note      36 packets are of a type the descriptor doesn't name, and left out.
 
 /tmp/samples/bench.pkt · env
-  Time      column "t_ms", +0 s → +00:01:29 (00:01:29)
+  Time      column "t_ms", +0 s → +00:02:59 (00:02:59)
   Samples   180
-  Note      Time goes backwards in 89 records (first at record 91: it says 0 s, after 89 s). ...
+  Note      Time goes backwards in 1 record (first at record 91: it says 0 s, after 89 s). ...
 ```
 
-The note is the power cycle. A descriptor has no idea of a reboot: the counter's drop at 90 s is smaller than half its
-range, so it is time going backwards, not a wrap, and the records after it are held at 89.99 s until the counter
-passes that again. The data is all there, in file order, but three minutes read as two and a half. When a format's
-clock resets, a descriptor shows it honestly and that's all; tiers 2 and 3 can do better.
+The first note is the power cycle. A descriptor has no idea of a reboot: the counter's drop at 90 s is smaller than half
+its range, so it is time going backwards, not a wrap. The reader places the records after it one interval after the
+last time before, so the second boot follows the first and the three minutes read as three minutes; but the note stays,
+because the file's own clock did go back, and the descriptor can't say why. The second note is the bursts, type 3,
+which this descriptor doesn't describe. When a format's clock resets, a descriptor shows it honestly and that's all;
+tiers 2 and 3 know a reboot when they see one.
 
 ## Tier 2: a payload plugin
 
@@ -151,7 +154,7 @@ The host calls, for each file:
 
 One instance decodes one file, so a plugin may keep state from one batch to the next, and `packet-schema` is where to
 reset it. Columns are little-endian arrays, one per channel in the schema's order, `rows` values each; times are
-nanoseconds. A time that goes backwards is held and flagged, as in tier 1.
+nanoseconds. A time that goes backwards is flagged and placed after the rows before, as in tier 1.
 
 ### Worked example: vibration bursts
 
@@ -228,7 +231,7 @@ A decoder plugin reads the whole file. It gets no files, network or clock, only 
 
 The host checks every chunk: one column per channel, `rows` values of the channel's type each, `rows` times when timed
 (nanoseconds), and no more rows than asked. A chunk that breaks a rule is an error that names the rule; a time that
-goes backwards is held and flagged. Channel names must be unique and not empty. An error string from `start` or
+goes backwards is flagged and placed after the rows before. Channel names must be unique and not empty. An error string from `start` or
 `next` reaches the person as it is, after the plugin's name, so make it say what and where ("the block at byte 4120
 holds 96 bytes for 8 records").
 

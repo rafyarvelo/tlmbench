@@ -88,7 +88,19 @@ pub fn decompress(kind: Compression, stored: &[u8]) -> Option<Cow<'_, [u8]>> {
     };
     match kind {
         Compression::None => Some(Cow::Borrowed(stored)),
-        Compression::Zstd => limited(&mut zstd::stream::read::Decoder::new(stored).ok()?).map(Cow::Owned),
+        Compression::Zstd => {
+            // one decompression context a thread, reused: making one for every packet (about 100 KB of tables) took
+            // most of the time on files of small packets (stress `mixed`, Dec 20)
+            thread_local! {
+                static DCTX: std::cell::RefCell<Option<zstd::zstd_safe::DCtx<'static>>> = const { std::cell::RefCell::new(None) };
+            }
+            DCTX.with(|c| {
+                let mut c = c.borrow_mut();
+                let ctx = c.get_or_insert_with(zstd::zstd_safe::DCtx::create);
+                limited(&mut zstd::stream::read::Decoder::with_context(stored, ctx))
+            })
+            .map(Cow::Owned)
+        }
         Compression::Lz4 => limited(&mut lz4_flex::frame::FrameDecoder::new(stored)).map(Cow::Owned),
         Compression::Gzip => limited(&mut flate2::read::GzDecoder::new(stored)).map(Cow::Owned),
     }
@@ -133,6 +145,8 @@ pub(crate) struct Framed {
 pub(crate) struct Framing {
     pub(crate) packets: Vec<Framed>,
     pub(crate) bad: usize,
+    /// Of `bad`, the packets whose id no type claims (whole, not damaged).
+    pub(crate) unclaimed: usize,
     /// Bytes of good packets of other types.
     pub(crate) other_bytes: u64,
 }
@@ -216,6 +230,7 @@ pub(crate) fn frame_checked(
                     (Some(_), Some(_)) => out.other_bytes += (e - pos) as u64,
                     (Some(_), None) => {
                         out.bad += usize::from(counts);
+                        out.unclaimed += usize::from(counts);
                         out.other_bytes += (e - pos) as u64;
                     }
                     (None, _) => out.packets.push(Framed { offset: pos as u64, stored: stored as u64, ok: sum_ok }),

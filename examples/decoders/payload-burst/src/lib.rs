@@ -6,10 +6,10 @@
 //! A burst payload, little-endian: `u64 t0_us` (since the logger booted), `u32 rate_hz`, `u16 n`, `u16 reserved`,
 //! then `n` × `i16` samples. `params.scale` (default 0.001) turns a sample into g.
 //!
-//! Power cycles: the logger's clock starts again from zero when it reboots. The host would hold every row after
-//! that at the last time it had seen (time never goes backwards in a recording), so the bursts after a reboot would
-//! all stack at one instant. This plugin notices the jump back and carries on just after the last sample instead,
-//! and counts the boots in a channel of their own. The plugin keeps that state between calls: one instance decodes
+//! Power cycles: the logger's clock starts again from zero when it reboots. The host would place the rows after that
+//! one usual interval after the last time it had seen, and flag the file; this plugin knows a reboot when it sees
+//! one, so it carries on just after the last sample itself (no flag: nothing is wrong with the file) and counts the
+//! boots in a channel of their own. The plugin keeps that state between calls: one instance decodes
 //! one file, and its packets come in file order.
 
 wit_bindgen::generate!({ path: "../../../crates/plugin/wit", world: "payload" });

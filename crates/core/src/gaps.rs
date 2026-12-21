@@ -43,9 +43,27 @@ impl GapIndex {
         if n < 3 {
             return Self::default();
         }
-        let dt = |i: usize| times.at(i) - times.at(i - 1);
+        const CHUNK: usize = 1 << 16;
+        let starts: Vec<usize> = (1..n).step_by(CHUNK).collect();
+        // the intervals before samples 1 + k (n - 1) / picks, read a chunk of times at a time (`Times::fill`)
         let picks = (n - 1).min(MEDIAN_SAMPLE);
-        let mut sample: Vec<i64> = (0..picks).map(|k| dt(1 + k * (n - 1) / picks)).collect();
+        let pick = |k: usize| 1 + (k as u128 * (n - 1) as u128 / picks as u128) as usize;
+        let mut sample: Vec<i64> = starts
+            .par_iter()
+            .flat_map_iter(|&a| {
+                let b = (a + CHUNK).min(n);
+                let mut k = ((a - 1) as u128 * picks as u128 / (n - 1) as u128) as usize;
+                while k < picks && pick(k) < a {
+                    k += 1;
+                }
+                let ks: Vec<usize> = (k..picks).map(pick).take_while(|&i| i < b).collect();
+                let mut t = Vec::new();
+                if !ks.is_empty() {
+                    times.fill(a - 1, b, &mut t);
+                }
+                ks.into_iter().map(move |i| t[i - a + 1] - t[i - a])
+            })
+            .collect();
         let mid = sample.len() / 2;
         let mut median = *sample.select_nth_unstable(mid).1;
         if median == 0 {
@@ -57,16 +75,21 @@ impl GapIndex {
             median = *sample.select_nth_unstable(mid).1;
         }
         let threshold = (median as f64 * MIN_FACTOR) as i64;
-        const CHUNK: usize = 1 << 16;
-        let jumps = (1..n)
-            .step_by(CHUNK)
-            .collect::<Vec<_>>()
+        let jumps = starts
             .into_par_iter()
             .flat_map_iter(|a| {
-                (a..(a + CHUNK).min(n)).filter_map(move |i| {
-                    let d = dt(i);
-                    (d > threshold).then_some(Jump { index: i as u64, dt_ns: d })
-                })
+                // the chunk's times read at once (one sample before it too), not one `at` each
+                let mut t = Vec::with_capacity(CHUNK + 1);
+                times.fill(a - 1, (a + CHUNK).min(n), &mut t);
+                let jumps: Vec<Jump> = t
+                    .windows(2)
+                    .enumerate()
+                    .filter_map(|(k, w)| {
+                        let d = w[1] - w[0];
+                        (d > threshold).then_some(Jump { index: (a + k) as u64, dt_ns: d })
+                    })
+                    .collect();
+                jumps
             })
             .collect();
         Self { median_ns: median, jumps }
@@ -82,9 +105,11 @@ impl GapIndex {
             return;
         }
         let threshold = (self.median_ns as f64 * MIN_FACTOR) as i64;
-        self.jumps.extend((from..n).filter_map(|i| {
-            let d = times.at(i) - times.at(i - 1);
-            (d > threshold).then_some(Jump { index: i as u64, dt_ns: d })
+        let mut t = Vec::with_capacity(n - from + 1);
+        times.fill(from - 1, n, &mut t);
+        self.jumps.extend(t.windows(2).enumerate().filter_map(|(k, w)| {
+            let d = w[1] - w[0];
+            (d > threshold).then_some(Jump { index: (from + k) as u64, dt_ns: d })
         }));
     }
 
@@ -99,6 +124,39 @@ impl GapIndex {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// Times whose `at` is costly (a packet file decompresses a packet for it): the scan reads them by the chunk with
+    /// `fill`, not one `at` a sample (stress `long`, Dec 20: 50M packet records took 48 s).
+    #[test]
+    fn the_scan_reads_times_by_the_chunk() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Costly(Vec<i64>, AtomicUsize);
+        impl Times for Costly {
+            fn len(&self) -> usize {
+                self.0.len()
+            }
+            fn at(&self, i: usize) -> i64 {
+                self.1.fetch_add(1, Ordering::Relaxed);
+                self.0[i]
+            }
+            fn lower_bound(&self, t: i64) -> usize {
+                self.0.partition_point(|&x| x < t)
+            }
+            fn fill(&self, start: usize, end: usize, out: &mut Vec<i64>) {
+                out.extend_from_slice(&self.0[start..end]);
+            }
+        }
+        let times: Vec<i64> = (0..300_000).map(|i| i * 10 + if i >= 200_000 { 5000 } else { 0 }).collect();
+        let costly = Costly(times.clone(), AtomicUsize::new(0));
+        let g = GapIndex::build(&costly);
+        assert_eq!(costly.1.load(Ordering::Relaxed), 0, "no time read one at a time");
+        assert_eq!(g, GapIndex::build(&times), "the same as from a slice");
+        assert_eq!((g.median_ns, g.breaks(4.0)), (10, vec![200_000]));
+        let mut grown = GapIndex::build(&times[..100_000]);
+        grown.extend(&costly, 100_000);
+        assert_eq!(grown.breaks(4.0), vec![200_000]);
+        assert_eq!(costly.1.load(Ordering::Relaxed), 0);
+    }
 
     #[test]
     fn extends_over_new_samples() {

@@ -30,3 +30,14 @@ deleted at the release tag (R8).
   moment of a `first_time` or `last_time`; none for a mean or a percentage, nor for a pass. A click on the row goes there
   (no ▲ ▼: one place), and its result ends "at <time>". Kept check results from before are read again (their key
   changed). For the design's Rules and checks section (summary checks).
+- **Dec 20, time that goes backwards is placed after, not held (owner: fix what the stress files found).** Where a row
+  or record reads earlier than the latest time so far (a restarted logger: an uptime back at 0, a clock at 2000 until
+  GPS sets it), it and the rows after it follow the latest time, one usual interval on, keeping their own spacing,
+  until the file's own time passes them again. Before, each was held at the latest time, so every boot after the first
+  stacked at one instant (98% of a 25M-row file with 500 power cycles). Still flagged, never reordered; the time column
+  keeps the numbers as written. CSV, Parquet, HDF5 and MAT caches and packet indexes are built again once. For the
+  design's Files section (time going backwards).
+- **Dec 20, what was left out is said (stress `damaged`).** A note says how many rows were left out for a time that is
+  missing or doesn't parse, how many packets were damaged (and bytes in no packet), and, for a column of numbers with a
+  few cells that aren't numbers, how many and the first. Such a column stays numbers when 99% of its sampled cells
+  parse (one `#VALUE!` in the first 10,000 rows made it text, and then it was left out). For the design's Files section.

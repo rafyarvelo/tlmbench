@@ -126,7 +126,20 @@ pub fn import_csv(
     };
     // the channels in the file's column order: numbers, and text columns with at most MAX_LABELS texts (D-ingest-12)
     let _ = &numeric;
-    let (mut channels, mut values, mut skipped, mut notes) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut channels, mut values, mut skipped) = (Vec::new(), Vec::new(), Vec::new());
+    // as the app: values that aren't numbers in a number column, and rows left out for their time (Dec 20)
+    let mut notes: Vec<String> = (rows.skipped > 0)
+        .then(|| {
+            format!(
+                "{} {} left out: {} time is missing or doesn't parse.",
+                rows.skipped,
+                if rows.skipped == 1 { "row was" } else { "rows were" },
+                if rows.skipped == 1 { "its" } else { "their" }
+            )
+        })
+        .into_iter()
+        .collect();
+    notes.extend(schema.not_numbers.iter().map(|x| x.note(&schema.columns[x.column].name)));
     let (mut nums, mut texts) = (rows.columns.into_iter(), rows.texts.into_iter());
     for c in &schema.columns {
         match c.kind {
@@ -491,7 +504,7 @@ fn import_records(
             bits: tf.bits,
             scale_ns,
             t0_ns,
-            plateaus: &[],
+            shifts: &[],
         }
     };
     let mut found = Backwards::default();
@@ -512,7 +525,7 @@ fn import_records(
             let range = counter_range(tf, *wraps_at).expect("validated");
             let raw = times_of(field, 1, 0);
             let wraps = wrap_positions(n, range, |i| raw.raw(i));
-            let t = CounterTimes { raw, wraps: &wraps, range, clock_hz: *clock_hz, t0_ns: *t0_ns, plateaus: &[] };
+            let t = CounterTimes { raw, wraps: &wraps, range, clock_hz: *clock_hz, t0_ns: *t0_ns, shifts: &[] };
             let mut v: Vec<i64> = (0..n).map(|i| t.at(i)).collect();
             clamp_backwards(&mut v, &mut None, 1, &mut found);
             (TimeSource::Column { name: field.clone() }, Tm::Col(v))
@@ -802,7 +815,7 @@ offset = 6
     }
 
     #[test]
-    fn a_tlm_whose_time_goes_backwards_is_flagged_and_held() {
+    fn a_tlm_whose_time_goes_backwards_is_flagged_and_placed_after() {
         let bytes = tlm(&[(10, 0, 0), (5, 0, 0), (20, 0, 0)], FIELD_TIME);
         let mut st = State::default();
         import_file(&mut st, 0, "local://x.tlm", &bytes, None).unwrap();
@@ -1066,7 +1079,7 @@ unit = "V"
         import_columns(&mut st, 0, "x.demo", &meta, &bin).unwrap();
         let d = st.files[0].as_ref().unwrap();
         let Tm::Col(times) = &d.tm else { panic!("a time column") };
-        assert_eq!(times, &[0, 2_000, 2_000, 3_000], "held, not reordered");
+        assert_eq!(times, &[0, 2_000, 4_000, 6_000], "placed after, keeping its spacing, not reordered");
         assert!(d.info.notes[0].starts_with("Time goes backwards in 1 row"), "{:?}", d.info.notes);
         assert_eq!(d.info.format, "demo (plugin)");
         assert_eq!(d.cols[0].raw.slice(4).unwrap(), v);

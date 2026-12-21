@@ -7,7 +7,8 @@
 //! - Time: the first column named like a time (`time`, `t`, `timestamp`, `date`, `time_s`, `t_ms`, …) whose values
 //!   parse, else the first column of ISO dates; numbers are seconds unless the name has a unit (`_ms`, `_us`,
 //!   `_ns`, `[ms]`). With no time column the x axis is the row number.
-//! - A column is numeric when every non-missing value in the first rows parses; others (text) are skipped.
+//! - A column is numeric when at least 99% of its non-missing values in the first rows parse (the rest read as
+//!   missing, and a note says so: one `#VALUE!` used to make a column text, Dec 20); others are text.
 //!   Missing: empty, `NA`, `N/A`, `NaN`, `null`, `-`. Missing or unparsable numbers become NaN; rows whose time
 //!   doesn't parse are skipped and counted.
 
@@ -42,6 +43,31 @@ pub struct Schema {
     /// The time column is a channel too (the default; a profile's `time_only` turns it off): its numbers as written,
     /// ISO dates as seconds since 1970. It comes in the file's column order, like a number column.
     pub time_channel: bool,
+    /// Number columns with values in the sampled rows that aren't numbers (they read as missing): the column, how
+    /// many of how many present, and the first such value.
+    pub not_numbers: Vec<NotNumbers>,
+}
+
+/// A number column's values in the sampled rows that aren't numbers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NotNumbers {
+    pub column: usize,
+    pub count: usize,
+    pub of: usize,
+    pub first: String,
+}
+
+impl NotNumbers {
+    /// The note for the person.
+    pub fn note(&self, name: &str) -> String {
+        format!(
+            "Column \"{name}\": {} of the first {} values {} a number (first \"{}\"); such values read as missing.",
+            self.count,
+            self.of,
+            if self.count == 1 { "isn't" } else { "aren't" },
+            self.first
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -443,6 +469,7 @@ pub fn scan_with(all: &[u8], profile: Option<&ImportProfile>) -> Result<Schema> 
 
     // sample rows: per column, how many values are present, numeric, ISO times
     let mut stats = vec![(0usize, 0usize, 0usize); columns.len()];
+    let mut first_bad: Vec<Option<String>> = vec![None; columns.len()];
     let mut rows = 0;
     while rows < SAMPLE_ROWS && rec.next() {
         if rec.is_blank() {
@@ -455,12 +482,22 @@ pub fn scan_with(all: &[u8], profile: Option<&ImportProfile>) -> Result<Schema> 
                 continue;
             }
             s.0 += 1;
-            s.1 += usize::from(parse_number(f).is_some());
+            let num = parse_number(f).is_some();
+            s.1 += usize::from(num);
+            if !num && first_bad[i].is_none() {
+                first_bad[i] = Some(String::from_utf8_lossy(&f[..f.len().min(40)]).into_owned());
+            }
             s.2 += usize::from(std::str::from_utf8(f).ok().and_then(parse_iso).is_some());
         }
     }
-    for (c, &(any, num, _)) in columns.iter_mut().zip(&stats) {
-        c.kind = if num < any { Kind::Text } else { Kind::Number };
+    // a few cells that aren't numbers (`#VALUE!`, `ERR`) don't make a column of numbers text: at least 99% must parse
+    let mut not_numbers = Vec::new();
+    for (i, (c, &(any, num, _))) in columns.iter_mut().zip(&stats).enumerate() {
+        c.kind = if num * 100 >= any * 99 && (num > 0 || any == 0) { Kind::Number } else { Kind::Text };
+        if c.kind == Kind::Number && num < any {
+            let first = first_bad[i].take().unwrap_or_default();
+            not_numbers.push(NotNumbers { column: i, count: any - num, of: any, first });
+        }
     }
 
     // a time column may have a few bad rows (they are skipped): at least 90% of its values must parse
@@ -499,7 +536,9 @@ pub fn scan_with(all: &[u8], profile: Option<&ImportProfile>) -> Result<Schema> 
     let time_channel = time != TimeColumn::Index && !profile.is_some_and(|p| p.time_only);
     // quotes in the sampled rows only: the rest of the file is checked chunk by chunk as it is parsed
     let quoted = memchr::memchr(b'"', &all[data_start..(skip + rec.pos).max(data_start)]).is_some();
-    Ok(Schema { delimiter, data_start, columns, time, quoted, index_rate, time_channel })
+    // the time column's bad rows are skipped and counted, and a profile may have made a column text or left it out
+    not_numbers.retain(|n| columns[n.column].kind == Kind::Number);
+    Ok(Schema { delimiter, data_start, columns, time, quoted, index_rate, time_channel, not_numbers })
 }
 
 /// Applies a profile's column choices and decides the time: returns the time column to use.
