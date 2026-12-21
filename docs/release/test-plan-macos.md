@@ -12,7 +12,7 @@ browser. It shows each item with the automated tests that already cover it and w
 (`test-plan-auto.toml`), and can show just the items that need you. Save results file, then `just testplan-apply mac
 FILE` writes them into your copy.
 
-**OS:** ______ **Version:** ______ **Date:** ______ **Screen:** (Retina / normal / both)
+**OS:** macOS Sonoma 14.3.1 (MacBook Air M1) **Version:** 1.0.0-rc.11 **Date:** 2026-12-21 **Screen:** Retina
 
 ## 0. Before you start
 
@@ -42,10 +42,10 @@ Privacy & Security › Open Anyway (macOS 15+), right-click › Open (macOS 14 a
 the note. After that it opens with no warning. Result: Note (which way): Pass, downloaded via gh CLI wi
 
 **1.7** The start page shows; Help › User manual opens the PDF manual; Help › Online manual opens a browser page.
-Result: Pass, should the PDF cover page have the app icon? Also have the agent do an audit to make sure the manual is up to date with the latest changes and screenshots
+Result: P rc.11: the PDF manual opens (112 pages); the Online manual wasn't checked this time. (rc.8: Pass, should the PDF cover page have the app icon? Also have the agent do an audit to make sure the manual is up to date with the latest changes and screenshots)
 
 **1.8** About TelemetryBench (the app menu) shows the version, MIT OR Apache-2.0, and
-says THIRD_PARTY_LICENSES.md is installed with the app and that Help › Third-party licences opens it. Result: Pass
+says THIRD_PARTY_LICENSES.md is installed with the app and that Help › Third-party licences opens it. Result: P rc.11 (rc.8: Pass)
 
 **1.9** Help › Install command-line tool…, then in a new terminal `tlmbench --version` prints the version. (If it says
 the folder isn't on PATH, use Copy the line, add it as it says, open a new terminal.) Result: Pass
@@ -58,7 +58,7 @@ available. (Rules & checks says to open a recording first: its check set shows i
 **2.2** Open `flight-1.csv`. The import dialog shows the columns with time detected; open it. Charts appear, and
 nothing new is written in `flights/` (look in the folder). Rules & checks lists the folder's "Flight limits"; the
 events "Takeoff" and "Hard turn" come from the folder too (`flights/.tlmbench/events/flight-1.toml`, which
-`make.py` writes). Result: Pass
+`make.py` writes). Result: P rc.11 (rc.8: Pass)
 
 **2.3** Open `flight-2.csv`: the dialog doesn't ask again (same header). Result: Pass
 
@@ -70,12 +70,12 @@ Result: Pass
 **2.6** Open `browser/bench.tlm` and a Parquet file from `browser/`. Both open. Result: Pass
 
 **2.7** With the app closed, double-click `bench.tlm` in the file manager: the app opens it, in front. Again while it
-runs: a tab of its own. Result: Pass
+runs: a tab of its own. Result: P rc.11 (rc.8: Pass)
 
-**2.8** Right-click `flight-1.csv` › Open With: TelemetryBench is offered (and isn't the default). Result: Pass
+**2.8** Right-click `flight-1.csv` › Open With: TelemetryBench is offered (and isn't the default). Result: P rc.11 (rc.8: Pass)
 
 **2.9** Drag `flight-gap.csv`, then the `flights` folder, from the file manager onto the window: the file opens; the
-folder opens as Open folder… does. Result: Pass
+folder opens as Open folder… does. Result: P rc.11 (rc.8: Pass)
 
 **2.10** Open the `flights` folder in Explorer. Click the folder's ⋯ › **Refresh**, and straight away double-click
 `flight-2.csv`. Do it three times, quickly. Each double-click opens the file (or shows its tab): none is lost. (A UI
@@ -87,7 +87,7 @@ selected; type `extra` and press Tab. That field is named `extra`, and no other 
 ## 3. Looking at data
 
 **3.1** On `flight-1.csv`: wheel-zoom, drag to pan, Box zoom, Back, Fit. Each works and the time range updates.
-Result: Pass
+Result: P rc.11 (rc.8: Pass)
 
 **3.2** Point at a chart: values at the pointer. Place cursors A and B, open Measure: Δt, Δy, min, max, mean.
 Result: Pass
@@ -103,7 +103,7 @@ Result: Pass
 
 **3.6** Add an XY pane: altitude against speed. Result: Pass
 
-**3.7** Light and dark (Settings): everything readable in both; text crisp. Result: Pass
+**3.7** Light and dark (Settings): everything readable in both; text crisp. Result: F rc.11: a tank gauge cut off the first digit of its value (33.96), both themes. Fixed for 1.0.0. (rc.8: Pass)
 
 **3.8** Select a pane, then click a channel in the Explorer and point at it: icons appear at the row's end over the
 name (add, chart, table; × too if it's plotted). The chart icon opens it in a new pane right below the selected pane;
@@ -121,11 +121,11 @@ Mean show numbers (in e-notation if tiny), not 0. Result: Pass
 ## 4. Panes and layout
 
 **4.1** Drag a channel from the Explorer onto a pane, onto a pane's left and right edges, and between panes. An outline
-shows where it lands, and it lands there. Result: Pass
+shows where it lands, and it lands there. Result: P rc.11 (rc.8: Pass)
 
 **4.2** In a pane of two channels, drag one chip to the pane's own left edge, then (another time) its right edge: the
 channel moves to a new pane on that side. Hold Option while dropping: it's copied instead.
-Result: Pass
+Result: P rc.11: the move to the left edge; the Option-drag copy wasn't checked. (rc.8: Pass)
 
 **4.3** Make one pane on top, two side by side, one at the bottom. Close the left one of the pair: the right one widens
 in its row. ⌘Z: the pair is back side by side. Same with the right one. Result: Pass
@@ -141,10 +141,10 @@ Result: Pass
 **4.7** Settings › Quiet interface on: pane headers show only the view menu and ⋯ until you point at them. Should it be
 on by default? Write yes or no in the note. Result: Note (yes/no): Pass, no - keep off by default
 
-**4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result: Pass
+**4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result: F rc.11: after quit and reopen, values showed 3 decimals where they had shown 2. Fixed for 1.0.0 (decimals from the whole file). (rc.8: Pass)
 
 **4.9** Add panes until they don't all fit: a scroll bar shows at the right of the panes without scrolling first; drag
-it to scroll. The wheel over a chart still zooms the chart. Result: Pass
+it to scroll. The wheel over a chart still zooms the chart. Result: P rc.11 (rc.8: Pass)
 
 **4.10** Narrow the window until a pane's header shows "+N". Click it: point at a channel in the list and click its ×;
 right-click another › Take out of this pane. Each leaves the pane. Result: Pass
@@ -164,9 +164,9 @@ Clear cache: the size drops to almost nothing (an open file keeps its own). Resu
 
 ## 5. Channels, events, checks
 
-**5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result: Pass
+**5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result: – rc.11, partly: heavy and steps seen; dashes not judged at full zoom. (rc.8: Pass)
 
-**5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result: Pass
+**5.2** Limits: give `battery_v` a warn at 13 and an alarm at 12: dashed lines, yellow and red shading. Result: – rc.11, partly: limits set; the lines were below the autoscaled range, so not seen. (rc.8: Pass)
 
 **5.3** Derive a channel: `speed * 3.6`, unit km/h. It appears and plots. With `flight-2.csv` open in another tab, derive
 one more for "Files with this import profile": it appears in `flight-2.csv`'s tab too, without opening it again. Result: Pass
@@ -256,21 +256,21 @@ Disconnect after a few seconds. In the recordings folder the session holds `sour
 ## 9. Big file
 
 **9.1** Open `big/big-100M.tlm`: hatching while it builds, then the full chart; zoom in to single samples smoothly.
-Result: Pass
+Result: P rc.11 (rc.8: Pass)
 
-**9.2** The spikes (every 0.25 s) stay visible at every zoom. Result:
+**9.2** The spikes (every 0.25 s) stay visible at every zoom. Result: P rc.11
 
 Items 9.3–9.7 use `wide/wide-58M.bin`: 773 f64 channels behind a 51,803-byte header, read through
 `wide/.tlmbench/decoders/wide.toml` (the shape that opened slowly in rc.4).
 
 **9.3** Settings › Files opened for the first time: **Starter charts** (the default). Open folder › `wide/` and open
 `wide-58M.bin`: a few charts (at most three panes) draw in under about a second, with "Opening…" on its tab until then.
-The window never stops responding. Result: Pass
+The window never stops responding. Result: P rc.11: starter charts in under a second. (rc.8: Pass)
 
 **9.4** Settings › Files opened for the first time › **One table**, then open the file in a new tab: one table of every
 channel, twice a pane's usual height, in about a second. Scroll it fast down and across with the wheel and by dragging
 the scroll bar: the window never freezes. Rows not read yet are blank for a moment, then fill; a slow read says
-"Reading the table…" in the status line. Set the setting back to Starter charts. Result: scrolling up and down is fairly responsive. Scrolling through columns is kinda slow
+"Reading the table…" in the status line. Set the setting back to Starter charts. Result: P rc.11: 773 channels, fast scrolling fills at once. (rc.8: scrolling up and down is fairly responsive. Scrolling through columns is kinda slow)
 
 **9.5** With four or five panes open on the wide file, close a pane (its ⋯ › Close, or ✕): it goes at once, not after
 seconds. ⌘Z / Ctrl+Z brings it back at once. Result: Pass
@@ -287,32 +287,32 @@ opened before: the hatching and the progress line show while it builds, then the
 
 **10.1** Share… on `flight-1.csv`'s tab: it writes only what changed into `flights/.tlmbench/`. Result: Pass
 
-**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result: Pass
+**10.2** Export data: CSV and Parquet of two channels over a span. The files open in another tool. Result: – rc.11, partly: CSV and Parquet written (6,000 rows, 5 channels); not opened in another tool. (rc.8: Pass)
 
 **10.3** Export to HTML (Light, one file): open the `.html` in a browser by double-click: the viewer opens Locked,
-Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result: Pass
+Unlock lets you rearrange. Its Events panel lists the events with no + Marker at A, + Range A–B or Rules…. Result: P rc.11: opens Locked in Safari. Findings fixed for 1.0.0: the viewer used built-in limits, not the app's; "coarse" on Values and Stats panes; the gauge clip. (rc.8: Pass)
 
 **10.4** Make Gauges beside a chart, and a chart below both. Save image (PNG): the image looks like the panes on screen,
 the layout and every view (the Gauges too), each pane's header included. Then add panes until the stack scrolls, scroll
 halfway and save again (PNG, then SVG): the image holds every pane, the ones out of view too, with their traces; the
-stack stays where you scrolled it (new in rc.6). Result: Pass
+stack stays where you scrolled it (new in rc.6). Result: P rc.11 (rc.8: Pass)
 
 **10.5** Export `wide/wide-58M.bin` as HTML (Light) and open it beside the app on the same file, both zoomed out on the
 same spiky channel: the viewer draws the same min/max band and line as the app. Result: Pass
 
 **10.6** Read-only: `hdiutil create -srcfolder ~/tlmbench-testdata/flights -format UDRO ro.dmg`, open it, Open
 folder… on the mounted volume, open a file. The tab menu says the folder is read-only and offers Export file… instead
-of Share. Result: Pass
+of Share. Result: P rc.11: read-only tab, Export file, no Share. (rc.8: Pass)
 
 ## 11. Windows and the browser
 
 The browser builds have a plan of their own, `test-plan-browser.md` (served locally, HTML exports, and the copy on
 GitHub Pages); 11.3 and 11.4 here are its quick check.
 
-**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result: Pass
+**11.1** Drag a tab out of the window: a new window; drag it back onto the first window's tab strip. Result: P rc.11 (rc.8: Pass)
 
 **11.2** Two windows, quit (macOS: ⌘Q; Windows and Linux: File › Exit or Ctrl+Q), reopen: both come back where they
-were. Result: Pass
+were. Result: P rc.11 (rc.8: Pass)
 
 **11.3** Browser-only: unpack `tlmbench-…-browser-site.zip`, serve it (`python3 -m http.server` in that folder), open
 `http://localhost:8000`, open `browser/bench.tlm` and a CSV. They open in the tab. Result:
@@ -322,7 +322,7 @@ Result: Pass
 
 **11.5** Two windows: close one, then the last one with its close button (not Quit): the app quits. Start it again:
 the last window comes back where it was (one closed by hand is forgotten; Quit keeps every window, 11.2; owner, Dec
-14). Result: Fail, only one came back. But I'm probably OK with that behavior since since the "File > Exit" works to close all windows
+14). Result: P rc.11 (rc.8: Fail, only one came back. But I'm probably OK with that behavior since since the "File > Exit" works to close all windows)
 
 ## 12. The command line
 
@@ -340,7 +340,7 @@ its arrays with their lengths (`gain` is 1 long) and `"format": "MAT"`. Result: 
 ## 13. Look and feel, last
 
 **13.1** Walk the app once more in light and dark: start page, Explorer, a few panes, a dialog, Settings, the Report
-tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: Note:
+tab. Anything clipped, blurry, misaligned or off: list it in the note. Result: F rc.11: the tank gauge clip (see 3.7). Fixed for 1.0.0.
 
 **13.2** Turn on Reduce motion (System Settings › Accessibility › Display): zooms and menus don't animate. Result: Pass
 
@@ -351,7 +351,7 @@ linked (`docs/manual/13-windows.md`, now two page shots joined). Take them with 
 `tools/testdata/make.py`). Result:
 
 **13.4** Open a pane's view menu: the checked row (the pane's current view) is highlighted across the menu's full
-width. Result:
+width. Result: P rc.11
 
 ## 14. New in rc.6: do these first
 
@@ -456,7 +456,7 @@ it in Explorer › **Import settings…**: the dialog again with your choices; s
 the import dialog shows with the export's time as the **Time array**; click **Open**: the same channels and times as the CSV. (With MATLAB or Python's h5py at hand, the files also load there.) Result: Fail - The export unconditionally changes the time to nanoseconds. Is that required? Also unrelated note that with "~/tlmbench-testdata" open, exporting files to "flights" subdirectory were never caught by the apps file watcher even after multiple refreshes. The only way to get the new parquet file to show up was to open the "flights" folder directly.
 
 **14.19** Help › Third-party licences opens `THIRD_PARTY_LICENSES.md` (in a text viewer or the file manager); it
-includes the HDF5 library's licence. Result: Pass
+includes the HDF5 library's licence. Result: P rc.11 (rc.8: Pass)
 
 **Live**
 
