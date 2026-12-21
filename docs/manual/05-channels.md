@@ -14,7 +14,7 @@ On the **Display** tab:
 | --- | --- |
 | **Name shown** | A shorter or clearer name for chips, tables and tiles. Search still finds the original name. |
 | **Colour** | One of eight palette colours, a custom colour (the **+** swatch), or **Auto** to let the app choose. |
-| **Decimals** | How many decimals values show: **Auto**, or 0 to 6. |
+| **Decimals** | How many decimals values show: **Auto**, or 0 to 6. **Auto** picks them from the file's whole range, so the same file shows the same decimals each time it opens. |
 | **Unit label** | Replaces the unit the file gives. Empty keeps the file's unit. |
 | **Scale** and **Offset** | The shown value is stored × scale + offset, for example ADC counts to volts. A format descriptor can set this for every file from one logger. |
 | **Line width** | **Thin**, **Normal**, **Thick** or **Heavy**. The first choice follows the default in **Settings › Display › Default line width**. |
@@ -32,7 +32,7 @@ Open the **Limits** tab (or click a value tile on a values pane) and type up to 
 - **Alarm at or below** and **Alarm at or above**
 - **Warn at or below** and **Warn at or above**
 
-Leave a box empty for no limit on that side. Charts draw each limit as a dashed line with shading beyond it: yellow past a warn limit, red past an alarm limit. Value tiles and gauges turn green, yellow or red. **No limits** clears all four.
+A channel has no limits until you or its folder set them; none are guessed from its name. Leave a box empty for no limit on that side. Charts draw each limit as a dashed line with shading beyond it: yellow past a warn limit, red past an alarm limit. Value tiles and gauges turn green, yellow or red. **No limits** clears all four.
 
 Limits go by the channel's own name, so `temp`, `temp·2` and every file's copy share them. When a tab holds several files the tab says "Applies to every file with …". Checks can use the same limits (`past_warn(temp)`, `past_alarm(temp)`; see chapter 8). A shared folder can set limits, units and labels for its own files in `channels.toml`, and those win while the folder is open (see [Sharing](11-sharing.md#channels-the-folder-describes)).
 
