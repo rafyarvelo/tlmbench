@@ -1603,6 +1603,7 @@ mod lockstep {
     #[test]
     fn workers_keep_within_the_window_of_the_slowest_and_all_finish() {
         const WINDOW: usize = 100;
+        const STEP_BACK: usize = 20;
         let gate = Lockstep::new(4, WINDOW);
         let seen: Mutex<Vec<Option<(usize, usize)>>> = Mutex::new(vec![Some((0, 0)); 4]);
         let worst = Mutex::new(0usize);
@@ -1612,7 +1613,7 @@ mod lockstep {
                 sc.spawn(move || {
                     for sweep in 0..=(id % 2) {
                         for pos in (0usize..2000).step_by(7 + id * 5) {
-                            let pos = if pos % 91 == 0 { pos.saturating_sub(20) } else { pos };
+                            let pos = if pos % 91 == 0 { pos.saturating_sub(STEP_BACK) } else { pos };
                             gate.wait(id, pos);
                             let mut s = seen.lock().unwrap();
                             s[id] = Some((sweep, pos));
@@ -1631,8 +1632,11 @@ mod lockstep {
                 });
             }
         });
-        // a worker records its place just after the gate lets it on, so another may be a step past its own last
+        // A worker records its place just after the gate lets it on, so the gate may already hold it one step further:
+        // its longest stride (22), or a stride and the 20 a step back took off the place it recorded. Windows CI on
+        // 726d490 saw 132, a stride of 12 after a step back; the limit was a stride's worth only.
+        let longest_stride = 7 + 3 * 5;
         let w = *worst.lock().unwrap();
-        assert!(w <= WINDOW + 30, "a worker ran {w} samples ahead");
+        assert!(w <= WINDOW + longest_stride + STEP_BACK, "a worker ran {w} samples ahead");
     }
 }
