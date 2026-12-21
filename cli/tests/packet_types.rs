@@ -91,3 +91,30 @@ fn info_and_convert_work_per_type() {
     names.sort();
     assert_eq!(names, ["flight.gps.channels.csv", "flight.gps.csv", "flight.imu.channels.csv", "flight.imu.csv"]);
 }
+
+/// `cache build` builds every type of a packet file, or the one `--type` names (stress `mixed`, Dec 20: it refused the
+/// file either way).
+#[test]
+fn cache_build_builds_every_type_or_the_one_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    setup(dir);
+    let bin = dir.join("flight.bin");
+    let bin = bin.to_str().unwrap();
+
+    let out = run(dir, &["cache", "build", "--quiet", bin]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(text.contains(&format!("{bin} · gps: built in")), "{text}");
+    assert!(text.contains(&format!("{bin} · imu: built in")), "{text}");
+
+    let out = run(dir, &["cache", "build", "--quiet", "--type", "imu", bin]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert_eq!(text.lines().count(), 1, "{text}");
+    assert!(text.starts_with(&format!("{bin} · imu: built in")), "{text}");
+
+    let out = run(dir, &["cache", "build", "--quiet", "--type", "baro", bin]);
+    assert_eq!(out.status.code(), Some(3), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no packet type \"baro\""));
+}
