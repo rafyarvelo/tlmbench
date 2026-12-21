@@ -17,6 +17,12 @@ plan copies, CI runs). Tick a box when that evidence exists for the commit being
 
 ## Where things stand (Dec 20)
 
+- **Dec 21, later: the version is `1.0.0`, on `main`, not tagged.** rc.11 was never tagged: the owner ran its macOS pass
+  on a local build of `acfc495` (results in `test-plan-macos.md`: 22 P, 3 F, 3 partly, the rest not run this time) and
+  then said "just fix all these things, test, then do whatever you need to go to full v1.0.0 release, I'm done testing
+  on other OS'". The five findings are fixed with tests (the CHANGELOG's `## 1.0.0`). Instead of an rc tag, the release
+  workflow run by hand (it builds, installs and smoke-tests everything and publishes nothing) stands in for the dry run.
+  The tag is the owner's: it publishes the wheels to PyPI and the Docker image as `:1.0.0` and `:latest`.
 - **Dec 21: `1.0.0-rc.11` is prepared on PR #1 and not tagged** (owner: no tag until the automated testing is set up). It adds the wasmtime update, the six fixes the stress generator led to (wide files' builds, restarts, packet build speed, notes for what is left out, one bad cell, `cache build --type`), the decoder guide and the test plan runner. Its restart fix builds CSV, Parquet, HDF5 and MAT caches and packet indexes again once after the update.
 
 - `v1.0.0-rc.10` is published as a pre-release on `f8be266`. Every gate passed on its build; CI and the release run were

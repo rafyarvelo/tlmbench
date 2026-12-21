@@ -11,6 +11,15 @@ https://github.com/rafyarvelo/tlmbench/releases/tag/v1.0.0-rc.10). **The goal no
 rc.10. Bigger ideas still go to `docs/post-v1.md`. **Recommended model: Opus** (release work and gates); Sonnet
 subagents for small UI items, one at a time.
 
+## Dec 21: 1.0.0 on `main`, not tagged
+
+The owner's rc.11 macOS pass (computer use, Dec 21) found five things; all are fixed on `main` with tests, and the
+version is `1.0.0` (CHANGELOG `## 1.0.0`). The owner: "do whatever you need to go to full v1.0.0 release, I'm done
+testing on other OS'", and pushing to `main` without a PR is allowed for this. **The `v1.0.0` tag waits for the owner's
+word** (it publishes to PyPI and the Docker image's `:latest`). Before it: CI green on `main` with no rerun, the release
+workflow run by hand green (the dry run in place of an rc tag), and `v1-signoff.md`'s open items (the gates on the Mac's
+release build, PyPI's trusted publisher, R8's delete list after the design doc takes `follow-ups.md`).
+
 ## Dec 20: rc.11 prepared on PR #1, not tagged
 
 The owner's asks of Dec 20 went into one PR (#1, branch `claude/release-checklist-v1-rvnadm`): the v1.0.0 sign-off list
