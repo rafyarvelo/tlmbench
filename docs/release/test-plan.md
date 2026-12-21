@@ -376,11 +376,10 @@ width. Result:
 
 **13.4 win** Last: uninstall (Settings › Apps › TelemetryBench). A new PowerShell says `tlmbench` isn't recognised. Result:
 
-## 14. New in rc.6: do these first
+## 14. Added in rc.6
 
-rc.6 carries the fixes from testing rc.5 on Windows and the features added on Dec 3 and Dec 6. If nothing here or in the
-sections above fails badly, its build becomes v1.0.0. Do this section first, then the rest from 1.1. Most items say
-how to reach the new thing step by step; anything that doesn't match the words here is worth an F with a note.
+The fixes from testing rc.5 on Windows and the features added on Dec 3 and Dec 6. Most items say how to reach the
+thing step by step; anything that doesn't match the words here is worth an F with a note.
 
 **A tab of several files keeps its derived channels** (rc.5's data loss)
 
@@ -495,11 +494,10 @@ within a few seconds it goes LIVE and data draws. Stop the sender. Connect again
 again), **3.9** (masks per tab, with the second tab as written there), **10.4** (Save image). Write the result on each
 item there. Result:
 
-## 15. New in rc.8: do these first
+## 15. Added in rc.8
 
-rc.8 has the six UI findings from Dec 11, the four v1 additions (Stats pane, stat tiles, check tile, Open each with
-layout) and three fixes from the rc.7 pass. Do this section first, then the rest from 1.1. Anything that doesn't match
-the words here is worth an F with a note.
+The six UI findings from Dec 11, the four v1 additions (Stats pane, stat tiles, check tile, Open each with layout) and
+three fixes from the rc.7 pass. Anything that doesn't match the words here is worth an F with a note.
 
 **The six UI findings**
 
@@ -620,12 +618,10 @@ end of the view" line; a file's right-click › **One pane each ▸**; the impor
 columns that differ; with no file open, your layouts say "open a file first" and a shared one opens from the start
 page; Settings' cache size follows a file being built. Result:
 
-## 16. Before 1.0.0: do these first
+## 16. Added after rc.10
 
-The fixes from the rc.10 pass (Dec 17), on macOS only, on a local release build of `main` rather than a published
-candidate (owner, Dec 18: these, then 1.0.0; CI covers Windows and Linux, so write **–** in those copies). The app is
-at `target/release/bundle/macos/TelemetryBench.app` in the repository: quit any other copy, then open it. Use the test
-data folder (`tlmbench-testdata`). Anything that doesn't match the words here is worth an F with a note.
+The fixes from the rc.10 pass (Dec 17). Use the test data folder (`tlmbench-testdata`). Anything that doesn't match
+the words here is worth an F with a note.
 
 **16.1** Open `flights/flight-1.csv`. In Explorer's filter, type `flight-1` (the file's name): every channel
 shows. Click `altitude`, then Shift-click `temp`: the rows between are picked and the bar says "4 selected". Esc. Now

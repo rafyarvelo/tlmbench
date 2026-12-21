@@ -41,7 +41,7 @@ Needs the app:
 - **Browser access** (another browser showing the app's core), the menu bar, Install command-line tool, opening files from the file manager (Open With, double-click).
 - **Showing the cache, a folder or a file in the file manager** (Show in Finder). Settings › Clear cache empties it.
 
-After v1 (owner, Nov 15, 2026):
+After v1:
 
 - **Several files in one tab**: Add to tab, Open together, Compare runs, alignment and its methods. A packet file with several types opens a tab per type.
 - **Events**: the Events panel and event markers. Events from a recording's own file aren't shown either.
