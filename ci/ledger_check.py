@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks docs/release/ledger.md, the list of v1 requirements and the evidence for each.
+"""Checks docs/developers/features.md, the list of v1 requirements and the evidence for each.
 
 Fails (exit 1) when:
   - a row has no ID, a repeated ID, or a verdict that isn't one of VERDICTS;
@@ -19,6 +19,7 @@ How evidence is written in the ledger (all in backticks):
   `tlmbench-core::table::filter_syntax`   a Rust test, by its function name after the last `::`
   `python/tests/test_recording.py::test_view_keeps_the_spike`   a Python test
   `just gate5`, `cargo …`, `tlmbench …`, `node …`, `python3 …`   a command
+  `git show <commit>:<path>`        a record retired from the tree (an audit), as it stood
 
 Usage: python3 ci/ledger_check.py [--release] [ledger.md]
 Plain Python 3, no packages.
@@ -29,7 +30,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERDICTS = ("Done", "Partial", "Missing", "Diverged", "Unverified", "Owner pass")
-COMMANDS = ("just ", "cargo ", "tlmbench ", "node ", "python3 ", "pytest ", "npm ", "npx ", "gh ", "grep ")
+COMMANDS = ("just ", "cargo ", "tlmbench ", "node ", "python3 ", "pytest ", "npm ", "npx ", "gh ", "grep ", "git show ")
 UI_TEST_DIRS = ("app/ui/tests", "prototype/tests")
 RUST_DIRS = ("crates", "cli", "app/src-tauri", "tools", "python/src")
 ROOTS = ("crates/", "cli/", "app/", "prototype/", "docs/", "ci/", "python/", "plugins/", "examples/", "tools/", ".github/")
@@ -59,7 +60,7 @@ def ui_test_exists(name, proto_only=False):
 def main(argv):
     release = "--release" in argv
     args = [a for a in argv if not a.startswith("--")]
-    path = pathlib.Path(args[0]) if args else ROOT / "docs/release/ledger.md"
+    path = pathlib.Path(args[0]) if args else ROOT / "docs/developers/features.md"
     text = path.read_text()
     errors = []
     rows = []

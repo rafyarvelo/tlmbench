@@ -158,9 +158,9 @@ plugins/        plugin templates and test plugins
 tools/          gen (synthetic recordings), testdata (the owner's test files), manual (the manual's builds), icons,
                 winid (screenshots), and the release, reference and web-copy scripts
 prototype/      the UI prototype and its Playwright suite
-docs/           design, development guide, release plan and ledger (docs/README.md lists them)
+docs/           design, user manual, developers guide and its requirements appendix, release test plan (docs/README.md lists them)
 examples/       shared configuration in the formats the app writes (.tlmbench/)
-ci/             CI image, pinned versions, setup, gates, read-only and ledger checks
+ci/             CI image, pinned versions, setup, gates, read-only and requirements checks
 ```
 
 ## Building from source

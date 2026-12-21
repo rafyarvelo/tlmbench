@@ -1,5 +1,5 @@
 //! Payload plugins: a descriptor names one for a packet type or for one field (`plugin = "name"`, see the design's
-//! "Decoder plugins" and `docs/follow-ups.md`, ledger D-ingest-09).
+//! "Decoder plugins", ledger D-ingest-09).
 //!
 //! The decoders do the framing: sync words, lengths, checksums and decompression stay theirs. A plugin gets bytes and
 //! gives values:

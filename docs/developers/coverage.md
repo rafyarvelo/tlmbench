@@ -1,8 +1,8 @@
 # Test coverage
 
 How much of the code the tests run, how to measure it, and what is left uncovered on purpose. The goal (owner, Nov 24)
-is as close to 100% as can honestly be reached, Rust and the UI; the work is step R6c of `docs/release/release-plan.md`,
-whose status table says where it stands. Coverage is a report, not a target: a test exists to check behaviour, and a
+is as close to 100% as can honestly be reached, Rust and the UI; it was step R6c of the release plan
+(in git history). Coverage is a report, not a target: a test exists to check behaviour, and a
 line it reaches without checking anything doesn't count.
 
 ## Measuring

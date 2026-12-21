@@ -17,7 +17,7 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 | Lint, formatting, the reference pages, licences | `just lint` | |
 | Fuzzing | `just fuzz-smoke [secs]`, `just fuzz <crate> <target>` | `crates/*/fuzz` |
 | Nothing written next to the data | `just ro-test`, `just ro-test-mac` | `ci/ro_check.py` |
-| The ledger | `python3 ci/ledger_check.py` | `docs/release/ledger.md` |
+| Every v1 requirement's evidence exists | `python3 ci/ledger_check.py` (`just release-docs`) | `docs/developers/features.md` |
 | Links in the Markdown files (files, folders, `#anchors`; `--external` also checks http(s)) | `just linkcheck` | `ci/linkcheck.py` |
 | Benchmarks | `just bench`, `bench-record`, `bench-compare` | `crates/*/benches`, `bench/history.json` |
 
@@ -66,9 +66,9 @@ justfile) and fails if anything changed or a command failed. With `--require-ro`
 read-only. `just ro-test` uses `prototype/tests/fold`; `just ro-test-mac` copies it into a read-only disk image; CI mounts it
 read-only in the container. `ci/ro_cli.sh` runs every CLI command that reads recordings over each CSV and Parquet file there.
 
-## The ledger
+## The requirements appendix
 
-`docs/release/ledger.md` is the only feature status: every v1 requirement with its source, its verdict (Done, Partial,
+[`features.md`](features.md), the release's ledger, is the only feature status: every v1 requirement with its source, its verdict (Done, Partial,
 Missing, Diverged, Unverified, Owner pass) and the evidence, usually a test name. `ci/ledger_check.py` checks its format and
 that its counts line is right. A row moves to Done with evidence in the same commit as the work.
 

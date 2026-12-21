@@ -1,7 +1,7 @@
 # After v1
 
 Work the owner has placed after the v1.0.0 release, and ideas found along the way. Nothing here is v1 scope; the owner
-ranks it after release. Agents add to it instead of growing v1 (`docs/release/release-plan.md`, "Order and dependencies").
+ranks it after release. Agents add to it instead of growing v1.
 Each item says who placed it here and when.
 
 ## Browser-only mode beyond the design (owner, Nov 15, 2026)
@@ -81,7 +81,7 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
     demand (a full read), with blanks and a progress line until each is ready;
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
-- **Moved into v1 (owner, Dec 12): see `release-plan.md`, "v1 additions, Dec 12".** ~~Stats in panes (owner, Dec 10), in this order.~~ Today Measure's Stats panel is a sidebar, one channel at a time,
+- **Moved into v1 (owner, Dec 12): the release plan's "v1 additions, Dec 12" (git history).** ~~Stats in panes (owner, Dec 10), in this order.~~ Today Measure's Stats panel is a sidebar, one channel at a time,
   so a saved layout or an HTML export can't show a channel's numbers; the workaround is a derived recipe per number
   (`max(x)`, `mean(x)`) shown as a value tile. Wanted:
   1. a **Stats pane view**, beside Values and Gauges: the pane's channels down, count, min, max, mean, std and missing
@@ -113,3 +113,24 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   a table, each chart drawn as vector paths from the pyramid, the file name and time span in a header. A print
   stylesheet for the HTML export's viewer is still worth having for a browser's own Print, but isn't the report.
   Looking at data stays the HTML export's job, and one picture the image export's (an SVG prints sharp).
+
+## UI findings left open (from `ui-audits.md` and `docs-findings.md`, Nov 14 to Dec 12; moved Dec 21)
+
+The audits' other findings were fixed or decided (git history keeps `docs/release/ui-audits.md`). These were left as they
+are for v1, each with the audit's recommendation; none was answered either way.
+
+- **Menus that nest.** A pane's per-file items (Duplicate for file N, From file N, Add from every file) are one item per
+  file, not a submenu, so the menu gets long with many files; Open with layout ▸ swaps the file menu's list in place,
+  with Back first, instead of a flyout. Both because Menu doesn't nest. Recommendation: teach Menu to nest (arrow keys
+  and focus included), then use it for both.
+- **The start page's Layouts rows are greyed with no file open**, since a layout opens on the file in front; the tooltip
+  says so. Recommendation: keep; a file's right-click › Open with layout is the other way in.
+- **The XY header's Fit, when it can't act, is a faint box** (the prototype's). The apple-design skill would hide it.
+  Recommendation: keep, it shows where Fit is.
+- **The viewer's provenance text is cut with an ellipsis at 1440 px**; the whole text is in the pill's tooltip.
+  Recommendation: keep; the version is the part that matters least.
+- **On a Report tab, the Rules & checks panel says "Open a recording to run checks on it."** though a report is open
+  (from the Nov 24 docs pass, `docs-findings.md`). Unclear, not broken: no file is in front. Recommendation: say that
+  the report's checks run from the files' tabs, or Run on folder.
+- **Real browsers other than Chromium** for browser-only mode and exports: folders need `showDirectoryPicker` (Chromium
+  only); plugins need module Workers and `FileReaderSync`. The browser test plan covers Chromium.

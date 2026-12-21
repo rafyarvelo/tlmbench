@@ -1232,3 +1232,33 @@ This section folds in what the code settled from Nov 25 to Dec 16, up to 1.0.0-r
 - Python: `tlmbench.open()` takes `plugins` and `native_plugins`, with the app's sandbox and trust rules; `tlmbench.plugins()` lists what loaded, and plugin problems raise `PluginError`. The wheels carry wasmtime, the licences and the notices.
 - Windows installers put the command line on PATH (setup.exe: the user's; .msi: the system's), and uninstalling takes it off. v1 is unsigned on Windows (SignPath Foundation declined, Dec 1; replaces the Nov 30 signing plan) and ad-hoc signed on macOS; `SHA256SUMS` and build attestations are what to check. Every download carries `THIRD_PARTY_LICENSES.md` (the HDF5 notice included).
 - Testing adds the app's self-test in its real window on each system's webview in CI, golden images of plot areas, stored CLI output matched byte for byte by Python, and a fuzz target for the MAT reader. Each release candidate's gate results are kept in `docs/developers/gates.md`.
+
+## Final sync (Dec 21, 2026)
+
+This section folds in what the code settled from Dec 17 to Dec 21, up to 1.0.0 (`docs/follow-ups.md`, deleted with this sync). Where it differs from an earlier decision, the Dec 17 sync included, this section wins. Every item is Accepted: the owner asked for each, and tests check them.
+
+### Files
+
+- Time that goes backwards is placed after, not held. Where a row or record reads earlier than the latest time so far (a restarted logger: an uptime back at 0, a clock at 2000 until GPS sets it), it and the rows after it follow the latest time, one usual interval on, keeping their own spacing, until the file's own time passes them again. Still flagged, never reordered; the time column keeps the numbers as written. Before, each was held at the latest time, so every boot after the first stacked at one instant.
+- What a read leaves out is said in the file's notes: rows left out for a time that is missing or doesn't parse, damaged packets and bytes in no packet, and, for a column of numbers with a few cells that aren't numbers, how many and the first. Such a column stays numbers when 99% of its sampled cells parse.
+
+### Explorer
+
+- A Shift-click's range of channels starts at the channel last clicked or whose box was ticked last; with none (nothing clicked yet, or a category, a file or Esc since) it selects the channel clicked. The range, and Ctrl+A, is the channel rows as shown, so a filter that matches the file's name ranges over every channel.
+
+### Rules, checks and the Report
+
+- Rules & checks' + Rule opens Event rules (yours, else a new one for any file) with a new rule row last, in focus, as a channel's Mark when… does.
+- A folder run lists a file none of its sets is for as not for this file without opening it; the core's folder run and `tlmbench check` check the sets' file patterns before opening a file.
+- While Run on folder runs, Stop beside "Running N of M…" starts no more files. The files done keep their results, the rest show "not run", the line reads, for example, "Run 3:12 PM, stopped after 4 of 9 files", and the partial report is the one kept with the sets.
+- A failed summary check keeps the place its number comes from (`at`, a span in ns): the earliest sample of a `max` or `min`, the gap of a `longest_gap`, the moment of a `first_time` or `last_time`; none for a mean or a percentage, nor for a pass. A click on its row goes there, and its result ends with "at" and that time.
+
+### Limits, values and gauges
+
+- No limits are guessed from a channel's name: the starting limits for common channels (battery and cell voltage, ESC temperature, current, rpm, GPS, roll and pitch) are gone, and a channel has limits only when you or its folder set them. This replaces "Sensible starting limits exist for common channels" under Value board and limits: a 4-cell `battery_v` read as an empty 6-cell pack and painted good data red.
+- A channel's decimals are learned from the whole file's range once it is read (the first view drawn until then), so the same file shows the same decimals each time it opens.
+- The tank gauge sits at the tile's left and its number ends at the right; a value over eight characters is drawn smaller.
+
+### Exports
+
+- An HTML export carries, in its manifest's `display`, each exported channel's limits, look (alias, colour, line, unit) and decimals, and its value labels, as the app showed them; the viewer takes them as its settings.

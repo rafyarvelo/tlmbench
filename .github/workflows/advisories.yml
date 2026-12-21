@@ -2,7 +2,7 @@
 # `npm audit` on the UI's shipped dependencies (`just advisories` runs the same on the Mac). On every push and pull
 # request, and weekly, since an advisory can appear with no change here (security review, Dec 11: wasmtime 50.0.3 had
 # fifteen, fixed in 50.0.4). A vulnerability fails the run; warnings (unmaintained, unsound, yanked) are printed and
-# justified in docs/release/security-review.md.
+# justified in docs/developers/security.md.
 name: Advisories
 
 on:

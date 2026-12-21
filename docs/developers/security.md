@@ -1,0 +1,70 @@
+# Security: what guards what, and the risks that stand
+
+[`SECURITY.md`](../../SECURITY.md) says how to report a problem and what TelemetryBench defends against. This page is
+for whoever changes the code: where each guard lives, the tests that hold it, and the risks accepted for v1 with the
+reason. It keeps what the release's security reviews (Nov 22, Nov 23 and Dec 11, 2026, and the wasmtime update of
+Dec 20) found; the reviews themselves are in git history (`git log -- docs/release/security-review.md`).
+
+## The guards
+
+- **User SVG** (a folder's `widgets/` and `icons/`, which reach exported HTML with no content policy): two sanitisers,
+  the page's `sanitizeSvg` (`app/ui/src/widgets.ts`) and the export's `sanitize_svg` (`crates/export/src/widgets.rs`).
+  Both read attribute values as a browser does (character references decoded, spaces and control characters dropped),
+  drop animations of a link, a handler or a style, and treat any `url()` other than a fragment, `data:` and `@import`
+  as reaching outside. Tests: `t_svgsafe`, `crates/export` `what_hides_from_a_plain_substring_check_goes_too`.
+- **Text from files and people in HTML.** Svelte escapes text; every `{@html}` is a built-in icon or sanitised SVG; the
+  panels built as strings (overview picker, category and gap dialogs, the event tooltip, Measure) escape with `esc`. A
+  custom widget's `{{value}}` is escaped before its SVG is sanitised. Test: `t_hostilefile`.
+- **The app's CSP** (`tauri.conf.json`): `default-src 'self'`, inline styles only, images from itself and `data:`, IPC
+  only, frames only from the widget scheme. **Code widgets** run in `tlmwidget://` frames with `default-src 'none'`
+  and `sandbox="allow-scripts"`; the pane acts only on its own frame's messages. Shared code widgets wait for trust.
+- **The daemon** (`daemon.rs`): loopback only, a session token from the OS's random source (it refuses to start
+  without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Test:
+  `daemon` `the_page_is_served_from_its_folder_only`.
+- **WASM plugins** (`crates/plugin/src/wasm.rs`, wasmtime; browser-only mode: `browser-plugin-worker.ts`, jco): a CPU
+  deadline per call, a memory cap, no files but the one lent through `source`, no network, environment or arguments,
+  standing clocks. Every chunk, payload batch and field is checked against its schema before a byte reaches the cache
+  (`decode/src/plugin.rs`, `decode/src/payload.rs`, `live/src/packets.rs`). A folder's shared plugins are listed, not
+  compiled, until the folder is trusted. Native plugins are ordinary code: only from the person's own folder, each
+  turned on by name.
+- **A folder's configuration**: colours must be `#rrggbb` or a palette slot 1 to 8 (anything else makes the file a
+  problem); `alignment.toml`'s method is one of six names; profiles and value labels reach the page only as escaped
+  text.
+- **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader included.
+- **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file,
+  `npm audit --omit=dev`) on each push and weekly; a vulnerability fails it.
+
+## Risks that stand (accepted for v1)
+
+- **HDF5 files are parsed by the HDF5 C library (2.2.0) in the app's own process**, which has a history of memory
+  safety bugs. A file is read only when the person opens or imports it, never to list a folder, and `SECURITY.md` says
+  so. Reading HDF5 in a separate process is in `docs/post-v1.md`.
+- **A plugin's result can cost the host more memory than the plugin's cap**: wasmtime copies a returned list before the
+  checks see it, so a plugin at its 1 GiB cap can make one call cost about 3 GiB once. It ends with the call. Capping it
+  needs a lifting limit wasmtime doesn't have; the plugin is one the person installed or trusted.
+- **A plugin that never stops returning rows** fills the cache as a very large file would; each call is bounded, the
+  decode is not.
+- **Compiling a hostile module** happens only for plugins the person installed or trusted; wasmparser's limits bound
+  Cranelift's work per function.
+- **The sniffer instance is kept between files**, so it could remember the first bytes it is shown; it can't send them
+  anywhere, and each file is decoded by a fresh instance.
+- **Browser-only mode runs jco's generated JavaScript** in the plugin's Worker (the page's origin). jco writes it from
+  the component's validated names; the plugin's own code is WebAssembly.
+- **A trusted folder's new plugins load without asking again**: trust is by folder, as designed.
+- **The daemon's token is compared plainly**, not in constant time: over loopback the timing is noise, and it is 128
+  random bits.
+
+## Advisory warnings that stand
+
+None is a vulnerability; `just advisories` prints each, and they are reviewed when they change.
+
+| Crate | Advisory | Why it stays |
+| --- | --- | --- |
+| chrono 0.4.45 | RUSTSEC-2026-0543, unmaintained | Through Arrow and Parquet for date types; no unsafe parsing of our inputs. Replace when a maintained fork is the ecosystem's choice. |
+| glib 0.18.5 | RUSTSEC-2024-0429, unsound `VariantStrIter` | Linux only, through Tauri's GTK 3 stack; the app never iterates a GLib variant. Goes when Tauri moves to a newer GTK binding. |
+| proc-macro-error 1.0.4 | RUSTSEC-2024-0370, unmaintained | Build time only. |
+| zbus_names, zvariant, zvariant_derive | RUSTSEC-2026-0370 to -0372, unmaintained | Linux only, through Tauri's D-Bus use; no known flaw. |
+
+wasmtime is the sandbox shared plugins run in, so its advisories are urgent: 50.0.3 had fifteen (fixed in 50.0.4, Dec
+11), and 50.0.4 three more (RUSTSEC-2026-0691 to -0693, fixed in 50.0.5, Dec 20). Update every lock file (the
+workspace, `crates/web`, `crates/web-parquet`, `python`, `crates/decode/fuzz`) and regenerate the licence files.

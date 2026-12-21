@@ -34,7 +34,6 @@ justfile        the same recipes on the Mac and in CI
 - [`docs/design.md`](../design.md): the design, exported from the living document in Claude Docs (links in
   [`docs/README.md`](../README.md)). Each decision is Proposed, Accepted, Modified or Rejected; treat Accepted and Modified
   as requirements. The living doc is edited first, then exported.
-- [`docs/follow-ups.md`](../follow-ups.md): notes owed to the design doc, from behaviour that changed after it was written.
 - [`docs/post-v1.md`](../post-v1.md): what comes after the release. New ideas go here, not into v1.
 - [`docs/release/`](../release/): the plan and its status table, the ledger, the owner's test plan, the security review.
 - [`CLAUDE.md`](../../CLAUDE.md): notes for the AI agents that work on the repository, which hold the same conventions as

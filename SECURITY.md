@@ -9,7 +9,7 @@ release, and the advisory names you unless you'd rather it didn't.
 
 ## Supported versions
 
-The latest release gets security fixes. Before 1.0.0 there are only release candidates.
+The latest release gets security fixes.
 
 ## What TelemetryBench defends against
 
@@ -25,5 +25,5 @@ document, since a flaw in that library is a flaw in TelemetryBench. A file is re
 never by listing its folder. MATLAB v5 and v7 files are read by TelemetryBench's own reader, which is fuzzed. Every
 push and a weekly run check the dependencies against the RustSec and npm advisory databases (`just advisories`).
 
-The review behind this, with each finding and how it was fixed or why it stands, is
-[`docs/release/security-review.md`](docs/release/security-review.md).
+Where each guard lives, and the risks accepted for v1 with the reason, are in
+[`docs/developers/security.md`](docs/developers/security.md).

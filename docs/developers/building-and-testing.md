@@ -114,7 +114,7 @@ file in the folder, and a short UDP `record`. A new command that reads recording
 `.github/workflows/advisories.yml` checks what ships against the RustSec and npm advisory databases on every push,
 pull request and weekly (an advisory can appear with no change here): `just advisories` runs `cargo audit` on each
 lock file and `npm audit --omit=dev` in `app/ui`. A vulnerability fails it; warnings are justified in
-`docs/release/security-review.md`.
+[`security.md`](security.md).
 
 When a Linux job fails and you need a shell in the same environment, open the repo in GitHub Codespaces: it builds
 `.devcontainer/` from the same Dockerfile, with the fixture folder mounted read-only at `/data/ro`. Or build it locally

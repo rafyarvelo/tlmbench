@@ -2,7 +2,7 @@
 
 For people who build, change or extend TelemetryBench: the code, the tests, the file formats, plugins and the release.
 Using the app is in the [User Manual](../manual/README.md). What the product promises, and why, is in the
-[design doc](../design.md); what is true today, requirement by requirement, is the [ledger](../release/ledger.md).
+[design doc](../design.md); what is true today, requirement by requirement, is the [appendix](features.md).
 
 1. [Architecture](architecture.md): the core, the store and pyramid, the app, the viewer and browser-only mode, the daemon.
 2. [The repository](repository.md): where everything is.
@@ -17,10 +17,14 @@ Using the app is in the [User Manual](../manual/README.md). What the product pro
    native decoder), with a worked example of each in [`examples/decoders/`](../../examples/decoders).
 8. [Changing the UI](ui-conventions.md): the conventions a new control follows.
 9. [Releasing](releasing.md): the release workflow as a runbook.
+   [Security](security.md): where each guard lives, and the risks accepted for v1.
 10. [Reference pages](../reference/): the CLI's help, the expression functions, the settings keys, the menu shortcuts and
     every `.tlmbench/` file's keys ([config](../reference/config.md)), generated from the source (`just reference`).
 11. [Working with an agent](agents.md): what an agent works from, and prompts to copy for checks, channels, recipes,
     import profiles, descriptors, plugins, CI and Python.
+
+Appendix: [every v1 requirement and where it is tested](features.md) (the release's ledger; `ci/ledger_check.py`
+checks its evidence).
 
 ## Hard requirements
 
@@ -38,5 +42,5 @@ Every change keeps these. They are why the design looks the way it does.
 [CONTRIBUTING.md](../../CONTRIBUTING.md) is the short version: report bugs with what you did, the version and your OS;
 every behaviour change comes with a test; `just lint test` and `just app-test` pass before a pull request; small commits,
 one topic each; contributions are MIT OR Apache-2.0. The design is the source of truth: a decision marked Accepted or Modified
-is a requirement, and a change to behaviour gets a note in [`docs/follow-ups.md`](../follow-ups.md) so the design doc can be
-brought up to date.
+is a requirement, and a change to behaviour is written into the design doc (the living doc, then `docs/design.md`; see
+[`docs/README.md`](../README.md)) and, when it adds or changes a requirement, into the [appendix](features.md).

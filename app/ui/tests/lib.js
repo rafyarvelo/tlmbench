@@ -35,7 +35,7 @@ export async function open(opts = {}) {
   const b = await chromium.launch(opts.launchArgs ? { args: opts.launchArgs } : {});
   const ctx = await b.newContext({ viewport: opts.viewport ?? { width: 1440, height: 900 }, deviceScaleFactor: opts.dpr ?? 1, colorScheme: opts.colorScheme ?? 'dark' });
   const p = await ctx.newPage();
-  // JavaScript coverage for a report (docs/release/release-plan.md, R6c): only when TLM_JS_COVERAGE names a folder
+  // JavaScript coverage for a report (docs/developers/coverage.md): only when TLM_JS_COVERAGE names a folder
   if (process.env.TLM_JS_COVERAGE) await p.coverage.startJSCoverage({ resetOnNavigation: false });
   const files = opts.files ?? { [DEFAULT_FILE]: {} };
   const launch = opts.launch === undefined ? Object.keys(files)[0] ?? null : opts.launch;

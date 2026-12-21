@@ -39,5 +39,5 @@ and the viewer's build flags say what is missing). The v1 UI is **frozen**: only
    screenshot by eye.
 4. If the control is visible in the manual, update the chapter, and retake its screenshot (`node app/ui/tests/shots.js OUTDIR
    --manual id`). Run `just manual`: it fails on a broken link or a missing image.
-5. If it changes what the design says, add a note to [`docs/follow-ups.md`](../follow-ups.md).
+5. If it changes what the design says, update the design doc (the living doc, then `docs/design.md`).
 6. `just app-test`, `npm run typecheck` (in `app/ui`) and `just lint` pass.
