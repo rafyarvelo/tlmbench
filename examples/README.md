@@ -1,8 +1,8 @@
 # Example shared configuration
 
 `recordings/.tlmbench/` is what a team commits next to (or instead of) its recordings: configuration only,
-one small file per object, TOML for files people edit and JSON for layouts. These files were written by the
-prototype's own Share code, so they match what the app writes.
+one small file per object, TOML for files people edit and JSON for layouts. They are in the formats the app's
+Share writes, and the store's tests read every one of them (`crates/store/tests/config.rs`, `checks.rs`).
 
 | Path | What |
 | --- | --- |
