@@ -35,7 +35,9 @@ justfile        the same recipes on the Mac and in CI
   [`docs/README.md`](../README.md)). Each decision is Proposed, Accepted, Modified or Rejected; treat Accepted and Modified
   as requirements. The living doc is edited first, then exported.
 - [`docs/post-v1.md`](../post-v1.md): what comes after the release. New ideas go here, not into v1.
-- [`docs/release/`](../release/): the plan and its status table, the ledger, the owner's test plan, the security review.
+- [`docs/release/`](../release/): the release test plan (`test-plan.md`), its per-OS copies with their results, the
+  browser builds' plan, and which items automated tests cover (`test-plan-auto.toml`). The ledger is
+  [`features.md`](features.md); the release's checks are in [Releasing](releasing.md).
 - [`CLAUDE.md`](../../CLAUDE.md): notes for the AI agents that work on the repository, which hold the same conventions as
   this guide (and the owner's preferences).
 
