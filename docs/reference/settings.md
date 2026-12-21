@@ -57,7 +57,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `filePrefix` | `Record<string, string>` | `{}` | What a file's channels are called when a tab holds several files (Channel prefix…), by path; none: its name. |
 | `fileLabel` | `'name' \| 'number'` | `'name'` | Whether a file in a tab with several shows its short name (`AAPL · Close`) or its slot number (`Close·2`). |
 | `chdisp` | `Record<string, ChannelDisplay>` | `{}` | How each channel looks, by channel name (in every file): alias, colour, decimals, unit, line style. |
-| `limits` | `Record<string, Limits>` | `{}` | Warn and alarm limits by channel name; a channel without an entry has the starting ones for its name, if any. |
+| `limits` | `Record<string, Limits>` | `{}` | Warn and alarm limits by channel name; a channel without an entry has none. |
 | `customWidgets` | `CustomWidget[]` | `[]` | Widgets of your own (declarative SVG or code), and the shared folders whose code widgets you allowed to run. |
 | `trustedWidgetSources` | `string[]` | `[]` |  |
 | `userIcons` | `UserIcon[]` | `[]` | The report of each set's last folder run: the folder, when, its files and each file's result (S5.3-15). Your icons, and what is pinned to the top bar (at most 8). |
