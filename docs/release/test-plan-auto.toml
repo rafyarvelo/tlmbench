@@ -155,3 +155,8 @@
 "15.24" = { tests = ["t_export"] }
 "15.25" = { tests = ["t_share", "t_descriptor"] }
 "15.26" = { tests = ["t_tablerows", "t_exeach", "t_import"] }
+"16.1" = { tests = ["t_channels"], person = "Shift-click on the real Mac build" }
+"16.2" = { tests = ["t_checks"], person = "the rule's events on flight-bad.csv's charts" }
+"16.3" = { tests = ["t_checks", "crates/store/tests/checks.rs", "cli/tests/golden.rs"], person = "the click moves the charts to the right time" }
+"16.4" = { tests = ["t_checkfiles", "cli/tests/check.rs"], person = "the folder run takes about as long as one file" }
+"16.5" = { tests = ["t_checkfolder"], person = "Stop on a real 400 MB folder run" }
