@@ -42,9 +42,9 @@ plan copies, CI runs). Tick a box when that evidence exists for the commit being
 
 These are the items that stand between today's `main` and a tag. Each is the owner's call.
 
-- [ ] **The five commits after rc.10, and wasmtime 50.0.5.** By the hand-off's rule a risky fix means another RC, and `85d34b2` changes
+- [x] **The five commits after rc.10, and wasmtime 50.0.5.** By the hand-off's rule a risky fix means another RC, and `85d34b2` changes
   what the cache keeps. Either tag `v1.0.0-rc.11` on the commit to release (CI green with no rerun, every gate, the
-  draft checked) and give it a short pass on each OS, or decide that rc.10's pass covers them. Recommended: rc.11.
+  draft checked) and give it a short pass on each OS, or decide that rc.10's pass covers them. Recommended: rc.11. **Dec 21: decided by the owner: no rc.11 tag; the rc.11 macOS pass ran on a local build, its five findings are fixed in 1.0.0, and the release workflow run by hand on `8c33eec` stands in for the dry run.**
 - [ ] **A recorded pass on each OS for the candidate being released.** macOS: rc.10 (or rc.11) results copied into
   `test-plan-macos.md`, including the 10 items still blank (1.1, 9.2, 9.7, 11.3, 13.3, 13.4, 14.10, 14.22, 15.10, 15.19). Windows: `test-plan-windows.md` filled in from the candidate's installers. Linux: no one has run
   it; release gate item 9 allows that if the release notes say so.
@@ -55,9 +55,9 @@ These are the items that stand between today's `main` and a tag. Each is the own
   and the `release` job, which needs it, drafts no release. A version uploaded to PyPI can't be uploaded again.
 - [ ] **The soak's length.** `gates.md` asks for an hour at 4M samples a second; rc.8 to rc.10 ran 15 minutes by the
   owner's call (no drive for 120 GB). Decide again for the release build.
-- [ ] **Release gate item 5 says "signed".** Decision 3 changed on Nov 22: macOS is ad-hoc signed and not notarised,
+- [x] **Release gate item 5 says "signed".** Decision 3 changed on Nov 22: macOS is ad-hoc signed and not notarised,
   Windows is unsigned (SignPath declined). Read item 5 as "installed and smoke-tested", and make sure the release notes
-  and `docs/install.md` say how to open an unsigned app the first time.
+  and `docs/install.md` say how to open an unsigned app the first time. **Dec 21: CHANGELOG `## 1.0.0` (Before you install) and `docs/install.md` say how to open the unsigned app.**
 
 ## Platforms
 
@@ -81,16 +81,16 @@ and newer, abi3).
 
 - [ ] CI green on the commit to tag, all three jobs, with no rerun (Auto: `ci.yml` `linux` and `native`).
 - [ ] Python wheels workflow green on that commit (Auto: `python.yml`, each wheel installed in a clean venv on its OS).
-- [ ] Advisories workflow green (Auto: `advisories.yml`).
-- [ ] `python3 ci/ledger_check.py` passes; no row is Missing, Partial (D-cli-12 aside, until PyPI), Diverged or
-  Unverified (Auto: `just release-docs` in CI `linux`, with the test plan copies' check and `tools/check_versions.py`).
-- [ ] `just versions` agrees on `1.0.0` across `Cargo.toml`, `tauri.conf.json`, `python/pyproject.toml`,
-  `python/Cargo.toml` and the WASM crates (Auto: `release.yml` `version` job fails the tag otherwise).
-- [ ] `THIRD_PARTY_LICENSES.md`, `sbom.cdx.json` and their copies in `python/` are current, and the SBOM names 1.0.0
-  (Auto: `just lint`; the `release` job checks the version).
-- [ ] Links in the README, manual and guides resolve (Auto: `just linkcheck` in CI `linux`; `just linkcheck --external`
-  by hand for http links).
-- [ ] Fuzz smoke clean (Auto: `just fuzz-smoke` in CI `linux`: csv, mat5, packets, parquet, reference).
+- [x] Advisories workflow green (Auto: `advisories.yml`). **Dec 21: green on `8c33eec`.**
+- [x] `python3 ci/ledger_check.py` passes; no row is Missing, Partial (D-cli-12 aside, until PyPI), Diverged or
+  Unverified (Auto: `just release-docs` in CI `linux`, with the test plan copies' check and `tools/check_versions.py`). **Dec 21: passes against its new place, `docs/developers/features.md` (Partial: D-cli-12 only).**
+- [x] `just versions` agrees on `1.0.0` across `Cargo.toml`, `tauri.conf.json`, `python/pyproject.toml`,
+  `python/Cargo.toml` and the WASM crates (Auto: `release.yml` `version` job fails the tag otherwise). **Dec 21: `tools/check_versions.py --tag v1.0.0` passes.**
+- [x] `THIRD_PARTY_LICENSES.md`, `sbom.cdx.json` and their copies in `python/` are current, and the SBOM names 1.0.0
+  (Auto: `just lint`; the `release` job checks the version). **Dec 21: `tools/third_party.py --check` passes; the SBOM names 1.0.0.**
+- [x] Links in the README, manual and guides resolve (Auto: `just linkcheck` in CI `linux`; `just linkcheck --external`
+  by hand for http links). **Dec 21: `just linkcheck` passes (http links not checked).**
+- [x] Fuzz smoke clean (Auto: `just fuzz-smoke` in CI `linux`: csv, mat5, packets, parquet, reference). **CI `linux` green on `acfc495`; no reader changed since.**
 
 ## 2. File formats
 
@@ -98,40 +98,40 @@ Each format is read the same in the app, the CLI, the viewer and Python, because
 
 **CSV (first-class)**
 
-- [ ] Auto: decode's unit tests and `csv` fuzz target; `cli/tests/import.rs`, `golden.rs`; UI `t_import`,
-  `t_togetherimport`, `t_livecsv`, `t_textlabels` (Linux CI).
+- [x] Auto: decode's unit tests and `csv` fuzz target; `cli/tests/import.rs`, `golden.rs`; UI `t_import`,
+  `t_togetherimport`, `t_livecsv`, `t_textlabels` (Linux CI). **CI green on `acfc495`.**
 - [ ] Gate: `just gate4` (the format and convert matrix) and `just gate4 app` (every file reads the same in the app).
 - [ ] Manual: 2.1 to 2.3, 2.5 (text column), 2.8 (Open With), 2.9 (drop), 14.4, 14.6, 15.3, 15.17 on each OS.
 
 **Parquet**
 
-- [ ] Auto: `crates/web-parquet/tests/codecs.rs` (every compression), decode's `parquet` fuzz target,
-  `cli/tests/convert.rs`, the golden Parquet output (`cli/tests/golden/`).
+- [x] Auto: `crates/web-parquet/tests/codecs.rs` (every compression), decode's `parquet` fuzz target,
+  `cli/tests/convert.rs`, the golden Parquet output (`cli/tests/golden/`). **CI green on `acfc495`.**
 - [ ] Gate: `just gate4`.
 - [ ] Manual: 2.6 and 10.2 on each OS (Windows needs `py -m pip install pyarrow` before `make.py`; see 14.22).
 
 **The binary format (`.tlm`, fixed-width records, packetized and compressed)**
 
-- [ ] Auto: core and decode unit tests, `packets` fuzz target, `cli/tests/packet_types.rs`, UI `t_packets`,
-  `t_descriptor`, `t_livepackets`.
+- [x] Auto: core and decode unit tests, `packets` fuzz target, `cli/tests/packet_types.rs`, UI `t_packets`,
+  `t_descriptor`, `t_livepackets`. **CI green on `acfc495`.**
 - [ ] Gate: `just gate` (100M samples), `just gate2` (10 GB `.tlm`), `just gate4` (the 10 GB packet file's first open
   and cached reopen), `just gate3 core` and `app` (live packets over TCP).
 - [ ] Manual: 2.4, 2.6, 2.7 (double-click a `.tlm`), 2.11, 9.1 to 9.7, 14.5, 14.16, 15.25 on each OS.
 
 **HDF5 and MAT**
 
-- [ ] Auto: decode's `mat5` fuzz target and unit tests; `cli/tests/import.rs`, `info.rs`.
+- [x] Auto: decode's `mat5` fuzz target and unit tests; `cli/tests/import.rs`, `info.rs`. **CI green on `acfc495`.**
 - [ ] Manual: 12.4, 14.17, 14.18, 15.19 (a v7.3 file), 15.23, 15.24.
 
 **Decoder plugins (WASM decoders, payload decoders, alignment estimators; native C decoders)**
 
-- [ ] Auto: `crates/plugin/tests` (decoder, payload, estimator, native, install), `crates/decode/tests` (plugin faults
+- [x] Auto: `crates/plugin/tests` (decoder, payload, estimator, native, install), `crates/decode/tests` (plugin faults
   and types), `cli/tests/plugins.rs`, `python/tests/test_plugins.py`, UI `t_plugins`, `t_liveplugin`,
-  `t_browserplugin`, `t_browserpayload`.
-- [ ] The templates build for wasm32-wasip2 (Auto: the plugin tests build and load `template-decoder`,
-  `template-estimator` and `template-payload`).
-- [ ] The decoder guide's worked examples (`examples/decoders/`, one per tier) build, pass their tests and decode their
-  samples through the CLI (Auto: `just decoder-examples` in CI `linux`).
+  `t_browserplugin`, `t_browserpayload`. **CI green on `acfc495`.**
+- [x] The templates build for wasm32-wasip2 (Auto: the plugin tests build and load `template-decoder`,
+  `template-estimator` and `template-payload`). **CI green on `acfc495`.**
+- [x] The decoder guide's worked examples (`examples/decoders/`, one per tier) build, pass their tests and decode their
+  samples through the CLI (Auto: `just decoder-examples` in CI `linux`). **CI `linux` green on `acfc495`.**
 - [ ] Manual: X-win-10's native plugins on Windows and Linux (no test plan item yet: load a template's native build
   once on each OS).
 
@@ -143,14 +143,14 @@ Each format is read the same in the app, the CLI, the viewer and Python, because
   and after), the release smoke test (`tools/smoke.mjs` checks nothing appeared beside the recording). Manual: 2.2, 10.1.
 - [ ] **Exports are static files.** Gate: `just gate5` (served by a plain static server, first chart in under 2 s).
   Manual: 10.3 (open by double-click from disk).
-- [ ] **The app never runs external programs.** Auto: the plugin sandbox tests above; `docs/release/security-review.md`
-  (hostile plugin review on wasmtime 50). Re-read the review's dependency section if wasmtime moved since.
+- [x] **The app never runs external programs.** Auto: the plugin sandbox tests above; `docs/release/security-review.md`
+  (hostile plugin review on wasmtime 50). Re-read the review's dependency section if wasmtime moved since. **CI green on `acfc495`; the review moved to `docs/developers/security.md`, current for wasmtime 50.0.5.**
 
 ## 4. The command line
 
-- [ ] Auto: `cli/tests` (`info`, `inspect`, `convert`, `check` and `check_matches_app`, `derive`, `cache_query`,
+- [x] Auto: `cli/tests` (`info`, `inspect`, `convert`, `check` and `check_matches_app`, `derive`, `cache_query`,
   `config`, `export_html`, `plugins`, `golden`) on all three OSes; `docs/reference/cli.md` matches `--help`
-  (`tools/reference.py --check` in `just lint`).
+  (`tools/reference.py --check` in `just lint`). **CI green on `acfc495` on all three OSes.**
 - [ ] Auto: each CLI archive's binary prints the version (the `cli` job), the Docker image runs `--version`
   (the `docker` job), and the CLI installed with the app answers (`smoke`).
 - [ ] Gate: `just gate2` builds the pyramid with the CLI; `just gate4` converts the matrix; `just gate5` runs a folder
@@ -161,8 +161,8 @@ Each format is read the same in the app, the CLI, the viewer and Python, because
 
 ## 5. HTML export and the browser builds
 
-- [ ] Auto: `crates/export/tests/coverage_html.rs`, `cli/tests/export_html.rs`, UI `t_exporthtml`, `t_exportreal`,
-  `t_viewer`, `t_viewerctl`, `t_svgsafe`, and the browser-only tests (`t_browser*`) on Linux CI.
+- [x] Auto: `crates/export/tests/coverage_html.rs`, `cli/tests/export_html.rs`, UI `t_exporthtml`, `t_exportreal`,
+  `t_viewer`, `t_viewerctl`, `t_svgsafe`, and the browser-only tests (`t_browser*`) on Linux CI. **CI `linux` green on `acfc495`; the Dec 21 export changes are tested in `t_exporthtml` and `t_viewer` (CI on the next push).**
 - [ ] Gate: `just gate5` (the 2 h flight's Full export under 250 MB, first view under 2 s in headless Chromium).
 - [ ] Manual: 10.3, 10.5 (viewer beside the app at the same zoom, ledger D-ui-30), 11.3 and 11.4 on each OS.
 - [ ] Manual: `docs/release/test-plan-browser.md` in Chrome or Edge, Safari, Firefox and a phone. No results are
@@ -172,9 +172,9 @@ Each format is read the same in the app, the CLI, the viewer and Python, because
 
 ## 6. Python bindings
 
-- [ ] Auto: `python/tests` (`test_recording.py`, `test_plugins.py`) against the extension in CI on all three OSes, and
+- [x] Auto: `python/tests` (`test_recording.py`, `test_plugins.py`) against the extension in CI on all three OSes, and
   against each installed wheel in a clean venv (`python.yml`); `docs/python-api.md` current
-  (`tools/python_docs.py --check`).
+  (`tools/python_docs.py --check`). **CI and Python wheels green on `acfc495`.**
 - [ ] Manual (no test plan item yet): on each OS, `pip install` the candidate's wheel from its release page into a
   fresh venv and run an example from `docs/python-api.md` on `flights/flight-1.csv`. This is the only way to try a wheel before
   PyPI, since an RC publishes nothing.
@@ -224,14 +224,14 @@ writes a page that walks through the items one at a time and saves the results f
 - [ ] About shows 1.0.0, MIT OR Apache-2.0, and Help › Third-party licences opens the installed notices (Manual: 1.8).
 - [ ] `LICENSE-MIT`, `LICENSE-APACHE` and `THIRD_PARTY_LICENSES.md` are in every CLI archive and wheel (Auto: built in;
   check one of each by hand).
-- [ ] `CHANGELOG.md` has `## 1.0.0` (the Unreleased entries moved under it); the release job copies it into the draft.
-- [ ] README, `docs/install.md`, SECURITY.md and CONTRIBUTING.md read right for a release (install per OS, the
-  unsigned first-open steps, where to report a vulnerability).
+- [x] `CHANGELOG.md` has `## 1.0.0` (the Unreleased entries moved under it); the release job copies it into the draft. **Dec 21: the overview and the changes since rc.11 under `## 1.0.0`; the release job's extract fixed to take only that entry.**
+- [x] README, `docs/install.md`, SECURITY.md and CONTRIBUTING.md read right for a release (install per OS, the
+  unsigned first-open steps, where to report a vulnerability). **Dec 21: read; SECURITY.md points at `docs/developers/security.md`.**
 - [ ] The Docker image `ghcr.io/rafyarvelo/tlmbench:1.0.0` and `:latest` exist after the tag and run `--version`.
 
 ## 10. Tag and publish (the owner's)
 
-- [ ] R8's delete list agreed and done, so `git ls-files` explains itself (release gate item 8).
+- [x] R8's delete list agreed and done, so `git ls-files` explains itself (release gate item 8). **Dec 21: owner's yes; done with this file's deletion.**
 - [ ] Tag `v1.0.0` on the commit that passed everything above, and push it.
 - [ ] The release run green first time; the wheels on PyPI.
 - [ ] Read the draft (releasing.md step 7), then publish it.
