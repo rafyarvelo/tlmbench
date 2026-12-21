@@ -27,8 +27,10 @@ on:
         type: boolean
         default: false
 
+# by workflow too: called from the release workflow (a hand-started dry run on main), its wheels and a push's own run
+# were one group, and each cancelled the other
 concurrency:
-  group: python-${{ github.ref }}
+  group: python-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
