@@ -36,18 +36,18 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `fileOpenNew` | `StarterPanes` | `'starter'` |  |
 | `clickMode` | `'select' \| 'act'` | `'select'` | Explorer rows: select first, or act at once. |
 | `quietUI` | `boolean` | `false` | Hides badges and counts until they matter. |
-| `codeWidgets` | `boolean` | `true` | Code widgets run (in a sandboxed frame). Off: they stay value cards and never ask (D-gauge-03). |
+| `codeWidgets` | `boolean` | `true` | Code widgets run (in a sandboxed frame). Off: they stay value cards and never ask. |
 | `envelope` | `boolean` | `true` | A reduced trace (min and max per pixel column) gets a faint fill between its extremes. |
-| `axisUnits` | `boolean` | `true` | Each y axis without a label of its own shows its channels' unit (owner, Dec 1). Off: only labels you set. |
-| `cacheCapGb` | `number` | `20` | The cache's size limit, in GB (owner, Dec 1). The core writes it to the cache's limits.json, read by the CLI and Python too. |
-| `cacheKeepNewest` | `boolean` | `true` | Trimming keeps the newest file's cache even over the limit (owner, Dec 1). Clear cache still removes it. |
+| `axisUnits` | `boolean` | `true` | Each y axis without a label of its own shows its channels' unit. Off: only labels you set. |
+| `cacheCapGb` | `number` | `20` | The cache's size limit, in GB. The core writes it to the cache's limits.json, read by the CLI and Python too. |
+| `cacheKeepNewest` | `boolean` | `true` | Trimming keeps the newest file's cache even over the limit. Clear cache still removes it. |
 | `overviewCh` | `number \| null` | `null` | The channel the overview is pinned to (null: it follows the selected pane). |
 | `tooltips` | `Tooltips` | `'short'` | Tooltips (Short retires each after three showings; `tipsSeen` counts them by tip). |
 | `tipsSeen` | `Record<string, number>` | `{}` |  |
 | `showStart` | `boolean` | `true` | The start page shows at launch, and the recordings opened last (newest first). |
 | `recent` | `string[]` | `[]` |  |
 | `recentFolders` | `string[]` | `[]` | The folders opened last, newest first (the start page's Recent folders). |
-| `recentInfo` | `Record<string, { channels: number` | `{}` | What the start page says under each recent recording: its channel count and length in seconds. |
+| `recentInfo` | `Record<string, { channels: number; seconds: number }>` | `{}` | What the start page says under each recent recording: its channel count and length in seconds. |
 | `importWhere` | `'tabs' \| 'shared' \| 'current' \| 'none'` | `'tabs'` | Where files go after the import dialog: each in a tab, or just into Explorer. |
 | `exportData` | `ExportOpts` | `{ format: 'csv', range: 'view', channels: 'tab', layout: 'wide', resample: false, hz: 100, time: 'auto', raw: false }` | Export data…: what was chosen last, and Save the view as an image…. |
 | `exportImage` | `ImageOpts` | `{ format: 'png', what: 'all', scale: 2 }` |  |
@@ -60,16 +60,16 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `limits` | `Record<string, Limits>` | `{}` | Warn and alarm limits by channel name; a channel without an entry has none. |
 | `customWidgets` | `CustomWidget[]` | `[]` | Widgets of your own (declarative SVG or code), and the shared folders whose code widgets you allowed to run. |
 | `trustedWidgetSources` | `string[]` | `[]` |  |
-| `userIcons` | `UserIcon[]` | `[]` | The report of each set's last folder run: the folder, when, its files and each file's result (S5.3-15). Your icons, and what is pinned to the top bar (at most 8). |
+| `userIcons` | `UserIcon[]` | `[]` | Your icons, and what is pinned to the top bar (at most 8). |
 | `pins` | `Pin[]` | `[]` |  |
-| `folderReports` | `Record<string, { folder: string` | `{}` |  |
+| `folderReports` | `Record<string, { folder: string; at: number; files: string[]; rows: Record<string, unknown>; stopped?: boolean }>` | `{}` | The report of each set's last folder run: the folder, when, its files and each file's result. |
 | `stopAt` | `string` | `'off'` | Play pauses at an event: 'off', 'any', or 'cat:<id>' for one category's events. |
 | `eventsOn` | `boolean` | `true` | Event markers show on charts and the overview (E); the Events panel's chips decide too unless unlinked. |
 | `evChartsFollow` | `boolean` | `true` |  |
 | `eventCats` | `EventCategory[]` | `structuredClone(DEFAULT_CATEGORIES)` | Event categories (name, colour, whether charts mark them); events point at them by id. |
-| `alignRules` | `Record<string, AlignRule>` | `{}` | Your alignment rule for new pairs of files, by folder ("Use for new files in this folder"; owner, Dec 3). |
+| `alignRules` | `Record<string, AlignRule>` | `{}` | Your alignment rule for new pairs of files, by folder ("Use for new files in this folder"). |
 | `chMine` | `Record<string, string[]>` | `{}` |  |
-| `checkAttach` | `{ files: Record<string, string[]>` | `{ files: {}, layouts: {} }` | Which check sets run where besides "every file": by file path and by layout name. |
+| `checkAttach` | `{ files: Record<string, string[]>; layouts: Record<string, string[]> }` | `{ files: {}, layouts: {} }` | Which check sets run where besides "every file": by file path and by layout name. |
 | `valueMaps` | `Record<string, Record<string, string>>` | `{}` | Value labels (enums) by channel name: the stored number as text → what it is called. |
 | `exCategories` | `boolean` | `true` | Explorer groups channels into categories (by name prefix), and the categories folded shut. |
 | `exCatClosed` | `string[]` | `[]` |  |
@@ -83,7 +83,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `showPerf` | `boolean` | `false` |  |
 | `drawRaw` | `string` | `'0'` | Draw every sample up to this many in view per channel ('0': only when there are at most four per pixel). |
 | `gapLines` | `'break' \| 'connect'` | `'break'` | What a line does at a gap (a time jump, a missing value, rows Apply to charts leaves out): break, or connect with a dashed segment. |
-| `lineWidth` | `'0' \| '1' \| '2' \| '3'` | `'0'` | Every channel's line without a width of its own: '1' thin, '0' normal, '2' thick, '3' heavy (owner, Nov 14; sheet B3). |
+| `lineWidth` | `'0' \| '1' \| '2' \| '3'` | `'0'` | Every channel's line without a width of its own: '1' thin, '0' normal, '2' thick, '3' heavy. |
 | `lineStyle` | `'solid' \| 'dashed'` | `'solid'` | Every channel's line without a style of its own. |
 | `settingsAll` | `boolean` | `false` | Settings shows every setting, not just the everyday ones. |
 | `folder` | `string` | `''` | The folder Explorer lists, and its folders (and open files) shown expanded. |

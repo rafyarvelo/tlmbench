@@ -117,6 +117,15 @@ def manual_gaps() -> list[str]:
 # ---- settings --------------------------------------------------------------------------------------------------------
 
 
+def public(note: str) -> str:
+    """A source comment as the reference shows it: without where a decision came from ("owner, Dec 1", ledger ids, test
+    sheet rows), which the source keeps for developers."""
+    tag = r"(?:owner\b[^;)]*|sheet \w+|[DS](?:-[a-z]+)?[-\d.]*-\d+)"
+    note = re.sub(r"\s*\((?:" + tag + r"(?:;\s*)?)+\)", "", note)  # a parenthesis of tags only
+    note = re.sub(r";\s*" + tag + r"(?=\))", "", note)  # a tag after the text in a parenthesis
+    return note
+
+
 def settings() -> str:
     src = read("app/ui/src/settings.svelte.ts")
     body = src[src.index("export interface Settings") :]
@@ -135,9 +144,9 @@ def settings() -> str:
         if m:
             note = (note + " " + m.group(1)).strip()
             continue
-        m = re.match(r"(\w+)\??:\s*(.+?);", s)
+        m = re.match(r"(\w+)\??:\s*(.+);$", s)
         if m:
-            rows.append((m.group(1), m.group(2), dflt.get(m.group(1), ""), note))
+            rows.append((m.group(1), m.group(2), dflt.get(m.group(1), ""), public(note)))
             note = ""
         elif s and not s.startswith("//"):
             note = ""

@@ -276,10 +276,10 @@ export interface Settings {
   /** Widgets of your own (declarative SVG or code), and the shared folders whose code widgets you allowed to run. */
   customWidgets: CustomWidget[];
   trustedWidgetSources: string[];
-  /** The report of each set's last folder run: the folder, when, its files and each file's result (S5.3-15). */
   /** Your icons, and what is pinned to the top bar (at most 8). */
   userIcons: UserIcon[];
   pins: Pin[];
+  /** The report of each set's last folder run: the folder, when, its files and each file's result (S5.3-15). */
   folderReports: Record<string, { folder: string; at: number; files: string[]; rows: Record<string, unknown>; stopped?: boolean }>;
   /** Play pauses at an event: 'off', 'any', or 'cat:<id>' for one category's events. */
   stopAt: string;
