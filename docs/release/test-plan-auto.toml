@@ -1,0 +1,157 @@
+# Which items of the release test plan (test-plan.md) are also checked by automated tests, and which need a person
+# at the computer. Read by tools/testplan.py, which shows it in the guided runner and checks every number here names
+# an item of the plan.
+#
+# tests: the automated tests that cover the item's behaviour (UI tests in app/ui/tests against the fake core or the
+#   real daemon, CLI and Rust tests, the release workflow's install smoke). They run in CI on every push.
+# person: what only a person at the real app can judge. An item with no `person` is fully automated: the runner
+#   shows it as such, and the pass on a release candidate may skip it.
+#
+# Written Dec 20, 2026 from app/ui/tests/README.md, the ledger and the test plan; keep it with the plan.
+
+[items]
+"1.1" = { tests = ["release.yml (SHA256SUMS over every file)"], person = "the download on this machine checks" }
+"1.2" = { tests = ["release.yml smoke (the .dmg installed and opened; Gatekeeper's verdict reported)"], person = "the first open of an unsigned app through Privacy & Security" }
+"1.3" = { tests = ["release.yml smoke (the NSIS setup installed and run)"], person = "SmartScreen's warning and the Start menu" }
+"1.4" = { tests = ["release.yml smoke (the portable zip run where unpacked)"], person = "it starts on this machine" }
+"1.5" = { tests = ["release.yml smoke (the .deb installed and run)"], person = "the applications menu entry" }
+"1.6" = { tests = ["release.yml smoke (the AppImage extracted and run)"], person = "it mounts and starts on this machine" }
+"1.7" = { tests = ["t_start", "release.yml smoke (the manual PDF installed)"], person = "the OS opens the PDF and the browser" }
+"1.8" = { tests = ["t_menubar"], person = "the About window" }
+"1.9" = { tests = ["tlmbench-app install tests (D-ui-71)"], person = "a new terminal finds tlmbench" }
+"1.10" = { tests = ["release.yml smoke (the installer's folder on PATH)"], person = "a new PowerShell finds tlmbench" }
+"2.1" = { tests = ["t_explorer", "t_layouts", "t_widgetshared"] }
+"2.2" = { tests = ["t_import", "t_checks", "t_events", "t_sharero", "ci/ro_check.py"], person = "nothing new in the folder, looked at in Finder" }
+"2.3" = { tests = ["t_import"] }
+"2.4" = { tests = ["t_descriptor", "t_packets"] }
+"2.5" = { tests = ["t_textlabels", "t_labels"] }
+"2.6" = { tests = ["t_open", "t_browseronly", "cli/tests/convert.rs"] }
+"2.7" = { tests = ["t_osopen"], person = "a double-click in Finder opens the installed app, in front" }
+"2.8" = { person = "Open With in Finder lists the app" }
+"2.9" = { tests = ["t_open"], person = "a real drop from Finder" }
+"2.10" = { tests = ["t_watch", "t_watchreal"] }
+"2.11" = { tests = ["t_descriptor"] }
+"3.1" = { tests = ["t_view", "t_axes", "t_dblfit"], person = "how the zoom and pan feel" }
+"3.2" = { tests = ["t_view", "t_measuredec"] }
+"3.3" = { tests = ["t_gaps"] }
+"3.4" = { tests = ["t_playback", "t_transport"] }
+"3.5" = { tests = ["t_tablequery", "t_tablefilter", "t_tabletime"] }
+"3.6" = { tests = ["t_xy"] }
+"3.7" = { tests = ["t_tokens"], person = "light and dark read well in the real webview" }
+"3.8" = { tests = ["t_exselbar", "t_channels"] }
+"3.9" = { tests = ["t_tabmasks"] }
+"3.10" = { tests = ["t_measuredec"] }
+"4.1" = { tests = ["t_dnd", "t_edgedrop", "t_dropoutline", "t_zones"], person = "drags with a real mouse in the window" }
+"4.2" = { tests = ["t_rowkeep", "t_chips"], person = "drags with a real mouse in the window" }
+"4.3" = { tests = ["t_panes", "t_undo", "t_rowkeep"] }
+"4.4" = { tests = ["t_catdrop", "t_undo"] }
+"4.5" = { tests = ["t_layouts", "t_workspaces"] }
+"4.6" = { tests = ["t_pins", "t_layouttab"] }
+"4.7" = { tests = ["t_quiet"], person = "the owner's call: on by default or not" }
+"4.8" = { tests = ["t_sessions", "t_winrestore"], person = "a real quit and relaunch" }
+"4.9" = { tests = ["t_stack"], person = "macOS draws the scroll bar without scrolling first" }
+"4.10" = { tests = ["t_chips", "t_chipremove"] }
+"4.11" = { tests = ["t_contextmenus"] }
+"4.12" = { tests = ["t_panegrip", "t_pins", "t_axisunits"] }
+"4.13" = { tests = ["t_cachelimits"] }
+"5.1" = { tests = ["t_display", "t_lines", "t_linedefault"], person = "line width, dashes and steps as drawn (X-win-05)" }
+"5.2" = { tests = ["t_limits"], person = "the dashed lines and shading as drawn (S5.2-08)" }
+"5.3" = { tests = ["t_derived", "t_recipes"] }
+"5.4" = { tests = ["t_events", "t_fileevents"] }
+"5.5" = { tests = ["t_checks", "cli/tests/check.rs"] }
+"5.6" = { tests = ["t_checkfolder"] }
+"5.7" = { tests = ["t_checks", "t_checknew"] }
+"5.8" = { tests = ["t_checks", "t_limits"] }
+"5.9" = { tests = ["t_checkfolder"] }
+"5.10" = { tests = ["t_checks"] }
+"5.11" = { tests = ["t_checks"] }
+"5.12" = { tests = ["t_catdrop", "t_undo"] }
+"6.1" = { tests = ["t_slots", "t_alignmethods"] }
+"6.2" = { tests = ["t_slots", "t_tablequery"] }
+"6.3" = { tests = ["t_xy", "t_slots"] }
+"7.1" = { tests = ["t_gauges"] }
+"7.2" = { tests = ["t_widgetshared"], person = "the code widget runs in the real webview (X-win-07)" }
+"7.3" = { tests = ["t_widgets", "t_widgetinputs"] }
+"7.4" = { tests = ["t_pins"] }
+"7.5" = { tests = ["t_gaugeturns", "t_perf_gauges"], person = "every widget keeps moving on this machine" }
+"8.1" = { tests = ["t_live", "crates/live tests", "just gate3"], person = "a real sender over TCP" }
+"8.2" = { tests = ["t_live"] }
+"8.3" = { tests = ["t_reconnect", "t_liveclock"], person = "a real sender stopped and started" }
+"8.4" = { tests = ["t_livecsv"] }
+"8.5" = { tests = ["t_trigger"] }
+"8.6" = { tests = ["t_livetail"], person = "a minute of watching the line for breaks (X-win-08)" }
+"8.7" = { tests = ["t_live", "t_livepackets", "t_liverecs"] }
+"9.1" = { tests = ["t_buildprogress", "t_envelope", "just gate"], person = "hatching while it builds, smooth zoom (X-win-06)" }
+"9.2" = { tests = ["t_envelope", "t_golden"], person = "the spikes in the real webview" }
+"9.3" = { tests = ["t_widestarter", "t_wide"], person = "under about a second on this machine" }
+"9.4" = { tests = ["t_tablescroll", "t_tablewide"], person = "how the scroll feels" }
+"9.5" = { tests = ["t_wide", "t_farpanes"] }
+"9.6" = { tests = ["just gate2"], person = "optional: the 10 GB file on this machine" }
+"9.7" = { person = "the build to watch (X-win-11)" }
+"10.1" = { tests = ["t_share"] }
+"10.2" = { tests = ["t_export", "t_exportreal", "crates/export tests"], person = "the files open in another tool" }
+"10.3" = { tests = ["t_exporthtml", "t_viewerctl", "t_viewer"], person = "a double-click opens it from disk" }
+"10.4" = { tests = ["t_image"], person = "the PNG beside the window (D-ui-75)" }
+"10.5" = { tests = ["t_viewer"], person = "the viewer's band beside the app's (D-ui-30)" }
+"10.6" = { tests = ["t_sharero", "just ro-test", "just ro-test-mac"], person = "the app on a read-only volume (X-win-09)" }
+"11.1" = { tests = ["t_tabdrag"], person = "a tab dragged between real windows (X-win-04)" }
+"11.2" = { tests = ["t_winrestore"], person = "a real quit with two windows (D-arch-04)" }
+"11.3" = { tests = ["t_browseronly", "t_browserfolder"] }
+"11.4" = { tests = ["t_canvas2d"] }
+"11.5" = { tests = ["t_winclose", "t_winrestore"], person = "the last window's close button quits the app" }
+"12.1" = { tests = ["cli/tests/info.rs"] }
+"12.2" = { tests = ["cli/tests/check.rs"] }
+"12.3" = { tests = ["cli/tests/convert.rs", "cli/tests/golden.rs"] }
+"12.4" = { tests = ["cli/tests/import.rs", "cli/tests/info.rs", "cli/tests/convert.rs"] }
+"13.1" = { person = "the whole app in light and dark, for anything clipped, blurry or misaligned" }
+"13.2" = { tests = ["t_narrow"], person = "the system's Reduce motion (D-ui-04)" }
+"13.3" = { person = "two screenshots for the manual: the native menu bar, two real windows" }
+"13.4" = { tests = ["t_menus"], person = "the highlight as drawn (A-02)" }
+"14.1" = { tests = ["t_together", "t_slotderive", "t_recipes"] }
+"14.2" = { tests = ["t_recipes", "t_groupreopen"] }
+"14.3" = { tests = ["t_groupreopen", "t_share"] }
+"14.4" = { tests = ["t_import"] }
+"14.5" = { tests = ["t_descriptor"] }
+"14.6" = { tests = ["t_togetherimport"] }
+"14.7" = { tests = ["t_slotcats"] }
+"14.8" = { tests = ["t_exeach"] }
+"14.9" = { tests = ["t_widths"] }
+"14.10" = { tests = ["t_wide", "t_exeach"], person = "a few seconds at most on this machine" }
+"14.11" = { tests = ["t_height", "t_panegrips"] }
+"14.12" = { tests = ["t_dropoutline", "t_edgedrop"], person = "the outline with a real drag" }
+"14.13" = { tests = ["t_tableband"] }
+"14.14" = { tests = ["t_alignrule", "t_share"] }
+"14.15" = { tests = ["t_chshare", "t_share"] }
+"14.16" = { tests = ["t_descriptor", "t_share"] }
+"14.17" = { tests = ["t_import", "cli/tests/import.rs"] }
+"14.18" = { tests = ["t_export", "crates/export tests"] }
+"14.19" = { tests = ["release.yml (THIRD_PARTY_LICENSES.md in the bundle)"], person = "Help opens it on this machine" }
+"14.20" = { person = "File › Exit keeps every window (D-ui-81)" }
+"14.21" = { tests = ["t_nolisten"], person = "a real sender started late" }
+"14.22" = { person = "the Windows retest of rc.5's items" }
+"15.1" = { tests = ["t_chshare"] }
+"15.2" = { tests = ["t_widths"] }
+"15.3" = { tests = ["t_dialogs"] }
+"15.4" = { tests = ["t_chshare"] }
+"15.5" = { tests = ["t_image"] }
+"15.6" = { tests = ["t_slots"] }
+"15.7" = { tests = ["t_statspane"] }
+"15.8" = { tests = ["t_statspane"] }
+"15.9" = { tests = ["t_statspane", "t_viewer"] }
+"15.10" = { tests = ["t_stattiles"] }
+"15.11" = { tests = ["t_stattiles", "t_layouts"] }
+"15.12" = { tests = ["t_checktile"] }
+"15.13" = { tests = ["t_checktile"] }
+"15.14" = { tests = ["t_checktile"] }
+"15.15" = { tests = ["t_openwith", "t_togetherlayout"] }
+"15.16" = { tests = ["t_openeach"] }
+"15.17" = { tests = ["t_widestarter", "t_fileopen"] }
+"15.18" = { tests = ["t_axes"] }
+"15.19" = { tests = ["cli/tests/import.rs"], person = "a v7.3 file saved by MATLAB itself" }
+"15.20" = { tests = ["t_chshare"] }
+"15.21" = { tests = ["t_dialogs"] }
+"15.22" = { tests = ["t_alignrule", "t_slots"] }
+"15.23" = { tests = ["t_import"] }
+"15.24" = { tests = ["t_export"] }
+"15.25" = { tests = ["t_share", "t_descriptor"] }
+"15.26" = { tests = ["t_tablerows", "t_exeach", "t_import"] }

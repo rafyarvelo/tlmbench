@@ -7,6 +7,11 @@ This is the Windows copy of `test-plan.md` (written by `tools/testplan.py`, whic
 in and hand it back.
 The agent fixes every F, ranked, and the next release candidate follows.
 
+To go through it one item at a time: `just testplan-runner mac` (or `win`, `linux`) writes a page to open in a
+browser. It shows each item with the automated tests that already cover it and what only you can judge
+(`test-plan-auto.toml`), and can show just the items that need you. Save results file, then `just testplan-apply mac
+FILE` writes them into your copy.
+
 **OS:** ______ **Version:** ______ **Date:** ______ **Screen:** (HiDPI / normal / both)
 
 ## 0. Before you start

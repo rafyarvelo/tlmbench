@@ -104,9 +104,11 @@ file in the folder, and a short UDP `record`. A new command that reads recording
 
 - **CI image**: builds `ci/Dockerfile` for amd64 and arm64 and pushes it to GHCR, tagged by a hash of its inputs, so
   it rebuilds only when a pinned version or the Dockerfile changes.
-- **linux**: `just ci-linux` inside that image: lint, the manual (its links and images checked), the viewer, tests, benchmarks run once,
+- **linux**: `just ci-linux` inside that image: lint, the release's records (`release-docs`: the ledger, the test plan's
+  copies, one version everywhere), the manual (its links and images checked), the viewer, tests, benchmarks run once,
   the prototype suite, the app built against WebKitGTK, the app's UI tests (with `STRICT_SKIP`, so none passes by skipping),
-  `ro-test` on a read-only mount, fuzz smoke (one build job, no sanitizer), and the app's self-test.
+  `ro-test` on a read-only mount, fuzz smoke (one build job, no sanitizer), the app's self-test, and the decoder
+  guide's examples (`decoder-examples`).
 - **native** (macOS, Windows): `just ci-native`: lint, tests, and the app built against WKWebView and WebView2 and its self-test.
 
 `.github/workflows/advisories.yml` checks what ships against the RustSec and npm advisory databases on every push,

@@ -38,7 +38,8 @@ pub(crate) use crate::packets_core::{
     frame, frame_packet, head_packets, packet_records, packets_of, read_bits, read_time_ns,
 };
 
-const INDEX_VERSION: u32 = 2;
+/// 3: time that goes backwards is shifted to follow, not held (`shifts`, Dec 20).
+const INDEX_VERSION: u32 = 3;
 /// Decoded packets kept for reads outside decoded chunks.
 const KEEP_DECODED: usize = 32;
 /// Packets decompressed at once while the index is built.
@@ -71,15 +72,18 @@ struct IndexManifest {
     bad_packets: usize,
     /// Bytes outside good packets.
     skipped_bytes: u64,
+    /// Of `bad_packets`, the ones whose id no type claims.
+    #[serde(default)]
+    unclaimed: usize,
     t_first: Option<i64>,
     t_last: Option<i64>,
     /// The records where a counter time base wrapped.
     #[serde(default)]
     wraps: Vec<usize>,
-    /// Where time went backwards (`strided::Ordering`): the records stay in file order, each place holding at the latest
-    /// time before it.
+    /// Where time went backwards (`strided::Ordering`): the records stay in file order, and from each such place on the
+    /// times are shifted to follow the ones before.
     #[serde(default)]
-    plateaus: Vec<(usize, i64)>,
+    shifts: Vec<(usize, i64)>,
     #[serde(default)]
     backwards: Backwards,
 }
@@ -104,7 +108,7 @@ pub struct PacketFile {
     /// The records where a counter time base wrapped.
     wraps: Vec<usize>,
     /// Where time went backwards, from the index (see `IndexManifest`).
-    plateaus: Vec<(usize, i64)>,
+    shifts: Vec<(usize, i64)>,
     /// The packet type this recording holds, in a file with several.
     part: Option<Part>,
 }
@@ -173,7 +177,7 @@ impl PacketFile {
             decoded: Mutex::default(),
             time_index: OnceLock::new(),
             wraps: Vec::new(),
-            plateaus: Vec::new(),
+            shifts: Vec::new(),
             desc,
             part,
         };
@@ -209,8 +213,13 @@ impl PacketFile {
             TimeSpec::Index => TimeSource::Index,
         };
         me.wraps = manifest.wraps;
-        me.plateaus = manifest.plateaus;
+        me.shifts = manifest.shifts;
         me.info.notes.extend(manifest.backwards.note_of("record", "record"));
+        me.info.notes.extend(damage_note(
+            manifest.bad_packets.saturating_sub(manifest.unclaimed),
+            manifest.unclaimed,
+            manifest.skipped_bytes.saturating_sub(me.desc.header_size),
+        ));
         let n = me.info.samples;
         (me.info.t_first, me.info.t_last) = match &me.desc.time {
             TimeSpec::Field { .. } | TimeSpec::Counter { .. } => (manifest.t_first, manifest.t_last),
@@ -269,7 +278,7 @@ impl PacketFile {
                 .enumerate()
                 .map(|(j, r)| {
                     clamp(
-                        &self.plateaus,
+                        &self.shifts,
                         first + j,
                         t0_ns.saturating_add(read_time_ns(&r[off..], f.dtype, f.bits, big, scale)),
                     )
@@ -286,7 +295,7 @@ impl PacketFile {
                     Box::new(move |raw, i| {
                         let wraps = self.wraps.partition_point(|&p| p <= i) as i64;
                         let ticks = raw.saturating_add(wraps.saturating_mul(range));
-                        clamp(&self.plateaus, i, t0.saturating_add((ticks as f64 * 1e9 / hz).round() as i64))
+                        clamp(&self.shifts, i, t0.saturating_add((ticks as f64 * 1e9 / hz).round() as i64))
                     }),
                 )
             }
@@ -378,7 +387,7 @@ impl PacketFile {
             }
         }
         (t_first, t_last) = (order.first(), order.last());
-        self.plateaus = order.plateaus.clone();
+        self.shifts = order.shifts.clone();
         let other_bytes = framing.other_bytes;
         let used: u64 = index.iter().map(|e| p.header_size + p.checksum.size() + u64::from(e.stored)).sum::<u64>();
         let records: usize = index.iter().map(|e| e.records as usize).sum();
@@ -388,11 +397,12 @@ impl PacketFile {
             packets: index.len(),
             records,
             bad_packets: bad,
+            unclaimed: framing.unclaimed,
             skipped_bytes: source_size.saturating_sub(used + other_bytes),
             t_first,
             t_last,
             wraps: wraps.clone(),
-            plateaus: order.plateaus,
+            shifts: order.shifts,
             backwards: order.found,
         };
         write_index(dir, &manifest, &index)?;
@@ -506,6 +516,11 @@ impl Times for PacketTimes<'_> {
     fn at(&self, i: usize) -> Timestamp {
         let (p, at) = self.file.record(i);
         self.file.times_of(&p[at..at + self.file.stride()], i)[0]
+    }
+
+    fn fill(&self, start: usize, end: usize, out: &mut Vec<Timestamp>) {
+        // each packet decoded once for the range, not once a record through the shared cache
+        out.extend(self.file.times_of(&self.file.read_records(start, end), start));
     }
 
     fn lower_bound(&self, t: Timestamp) -> usize {
@@ -697,12 +712,40 @@ impl Channels for PacketFile {
 
     fn layout_id(&self) -> Vec<u8> {
         let mut id = format!("packets\n{}\n", self.info.format).into_bytes();
+        if !self.shifts.is_empty() {
+            // times placed after a restart (Dec 20): a pyramid built when they were held is another layout
+            id.extend(b"restarts\n");
+        }
         if let Some(q) = &self.part {
             id.extend(format!("part {}\n", q.id).into_bytes());
         }
         id.extend(self.desc.to_toml().into_bytes());
         id
     }
+}
+
+/// What a person should know about the packets left out: damaged ones (a bad checksum, an impossible length, a payload
+/// that didn't decompress to whole records), ones of a type the descriptor doesn't name, and bytes in no good packet, the
+/// file's header aside (stress `damaged`, Dec 20: they were counted but never shown).
+fn damage_note(damaged: usize, unclaimed: usize, stray: u64) -> Option<String> {
+    let n = |k: u64, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
+    let mut parts = Vec::new();
+    if damaged > 0 {
+        parts.push(format!(
+            "{} damaged (a bad checksum, an impossible length, or a payload that didn't decompress to whole records) and left out, with their records.",
+            n(damaged as u64, "packet was", "packets were")
+        ));
+    }
+    if unclaimed > 0 {
+        parts.push(format!(
+            "{} of a type the descriptor doesn't name, and left out.",
+            n(unclaimed as u64, "packet is", "packets are")
+        ));
+    }
+    if stray > 0 {
+        parts.push(format!("{} of the file are in no good packet.", n(stray, "byte", "bytes")));
+    }
+    (!parts.is_empty()).then(|| parts.join(" "))
 }
 
 /// Times `offset..offset + data.len()` of a recording of `len` samples; only those may be asked for.

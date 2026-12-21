@@ -11,7 +11,17 @@ https://github.com/rafyarvelo/tlmbench/releases/tag/v1.0.0-rc.10). **The goal no
 rc.10. Bigger ideas still go to `docs/post-v1.md`. **Recommended model: Opus** (release work and gates); Sonnet
 subagents for small UI items, one at a time.
 
-## Where things stand (Dec 17)
+## Dec 20: rc.11 prepared on PR #1, not tagged
+
+The owner's asks of Dec 20 went into one PR (#1, branch `claude/release-checklist-v1-rvnadm`): the v1.0.0 sign-off list
+(`docs/release/v1-signoff.md`, start there), wasmtime 50.0.5 for three advisories in rc.10's 50.0.4, the decoder plugin
+guide, the stress generator and its six fixes, two CI recipes (`release-docs`, `decoder-examples`), and the test plan's
+runner (`just testplan-runner mac`, `test-plan-auto.toml`, `mac-at-the-machine.md`). The version is `1.0.0-rc.11`.
+**Don't tag rc.11 until the owner says so** (owner: "don't tag until after we setup automated testing"). Left before
+the tag: CI green on the PR with no rerun, the PR merged, every gate on the Mac's release build, and the macOS pass of
+`mac-at-the-machine.md` (by the owner, or by computer use with them).
+
+## Where things stood (Dec 17)
 
 - **`v1.0.0-rc.10` is `f8be266`** (CI green on all three OSes and the wheels with no rerun; release run 49991342061
   green first time; every gate passed once, none repeated: `docs/developers/gates.md`, "1.0.0-rc.10"). `main` has

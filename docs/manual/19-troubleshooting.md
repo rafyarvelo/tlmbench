@@ -14,7 +14,9 @@ The first time a file opens, the app draws from the whole summaries alone, so yo
 
 ## Time goes backwards in my file
 
-Some files have a time column that steps back: a restarted logger, or a counter that wrapped. The app doesn't reorder the file and doesn't stop. It flags it: the file's note reads *Time goes backwards in N rows (first at row …)*, and the rows after the step stay in file order, each taking the latest time before it, so they stack at one instant. If that isn't what you want, fix the source, or, for a binary file, use a descriptor whose time field is a counter with wraps.
+Some files have a time column that steps back: a logger that restarted (its uptime starts again at 0, or its clock reads 2000-01-01 until GPS sets it), or a counter that wrapped. The app doesn't reorder the file and doesn't stop. It flags it: the file's note reads *Time goes backwards in N rows (first at row …)*, one for each place the time starts again. From each such row on, the rows follow the ones before, one usual interval later, keeping their own spacing, so each boot of a logger comes after the one before instead of piling up at one instant. Once the file's own time passes them again (a clock that was set), the rows take the file's times as they are. The time column itself still holds the numbers as written. If the file's clock should be read another way, fix the source, or, for a binary file, use a descriptor whose time field is a counter with wraps.
+
+A note also says when rows were left out because their time is missing or doesn't parse, when a binary file has damaged packets (a bad checksum, an impossible length, a payload that doesn't decompress) or bytes in no packet, and when a column of numbers has a few cells that aren't numbers (such as `#VALUE!`): those cells read as missing, and the note names the first.
 
 ## The core can't read my file
 

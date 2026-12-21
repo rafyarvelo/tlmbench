@@ -2,7 +2,7 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0-rc.11
 
 **New**
 
@@ -20,6 +20,32 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   rules), and the row added there was a check.
 - A folder run (and `tlmbench check`) no longer opens files none of its sets is for: they are listed as not for this
   file without being read.
+- A recording over about 4 KB a row (2,000 channels, or a CSV of 600 columns) with more than one build block failed to
+  build its summaries, as "the cache entry is damaged", every time, so its charts never drew. The release test's
+  `wide-10G.bin` has that shape.
+- A logger that restarts no longer piles every boot after the first up at one instant. Where the time goes back (an
+  uptime back at 0, a clock at 2000 until GPS sets it), the rows from there follow the ones before, one usual interval
+  later, keeping their spacing, until the file's own time passes them again. Still flagged, never reordered. CSV,
+  Parquet, HDF5 and MAT caches and packet indexes are built again once.
+- Rows left out for a time that is missing or doesn't parse, damaged packets and packets of a type the descriptor
+  doesn't name now say so in the file's notes; they were counted but never shown.
+- One cell that isn't a number (such as `#VALUE!`) in a CSV's first 10,000 rows no longer turns a column of numbers into
+  text (and, with many different values, leaves it out): 99% must parse, the rest read as missing, and a note names the
+  first.
+- `tlmbench cache build` builds every packet type of a file, or the one `--type` names; it refused the file.
+- Packet files build their summaries 13 to 32 times faster (50M zstd records: 49 s to 3 s): the gap scan decoded a packet for each record's time, and
+  each packet made a new Zstandard context.
+
+**For developers**
+
+- A guide to writing decoders, one worked example per tier (`docs/developers/decoder-plugins.md`, `examples/decoders/`), checked in CI.
+- `tlmbench-gen --stress` writes files that push the readers (many rows, 2,000 channels, no time, restarts, mixed and damaged packets): `just gen-stress`, then `just stress-read` times the CLI over them.
+- The release test plan has a guided runner (`just testplan-runner mac`) and a list of which items automated tests already cover (`docs/release/test-plan-auto.toml`).
+
+**Under the hood**
+
+- The WebAssembly runtime for plugins is wasmtime 50.0.5, for three security advisories published Dec 17
+  (RUSTSEC-2026-0691, -0692 and -0693 in 50.0.4).
 
 ## 1.0.0-rc.10
 

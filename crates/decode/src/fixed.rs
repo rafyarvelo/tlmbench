@@ -42,7 +42,7 @@ pub struct FixedWidth {
     counter_wraps: Vec<usize>,
     /// Where time went backwards, found once when the file opens: the records stay in file order and each place holds
     /// at the latest time before it (`strided::Ordering`).
-    plateaus: Vec<(usize, i64)>,
+    shifts: Vec<(usize, i64)>,
 }
 
 /// Records `start..` read on another thread.
@@ -102,7 +102,7 @@ impl FixedWidth {
             bytes_read: Default::default(),
             time_index: OnceLock::new(),
             counter_wraps: Vec::new(),
-            plateaus: Vec::new(),
+            shifts: Vec::new(),
             info: RecordingInfo {
                 path: path.to_owned(),
                 format: format.to_owned(),
@@ -155,7 +155,7 @@ impl FixedWidth {
                 o
             });
             me.info.notes.extend(order.note());
-            me.plateaus = order.plateaus;
+            me.shifts = order.shifts;
         }
         let (first, last) = me.with_times(|t| (t.len() > 0).then(|| (t.at(0), t.at(t.len() - 1)))).unzip();
         (me.info.t_first, me.info.t_last) = (first, last);
@@ -203,7 +203,7 @@ impl FixedWidth {
             bits: tf.bits,
             scale_ns,
             t0_ns,
-            plateaus: &self.plateaus,
+            shifts: &self.shifts,
         }
     }
 
@@ -216,7 +216,7 @@ impl FixedWidth {
             range,
             clock_hz,
             t0_ns,
-            plateaus: &self.plateaus,
+            shifts: &self.shifts,
         }
     }
 
@@ -509,6 +509,10 @@ impl Channels for FixedWidth {
 
     fn layout_id(&self) -> Vec<u8> {
         let mut id = format!("fixed\n{}\n{}\n", self.info.format, self.header_len).into_bytes();
+        if !self.shifts.is_empty() {
+            // times placed after a restart (Dec 20): a pyramid built when they were held is another layout
+            id.extend(b"restarts\n");
+        }
         id.extend(toml::to_string(&self.desc).unwrap_or_default().into_bytes());
         id
     }
@@ -680,7 +684,7 @@ mod tests {
     }
 
     /// A common layout: time as f64 seconds (and f32 in ms), rounded to the nanosecond; a fraction finer than the
-    /// unit keeps it, and time going backwards holds as for an integer field (owner, Dec 3).
+    /// unit keeps it, and time going backwards is placed after as for an integer field (owner, Dec 3).
     #[test]
     fn a_float_time_field_reads_to_the_nanosecond() {
         let desc = Descriptor::parse(
@@ -692,8 +696,8 @@ mod tests {
         let f = file(&desc, ts.iter().enumerate().map(|(i, t)| [t.to_le_bytes(), (i as f64).to_le_bytes()].concat()));
         assert_eq!(f.info().time, TimeSource::Column { name: "t".into() });
         let times = f.with_times(|t| (0..t.len()).map(|i| t.at(i)).collect::<Vec<_>>());
-        // 2.5e-9 s went back after 1.5 ms: held there; 1.000000001 s after 1.25 s too
-        assert_eq!(times, [0, 1_000_000, 1_500_000, 1_500_000, 1_250_000_000, 1_250_000_000]);
+        // 2.5e-9 s went back after 1.5 ms: placed one interval (0.5 ms) on; 1.000000001 s after 1.25 s too
+        assert_eq!(times, [0, 1_000_000, 1_500_000, 2_000_000, 1_250_000_000, 1_250_500_000]);
         assert!(f.info().notes.iter().any(|n| n.contains("back")), "{:?}", f.info().notes);
 
         let ms = Descriptor::parse(
@@ -1016,7 +1020,7 @@ mod tests {
     }
 
     #[test]
-    fn backwards_time_is_flagged_and_held_not_reordered() {
+    fn backwards_time_is_flagged_and_placed_after_not_reordered() {
         let desc = Descriptor {
             sequence: None,
             files: Vec::new(),
@@ -1038,13 +1042,14 @@ mod tests {
             data.extend(1.0f64.to_le_bytes());
         }
         let f = FixedWidth::from_reference_bytes(data).unwrap();
-        // the records stay in file order; one that reads earlier takes the latest time before it
+        // the records stay in file order; one that reads earlier follows the latest time, one usual interval on, and
+        // the next that reads on from there is back on the file's own times
         let times = f.with_times(|t| (0..t.len()).map(|i| t.at(i)).collect::<Vec<_>>());
-        assert_eq!(times, [0, 10, 10, 20, 20, 30]);
+        assert_eq!(times, [0, 10, 20, 20, 30, 30]);
         assert_eq!(f.info().t_last, Some(30));
         let note = f.info().notes.join(" ");
         assert!(note.contains("Time goes backwards in 2 records (first at record 3"), "{note}");
-        // a search by time still works on the held times
+        // a search by time still works on the placed times
         f.with_times(|t| assert_eq!(t.len(), 6));
         // a file that never goes backwards has no note
         let mut ok = Vec::new();
@@ -1165,9 +1170,9 @@ mod tests {
         reference::write_header(&mut data, &desc).unwrap();
         data.extend(bad.concat());
         let f = FixedWidth::from_reference_bytes(data).unwrap();
-        // a step back of less than half the range is time going backwards, not a wrap: the time holds, and says so
+        // a step back of less than half the range is time going backwards, not a wrap: it follows on, and says so
         let times = f.with_times(|t| (0..t.len()).map(|i| t.at(i)).collect::<Vec<_>>());
-        assert_eq!(times, [1_000_011, 9_000_011, 9_000_011]);
+        assert_eq!(times, [1_000_011, 9_000_011, 17_000_011]);
         assert!(
             f.info().notes.join(" ").contains("Time goes backwards in 1 record (first at record 3"),
             "{:?}",

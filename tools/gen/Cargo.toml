@@ -13,6 +13,9 @@ tlmbench-decode.workspace = true
 tlmbench-live.workspace = true
 serde_json.workspace = true
 clap.workspace = true
+parquet.workspace = true
+arrow-array.workspace = true
+arrow-schema.workspace = true
 
 [lints]
 workspace = true

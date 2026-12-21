@@ -563,7 +563,9 @@ pub(crate) fn build(op: &Opened, progress: &mut dyn FnMut(u64, u64)) -> Result<b
         }
         let (s, e) = (b * block, ((b + 1) * block).min(n));
         if column {
-            time_chunks.extend((s..e).step_by(CHUNK_SAMPLES).map(|i| rec.time_at(i)));
+            // the chunk starts inside this block: a block can be shorter than a chunk (a row over 4 KB makes it
+            // 16k samples), so stepping from its own start would add one a block (stress `wide`, Dec 20)
+            time_chunks.extend((s.next_multiple_of(CHUNK_SAMPLES)..e).step_by(CHUNK_SAMPLES).map(|i| rec.time_at(i)));
         }
         for (c, mut level) in rec.summarize_all(s, e).into_iter().enumerate() {
             for j in 0..per_block {

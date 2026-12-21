@@ -1007,11 +1007,22 @@ fn cache(action: CacheAction, common: &Common) -> Result<(), Fail> {
     let store = store(common);
     match action {
         CacheAction::Build { files, quiet } => {
-            for path in &files {
-                let o = store.open(path, common.descriptor.as_deref())?;
+            // a file with packet types builds each (or the one --type names), as `info` reads them (stress `mixed`,
+            // Dec 20: it was refused, --type or not)
+            for (path, o) in files
+                .iter()
+                .map(|p| open_parts(&store, p, common).map(|os| (p, os)))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_iter()
+                .flat_map(|(p, os)| os.into_iter().map(move |o| (p, o)))
+            {
                 let started = std::time::Instant::now();
                 let show = !quiet && std::io::stderr().is_terminal();
                 let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+                let name = match &o.recording().info().part {
+                    Some(part) => format!("{name} · {part}"),
+                    None => name,
+                };
                 o.build(&mut |done, total| {
                     if show {
                         eprint!("\r{name}: {:.0}%", 100.0 * done as f64 / total.max(1) as f64);
@@ -1022,9 +1033,12 @@ fn cache(action: CacheAction, common: &Common) -> Result<(), Fail> {
                     eprint!("\r");
                 }
                 let bytes = o.recording().info().samples as f64 * o.recording().info().channels.len() as f64;
+                let shown = match &o.recording().info().part {
+                    Some(part) => format!("{} · {part}", path.display()),
+                    None => path.display().to_string(),
+                };
                 println!(
-                    "{}: built in {:.2} s ({:.0}M samples/s), key {}",
-                    path.display(),
+                    "{shown}: built in {:.2} s ({:.0}M samples/s), key {}",
                     started.elapsed().as_secs_f64(),
                     bytes / started.elapsed().as_secs_f64().max(1e-9) / 1e6,
                     o.key()

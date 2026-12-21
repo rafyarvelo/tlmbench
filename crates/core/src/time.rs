@@ -18,6 +18,13 @@ pub trait Times: Sync {
 
     /// Index of the first sample with time `>= t` (`len()` if none).
     fn lower_bound(&self, t: Timestamp) -> usize;
+
+    /// Appends the times of samples `start..end` to `out`. A decoder whose `at` is costly for one sample (a packet
+    /// file decompresses a packet) reads the range at once instead (stress `long`, Dec 20: the gap scan of 50M
+    /// packet records took 48 s one `at` at a time).
+    fn fill(&self, start: usize, end: usize, out: &mut Vec<Timestamp>) {
+        out.extend((start..end).map(|i| self.at(i)));
+    }
 }
 
 impl Times for [Timestamp] {
@@ -123,6 +130,10 @@ impl<T: Times + ?Sized> Times for Indexed<'_, T> {
     #[inline]
     fn at(&self, i: usize) -> Timestamp {
         self.times.at(i)
+    }
+
+    fn fill(&self, start: usize, end: usize, out: &mut Vec<Timestamp>) {
+        self.times.fill(start, end, out);
     }
 
     fn lower_bound(&self, t: Timestamp) -> usize {

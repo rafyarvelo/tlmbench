@@ -265,6 +265,12 @@ fn damaged_packets_are_skipped_and_counted() {
     let f = open(tmp.path(), "damaged.bin", &d, &data);
     assert_eq!((f.info().samples, f.bad_packets), (900, 1));
     assert!(f.skipped_bytes >= 19, "{}", f.skipped_bytes);
+    // and says so when it opens (stress `damaged`, Dec 20: counted but never shown)
+    let notes = f.info().notes.join(" ");
+    assert!(
+        notes.contains("1 packet was damaged (a bad checksum") && notes.contains("of the file are in no good packet"),
+        "{notes}"
+    );
     // record 200 is now the fourth packet's first
     assert_eq!(f.time_at(200), 300 * 1_000_000);
 }
@@ -296,7 +302,7 @@ fn the_index_is_built_once() {
 }
 
 #[test]
-fn backwards_time_is_flagged_and_held_not_reordered() {
+fn backwards_time_is_flagged_and_placed_after_not_reordered() {
     let tmp = tempfile::tempdir().unwrap();
     let d = desc(Compression::None, Checksum::None);
     let mut data = bytes(&d, 2, 3);
@@ -305,13 +311,14 @@ fn backwards_time_is_flagged_and_held_not_reordered() {
     let path = tmp.path().join("back.bin");
     fs::write(&path, &data).unwrap();
     let f = PacketFile::open(&path, d.clone(), None, "bench", &tmp.path().join("cache")).unwrap();
-    // nine records in file order: the three that read earlier take the latest time before them
+    // nine records in file order: the packet that starts again follows the latest time, keeping its spacing
     assert_eq!(f.info().samples, 9);
     let notes = f.info().notes.join(" ");
-    assert!(notes.contains("Time goes backwards in 3 records (first at record 7"), "{notes}");
+    assert!(notes.contains("Time goes backwards in 1 record (first at record 7"), "{notes}");
     let times: Vec<i64> = (0..9).map(|i| Times::at(&PacketTimes { file: &f }, i)).collect();
-    assert!(times.windows(2).all(|w| w[0] <= w[1]), "{times:?}");
-    assert_eq!(times[6], times[5]);
+    assert!(times.windows(2).all(|w| w[0] < w[1]), "{times:?}");
+    assert_eq!(times[6] - times[5], times[5] - times[4]);
+    assert_eq!(times[8] - times[6], times[2] - times[0]);
     assert_eq!(f.info().t_last, Some(times[8]));
     // reopened from the index: the places and the note come back with it
     let again = PacketFile::open(&path, d, None, "bench", &tmp.path().join("cache")).unwrap();
@@ -485,6 +492,12 @@ fn packet_types_split_the_skipped_counts() {
     // the unknown-id packet is bad once (the first type counts it); other types' bytes are not skipped bytes
     assert_eq!((gps.bad_packets, imu.bad_packets), (1, 0));
     assert_eq!(gps.skipped_bytes, imu.skipped_bytes);
+    // and the note says it is of a type no one named, not damaged (Dec 20)
+    let notes = gps.info().notes.join(" ");
+    assert!(
+        notes.contains("1 packet is of a type the descriptor doesn't name") && !notes.contains("damaged"),
+        "{notes}"
+    );
     assert!(gps.skipped_bytes < 40, "{}", gps.skipped_bytes);
     // each type has its own index
     assert_eq!(fs::read_dir(tmp.path().join("cache/packets")).unwrap().count(), 2);
@@ -537,15 +550,15 @@ fn a_counter_time_base_is_unwrapped_across_and_inside_packets() {
     let again =
         PacketFile::open(&tmp.path().join("counter.bin"), d.clone(), None, "bench", &tmp.path().join("cache")).unwrap();
     assert_eq!(again.info().t_last, f.info().t_last);
-    // a counter that goes back by less than half its range is time going backwards: flagged and held
+    // a counter that goes back by less than half its range is time going backwards: flagged and placed after
     let bad = bytes_with(&d, 2, 3, |i| [10u64, 20, 5, 6, 7, 8][i as usize] * 1000);
     let path = tmp.path().join("bad.bin");
     fs::write(&path, &bad).unwrap();
     let f = PacketFile::open(&path, d, None, "bench", &tmp.path().join("cache")).unwrap();
-    // it holds at the latest time before it, and says so
-    assert_eq!(f.info().t_last, Some(20_000_000 + 7));
+    // it follows the latest time, one interval (10 ms) on, and the rest keep their spacing; it says so
+    assert_eq!(f.info().t_last, Some(33_000_000 + 7));
     let notes = f.info().notes.join(" ");
-    assert!(notes.contains("Time goes backwards in 4 records (first at record 3"), "{notes}");
+    assert!(notes.contains("Time goes backwards in 1 record (first at record 3"), "{notes}");
 }
 
 #[test]

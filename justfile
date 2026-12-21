@@ -313,11 +313,31 @@ derived-bench:
 linkcheck *args:
     python3 ci/linkcheck.py {{args}}
 
+# The release's own records agree with themselves: the ledger's rows and evidence (ci/ledger_check.py), the test plan's
+# per-OS copies against the plan (tools/testplan.py --check) and one version in every manifest (tools/check_versions.py)
+release-docs:
+    python3 ci/ledger_check.py
+    python3 tools/testplan.py --check
+    python3 tools/check_versions.py
+
+# The release test plan's guided runner for one system (mac, win or linux) in target/testplan/: open the page in a
+# browser; it keeps results there until Save results file. `just testplan-apply mac FILE` writes them into the copy
+testplan-runner os="mac":
+    mkdir -p target/testplan && python3 tools/testplan.py --runner {{os}} target/testplan/runner-{{os}}.html
+
+testplan-apply os file:
+    python3 tools/testplan.py --apply {{os}} {{file}}
+
+# The decoder plugin guide's examples build, pass their tests and decode their samples through the CLI
+decoder-examples:
+    cargo build -q --bin tlmbench
+    ci/decoder_examples.sh target/debug/tlmbench
+
 # Everything the Linux CI job runs (inside the CI image)
 # viewer before test: the CLI's tests of exports and check reports need the embedded viewer
 # app-build before app-test: the tests that run the real app (t_browser, t_watchreal, t_sharero…) need its binary, and
 # CI sets STRICT_SKIP so none of them passes by skipping (owner, Dec 7)
-ci-linux: lint linkcheck manual viewer test bench-smoke proto-test app-build app-test ro-test fuzz-smoke app-selftest
+ci-linux: lint release-docs linkcheck manual viewer test bench-smoke proto-test app-build app-test ro-test fuzz-smoke app-selftest decoder-examples
 
 # Everything the macOS and Windows CI jobs run
 ci-native: lint test app-build app-selftest
@@ -338,6 +358,15 @@ gen-gate:
 # The Gate 2 recording: a 10 GB .tlm of 20 channels × 125M f32 samples (delete it after the run; see `just gate2`)
 gen-gate2:
     cargo run -q --release -p tlmbench-gen -- --size 10G --channels 20 --format tlm --out "{{data}}/gate2" --name gate2-10G
+
+# Stress files (tools/gen/STRESS.md): just gen-stress [small|large|huge] [cases]; large is ~22 GB, huge ~10 times that
+gen-stress preset="small" cases="all":
+    cargo run -q --release -p tlmbench-gen -- --stress {{cases}} --preset {{preset}} --out "{{data}}/stress-{{preset}}"
+
+# Read every stress file with the CLI, timed (`just gen-stress` first)
+stress-read preset="small":
+    cargo build -q --release -p tlmbench
+    tools/gen/stress-read.sh "{{data}}/stress-{{preset}}"
 
 # Remove Rust build output (it grows to 10+ GB over time)
 clean:

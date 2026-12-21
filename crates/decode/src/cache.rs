@@ -32,7 +32,8 @@ use crate::error::{Result, format_err, io_err};
 use crate::profile::{ImportProfile, RateChoice};
 
 /// 2: CSV text columns open as labelled channels (D-ingest-12). 3: the time column is a channel too (owner, Dec 3).
-pub(crate) const MANIFEST_VERSION: u32 = 3;
+/// 4: time that goes backwards is shifted to follow, not held (Dec 20, `backwards.rs`).
+pub(crate) const MANIFEST_VERSION: u32 = 4;
 
 /// The cache root: `override`, else `$TLMBENCH_CACHE`, else the OS cache dir's `tlmbench` folder (the desktop app
 /// and the CLI share it).
@@ -223,6 +224,17 @@ pub fn open_csv_with(path: &Path, root: &Path, profile: Option<&ImportProfile>) 
         None => build_entry(&dir, |tmp| build(&source, tmp, profile))?,
     };
     load(path, &dir, manifest, "CSV")
+}
+
+/// Rows left out because their time is missing or doesn't parse (stress `damaged`, Dec 20: counted but never shown).
+fn skipped_note(rows: usize) -> Option<String> {
+    (rows > 0).then(|| {
+        format!(
+            "{rows} {} left out: {} time is missing or doesn't parse.",
+            if rows == 1 { "row was" } else { "rows were" },
+            if rows == 1 { "its" } else { "their" }
+        )
+    })
 }
 
 pub(crate) fn read_manifest(dir: &Path) -> Option<Manifest> {
@@ -463,7 +475,8 @@ fn write_columns(
     };
     // the channels in the file's column order: numbers, and the text columns with at most MAX_LABELS texts
     let labels = labels.into_inner().unwrap();
-    let (mut channels, mut skipped_columns, mut notes) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut channels, mut skipped_columns) = (Vec::new(), Vec::new());
+    let mut notes: Vec<String> = schema.not_numbers.iter().map(|n| n.note(&schema.columns[n.column].name)).collect();
     let (mut n, mut x) = (0, 0);
     for c in &schema.columns {
         match c.kind {
@@ -563,7 +576,7 @@ pub(crate) fn load(path: &Path, dir: &Path, m: Manifest, format: &str) -> Result
             })
             .collect(),
         skipped: m.skipped_columns,
-        notes: m.backwards.note().into_iter().chain(m.notes).collect(),
+        notes: m.backwards.note().into_iter().chain(skipped_note(m.skipped_rows)).chain(m.notes).collect(),
     };
     Ok(CachedRecording {
         info,
@@ -730,11 +743,11 @@ mod tests {
         let src = tmp.path().join("bad.csv");
         fs::write(&src, "t,v\n0,1\n2,2\n1,3\n4,4\n3,5\n").unwrap();
         let r = open_csv(&src, &tmp.path().join("cache")).unwrap();
-        // rows stay in file order; a row that reads earlier takes the latest time before it
+        // rows stay in file order; a row that reads earlier follows the latest time, one usual interval (2 s) on
         assert_eq!(r.info().samples, 5);
-        assert_eq!(r.read_times(0, 5), vec![0, 2_000_000_000, 2_000_000_000, 4_000_000_000, 4_000_000_000]);
+        assert_eq!(r.read_times(0, 5), vec![0, 2_000_000_000, 4_000_000_000, 4_000_000_000, 6_000_000_000]);
         assert_eq!(r.read(1, 0, 5).to_f64(1.0, 0.0), vec![1.0, 2.0, 3.0, 4.0, 5.0]);
-        // the time channel holds the numbers as written, not the clamped times
+        // the time channel holds the numbers as written, not the placed times
         assert_eq!(r.read(0, 0, 5).to_f64(1.0, 0.0), vec![0.0, 2.0, 1.0, 4.0, 3.0]);
         // the note names how many and the first
         let note = r.info().notes.first().expect("a note").clone();

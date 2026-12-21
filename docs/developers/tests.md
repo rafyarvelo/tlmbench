@@ -74,6 +74,11 @@ that its counts line is right. A row moves to Done with evidence in the same com
 
 ## Test data and screenshots
 
+`tlmbench-gen --stress` (`just gen-stress`) writes files shaped to push the readers: many rows, 2,000 channels, no
+time, power cycles, mixed packet types and damaged files, at three sizes, with `expected.json` saying what a reader
+should find; `just stress-read` times the CLI over them ([tools/gen/STRESS.md](../../tools/gen/STRESS.md)). Only the
+generator is in the repository, never the files.
+
 `tools/testdata/make.py` writes the data the owner's release test plan uses (flights as CSV, a small `.tlm`, Parquet, a
 binary file with its descriptor, text modes, a growing file and a sender for live), the same every time on every OS.
 `app/ui/tests/shots.js` takes screenshots from the built UI: with no flag, the README's (`docs/images`); with

@@ -13,3 +13,6 @@ prototype's own Share code, so they match what the app writes.
 | `widgets/level-bar/` | a code widget: `widget.toml` (manifest) and `widget.js` (build/update); runs only after the trust prompt |
 
 Recordings themselves are never committed here (see `.gitignore`); caches never go in `.tlmbench/`.
+
+[`decoders/`](decoders) holds the worked examples of the [decoder plugin guide](../docs/developers/decoder-plugins.md):
+a descriptor, a payload plugin, a decoder plugin and a native decoder, with a script that writes the files they read.

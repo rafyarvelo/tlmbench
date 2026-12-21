@@ -117,8 +117,8 @@ pub(crate) struct FieldTimes<'a> {
     pub bits: Option<Bits>,
     pub scale_ns: i64,
     pub t0_ns: i64,
-    /// Where time went backwards (see [`Ordering`]): from each record on, no time reads earlier than its plateau.
-    pub plateaus: &'a [(usize, i64)],
+    /// Where time went backwards (see [`Ordering`]): from each record on, its shift is added to the times.
+    pub shifts: &'a [(usize, i64)],
 }
 
 impl FieldTimes<'_> {
@@ -166,7 +166,7 @@ impl Times for FieldTimes<'_> {
             }
             _ => self.raw(i).saturating_mul(self.scale_ns),
         };
-        clamp(self.plateaus, i, self.t0_ns.saturating_add(ns))
+        clamp(self.shifts, i, self.t0_ns.saturating_add(ns))
     }
 
     fn lower_bound(&self, t: Timestamp) -> usize {
@@ -183,39 +183,38 @@ impl Times for FieldTimes<'_> {
     }
 }
 
-/// Time that goes backwards in a binary file, found once when it opens. The records stay in file order and a record that
-/// reads earlier than the ones before it takes their latest time, as in a CSV file (`backwards.rs`), but the times are
-/// read from the file's bytes as they are asked for, so only the places are kept: `plateaus` holds, for each record
-/// that read earlier, the latest time reached before it. A time is then the larger of what the record says and the
-/// plateau of the last such place at or before it (an exact running maximum, and it needs no more memory than the places).
+/// Time that goes backwards in a binary file, found once when it opens. The records stay in file order and where a record
+/// reads earlier than the latest time so far, the records from it on are shifted to follow the ones before, as in a CSV
+/// file (`backwards.rs`); but the times are read from the file's bytes as they are asked for, so only the places where
+/// the shift changes are kept: `shifts` holds, for each, the record and the shift added from there on. A time is then
+/// what the record says plus the shift of the last such place at or before it.
 #[derive(Debug, Default)]
 pub(crate) struct Ordering {
     first: Option<i64>,
-    prev: Option<i64>,
+    last: Option<i64>,
     pub found: Backwards,
-    pub plateaus: Vec<(usize, i64)>,
+    pub shifts: Vec<(usize, i64)>,
 }
 
 impl Ordering {
     /// Takes the time `t` of record `i` (counting from 0); `row` is the number the person is told.
     pub fn push(&mut self, i: usize, t: i64) {
         self.first.get_or_insert(t);
-        match self.prev {
-            Some(p) if t < p => {
-                self.found.record(i + 1, p, t);
-                self.plateaus.push((i, p));
-            }
-            _ => self.prev = Some(t),
+        let before = self.found.shift();
+        self.last = Some(self.found.place(i + 1, t, self.last));
+        let after = self.found.shift();
+        if after != before {
+            self.shifts.push((i, after));
         }
     }
 
-    /// The first time, and the latest (what the last record reads, held): none before the first push.
+    /// The first time, and the latest (as placed): none before the first push.
     pub fn first(&self) -> Option<i64> {
         self.first
     }
 
     pub fn last(&self) -> Option<i64> {
-        self.prev
+        self.last
     }
 
     /// The note for the person, if time went backwards anywhere.
@@ -224,15 +223,15 @@ impl Ordering {
     }
 }
 
-/// `t`, the time record `i` says, held at the plateau of the last place at or before `i` where time went backwards.
+/// `t`, the time record `i` says, plus the shift of the last place at or before `i` where it changed (see [`Ordering`]).
 #[inline]
-pub(crate) fn clamp(plateaus: &[(usize, i64)], i: usize, t: i64) -> i64 {
-    if plateaus.is_empty() {
+pub(crate) fn clamp(shifts: &[(usize, i64)], i: usize, t: i64) -> i64 {
+    if shifts.is_empty() {
         return t;
     }
-    match plateaus.partition_point(|&(r, _)| r <= i) {
+    match shifts.partition_point(|&(r, _)| r <= i) {
         0 => t,
-        k => t.max(plateaus[k - 1].1),
+        k => t.saturating_add(shifts[k - 1].1),
     }
 }
 
@@ -272,7 +271,7 @@ pub(crate) struct CounterTimes<'a> {
     pub range: i64,
     pub clock_hz: f64,
     pub t0_ns: i64,
-    pub plateaus: &'a [(usize, i64)],
+    pub shifts: &'a [(usize, i64)],
 }
 
 impl Times for CounterTimes<'_> {
@@ -284,7 +283,7 @@ impl Times for CounterTimes<'_> {
     fn at(&self, i: usize) -> Timestamp {
         let wraps = self.wraps.partition_point(|&p| p <= i) as i64;
         let ticks = self.raw.raw(i).saturating_add(wraps.saturating_mul(self.range));
-        clamp(self.plateaus, i, self.t0_ns.saturating_add((ticks as f64 * 1e9 / self.clock_hz).round() as i64))
+        clamp(self.shifts, i, self.t0_ns.saturating_add((ticks as f64 * 1e9 / self.clock_hz).round() as i64))
     }
 
     fn lower_bound(&self, t: Timestamp) -> usize {

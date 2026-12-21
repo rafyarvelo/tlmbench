@@ -325,10 +325,13 @@ fn each_alignment_method_finds_a_known_shift() {
     let dir = tempfile::tempdir().unwrap();
     let (pa, pb) = (dir.path().join("a.tlm"), dir.path().join("b.tlm"));
     write(&pa, 20_000, 1.0, 0.0);
-    write(&pb, 20_000, 1.0, 0.0);
+    // b's values differ from a's (none of these methods reads them): a file's identity is its contents, size and
+    // modification time, so two identical files written in the same clock tick share one, and their events with it
+    write(&pb, 20_000, 1.0, 0.5);
     let store = Store::new(Some(&dir.path().join("cache")));
     let a = store.open(&pa, None).unwrap();
     let b = store.open(&pb, None).unwrap();
+    assert_ne!(a.identity(), b.identity());
     let s = |x: f64| (x * 1e9).round() as i64;
     let rmap = TimeMap::offset(s(1.0));
     let run = |m: Method| estimate(dir.path(), &a, &rmap, &b, &m);
