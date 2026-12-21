@@ -2,7 +2,7 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.0.0-rc.11
 
 **New**
 
@@ -35,6 +35,12 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - `tlmbench cache build` builds every packet type of a file, or the one `--type` names; it refused the file.
 - Packet files build their summaries 13 to 32 times faster (50M zstd records: 49 s to 3 s): the gap scan decoded a packet for each record's time, and
   each packet made a new Zstandard context.
+
+**For developers**
+
+- A guide to writing decoders, one worked example per tier (`docs/developers/decoder-plugins.md`, `examples/decoders/`), checked in CI.
+- `tlmbench-gen --stress` writes files that push the readers (many rows, 2,000 channels, no time, restarts, mixed and damaged packets): `just gen-stress`, then `just stress-read` times the CLI over them.
+- The release test plan has a guided runner (`just testplan-runner mac`) and a list of which items automated tests already cover (`docs/release/test-plan-auto.toml`).
 
 **Under the hood**
 

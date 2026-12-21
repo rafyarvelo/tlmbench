@@ -17,6 +17,8 @@ plan copies, CI runs). Tick a box when that evidence exists for the commit being
 
 ## Where things stand (Dec 20)
 
+- **Dec 21: `1.0.0-rc.11` is prepared on PR #1 and not tagged** (owner: no tag until the automated testing is set up). It adds the wasmtime update, the six fixes the stress generator led to (wide files' builds, restarts, packet build speed, notes for what is left out, one bad cell, `cache build --type`), the decoder guide and the test plan runner. Its restart fix builds CSV, Parquet, HDF5 and MAT caches and packet indexes again once after the update.
+
 - `v1.0.0-rc.10` is published as a pre-release on `f8be266`. Every gate passed on its build; CI and the release run were
   green with no rerun.
 - `main` is five code commits past rc.10, all from the owner's Dec 17 notes: Explorer's Shift-click range (`3d0de44`),
