@@ -76,8 +76,18 @@ The first release: the whole design in [`docs/design.md`](docs/design.md). What 
 - No limits are guessed from a channel's name any more. The starting limits for common channels (battery and cell
   voltage, ESC temperature, current, rpm, GPS, roll and pitch) painted good data red: a 4-cell `battery_v` read as an
   empty 6-cell pack. A channel has the limits you or its folder give it.
+- Share starts every row only you have at **Leave**: nothing is shared until you pick it (it started them at Share).
+- In Rules & checks a click on the selected row goes to its first violation again (it deselected the row); a row with
+  one violation has no ▲ ▼. A double-click on a file's row in the Report's grid opens it.
+- While Play runs, gauges, tiles and readouts follow the playhead even with the pointer resting on a chart.
 
 #### Fixed
+
+- The check editor kept every key typed in an expression. With no file open, a row turned into Lists as soon as its
+  text was complete and lost the rest: `max(signal) < 10` was saved as `max(signal) < 1`. Lists also shows a row's
+  channel when no open file has it, instead of a blank list.
+- Stats and Measure over the view follow the view during playback; they waited for it to stop moving.
+- A duration rounds before it carries: Stats read "00:04:60.0" for 4 min 59.97 s.
 
 - An HTML export now draws as the app did: it carries each exported channel's limits, name, colour, line, unit and
   decimals, and its value labels. The viewer showed none of yours, and its own decimals.
