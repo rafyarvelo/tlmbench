@@ -169,6 +169,21 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.0.0, owner's pass fixes (Dec 21, 2026, `73bd066`)
+
+The fixes from the owner's manual pass change playback's readouts and the Stats and Measure refresh, so the gates that
+time playback and display ran again, on the release build of `73bd066` (from 22:31 to 23:12, same Mac, settings and
+`caffeinate`; build output now on the internal disk). The rest of the 1.0.0 run below stands: nothing else the gates
+measure changed.
+
+| Step | Result |
+| --- | --- |
+| `just ci-native` | lint passed; the tests were stopped (memory pressure from linking), as CI's macOS job runs the same recipe and passed on `73bd066` |
+| `just app-test` | pass: 193 suites, 0 failed |
+| `just testplan-runner mac` | written: 144 items, 52 need a person |
+| `just gate` | pass: 2 of 1,800 frames missed, longest 2.1 periods, zoomed reduce p95 1.02 ms, round trip p50 4 ms |
+| `just gate3 app` | **pass, display latency included**: 32 × 125 kHz 1 of 3,530 frames missed, latency p50 38 ms, p95 41 ms, round trip p95 6 ms; 4 × 1 MHz on the second run (`ci/gate3.py --app --shape 4`) 1 of 3,530 missed, p50 38 ms, p95 41 ms, round trip p95 12 ms. The first 4 × 1 MHz run was invalid, not failed: it drew 717 frames in 60 s, with every record verified |
+
 ### 1.0.0 (Dec 21, 2026, `7baad04`)
 
 MacBook Air M1, 8 GB, 59 Hz, macOS 27.3; under `caffeinate -d -i -u`, the app on the owner's settings and cache (backed
