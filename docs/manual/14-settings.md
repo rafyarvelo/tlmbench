@@ -4,7 +4,7 @@ Settings is a panel in the sidebar (open it from the rail, or **View › Setting
 
 ![The Settings panel](../images/app-settings.png)
 
-**Basic** shows the everyday settings; **All settings** shows the rest. The **Search settings** box looks through every setting's name, explanation and choices, whichever view you are in. The **ⓘ** beside a setting opens its explanation.
+**Basic** shows the everyday settings; **All settings** shows the rest. The **Search settings** box looks through every setting's name, explanation and choices, whichever view you are in, and through the sections below them (Cache, Layout, Import profiles and the rest) by what they say. The **ⓘ** beside a setting opens its explanation.
 
 Settings are app-wide and apply to every window at once. The exceptions are layout: which sidebars are shown, their sides and widths, and which panel is in the left sidebar are kept per window.
 

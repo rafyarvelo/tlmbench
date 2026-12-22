@@ -74,6 +74,21 @@
   const text = (r: Row) => [r.label, r.hint ?? '', ...(r.options ?? []).map((o) => o[1])].join(' ').toLowerCase();
   const rows = $derived(q.trim() ? ROWS.filter((r) => text(r).includes(q.trim().toLowerCase())) : ROWS.filter((r) => settings.settingsAll || r.basic));
   const sections = $derived([...new Set(rows.map((r) => r.section))]);
+  /** The panel, whose other sections (Cache, Layout, Import profiles…) a search shows by their text, so "cache" finds Clear cache. */
+  let panel = $state<HTMLElement>();
+  /** How many of those sections match the search. */
+  let otherHits = $state(0);
+  $effect(() => {
+    const term = q.trim().toLowerCase();
+    if (!panel) return;
+    let hits = 0;
+    for (const sec of panel.querySelectorAll<HTMLElement>('section:not([data-rows])')) {
+      const show = !term || (sec.textContent ?? '').toLowerCase().includes(term);
+      sec.style.display = show ? '' : 'none';
+      if (show) hits++;
+    }
+    otherHits = term ? hits : 0;
+  });
   const closed = $derived(settings.panelsClosed.includes('settings'));
   /** The cache: where it is, what it holds and its cap (from the core, read when Settings shows). */
   let cache = $state<null | { path: string; bytes: number; cap: number }>(null);
@@ -229,7 +244,7 @@
   let resetAsk = $state<Set<string> | null>(null);
 </script>
 
-<div class="setin" id="setPanel">
+<div class="setin" id="setPanel" bind:this={panel}>
   <div class="phd" role="presentation" draggable="true" ondragstart={(e) => startPanelDrag(e, 'settings')} ondragend={endPanelDrag}>
     <button class="phtog" aria-expanded={!closed} data-tip="Collapse or expand. Drag the title to move this panel." onclick={() => setPanelOpen('settings', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Settings</button><span class="spacer"></span>
     <button class="ibtn pmove" data-pmove aria-label="Move Settings to the {other} sidebar" data-tip="Move to the {other} sidebar" onclick={() => movePanel('settings', other)}>{@html ICON.swap}</button>
@@ -241,7 +256,7 @@
   </div>
   <label class="setsearch"><input type="search" placeholder="Search settings" aria-label="Search settings" bind:value={q} /></label>
   {#each sections as s (s)}
-    <section>
+    <section data-rows>
       <h3>{s}</h3>
       {#each rows.filter((r) => r.section === s) as r (r.key)}
         {#if r.options}
@@ -262,7 +277,7 @@
       {/each}
     </section>
   {:else}
-    <p class="setnone">No setting matches “{q.trim()}”.</p>
+    {#if !otherHits}<p class="setnone">No setting matches “{q.trim()}”.</p>{/if}
   {/each}
   <!-- an export or a browser tab has no folder, no app behind it and nothing to save to: what would do nothing is left out -->
   {#if !ui.viewer}

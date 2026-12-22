@@ -88,6 +88,8 @@ The first release: the whole design in [`docs/design.md`](docs/design.md). What 
   channel when no open file has it, instead of a blank list.
 - Stats and Measure over the view follow the view during playback; they waited for it to stop moving.
 - A duration rounds before it carries: Stats read "00:04:60.0" for 4 min 59.97 s.
+- Search settings looks through every section, so "cache" finds the Cache section; it said no setting matched, and a
+  search left the sections it didn't look through on screen.
 
 - An HTML export now draws as the app did: it carries each exported channel's limits, name, colour, line, unit and
   decimals, and its value labels. The viewer showed none of yours, and its own decimals.

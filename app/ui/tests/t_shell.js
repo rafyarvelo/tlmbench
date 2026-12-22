@@ -32,10 +32,18 @@ run('shell', async ({ p, check, text, visible, fake, plotAt, settingsLS, until, 
   check('search finds an All-only setting by its explanation', (await rows()).join() === 'Zoom speed,Scroll wheel zooms the charts', await rows());
   await p.fill('#setPanel input[type=search]', 'cursors');
   check('search finds choices too', (await rows()).join() === 'Mouse mode,Cursors still work while locked,Right sidebar,Time format,Open Measure when both cursors are placed', await rows());
+  // 1.0.0 pass: "cache" said no setting matches though Settings has a Cache section; a search covers every section
+  const shown = () => p.$$eval('#setPanel section:not([data-rows])', (s) => s.filter((x) => x.offsetParent).map((x) => x.querySelector('h3')?.textContent));
+  await p.fill('#setPanel input[type=search]', 'cache');
+  check('search finds the Cache section', !(await visible('.setnone')) && (await shown()).includes('Cache') && !(await shown()).includes('Event categories'), await shown());
+  await p.fill('#setPanel input[type=search]', 'forget layouts');
+  check('…and a button in another section', (await shown()).join() === 'Layout' && (await rows()).length === 0, await shown());
   await p.fill('#setPanel input[type=search]', 'xyzzy');
   check('no match message', await visible('.setnone'));
+  check('…and no other section under it', (await shown()).length === 0, await shown());
   await p.fill('#setPanel input[type=search]', '');
   check('clearing restores Basic', (await rows()).length === basic.length);
+  check('…and every section', (await shown()).includes('Cache') && (await shown()).includes('Layout'), await shown());
   await p.click('#setPanel .info >> nth=0');
   check('ⓘ shows the explanation', /dragging across a chart/.test(await text('#setPanel .hint')), await text('#setPanel .hint'));
 
