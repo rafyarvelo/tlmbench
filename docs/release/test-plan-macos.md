@@ -220,9 +220,10 @@ Delete, Edit as JSON and back, Save; the preview follows. Result: Pass
 
 **7.4** Settings › Icons: paste an SVG; a preview shows. Result: Pass
 
-**7.5** In `flights`, select every channel of `flight-1.csv` and make one Gauges pane of them (selection bar › Gauges),
-as tall as the window. Press Play, then move the pointer over a chart beside it: every widget you can see keeps
-moving with the time, none stays behind; stop: they all show the same time. Scroll the pane: the widgets that come
+**7.5** In `flights`, open `flight-1.csv`, make a pane with every channel (selection bar › Chart), switch it to Gauges
+from its view menu and make it as tall as the window; keep a chart beside it. Press Play, then rest the pointer on that
+chart: every widget you can see keeps moving with the playhead, none stays behind or follows the pointer; stop: they all
+show the same time, and pointing at the chart moves them again. Scroll the pane: the widgets that come
 into view show that time too. Result: Pass
 
 ## 8. Live
