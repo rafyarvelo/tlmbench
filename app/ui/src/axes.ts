@@ -147,9 +147,10 @@ export function duration(ns: number): string {
   if (a < 1e6) return `${sign}${(a / 1e3).toPrecision(4)} µs`;
   if (a < 1e9) return `${sign}${(a / 1e6).toPrecision(4)} ms`;
   if (a < 60e9) return `${sign}${(a / 1e9).toPrecision(5)} s`;
-  const s = a / 1e9;
-  const tail = (s % 60).toFixed(1).padStart(4, '0');
-  return `${sign}${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${tail}`;
+  // rounded to tenths first, so 4:59.97 reads 00:05:00.0, not 00:04:60.0
+  const d = Math.round(a / 1e8);
+  const tail = ((d % 600) / 10).toFixed(1).padStart(4, '0');
+  return `${sign}${pad(Math.floor(d / 36000))}:${pad(Math.floor(d / 600) % 60)}:${tail}`;
 }
 
 /** How much time the view spans, in the unit that suits it: `2.00 h`, `3.33 min`, `10.00 s`, `250 ms`. */

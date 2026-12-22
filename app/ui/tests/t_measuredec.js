@@ -30,6 +30,9 @@ run('measuredec', async ({ p, check }) => {
 
   // widgets (gauges, sparklines) and readouts (Values, tables, cursors) keep small numbers too (owner, Dec 3)
   const g = (v, d) => p.evaluate(([v, d]) => window.__tlmApp.gNum(v, d ?? undefined), [v, d ?? null]);
+  // a duration rounds to tenths before it carries (owner's 1.0.0 pass: Stats read "In view · 00:04:60.0")
+  const durs = await p.evaluate(() => [299.97e9, 59.96e9 + 60e9, 3599.96e9, 125.5e9].map((n) => window.__tlmApp.duration(n)));
+  check('a duration carries a rounded 60 s into the minutes', durs.join() === '00:05:00.0,00:02:00.0,01:00:00.0,00:02:05.5', durs);
   check('a widget shows 0.0004123 as 0.000412, not 0.000', (await g(0.0004123)) === '0.000412', await g(0.0004123));
   check("...and keeps a widget's own decimals for ordinary values", (await g(12.3456)) === '12.35' && (await g(12.3456, 3)) === '12.346', [await g(12.3456), await g(12.3456, 3)]);
   check('...tiny ones in exponent form, big ones grouped', (await g(3e-12)) === '3.00e-12' && (await g(123456)) === (123456).toLocaleString(), [await g(3e-12), await g(123456)]);
