@@ -38,12 +38,12 @@ The dialog lists everything you have, grouped by kind: **Layouts**, **Events you
 
 | Status | Meaning | Default choice |
 | --- | --- | --- |
-| **Only yours** | The folder doesn't have it | **Share** |
+| **Only yours** | The folder doesn't have it | **Leave** (pick **Share** to share it) |
 | **Differs** | You and the folder both have it, and they differ | **Leave** |
 | **Same** | Identical (hidden unless you tick the box at the bottom) | none |
 | **Only in the folder** | You don't have it | **Use the folder's** |
 
-For a row that differs you pick **Share mine** or **Use the folder's**; for events, **Share (merges)** joins your events with the folder's. Nothing overwrites a colleague's file unless you choose it. **Share all** picks Share on every row that can take it; **Clear** puts every row back to **Leave**.
+For a row that differs you pick **Share mine** or **Use the folder's**; for events, **Share (merges)** joins your events with the folder's. Nothing is shared and nothing overwrites a colleague's file unless you choose it. **Share all** picks Share on every row that can take it; **Clear** puts every row back to **Leave**.
 
 The button at the bottom says what it will do, for example **Share 3, use 1**. It writes only what changed: an object that is the same as the folder's is not touched, and nothing else in the folder is written. In a git repository, **Keep recordings out of git (adds them to .gitignore)** is ticked by default.
 

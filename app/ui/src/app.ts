@@ -3556,7 +3556,7 @@ async function shareScan(): Promise<void> {
     const r = await invoke<{ rows: ShareRow[]; problems: Problem[]; writable: boolean; git: boolean }>('config_scan', { folder: settings.folder, own: ownConfig() });
     const was = shareDlg.pick;
     shareDlg.pick = {};
-    for (const row of r.rows) shareDlg.pick[rowKey(row)] = rowKey(row) in was && choices(row, r.writable).some((c) => c.value === was[rowKey(row)]) ? was[rowKey(row)] : defaultPick(row, r.writable);
+    for (const row of r.rows) shareDlg.pick[rowKey(row)] = rowKey(row) in was && choices(row, r.writable).some((c) => c.value === was[rowKey(row)]) ? was[rowKey(row)] : defaultPick(row);
     Object.assign(shareDlg, { rows: r.rows, problems: r.problems, writable: r.writable, git: r.git });
   } catch (e) {
     shareDlg.error = `Couldn't read ${settings.folder}: ${e}`;

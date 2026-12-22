@@ -79,9 +79,10 @@ export const cfg = $state({
 
 export const rowKey = (r: { kind: string; key: string }): string => `${r.kind}:${r.key}`;
 
-/** What a row does by default: yours that the folder lacks are shared, the folder's that you lack are taken, and what
- * differs is left until a person says which side is right (nothing silently overwrites a colleague's file). */
-export const defaultPick = (r: ShareRow, writable: boolean): Pick => (r.state === 'new' ? (writable ? 'share' : '') : r.state === 'folder' ? 'use' : '');
+/** What a row does by default: the folder's that you lack are taken; yours are left until you pick Share, so nothing is
+ * shared unless picked (owner's 1.0.0 pass: it started at Share for every row), and what differs is left until a
+ * person says which side is right (nothing silently overwrites a colleague's file). */
+export const defaultPick = (r: ShareRow): Pick => (r.state === 'folder' ? 'use' : '');
 
 /** The choices a row offers. */
 export function choices(r: ShareRow, writable: boolean): { value: Pick; label: string }[] {

@@ -1,5 +1,5 @@
 // Shared configuration: Explorer's folder menu opens Share…, which lists every object by kind against the folder's
-// .tlmbench/ (new ones are shared by default, the folder's own are taken, what differs waits for a choice); Apply
+// .tlmbench/ (new ones wait to be picked, the folder's own are taken, what differs waits for a choice); Apply
 // writes and takes; a read-only folder offers Export… instead; the folder's recipes are marked; a pair of files
 // opens with the alignment it was left with (kept in the cache, found again by the pair).
 import { run } from './lib.js';
@@ -67,13 +67,13 @@ run(
     const rows = await rowsOf();
     check('rows by kind, what is the same left out', rows.length === 5 && !rows.some((r) => r.includes('smooth')), rows);
     check(
-      "yours the folder lacks: Share; the folder's own: Use; what differs: Leave",
-      rows.join() === 'views:views/flight-review.tlmview.json|new|share,events:events/flight-tlm.toml|changed|,categories:categories.toml|folder|use,recipes:recipes/power.toml|changed|,widgets:widgets/level-bar|folder|use',
+      "yours the folder lacks: Leave until picked (owner's 1.0.0 pass); the folder's own: Use; what differs: Leave",
+      rows.join() === 'views:views/flight-review.tlmview.json|new|,events:events/flight-tlm.toml|changed|,categories:categories.toml|folder|use,recipes:recipes/power.toml|changed|,widgets:widgets/level-bar|folder|use',
       rows,
     );
     check('events say what a merge would do', /1 of yours not shared, 2 of theirs not yours/.test(await text('[data-share-row="events:events/flight-tlm.toml"]')));
     check('a changed recipe offers both sides', (await p.$$eval('[data-share-row="recipes:recipes/power.toml"] option', (o) => o.map((x) => x.value))).join() === 'share,use,');
-    check('the button says what it will do', (await text('#shareGo')) === 'Share 1, use 2', await text('#shareGo'));
+    check('the button says what it will do', (await text('#shareGo')) === 'Use 2', await text('#shareGo'));
     await p.check('#shareSame');
     check('the ones that are the same can be shown', (await rowsOf()).length === 6);
     // a short window: the dialog fits it and its list scrolls, the buttons in view (owner, rc.7: MAJOR, it didn't scroll)
@@ -84,7 +84,8 @@ run(
     check('in a short window the dialog fits, its list scrolls and its buttons show', fit[0] && fit[1] && fit[2] === 'auto' && fit[3], fit);
     await p.setViewportSize(size);
 
-    // pick the recipe to share too, then Apply
+    // pick the layout and the recipe to share, then Apply
+    await p.selectOption('[data-share-row="views:views/flight-review.tlmview.json"] select', 'share');
     await p.selectOption('[data-share-row="recipes:recipes/power.toml"] select', 'share');
     await p.click('#shareGo');
     await poll(async () => (await calls('share')).length === 1);
@@ -147,6 +148,7 @@ run(
     }, DIR);
     await openShare();
     await poll(async () => (await rowsOf()).length === 1);
+    await p.selectOption('[data-share-row] select', 'share');
     await p.click('#shareGo');
     check('the failed write is reported and Export… appears', (await until(() => /Read-only/.test(document.querySelector('#shareErr')?.textContent ?? ''))) && (await until(() => !!document.querySelector('#shareExport'))), await text('#shareErr').catch(() => ''));
     await p.keyboard.press('Escape');
@@ -160,6 +162,7 @@ run(
     await openShare();
     await until(() => !!document.querySelector('#shareIgnore'));
     check('a git folder offers the .gitignore line, ticked', await p.isChecked('#shareIgnore'));
+    await p.selectOption('[data-share-row="recipes:recipes/power.toml"] select', 'share');
     await p.click('#shareGo');
     await poll(async () => (await calls('gitignore')).length === 1);
     const gi = (await calls('gitignore'))[0];
