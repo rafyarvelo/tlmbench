@@ -641,10 +641,13 @@ step through its violations. Result:
 Explorer, then Rules & checks › **Run on folder…**, with Peaks: `flight-bad.csv` runs; every other file says **not for
 this file** at once, without being read (the run takes about as long as one file). Result:
 
-**16.5** With the test data made by `make.py big` (the 400 MB file), in the same Report pick **Flight limits**
-and **Run**. While it says "Running N of M…", press **Stop**: the button goes back to **Run again**, the line beside it
-says "stopped after N of M files", the files done keep their results and the rest say **not run**. Close the Report tab
-and reopen it (Run on folder…): it shows the same stopped report. **Run again** runs every file. Result:
+**16.5** With the test data made by `make.py big` (its `big/runs/` holds 400 short flights with the flights'
+channels), in the same Report pick **Flight limits** and **Run**: the run reads every flight, more than 400 files, and
+the button counts them ("Running N of M…"). Before it ends, press **Stop**: the button goes back to **Run again**, the
+line beside it says "stopped after N of M files", the files done keep their results and the rest say **not run**. Close
+the Report tab and reopen it (Run on folder…): it shows the same stopped report. **Run again** runs every file. (A run
+reads files it has read before from the cache, faster; if it ends before you can press Stop, run `make.py big` again
+first.) Result:
 
 ---
 

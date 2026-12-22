@@ -3,7 +3,8 @@
 files every time, so a result on one machine means the same on another.
 
     python3 make.py [folder]          write everything (default: tlmbench-testdata in your home folder)
-    python3 make.py big [folder]      also write big/big-100M.tlm, 100M samples (about 400 MB, a minute or two)
+    python3 make.py big [folder]      also write big/: big-100M.tlm, 100M samples (about 400 MB), and 400 short flights in
+                                      big/runs/ for a folder run long enough to Stop (a minute or two in all)
     python3 make.py wide10g [folder]  also write wide/wide-10G.bin, the wide file at 10 GB (needs 11 GB free)
     python3 make.py grow FILE         append a row a second to FILE (a growing CSV, for Live)
     python3 make.py send [PORT]       stream bench records over TCP on PORT (default 5555) at 1 kHz, for Live;
@@ -23,6 +24,8 @@ Writes (nothing next to your own data):
                             (also the descriptor for `send`)
     other/modes.csv         a text column (mode: IDLE, TAXI, CLIMB, CRUISE, LAND) beside a number, as a labelled channel
     big/big-100M.tlm        (with `big`) one channel, 100M samples at 1 MHz: the slow build, hatching and coarse views
+    big/runs/run-*.csv      (with `big`) 400 flights of 60 s with flight-1's channels, every tenth a bad one: a folder
+                            run (Flight limits) over them takes long enough to press Stop
     wide/wide-58M.bin       773 f64 channels in 6,184-byte records behind a 51,803-byte header, about 58 MB, read
                             through wide/.tlmbench/decoders/wide.toml (the shape that opened slowly in rc.4)
     wide/wide-10G.bin       (with `wide10g`) the same at 10 GB
@@ -320,11 +323,23 @@ def make(root):
     grow.chmod(0o755)
 
 
+RUNS = 400
+
+
 def big(root):
     out = root / "big"
     out.mkdir(parents=True, exist_ok=True)
     print("writing big/big-100M.tlm (about 400 MB)...")
     write_big(out / "big-100M.tlm")
+    # many small files, not a few big ones: a folder run opens and checks each, three at a time, and Stop starts no more
+    # (on big-100M alone it was over in a second; owner's 1.0.0 pass, 16.5)
+    runs = out / "runs"
+    if runs.exists():
+        shutil.rmtree(runs)
+    runs.mkdir()
+    print("writing big/runs/ (400 short flights)...")
+    for i in range(RUNS):
+        write_flight(runs / f"run-{i + 1:03}.csv", run=10 + i, bad=i % 10 == 9)
 
 
 def main():
