@@ -34,6 +34,8 @@
     }
   }
   const channels = $derived(ui.channels.map((c) => c.name));
+  /** The channels a Lists row offers: the open file's, and the row's own when the file lacks it, so the select never shows blank. */
+  const chOptions = (ch: string) => (ch && !channels.includes(ch) ? [ch, ...channels] : channels);
   const pickOf = (text: string | undefined): Pick => parsePick(text ?? '') ?? { agg: 'each', ch: channels[0] ?? '', op: '>', v: '0', v2: '' };
   function edit(i: number, f: 'expect' | 'when', patch: Partial<Pick>) {
     const p = { ...pickOf(ed!.set.check[i][f]), ...patch };
@@ -217,6 +219,7 @@
     const s = item.replace(/ ƒ$/, '');
     const text = el.value.slice(0, sugg!.from) + s + el.value.slice(sugg!.at);
     const at = sugg!.from + s.length;
+    asText[`${i}.${f}`] = true;
     ed!.set.check[i][f] = text;
     el.value = text;
     sugg = null;
@@ -280,7 +283,7 @@
 {#if ed}
   <div class="scrim" role="presentation" onclick={close}></div>
   <div class="dlg recdlg ckdlg" id="recDlg" role="dialog" aria-modal="true" aria-label="Rules and checks">
-    <header><b>{ed.was ? 'Edit set' : 'New set'}</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={close}>{@html ICON.close}</button></header>
+    <header><b data-stitle>{ed.was ? 'Edit set' : 'New set'}</b><span class="spacer"></span><button class="dclose" aria-label="Close" onclick={close}>{@html ICON.close}</button></header>
     <div class="recbody ckbody">
       <div class="cktop">
         <label class="lvf"><span>Set name</span><input class="sel" data-sname bind:value={ed.set.name} spellcheck="false" /></label>
@@ -328,7 +331,7 @@
                     {#if p.op !== 'warn' && p.op !== 'alarm' && p.op !== 'outside' && p.op !== 'is' && p.op !== 'isnt'}
                       <select class="sel" data-xp="agg" value={p.agg} onchange={(e) => edit(i, f, { agg: e.currentTarget.value as Agg })}>{#each AGGS as [v, t] (v)}<option value={v}>{t}</option>{/each}</select>
                     {/if}
-                    <select class="sel" data-xp="ch" value={p.ch} onchange={(e) => edit(i, f, { ch: e.currentTarget.value })}>{#each channels as c (c)}<option value={c}>{c}</option>{/each}</select>
+                    <select class="sel" data-xp="ch" value={p.ch} onchange={(e) => edit(i, f, { ch: e.currentTarget.value })}>{#each chOptions(p.ch) as c (c)}<option value={c}>{c}</option>{/each}</select>
                     <select class="sel" data-xp="op" value={p.op} onchange={(e) => edit(i, f, { op: e.currentTarget.value as Op })}>
                       {#each OPS as [v, t] (v)}<option value={v}>{t}</option>{/each}
                       {#if p.agg === 'each'}
@@ -349,7 +352,7 @@
                     {/if}
                   {:else}
                     <div class="xw">
-                      <input class="sel expr" data-xt={f} value={row[f] ?? ''} spellcheck="false" placeholder={f === 'when' ? "flight_mode == 'Mission'" : 'motor_rpm < 7500'} oninput={(e) => ((row[f] = e.currentTarget.value), suggest(i, f, e.currentTarget))} onkeydown={(e) => complete(e, i, f)} onblur={() => setTimeout(() => (sugg = null), 150)} />
+                      <input class="sel expr" data-xt={f} value={row[f] ?? ''} spellcheck="false" placeholder={f === 'when' ? "flight_mode == 'Mission'" : 'motor_rpm < 7500'} oninput={(e) => ((asText[`${i}.${f}`] = true), (row[f] = e.currentTarget.value), suggest(i, f, e.currentTarget))} onkeydown={(e) => complete(e, i, f)} onblur={() => setTimeout(() => (sugg = null), 150)} />
                       {#if sugg && sugg.field === `${i}.${f}`}
                         <ul class="acpop" role="listbox">{#each sugg.items as s, k (s)}<li class="aci" class:on={k === sugg.pick} role="option" aria-selected={k === sugg.pick}><button onmousedown={(e) => (e.preventDefault(), accept(i, f, (e.currentTarget as HTMLElement).closest('.xw')!.querySelector('input') as HTMLInputElement, s))}><span>{s.replace(/ ƒ$/, '')}</span>{#if s.endsWith(' ƒ')}<small>ƒ</small>{/if}</button></li>{/each}</ul>
                       {/if}
