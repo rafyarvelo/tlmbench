@@ -1,6 +1,6 @@
 # Widgets and gauges
 
-A Gauges pane shows one widget per channel: a dial, a bar, a ring, a compass, a horizon and more. Each reads the value at the pointer, the playhead, cursor A or the end of the view, and takes its colours from the channel's limits, so a gauge and a chart always agree. When none of the built-in widgets suits, you can draw your own as an SVG or write a small code widget. This chapter also covers icons, and pinning layouts and recipes to the top bar.
+A Gauges pane shows one widget per channel: a dial, a bar, a ring, a compass, a horizon and more. Each reads the value at the playhead while it plays, else at the pointer, the playhead, cursor A or the end of the view, and takes its colours from the channel's limits, so a gauge and a chart always agree. When none of the built-in widgets suits, you can draw your own as an SVG or write a small code widget. This chapter also covers icons, and pinning layouts and recipes to the top bar.
 
 ## The Gauges pane
 

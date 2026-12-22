@@ -125,7 +125,7 @@ The transport has:
 - **Stop at**: **Nothing**, **Any event**, or the event categories you tick. Playback pauses at the event; play again to go on past it.
 - A close button. The view stays where it is.
 
-The playhead shows as a line on every chart and on the overview. Tiles and gauges follow it unless you point at a chart. Each tab remembers its playhead, speed and window and restores them paused.
+The playhead shows as a line on every chart and on the overview. While it plays, tiles, gauges and readouts follow it even with the pointer on a chart, and Stats over the view follows the view; paused, they read at the pointer when you point at a chart. Each tab remembers its playhead, speed and window and restores them paused.
 
 ## Markers
 

@@ -823,8 +823,9 @@ function playFrame(now: number): void {
   if (stop != null) [t, play.running] = [stop, false];
   play.t = t;
   followPlayhead();
-  // readouts follow the playhead unless the pointer is on a chart
-  if (state.hoverT == null) void requestHover(playNs());
+  // readouts follow the playhead: while playing it wins over the pointer (owner's 1.0.0 pass, 7.5: gauges froze with
+  // the pointer resting on a chart); paused, the pointer reads
+  void requestHover(readoutT());
   scheduleDraw();
   if (play.running) playRaf = requestAnimationFrame(playFrame);
 }
@@ -841,11 +842,16 @@ function nextStop(from: number, to: number, first: bigint): number | null {
   return best;
 }
 
+/** Playback is running: the playhead, not the pointer, is what readouts and widgets read. */
+const playing = (): boolean => play.open && play.running && !!state.file;
+/** The time the readouts read: the playhead while playing, else the pointer (null: none). */
+const readoutT = (): bigint | null => (playing() ? playNs() : state.hoverT);
+
 function seekPlay(t: number): void {
   play.t = Math.max(0, Math.min(play.end, t));
   play.follow = true;
   followPlayhead();
-  if (state.hoverT == null) void requestHover(playNs());
+  if (state.hoverT == null || playing()) void requestHover(playNs());
   scheduleDraw();
 }
 
@@ -1627,8 +1633,8 @@ function renderOverviewHead(): void {
 /** The time widgets and tiles read at: under the pointer, the playhead, cursor A, or the end of the view. */
 function setValuesAt(): void {
   const f = state.file;
-  // widgets also follow the playhead, after the pointer
-  const at = f ? (state.hoverT ?? (play.open ? playNs() : null) ?? state.A ?? (state.t1 > f.last ? f.last : state.t1)) : null;
+  // widgets follow the playhead while it plays, else the pointer first (owner's 1.0.0 pass, 7.5)
+  const at = f ? ((playing() ? playNs() : null) ?? state.hoverT ?? (play.open ? playNs() : null) ?? state.A ?? (state.t1 > f.last ? f.last : state.t1)) : null;
   const s = at == null ? null : at.toString();
   if (ui.readAt !== s) ui.readAt = s;
   const h = state.hoverT == null ? null : state.hoverT.toString();
@@ -1770,11 +1776,23 @@ let measureSeq = 0;
 // ---------- the Stats pane (D-ui-89) and stat tiles (D-ui-90): exact stats from the core's stats query, as Measure ----------
 
 let paneStatsSeq = 0;
-let paneStatsTimer = 0;
 /** A moment after the view, the cursors or the panes change. */
+/** Runs `fn` once the calls stop for `quiet` ms, and at least every `most` ms while they keep coming: playback moves the
+ *  view every frame, and a plain wait for quiet never ran (owner's 1.0.0 pass: Stats "in view" froze while playing). */
+function settled(fn: () => void, quiet: number, most = 250): () => void {
+  let timer = 0;
+  let since = 0;
+  return () => {
+    const now = performance.now();
+    if (!timer) since = now;
+    else if (now - since >= most) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => ((timer = 0), fn()), Math.min(quiet, Math.max(0, most - (now - since))));
+  };
+}
+const paneStatsSoon = settled(() => void refreshPaneStats(), 120);
 function schedulePaneStats(): void {
-  clearTimeout(paneStatsTimer);
-  paneStatsTimer = window.setTimeout(() => void refreshPaneStats(), 120);
+  paneStatsSoon();
 }
 
 /** The span a statistic is taken over (A–B needs both cursors), end exclusive. */
@@ -1885,12 +1903,11 @@ function cursorAAt(t: string): void {
 
 /** The channel the Stats panel is about, and which Measure panels are open (kept across redraws). */
 let measureCh: number | null = null;
-let measureTimer = 0;
 /** With no cursors, Measure's stats follow the view: refresh a moment after it stops moving. */
+const measureSoon = settled(() => void refreshMeasure(), 150);
 function scheduleMeasure(): void {
   if (!measureOpen()) return;
-  clearTimeout(measureTimer);
-  measureTimer = window.setTimeout(() => void refreshMeasure(), 150);
+  measureSoon();
 }
 
 async function refreshMeasure(): Promise<void> {
@@ -6490,7 +6507,7 @@ stackEl.addEventListener('pointermove', (e) => {
     const c = center.getBoundingClientRect();
     ui.bandTag = { pane: own!, x: e.clientX + 10, y: c.top + hit.r.y + 4 };
   } else if (ui.bandTag) ui.bandTag = null;
-  void requestHover(state.hoverT);
+  void requestHover(readoutT());
   updateChips();
   scheduleDraw();
 });
@@ -6501,7 +6518,7 @@ stackEl.addEventListener('pointerleave', (e) => {
   if (!(e.relatedTarget as Element | null)?.closest?.('[data-bandtag]')) ui.bandTag = null;
   lastPointer = null;
   state.hoverT = null;
-  void requestHover(null);
+  void requestHover(readoutT());
   scheduleDraw();
 });
 
@@ -7139,7 +7156,7 @@ Object.assign(actions, {
   hoverAt: (t: bigint | null) => {
     if (state.hoverT === t) return;
     state.hoverT = t;
-    void requestHover(t);
+    void requestHover(readoutT());
     updateChips();
     scheduleDraw();
   },
@@ -7476,6 +7493,8 @@ void refreshMeasure();
 /** What the UI tests drive in Play (seconds from the file's first sample). */
 (window as unknown as { __tlmPlay: unknown }).__tlmPlay = {
   state: () => ({ ...play }),
+  /** What gauges and tiles read at (ns, decimal), the pointer's time, and the Stats pane's span over the view. */
+  readouts: () => ({ readAt: ui.readAt, hover: state.hoverT == null ? null : String(state.hoverT), statsView: stack.stats.view ? `${stack.stats.view.span} ${JSON.stringify(stack.stats.view.rows)}` : null }),
   seek: (t: number) => seekPlay(t),
   speed: (s: number) => (play.speed = s),
   cursors: (a: number | null, b: number | null) => {
@@ -7555,6 +7574,8 @@ export const gateApi = {
   learnDecimals: (file: number, ch: number, lo: number, hi: number, whole?: boolean) => learnDecimals(file, ch, lo, hi, whole),
   fmtMeasure: (file: number, ch: number, v: number) => fmtMeasure(file, ch, v),
   gNum: (v: number, dec?: number) => gNum(v, dec),
+  /** A duration as Stats and Measure write it. */
+  duration: (ns: number) => duration(ns),
   /** The SVG sanitiser shared widgets and icons go through, in the app and in exports (R6's security review). */
   sanitizeSvg: (src: string) => sanitizeSvg(src),
   /** What the folder's .tlmbench/ gave: its dir, categories and widgets (tests of shared configuration). */
