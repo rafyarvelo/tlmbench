@@ -18,6 +18,25 @@ run(
     await p.click('#lvConnect');
     check('Reconnect off: the dialog says nothing is listening there', await until(() => /nothing is listening at 127\.0\.0\.1:9100/.test(document.getElementById('lvErr')?.textContent ?? '')), await text('#lvErr'));
     check('...and stays open', !!(await p.$('#liveDlg')));
+    // 1.0.0 pass: the message was the last line of the part that scrolls, so in a short window Connect seemed to do nothing
+    await p.click('#liveDlg button:has-text("Cancel")');
+    await p.setViewportSize({ width: 1100, height: 460 });
+    await p.click('[data-rail="live"]');
+    await p.click('#liveDlg [data-kind="tcp"]');
+    await p.fill('#lvHost', '127.0.0.1');
+    await p.fill('#lvPortNo', '9100');
+    await p.fill('#lvDesc', '/data/frames.toml');
+    await p.uncheck('#lvReconnect');
+    await p.$eval('#liveDlg .lvdlg', (d) => (d.scrollTop = 0));
+    await p.click('#lvConnect');
+    await until(() => !!document.getElementById('lvErr'));
+    const seen = await p.evaluate(() => {
+      const [d, e] = [document.querySelector('#liveDlg .lvdlg'), document.getElementById('lvErr')];
+      const r = e.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + 5, r.top + r.height / 2);
+      return { scrolls: d.scrollHeight > d.clientHeight, top: d.scrollTop, inView: r.height > 0 && r.bottom <= innerHeight && (at === e || e.contains(at)) };
+    });
+    check('...in view without scrolling, in a window too short for the form', seen.scrolls && seen.top === 0 && seen.inView, seen);
 
     await p.check('#lvReconnect');
     await p.click('#lvConnect');

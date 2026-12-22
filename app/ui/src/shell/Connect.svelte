@@ -222,9 +222,10 @@
         {#if record}<label class="lvf"><span>Save recordings to</span><div class="lvpick"><input class="sel" id="lvRecordTo" bind:value={recordTo} placeholder="the Recordings folder" spellcheck="false" autocomplete="off" /><button class="tbtn" onclick={chooseDir}>Choose…</button></div><small>Default from Settings › Record live sessions to. Each session is a folder there.</small></label>{:else}<small class="muted lvwhere">Not kept: the recording goes when the source closes.</small>{/if}{/if}
       {#if adding && rawExt}{@render extField()}{/if}
       {#if !fromSaved}<label class="lvchk"><input type="checkbox" id="lvSave" bind:checked={save} />Save this connection on the start page</label>{/if}
-      {#if live.error}<p class="lverr" id="lvErr">{live.error}</p>{/if}
     </div>
   </div>
+  <!-- outside the part that scrolls: at the form's end it could be out of view, and Connect seemed to do nothing -->
+  {#if live.error}<p class="lverr" id="lvErr" role="alert">{live.error}</p>{/if}
   <footer>
     <span class="muted">{adding ? 'Joins this session as another source' : record ? 'Opens in a new live tab, recorded' : 'Opens in a new live tab'}</span><span class="spacer"></span>
     <button class="tbtn" onclick={() => (live.connect = false)}>Cancel</button>
@@ -409,6 +410,9 @@
   }
   .lverr {
     margin: 0;
+    padding: 8px 14px;
+    border-top: 1px solid var(--grid);
+    overflow-wrap: anywhere;
     color: var(--danger);
     font-size: 12px;
   }
