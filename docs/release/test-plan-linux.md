@@ -242,7 +242,8 @@ Result:
 **8.5** Add a live check (battery above 12 V): it shows its state as data arrives. Result:
 
 **8.6** While following (8.1), watch the right end of each chart for a minute: the line runs on without breaks, steps,
-or doubled stretches. Zoom in with the wheel, then End: it follows again at the new zoom, the line still whole.
+or doubled stretches. Zoom in with the wheel, then End: it follows again at the chosen window
+(10 s, 30 s, 1 min or 5 min), not at your zoom, the line still whole.
 Result:
 
 **8.7** Live, recorded raw: run `make.py send`, Connect › TCP `127.0.0.1:5555` with the `bench.toml` descriptor, then
