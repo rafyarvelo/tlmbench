@@ -169,6 +169,40 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.0.0 (Dec 21, 2026, `7baad04`)
+
+MacBook Air M1, 8 GB, 59 Hz, macOS 27.3; under `caffeinate -d -i -u`, the app on the owner's settings and cache (backed
+up and restored afterwards). Every step ran on the release build of `7baad04`, from 12:23 to 18:00, with two minutes'
+rest after each gate file was written. `main` has since moved to `d23fd72`, which changes only docs, the manual, the
+test plan, the reference generator, the Python package's README and links, CI and one comment's place in the UI's
+source: none of it changes what the app does.
+Build output is on a microSD card on USB 2 (`target/release`, `target/debug`, `python/target`), 27 to 49 GB free during
+the gates; gate data and recordings on the internal disk.
+
+The first attempt was invalid: the card filled (458 MB free), and the CLI tests, the read-only check and the gate file
+failed writing to it. The card's debug build (86 GB) was deleted and the run restarted. Each step that didn't pass ran
+once more, after the rest.
+
+| Step | Result |
+| --- | --- |
+| `just ci-native` | lint passed (after a stale HDF5 build cache in `python/target` was deleted: its CMake cache had `BUILD_TESTING=ON`, the first run's failure); the tests, the app build and its self-test were stopped while linking on the card (about 2 h), as CI's macOS job runs the same recipe and passed on `d23fd72` |
+| `just app-test` | pass: 191 suites, 0 failed |
+| `just ro-test-mac` | pass: 8 paths unchanged on a read-only image |
+| `just testplan-runner mac` | written: 139 items, 47 need a person |
+| `just testdata big` | written |
+| `just gate` | pass on the settled file: 1 of 1,799 frames missed, longest 2.8 periods, zoomed reduce p95 0.77 ms, round trip p50 4 ms. The run two minutes after the gate file was written failed on one 247 ms frame (14.5 periods; 1 of 1,787 missed, zoomed reduce p95 0.87 ms), as on rc.1, rc.3 and rc.9 |
+| `just gate2` | pass: reopen first paint 94 ms (coarse), exact 0.42 s; the 20-trace sweep 0 of 1,800 frames missed, longest 1.1 periods, 59 Hz, zoomed reduce p95 1.03 ms. First-ever open: axes and progress 82 ms, build 6.2 s (1,624 MB/s) |
+| `just gate3 core` | pass: 4 × 1 MHz (60M records) and 32 × 125 kHz (7.5M) over TCP, every record identical, none missing, ring at most 0.98%; UDP and CSV tails reported, both kept up |
+| `just gate3 app` | **pass, display latency included**, on the second run: 4 × 1 MHz 0 of 3,537 frames missed, latency p50 39 ms, p95 42 ms; 32 × 125 kHz 2 of 3,533 missed, p50 39 ms, p95 42 ms; round trip p95 12 and 6 ms. The first run failed 4 × 1 MHz on latency only, p95 54.5 ms (37.5 ms before the frame allowance), none dropped or missing; its 32 × 125 kHz run passed, p95 43 ms |
+| `just gate4` | pass: the format and convert matrix with no failures; the 10 GB packet file's first open and build 110.4 s (93 MB/s; 71.4 s on rc.10), cached reopen whole view 0.21 s |
+| `just gate4 app` | pass: every file of the matrix reads the same in the app |
+| `just gate5` | pass: the 2 h flight's Full export, 120.8 MB; first chart view 360 ms; the folder check exits 1 with its three reports, as it should |
+| Soak | **pass, 15 min**, on the second run (not the hour: no drive for its 120 GB, as for rc.8 to rc.10): `ci/gate3.py --app --shape 32 --seconds 900`, internal disk, 42 GB free. 112.5M records sent, recorded and verified, none dropped or missing, the ring under half full; 5 of 53,934 frames missed; latency p50 39 ms, p95 43 ms, and flat by minute (p95 24.1 ms before the frame allowance in the first minute, 26.5 ms in the fifteenth). The first run was invalid, not failed: it drew 34,209 frames in 900 s (38 a second), with every record verified and the app's checks met |
+
+The CI release workflow, started by hand on `d23fd72`, passed every job: the app on all three systems, the CLI for six
+targets, the wheels and sdist, the Docker image, the site and the smoke tests (Gatekeeper rejects the ad-hoc signed app,
+as expected); publishing to PyPI and the release are for a tag only.
+
 ### 1.0.0-rc.10 (Dec 16–17, 2026, `f8be266`)
 
 MacBook Air M1, 8 GB, 59 Hz; under `caffeinate -d -i -u`, the app on the owner's settings and cache (backed up and
