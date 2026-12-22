@@ -137,8 +137,9 @@
             <tbody>
               {#each files as p (p)}
                 {@const t = total(p)}
-                <tr data-file={p}>
-                  <td class="fnm">{name(p)}</td>
+                <!-- a double-click on a file's row opens it (owner's 1.0.0 pass); a cell's button opens it at a violation -->
+                <tr data-file={p} ondblclick={(e) => !(e.target as HTMLElement).closest('button') && actions.openPath(p)}>
+                  <td class="fnm" data-tip="Double-click to open {name(p)}">{name(p)}</td>
                   <td class="cv {t.v}">{ICONCH[t.v]} {t.text}</td>
                   {#each sets as set (set.name)}
                     {#each groupsOf(set) as g, gi (g)}

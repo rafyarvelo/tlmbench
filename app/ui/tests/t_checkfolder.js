@@ -106,6 +106,12 @@ run(
     check('the Report tab stays in the strip', [...(await p.$$eval('#wsTabs .nm', (n) => n.map((x) => x.textContent)))].includes('Report · Flight acceptance'));
     check('at its first violation in that group', await until(() => window.__tlmApp.view().t0 !== window.__tlmApp.view().first, null, 5000), await p.evaluate(() => window.__tlmApp.view()));
 
+    // a double-click on a file's row opens it (owner's 1.0.0 pass: it did nothing)
+    await p.evaluate(() => [...document.querySelectorAll('#wsTabs [role="tab"], #wsTabs .wstab')].find((t) => /Report/.test(t.innerText))?.click());
+    await until(() => !!document.querySelector('#reportTab .cgrid'));
+    await p.evaluate(() => [...document.querySelectorAll('#reportTab .cgrid tbody tr')].find((tr) => /flight_0415/.test(tr.textContent)).querySelector('.fnm').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    check('double-clicking a row opens that file', await until(() => /flight_0415/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 6000));
+
     // several sets at once (owner, Nov 28; as tlmbench check --set a --set b): tick another in the Sets menu
     const toReport = () => p.evaluate(() => [...document.querySelectorAll('#wsTabs [role="tab"], #wsTabs .wstab')].find((t) => /Report/.test(t.innerText))?.click());
     await toReport();

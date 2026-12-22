@@ -92,7 +92,7 @@ An import profile can also name sets, so every file with that CSV header (or HDF
 
 The panel shows the sets that run on the open file: set, then groups, then rows. A badge on the title shows the file's count: ✗ failed, ! warned or ✓ passed. A row shows a symbol for its result (✓ pass, ✗ fail, ! warn, – can't run, ⚑ a rule with its event count), its name and a line such as "Fail · 3× · 6.58 min · worst 7995 at 00:25:47".
 
-- Click a row to select it and go to its first violation. **▲** and **▼** step through the others. A check that gives one number (a summary) has one place to go when it fails: where a `max` or `min` is reached, the longest gap of `longest_gap`, or the moment of `first_time` and `last_time`; its result says when ("max 9.2 (limit 5) at 00:15.000"). A summary with no one place, such as `mean`, has nowhere to go.
+- Click a row to select it and go to its first violation; click it again to go back there. **▲** and **▼** step through the others when there is more than one. Esc or a click on empty space deselects. A check that gives one number (a summary) has one place to go when it fails: where a `max` or `min` is reached, the longest gap of `longest_gap`, or the moment of `first_time` and `last_time`; its result says when ("max 9.2 (limit 5) at 00:15.000"). A summary with no one place, such as `mean`, has nowhere to go.
 - The chart button on a row opens the channels it reads in a new chart, in the selected pane, or in a new table.
 - Double-click a row, or press the pencil on a set, to edit it. Right-click a row for **Edit this check**, **Select** and the channel actions.
 - In a tab with several files each file has its own folding row with its slot number and a badge.
@@ -113,7 +113,7 @@ When a live tab is following a source, its rules and checks run again every coup
 
 A folder of mixed recordings doesn't fill the grid with "can't run": a set runs only on the files it is for (**Only files named**), and a set that runs on every file with its channels leaves out the files where none of its checks can run. Those cells say **not for this file** (`tlmbench check` lists them under each file the same way), and the pass rates count only the files each set ran on.
 
-The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
+The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group, or double-click a file's row to open it. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
 
 ## The Report tab: pass rates and trends
 

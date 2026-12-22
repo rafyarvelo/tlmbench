@@ -118,8 +118,20 @@ run(
     // selecting
     const selN = () => p.evaluate(() => document.querySelectorAll('#checksBody .crow.sel').length);
     check('the row is selected', (await selN()) === 1);
+    // a second click goes there again and keeps it selected (owner's 1.0.0 pass: it deselected)
+    await wait(900);
+    const vs = await view();
+    await row('RPM below 7500').hover();
+    await row('RPM below 7500').locator('[data-cnext]').click();
+    await until((a) => window.__tlmApp.view().t0 !== a, vs, 4000);
+    await wait(900);
     await row('RPM below 7500').click({ position: { x: 40, y: 8 } });
-    check('a second click deselects it', (await selN()) === 0);
+    check('a second click goes to its first violation again', await until((a) => window.__tlmApp.view().t0 === a, vs, 4000), [vs, await view()]);
+    check('...and keeps it selected', (await selN()) === 1);
+    // one violation: nothing to step through (owner's 1.0.0 pass: Battery above 12 V showed ▲ ▼)
+    await row('ESC hot').hover();
+    check('a row with one violation has no ▲ ▼', !(await row('ESC hot').locator('[data-cnext]').count()) && (await row('RPM below 7500').locator('[data-cnext]').count()) === 1);
+    await p.keyboard.press('Escape');
     await row('RPM below 7500').click({ position: { x: 40, y: 8 } });
     await p.keyboard.press('Escape');
     check('Esc deselects', (await selN()) === 0);
@@ -334,6 +346,7 @@ run(
     const s0 = await fake(() => window.__tlmFake.checkSetSaves.length);
     await p.click('#checksBody [data-cnewrule]');
     await until(() => document.querySelector('#recDlg [data-sname]')?.value === 'Event rules');
+    check('+ Rule on a saved Event rules is titled Edit set', (await text('#recDlg [data-stitle]')) === 'Edit set', await text('#recDlg [data-stitle]'));
     const rows = await p.$$eval('#recDlg .ckrow', (r) => r.map((x) => [x.querySelector('[data-kf="kind"]').value, x.querySelector('[data-kf="name"]').value]));
     check('+ Rule opens Event rules with a new rule row last', rows.length > 1 && rows.every(([k]) => k === 'rule') && rows[rows.length - 1][1] === 'New rule', rows);
     await p.click('#recDlg [data-ssave]');

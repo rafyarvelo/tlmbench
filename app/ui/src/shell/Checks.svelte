@@ -73,7 +73,8 @@
     actions.checkShow(ps[m].start, ps[m].end);
   }
   function pick(k: string, o: Outcome | undefined) {
-    if (checks.sel === k) return void (checks.sel = null);
+    // a click on the selected row goes there again (owner's 1.0.0 pass: it deselected); Esc, a click outside or
+    // the menu's Deselect let go
     checks.sel = k;
     go(k, o, 0);
   }
@@ -194,7 +195,7 @@
                   <span class="ckn">{k.name}</span>
                   <span class="ckd muted">{o ? outcomeText(o, at, secs) : ''}</span>
                   <span class="ckacts">
-                    {#if o?.runs.length}
+                    {#if places(o).length > 1}
                       <button class="cstep" data-cprev aria-label="Previous violation" data-tip="Previous" onclick={(e) => (e.stopPropagation(), go(kk, o, (at_[kk] ?? 0) - 1))}>▲</button>
                       <button class="cstep" data-cnext aria-label="Next violation" data-tip="Next" onclick={(e) => (e.stopPropagation(), go(kk, o, (at_[kk] ?? -1) + 1))}>▼</button>
                     {/if}
