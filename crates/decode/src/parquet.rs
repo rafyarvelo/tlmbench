@@ -195,6 +195,16 @@ mod tests {
         ]))
     }
 
+    /// The file the fuzz target made (CI Dec 22): times further apart than 64 bits of nanoseconds, then earlier again.
+    #[test]
+    fn a_damaged_file_with_times_too_far_apart_opens_in_order_or_not_at_all() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/seeds/parquet/time-overflow.parquet");
+        let tmp = tempfile::tempdir().unwrap();
+        if let Ok(r) = open_parquet(&src, tmp.path()) {
+            assert!(r.info().t_first <= r.info().t_last);
+        }
+    }
+
     #[test]
     fn decodes_typed_columns_in_row_group_order() {
         let tmp = tempfile::tempdir().unwrap();

@@ -66,7 +66,7 @@ impl Backwards {
         // the file's usual interval: from two rows in a run, not across a restart or a clock set again
         let learn = |s: &mut Scan| {
             if let Some(p) = said.filter(|&p| t > p && !after_restart) {
-                s.step = t - p;
+                s.step = t.saturating_sub(p);
             }
         };
         let Some(last) = last else { return t };
@@ -180,6 +180,15 @@ mod tests {
         clamp_backwards(&mut b, &mut prev, 4, &mut found);
         assert_eq!(b, [30, 40, 50]);
         assert_eq!(found.first, [(4, 20, 0)]);
+    }
+
+    #[test]
+    fn times_too_far_apart_to_subtract_stay_in_order() {
+        // a damaged file (found by the Parquet fuzz target, CI Dec 22): the interval doesn't fit in 64 bits, and as a
+        // wrapped, negative one it would place the restart at row 3 before the rows it follows
+        let (t, found) = placed(&[-2, i64::MAX - 1, 0, 5]);
+        assert!(t.is_sorted(), "{t:?}");
+        assert_eq!((t[1], found.count), (i64::MAX - 1, 1));
     }
 
     #[test]

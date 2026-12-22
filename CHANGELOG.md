@@ -92,6 +92,8 @@ The first release: the whole design in [`docs/design.md`](docs/design.md). What 
   search left the sections it didn't look through on screen.
 - When a connection fails, the Connect dialog shows why just above its buttons. The message was at the end of the form,
   below the visible part in a short window, so Connect seemed to do nothing.
+- A damaged file whose times jump by more than about 292 years and then go backwards could have its rows placed out of
+  order. They now stay in file order.
 
 - An HTML export now draws as the app did: it carries each exported channel's limits, name, colour, line, unit and
   decimals, and its value labels. The viewer showed none of yours, and its own decimals.
