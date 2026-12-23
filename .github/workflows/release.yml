@@ -421,8 +421,11 @@ jobs:
   wheels:
     needs: [version, app, smoke, cli, docker, site]
     uses: ./.github/workflows/python.yml
+    # id-token is for python.yml's own publish job, which only a py-v tag runs: GitHub refuses to start this workflow when a
+    # called job asks for more than it is given here, even a job that would be skipped (v1.0.1's first run)
     permissions:
       contents: read
+      id-token: write
 
   # The wheels to PyPI, for a final tag, once every other job has passed: a version there can't be uploaded again. The job
   # is here and not in python.yml because PyPI's trusted publisher must name the workflow the tag starts
