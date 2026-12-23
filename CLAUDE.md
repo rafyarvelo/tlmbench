@@ -2,7 +2,7 @@
 
 Desktop telemetry workbench: Rust core, Tauri app with a web UI, CLI and Python bindings over the same core.
 The repo holds the design doc, the Rust crates, CLI and Tauri app, a single-file HTML prototype of the UI, its tests, and example shared config.
-The version is 1.0.0; the owner tags it. The design is the scope (the release plan, its checklist and reviews were
+The version is 1.0.1; the owner tags it (1.0.0 went to PyPI only, its GitHub draft was never published). The design is the scope (the release plan, its checklist and reviews were
 retired Dec 21 and are in git history). `docs/developers/features.md` is every v1 requirement with its test (`ci/ledger_check.py`);
 `docs/developers/releasing.md` is the release runbook, with the test plan in `docs/release/`.
 

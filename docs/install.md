@@ -2,7 +2,7 @@
 
 Every release on the [Releases page](https://github.com/rafyarvelo/tlmbench/releases) has the app for macOS, Windows and
 Linux, the `tlmbench` command line on its own, a software bill of materials and a `SHA256SUMS` file. `<version>` below is the release's number, for
-example `1.0.0`.
+example `1.0.1`.
 
 | You have | Download |
 | --- | --- |

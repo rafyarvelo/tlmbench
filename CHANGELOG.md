@@ -2,9 +2,9 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 1.0.0
+## 1.0.1
 
-The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what 1.0.0 can do, by area;
+The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;
 [`docs/developers/features.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/developers/features.md)
 lists every requirement with the test that shows it.
 
@@ -71,6 +71,20 @@ lists every requirement with the test that shows it.
   [Installing](https://github.com/rafyarvelo/tlmbench/blob/main/docs/install.md) has the steps.
 - Tested by hand on macOS (Apple silicon) and Windows. On Linux the automated tests and the install checks pass; no
   one has run the release test by hand there.
+
+### Since 1.0.0
+
+1.0.0 was published on PyPI only.
+
+- A tab comes back with the panes it had when one of them plots a derived channel or another file's channel. It came back
+  with starter charts, and the next change to a pane replaced the layout it had kept.
+- The bar above a table wraps in a narrow pane. With two files and both cursors, its text could fill the pane and hide the
+  rows.
+- Python: `convert` makes the output folder if it's missing.
+
+## 1.0.0
+
+Published on PyPI and as a container image, not as a GitHub release: everything listed under 1.0.1 but its fixes.
 
 ### Since 1.0.0-rc.11
 
