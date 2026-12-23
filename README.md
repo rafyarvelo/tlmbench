@@ -73,17 +73,17 @@ software bill of materials ([`sbom.cdx.json`](sbom.cdx.json)).
 
 | | |
 | --- | --- |
-| Reopen a 10 GB, 20-channel recording, cache cold in memory | whole view drawn in **70 ms**, exact in 1.3 s |
-| Pan and zoom over 20 traces of 125M samples each | 60 fps, 1 of 1,800 frames missed; zoomed views of all 20 in 4.4 ms (p95) |
-| First-ever open of that file | axes and progress in 62 ms, summaries built in 9.9 s (disk read: 9.5 s) |
+| Reopen a 10 GB, 20-channel recording, cache cold in memory | whole view drawn in **94 ms**, exact in 0.42 s |
+| Pan and zoom over 20 traces of 125M samples each | 60 fps, 0 of 1,800 frames missed |
+| First-ever open of that file | axes and progress in 82 ms, summaries built in 6.2 s (1.6 GB/s) |
 | Whole-file view of 100M samples, warm | 0.31 ms in the core (21 ms without the pyramid) |
 | CSV ingest | 2.4 GB in 3 s (about 800 MB/s), reopened in 0.01 s |
-| Live: 4M samples/s over TCP (4 × 1 MHz, 32 × 125 kHz), 60 s each | every record recorded, none dropped; 3.7–6.5% of a core |
-| A live tab following that stream (10 s window) | 0 and 3 of 3,540 frames missed, views in under 20 ms (p95) |
+| Live: 4M samples/s over TCP (4 × 1 MHz, 32 × 125 kHz), 60 s each | every record recorded, none dropped |
+| A live tab following that stream (10 s window) | 1 of 3,530 frames missed in each; from sample to screen in 41 ms (p95) |
 
-These are the project's own gates (last run Nov 1 to 9, 2026; they are re-run on the release build before v1): `just gate`,
-`just gate2` and `just gate3 core` / `just gate3 app` reproduce them. An HTML export of a 2 h, 20-channel flight is 117.6 MB
-and draws its first chart in 0.2 s from a local static host (`just gate5`).
+These are the project's own gates, run on the 1.0.0 build (Dec 21, 2026; the 100M-sample view and CSV rows
+were measured in November): `just gate`, `just gate2` and `just gate3 core` / `just gate3 app` reproduce them. An HTML export of a 2 h, 20-channel flight is 120.8 MB
+and draws its first chart in 0.4 s from a local static host (`just gate5`).
 
 ## What it does
 

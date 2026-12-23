@@ -4,24 +4,27 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## 1.0.0
 
-The first release: the whole design in [`docs/design.md`](docs/design.md). What follows is what 1.0.0 can do, by area;
-[`docs/developers/features.md`](docs/developers/features.md) lists every requirement with the test that shows it.
+The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what 1.0.0 can do, by area;
+[`docs/developers/features.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/developers/features.md)
+lists every requirement with the test that shows it.
 
 ### Opening data
 - CSV and TSV (delimiter, units and time column detected; an import dialog remembered for files with the same header;
-  text columns of up to 256 values as labelled channels), Parquet, the self-describing `.tlm` format, fixed-width binary
-  records and packet files (sync word, length, checksum, zstd, LZ4 or gzip payloads) described by a TOML descriptor or
+  text columns of up to 256 values as labelled channels), Parquet, HDF5 and MATLAB `.mat` (v5, v7 and v7.3), the
+  self-describing `.tlm` format, fixed-width binary records and packet files (sync word, length, checksum, zstd, LZ4 or gzip payloads) described by a TOML descriptor or
   made with its form, and decoder plugins.
 - Each file is read once, at disk speed, into a cache outside the data folder: a read-only folder or network share
   works as well as a local disk, and nothing is written beside the data.
-- Files open from the system: `.tlm` by default, CSV, TSV and Parquet offered under Open With; a drop on the window.
+- Files open from the system: `.tlm` by default, CSV, TSV, Parquet, HDF5 and MAT offered under Open With; a drop on
+  the window.
 
 ### Reading data
 - Pan and zoom over billions of samples, every pixel column drawn from its exact minimum and maximum (no spike hidden
   at any zoom); a coarse first frame that the exact one replaces; gaps shown as gaps.
 - Panes in rows and columns (split, duplicate, drag, close with Undo); an overview strip; Box zoom, Pan, Cursors, Back,
   Fit and End; values at the pointer; cursors A and B with Measure; Play with speed and an A–B loop.
-- Tables with sort, filter and Apply to charts; XY panes; Gauges with built-in widgets and your own (SVG or code).
+- Tables with sort, filter and Apply to charts; XY panes; Spectrum and Stats panes; Gauges with built-in
+  widgets and your own (SVG or code).
 - ⌘Z and ⇧⌘Z (Ctrl+Z, Ctrl+Shift+Z) for every layout change; a native menu bar; every setting kept.
 
 ### Analysis
@@ -46,7 +49,7 @@ The first release: the whole design in [`docs/design.md`](docs/design.md). What 
 
 ### Windows and the browser
 - Several windows on one core; drag a tab out; link the time view across windows; browser access to the running app.
-- Browser-only mode: the same UI with the core in WebAssembly, opening CSV, Parquet, `.tlm`, descriptor and packet
+- Browser-only mode: the same UI with the core in WebAssembly, opening CSV, Parquet, MAT (v5 and v7), `.tlm`, descriptor and packet
   files and WASM decoder plugins in a tab, with nothing leaving the machine.
 
 ### Plugins
@@ -60,7 +63,7 @@ The first release: the whole design in [`docs/design.md`](docs/design.md). What 
 ### Install
 - macOS (universal `.dmg`), Windows (installer, `.msi`, portable zip), Linux (`.deb`, AppImage), the CLI on its own for
   five platforms and as a container image, Python wheels, the browser-only site; `SHA256SUMS` and build-provenance
-  attestations for every file. See [`docs/install.md`](docs/install.md).
+  attestations for every file. See [`docs/install.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/install.md).
 
 ### Before you install
 - Installers are not signed by a paid certificate: on macOS, the first open needs System Settings › Privacy & Security
@@ -94,7 +97,6 @@ The first release: the whole design in [`docs/design.md`](docs/design.md). What 
   below the visible part in a short window, so Connect seemed to do nothing.
 - A damaged file whose times jump by more than about 292 years and then go backwards could have its rows placed out of
   order. They now stay in file order.
-
 - An HTML export now draws as the app did: it carries each exported channel's limits, name, colour, line, unit and
   decimals, and its value labels. The viewer showed none of yours, and its own decimals.
 - A channel's values show the same decimals each time its file opens. They came from whichever view drew it first, so a
