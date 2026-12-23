@@ -421,16 +421,42 @@ jobs:
   wheels:
     needs: [version, app, smoke, cli, docker, site]
     uses: ./.github/workflows/python.yml
-    with:
-      publish: ${{ needs.version.outputs.final == 'true' }}
     permissions:
       contents: read
+
+  # The wheels to PyPI, for a final tag, once every other job has passed: a version there can't be uploaded again. The job
+  # is here and not in python.yml because PyPI's trusted publisher must name the workflow the tag starts
+  pypi:
+    name: publish to PyPI
+    if: github.ref_type == 'tag' && needs.version.outputs.final == 'true'
+    needs: [version, wheels]
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
       id-token: write
+    steps:
+      # the wheels and the sdist only: the run also holds the apps, the CLIs and the site, and the upload stopped at the
+      # .deb (v1.0.0's first run)
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: wheel-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
+      - run: ls -l dist && [ "$(ls dist | wc -l)" -eq 4 ] # three wheels and the sdist, nothing else
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # a rerun after an upload that stopped halfway goes on with the files PyPI doesn't have yet
+          skip-existing: true
 
   # A draft release with every file, its checksum and an attestation; nothing for a hand-started dry run
   release:
-    if: github.ref_type == 'tag'
-    needs: [version, app, smoke, cli, docker, site, wheels]
+    # a candidate skips the PyPI job, which would skip this one too without the conditions spelled out
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.wheels.result == 'success' && (needs.pypi.result == 'success' || (needs.pypi.result == 'skipped' && needs.version.outputs.final != 'true')) }}
+    needs: [version, app, smoke, cli, docker, site, wheels, pypi]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

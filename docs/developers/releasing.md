@@ -20,8 +20,8 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
 - **cli** (macOS arm64 and x86_64, Windows, Linux x86_64 and arm64): an archive each, with `LICENSE-MIT`,
   `LICENSE-APACHE` and `THIRD_PARTY_LICENSES.md`; **docker**: the Linux binaries as
   `ghcr.io/<owner>/tlmbench` (`cli/Dockerfile`); **site**: browser-only mode as a zip; **wheels**: `python.yml`
-  (each wheel carries the same three licence files, copied into `python/`), built after every other job has passed and
-  published to PyPI for a final tag.
+  (each wheel carries the same three licence files, copied into `python/`), built after every other job has passed;
+  **pypi**: for a final tag, uploads them to PyPI.
 - **release** (tags only): every file, the software bill of materials (`sbom.cdx.json`, which must name the version),
   `SHA256SUMS`, a build-provenance attestation for each, and a draft GitHub
   Release with the CHANGELOG's entry. The owner reads it and publishes it.
@@ -34,8 +34,9 @@ below stay supported for a paid identity later: `APPLE_CERTIFICATE` (a base64 De
 `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and
 `APPLE_TEAM_ID` (tauri signs and notarises), and `WINDOWS_CERTIFICATE` (a base64 `.pfx`) with
 `WINDOWS_CERTIFICATE_PASSWORD`. Without them the build is unsigned and the smoke tests still run (the macOS one reports
-Gatekeeper's verdict). PyPI's trusted publisher for the project must name `python.yml` (the workflow whose job
-uploads, though a release tag starts `release.yml`) and the `pypi` environment.
+Gatekeeper's verdict). PyPI's trusted publisher for the project must name `release.yml` (the workflow the
+tag starts, whose own job uploads: PyPI refuses an upload from a workflow it calls) and the `pypi` environment. A second
+one naming `python.yml` serves a `py-v<version>` tag, which publishes the wheels alone.
 
 ## The runbook
 
