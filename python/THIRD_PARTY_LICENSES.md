@@ -204,10 +204,10 @@ texts it ships. Written by `tools/third_party.py`.
 | hashbrown (Rust) | 0.12.3 | MIT OR Apache-2.0 |
 | hashbrown (Rust) | 0.16.1 | MIT OR Apache-2.0 |
 | hashbrown (Rust) | 0.17.1 | MIT OR Apache-2.0 |
-| hdf5-metno (Rust) | 0.15.1 | MIT OR Apache-2.0 |
+| hdf5-metno (Rust) | 0.15.5 | MIT OR Apache-2.0 |
 | hdf5-metno-derive (Rust) | 0.10.2 | MIT OR Apache-2.0 |
-| hdf5-metno-src (Rust) | 0.10.4 | BSD-3-Clause |
-| hdf5-metno-sys (Rust) | 0.12.5 | MIT OR Apache-2.0 |
+| hdf5-metno-src (Rust) | 0.10.6 | BSD-3-Clause |
+| hdf5-metno-sys (Rust) | 0.12.8 | MIT OR Apache-2.0 |
 | hdf5-metno-types (Rust) | 0.11.1 | MIT OR Apache-2.0 |
 | heck (Rust) | 0.4.1 | MIT OR Apache-2.0 |
 | heck (Rust) | 0.5.0 | MIT OR Apache-2.0 |
@@ -9239,7 +9239,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### hdf5-metno-src 0.10.4
+### hdf5-metno-src 0.10.6
 
 ```
 Copyright Notice and License Terms for

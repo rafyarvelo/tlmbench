@@ -3590,10 +3590,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/hdf5-metno@0.15.1",
+   "bom-ref": "pkg:cargo/hdf5-metno@0.15.5",
    "name": "hdf5-metno",
-   "version": "0.15.1",
-   "purl": "pkg:cargo/hdf5-metno@0.15.1",
+   "version": "0.15.5",
+   "purl": "pkg:cargo/hdf5-metno@0.15.5",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"
@@ -3626,10 +3626,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/hdf5-metno-src@0.10.4",
+   "bom-ref": "pkg:cargo/hdf5-metno-src@0.10.6",
    "name": "hdf5-metno-src",
-   "version": "0.10.4",
-   "purl": "pkg:cargo/hdf5-metno-src@0.10.4",
+   "version": "0.10.6",
+   "purl": "pkg:cargo/hdf5-metno-src@0.10.6",
    "licenses": [
     {
      "expression": "BSD-3-Clause"
@@ -3644,10 +3644,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:cargo/hdf5-metno-sys@0.12.5",
+   "bom-ref": "pkg:cargo/hdf5-metno-sys@0.12.8",
    "name": "hdf5-metno-sys",
-   "version": "0.12.5",
-   "purl": "pkg:cargo/hdf5-metno-sys@0.12.5",
+   "version": "0.12.8",
+   "purl": "pkg:cargo/hdf5-metno-sys@0.12.8",
    "licenses": [
     {
      "expression": "MIT OR Apache-2.0"

@@ -81,6 +81,8 @@ lists every requirement with the test that shows it.
 - The bar above a table wraps in a narrow pane. With two files and both cursors, its text could fill the pane and hide the
   rows.
 - Python: `convert` makes the output folder if it's missing.
+- Security: the HDF5 library is updated to 0.15.5. With the one before, opening a damaged or malicious HDF5 or MAT v7.3 file
+  could corrupt memory and run code ([RUSTSEC-2026-0719](https://rustsec.org/advisories/RUSTSEC-2026-0719)); 1.0.0 has it.
 
 ## 1.0.0
 
