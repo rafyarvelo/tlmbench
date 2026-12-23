@@ -892,7 +892,7 @@
 
 <div class="ptable" data-table={i} bind:this={box} style={alone ? (h != null ? `flex: none; height: ${h}px` : '') : h != null ? `flex: 0 1 ${h}px; min-height: 90px` : ''}>
   <div class="tbar">
-    <span class="tstat" role="status" data-tstat
+    <span class="tstat" role="status" data-tstat data-tip={anyHeld ? "Other files' values are held between their samples, dimmed when unchanged" : undefined}
       >{#if running}Sorting and filtering… {Math.round(running.done * 100)}%{:else if q && querying}{count.toLocaleString()} of {q.total.toLocaleString()} rows in view{:else}{count.toLocaleString()} {count === 1 ? 'row' : 'rows'} in view{/if}{#if channels.length && !running}{` · one per ${ui.channels[channels[0]]?.name} sample (${rateWords(1e9 / step)})`}{/if}{#if anyHeld && !running}{' · '}other files' values are held between their samples, dimmed when unchanged{/if}</span
     >
     {#if ui.view.A != null || ui.view.B != null}
@@ -1153,8 +1153,10 @@
     min-height: 0;
     border-top: 1px solid var(--grid);
   }
+  /* a narrow pane wraps the bar, its status cut short: squeezed to a word a line, it hid the rows (1.0.0's release test) */
   .tbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px 8px;
     padding: 4px 8px;
@@ -1384,6 +1386,12 @@
     .trw > span.flash {
       background: color-mix(in srgb, var(--accent) 22%, var(--plot-bg));
     }
+  }
+  .tstat {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .tcur {
     margin-left: 4px;
