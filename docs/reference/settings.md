@@ -98,4 +98,5 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `liveTrigger` | `TriggerForm` | `{ channel: '', kind: 'rise', level: 0, pre: 2, post: 3, repeat: false }` |  |
 | `workspaces` | `Workspace[]` | `[]` | Your layouts (workspaces), this computer only. |
 | `layouts` | `Record<string, Pane[]>` | `{}` | Each file's panes (their channel numbers and where they sit), by file path. |
+| `layoutNames` | `Record<string, Record<number, string>>` | `{}` | The names of the channels in `layouts` that aren't the file's own (derived ones, other files'), by channel number. |
 | `gapFactors` | `Record<string, Record<number, number>>` | `{}` | Gap factors set by hand, by file path and channel number (the rest use the default). |

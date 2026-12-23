@@ -1669,11 +1669,39 @@ function updateChips(): void {
   ui.pointer = state.hoverT != null ? `pointer ${readoutTime(state.hoverT, Number(state.t1 - state.t0))}${own}${hit ? ` · ${hit.name}` : ''}` : '';
 }
 
+/** The tab's panes, kept as the layout of `key`: channel numbers, and the names of those that aren't the file's own (a
+ *  derived channel's, another file's), whose numbers are only good while the same recipes and files are there. */
+function keepLayout(key: string, f: OpenFile): void {
+  const first = f.members?.[0] ?? { count: f.info.channels.length, derived: f.derived };
+  const own = first.count - first.derived.length;
+  const names: Record<number, string> = {};
+  for (const p of stack.panes) for (const ch of [...p.channels, ...(p.hideCols ?? []), ...(p.x != null ? [p.x] : [])]) if (ch >= own && f.info.channels[ch]) names[ch] = f.info.channels[ch].name;
+  settings.layouts[key] = copyPanes(stack.panes);
+  if (Object.keys(names).length) settings.layoutNames[key] = names;
+  else delete settings.layoutNames[key];
+}
+
+/** The panes `key` was left with, over a tab whose channels are `names` (derived ones and every file's); null when there
+ *  are none to remember or they plot a file that isn't in the tab. A derived channel that is gone leaves its pane. */
+function keptPanes(key: string, names: string[]): Pane[] | null {
+  const saved = settings.layouts[key];
+  if (settings.fileOpen !== 'remember' || !saved?.every((p) => p.channels)) return null;
+  const was = settings.layoutNames[key] ?? {};
+  const to = (ch: number): number | undefined => {
+    const k = was[ch] != null ? names.indexOf(was[ch]) : ch;
+    return k >= 0 && k < names.length ? k : undefined;
+  };
+  if (saved.some((p) => p.channels.some((ch) => to(ch) == null && (was[ch] == null || /·\d+$/.test(was[ch]))))) return null;
+  const panes = JSON.parse(JSON.stringify(saved)) as Pane[];
+  panes.forEach((p) => remapPane(p, to));
+  return panes;
+}
+
 function saveLayout(): void {
   // a workspace tab's edits are its unsaved changes, not the file's layout; files opening together have no panes yet,
   // which mustn't replace the first file's own layout
   if (!state.file || frontTab()?.ws || ui.assembling) return;
-  settings.layouts[layoutKey(state.file.info.path, state.file.info.part)] = stack.panes.map((p) => ({ ...p, channels: [...p.channels] }));
+  keepLayout(layoutKey(state.file.info.path, state.file.info.part), state.file);
   keepLiveLayout(live.health?.files, false);
   saveSettings();
 }
@@ -1684,7 +1712,7 @@ function saveLayout(): void {
 function keepLiveLayout(files: string[] | undefined, save = true): void {
   const f = state.file;
   if (!f || !frontTab()?.live || f.members || !files?.length) return;
-  for (const p of files) settings.layouts[layoutKey(p)] = stack.panes.map((x) => ({ ...x, channels: [...x.channels] }));
+  for (const p of files) keepLayout(layoutKey(p), f);
   if (save) saveSettings();
 }
 
@@ -1744,12 +1772,13 @@ function starterCharts(chans: { name: string; unit?: string | null; category?: s
 /** The name of a file's time column, when its time is one. */
 const timeName = (i: { time: { kind: string; name?: string } }): string | undefined => (i.time.kind === 'column' ? i.time.name : undefined);
 
-/** A file's panes: those it was left with (when remembering and it has some that fit), else a starter. */
-function panesFor(path: string, chans: { name: string; unit?: string | null; category?: string | null }[], time?: string): Pane[] {
-  const n = chans.length;
+/** A file's panes: those it was left with (when remembering and it has some that fit), else a starter of its own channels
+ *  (`all`: the file's channels, the last `derived` being derived ones, which a starter leaves out). */
+function panesFor(path: string, all: { name: string; unit?: string | null; category?: string | null }[], derived: number, time?: string): Pane[] {
+  const kept = keptPanes(path, all.map((c) => c.name));
+  if (kept) return kept;
+  const chans = all.slice(0, all.length - derived);
   const names = chans.map((c) => c.name);
-  const saved = settings.layouts[path];
-  if (settings.fileOpen === 'remember' && saved?.every((p) => p.channels?.every((ch) => ch < n))) return copyPanes(saved);
   // an import profile's own starter layout comes before Settings' choice (D-derive-01)
   const ws = profileOf[path]?.layout ? settings.workspaces.find((w) => w.name === profileOf[path]!.layout) : undefined;
   if (ws) return fromWorkspace(ws, names).panes;
@@ -2273,12 +2302,11 @@ async function openPathNow(path: string, part?: string): Promise<void> {
       const came = early as Progress | null; // set by the channel's handler, which TypeScript doesn't follow
       if (came && !came.error && o.status.state !== 'built') building = buildingOf(came);
     }
-    const n = file.info.channels.length - file.derived.length;
     tabData.set(key, {
       file,
       building,
       // opening together: no panes until every file is in (openTogether lays them out)
-      panes: ui.assembling ? [] : panesFor(layoutKey(file.info.path, file.info.part), file.info.channels.slice(0, n), timeName(file.info)),
+      panes: ui.assembling ? [] : panesFor(layoutKey(file.info.path, file.info.part), file.info.channels, file.derived.length, timeName(file.info)),
       sel: 0,
       t0: file.first,
       t1: file.last + 1n,
@@ -2922,6 +2950,7 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
     const missing = new Set<string>();
     for (const f of files) {
       if (missing.has(f)) continue;
+      const fresh = !tabs.list.some((t) => t.path === f && !t.ws && !t.live);
       await openPath(f);
       const group = s?.groups?.[f] ?? [];
       if (state.file?.info.path !== f) {
@@ -2940,6 +2969,18 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
           }
         }
       });
+      // its panes may plot the other files' channels, which it hadn't when it opened: they fit now (1.0.0's release test:
+      // the tab came back with the first file's starter charts)
+      const kept = fresh && group.length && state.file?.info.path === f ? keptPanes(layoutKey(f, state.file.info.part), channelNames()) : null;
+      if (kept) {
+        stack.panes = kept;
+        stack.sel = 0;
+        normalize();
+        await tick();
+        renderPanes();
+        state.ovStale = true;
+        void requestView('exact');
+      }
       if (gone.length) (told = () => note(`${gone.join(', ')} ${gone.length === 1 ? "isn't" : "aren't"} where ${gone.length === 1 ? 'it was' : 'they were'}: the tab opened with the other files.`))();
       at(f);
     }
@@ -3337,7 +3378,7 @@ async function openLaidOut(path: string, ws: Workspace, shared?: string, picked 
     const f = state.file;
     const t = frontTab();
     if (t) t.name = tabName(f.info.path, f.info.part);
-    stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels.slice(0, f.info.channels.length - f.derived.length), timeName(f.info));
+    stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels, f.derived.length, timeName(f.info));
     normalize();
     await tick();
     renderPanes();
@@ -5170,6 +5211,7 @@ function remapPane(p: Pane, to: (n: number) => number | undefined): void {
     return n == null ? null : `c${n}`;
   };
   if (p.sort) p.sort = p.sort.flatMap((k) => (col(k.col) == null ? [] : [{ ...k, col: col(k.col)! }]));
+  if (p.tileStat) p.tileStat = Object.fromEntries(Object.entries(p.tileStat).flatMap(([k, v]) => (to(+k) == null ? [] : [[to(+k)!, v]])));
   for (const key of ['filters', 'widths'] as const) {
     const rec = p[key] as Record<string, unknown> | undefined;
     if (rec) (p as unknown as Record<string, unknown>)[key] = Object.fromEntries(Object.entries(rec).flatMap(([k, v]) => (col(k) == null ? [] : [[col(k)!, v]])));
@@ -5429,9 +5471,8 @@ async function openPacketTypes(path: string, parts: string[]): Promise<void> {
   for (const q of parts.slice(1)) await addToTab(path, undefined, q);
   const f = state.file;
   if (!f?.members || f.members.length < 2) return;
-  const saved = settings.layouts[layoutKey(path, parts[0])];
-  const n = f.info.channels.length;
-  stack.panes = settings.fileOpen === 'remember' && saved?.length && saved.every((p) => p.channels?.every((ch) => ch < n)) ? copyPanes(saved) : togetherLayout(f);
+  const kept = keptPanes(layoutKey(path, parts[0]), channelNames());
+  stack.panes = kept?.length ? kept : togetherLayout(f);
   stack.sel = 0;
   normalize();
   await tick();
@@ -5461,7 +5502,7 @@ async function openTogether(paths: string[]): Promise<void> {
     if (!fresh || !f?.members || f.members.length < 2) {
       // a single file (the others didn't open): its own layout after all
       if (assembling && f && !f.members?.length && t) {
-        stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels.slice(0, f.info.channels.length - f.derived.length), timeName(f.info));
+        stack.panes = panesFor(layoutKey(f.info.path, f.info.part), f.info.channels, f.derived.length, timeName(f.info));
         normalize();
         await tick();
         renderPanes();
@@ -6118,11 +6159,11 @@ async function resetApp(what: string[]): Promise<void> {
   }
   // Settings resets what Settings shows; "Things the app remembers" the rest (sheet R3). Layouts and widgets go only when
   // ticked themselves, whichever of those two is.
-  const own: (keyof typeof settings)[] = ['layouts', 'workspaces', 'customWidgets', 'trustedWidgetSources'];
+  const own: (keyof typeof settings)[] = ['layouts', 'layoutNames', 'workspaces', 'customWidgets', 'trustedWidgetSources'];
   const keep = (Object.keys(settings) as (keyof typeof settings)[]).filter((k) =>
     own.includes(k) || (REMEMBERED.includes(k) ? !has('remembered') : !has('settings')));
   if (has('settings') || has('remembered')) resetAllSettings(keep);
-  if (has('layouts')) (setSetting('workspaces', []), setSetting('layouts', {}));
+  if (has('layouts')) (setSetting('workspaces', []), setSetting('layouts', {}), setSetting('layoutNames', {}));
   if (has('widgets')) (setSetting('customWidgets', []), setSetting('trustedWidgetSources', []));
   await Promise.all([refreshRecipes(), loadCheckSets()]);
   if (state.file) await loadEvents();

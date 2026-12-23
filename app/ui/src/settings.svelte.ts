@@ -348,6 +348,8 @@ export interface Settings {
   workspaces: Workspace[];
   /** Each file's panes (their channel numbers and where they sit), by file path. */
   layouts: Record<string, Pane[]>;
+  /** The names of the channels in `layouts` that aren't the file's own (derived ones, other files'), by channel number. */
+  layoutNames: Record<string, Record<number, string>>;
   /** Gap factors set by hand, by file path and channel number (the rest use the default). */
   gapFactors: Record<string, Record<number, number>>;
 }
@@ -444,6 +446,7 @@ export const DEFAULTS: Settings = {
   liveForm: {},
   liveTrigger: { channel: '', kind: 'rise', level: 0, pre: 2, post: 3, repeat: false },
   layouts: {},
+  layoutNames: {},
   workspaces: [],
   gapFactors: {},
 };
@@ -588,7 +591,7 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 /** What the app remembers as it is used, not set on Settings: recent files, each file's panes, channel display and gap
  * factors, the sidebars, the export dialogs' choices, sessions, windows, saved connections. Reset app… resets these only
  * with "Things the app remembers" ticked (sheet R3). */
-export const REMEMBERED: (keyof Settings)[] = ['linkView', 'linkCursors', 'catOverride', 'tipsSeen', 'recent', 'recentFolders', 'recentInfo', 'importWhere', 'exportData', 'exportImage', 'exportHtml', 'fileRecipes', 'fileRecipesOff', 'filePrefix', 'chdisp', 'limits', 'customWidgets', 'folderReports', 'userIcons', 'pins', 'trustedWidgetSources', 'trustedPluginFolders', 'valueMaps', 'eventCats', 'checkAttach', 'leftWidth', 'measureWidth', 'measureCols', 'measureRowsH', 'panelsClosed', 'panelLayout', 'layouts', 'workspaces', 'gapFactors', 'leftPanel', 'measureOpen', 'settingsAll', 'folder', 'exExpanded', 'sessions', 'windows', 'recordTo', 'savedConnections', 'liveForm', 'liveTrigger'];
+export const REMEMBERED: (keyof Settings)[] = ['linkView', 'linkCursors', 'catOverride', 'tipsSeen', 'recent', 'recentFolders', 'recentInfo', 'importWhere', 'exportData', 'exportImage', 'exportHtml', 'fileRecipes', 'fileRecipesOff', 'filePrefix', 'chdisp', 'limits', 'customWidgets', 'folderReports', 'userIcons', 'pins', 'trustedWidgetSources', 'trustedPluginFolders', 'valueMaps', 'eventCats', 'checkAttach', 'leftWidth', 'measureWidth', 'measureCols', 'measureRowsH', 'panelsClosed', 'panelLayout', 'layouts', 'layoutNames', 'workspaces', 'gapFactors', 'leftPanel', 'measureOpen', 'settingsAll', 'folder', 'exExpanded', 'sessions', 'windows', 'recordTo', 'savedConnections', 'liveForm', 'liveTrigger'];
 
 /** Every setting back to its default, but `keep` (Reset app…, which asks about layouts and widgets on their own). */
 export function resetAllSettings(keep: (keyof Settings)[] = []): void {
