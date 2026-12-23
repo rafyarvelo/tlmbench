@@ -120,6 +120,13 @@ def test_convert_writes_the_file(rec: tlmbench.Recording, tmp_path: Path):
         rec.convert(str(tmp_path / "x"), "xlsx")
 
 
+def test_convert_makes_the_folder(rec: tlmbench.Recording, tmp_path: Path):
+    """As the command line's --out (1.0.0 said "No such file or directory" for the example in the docs)."""
+    out, rows = rec.convert(str(tmp_path / "new" / "deeper" / "o.csv"), "csv", ["rpm"], until=1)
+    assert rows == 100
+    assert Path(out).is_file()
+
+
 def test_errors_name_what_is_wrong(rec: tlmbench.Recording):
     with pytest.raises(KeyError):
         rec.read(["nope"])

@@ -484,6 +484,10 @@ impl Rec {
         let chans = channels.unwrap_or_else(|| tlmbench_export::all_channels(o.recording()));
         let opts = Options::new(format, chans, start, end.unwrap_or(n).min(n));
         let out = PathBuf::from(out);
+        // the folder is made if it's missing, as the command line's --out is
+        if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|e| PyRuntimeError::new_err(format!("{}: {e}", dir.display())))?;
+        }
         let w = py.detach(move || tlmbench_export::export(o.recording(), &opts, &out)).map_err(err)?;
         Ok((w.path.display().to_string(), w.rows))
     }

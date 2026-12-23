@@ -79,7 +79,8 @@ The `.tlmbench/` folders configuration is read from.
 
 ### `Recording.convert(self, out: 'str', fmt: 'str', channels: 'Sequence[str | int] | None' = None, start: 'Any' = None, until: 'Any' = None) -> 'tuple[str, int]'`
 
-Writes the recording as csv, parquet, arrow, hdf5 or mat (the CLI's `convert`): `(path, rows)`.
+Writes the recording as csv, parquet, arrow, hdf5 or mat (the CLI's `convert`): `(path, rows)`. The folder is made
+if it's missing.
 
 ### `Recording.delete_event(self, id: 'str') -> 'None'`
 

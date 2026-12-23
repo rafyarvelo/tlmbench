@@ -185,7 +185,8 @@ class Recording:
         return json.loads(self._rec.check(set))
 
     def convert(self, out: str, fmt: str, channels: Sequence[str | int] | None = None, start: Any = None, until: Any = None) -> tuple[str, int]:
-        """Writes the recording as csv, parquet, arrow, hdf5 or mat (the CLI's `convert`): `(path, rows)`."""
+        """Writes the recording as csv, parquet, arrow, hdf5 or mat (the CLI's `convert`): `(path, rows)`. The folder is made
+        if it's missing."""
         a = 0 if start is None else self._rec.lower_bound(self.ns(start))
         b = None if until is None else self._rec.lower_bound(self.ns(until))
         return self._rec.convert(out, fmt, None if channels is None else self._chans(channels), a, b)
