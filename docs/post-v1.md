@@ -48,6 +48,9 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 - **Several files:** two tabs aligning the same pair differently overwrite one pair's saved time map (the last wins); an XY
   plot across files needs interpolation.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
+- **Damaged times over 292 years apart:** resampling a CSV on import (`crates/decode/src/cache.rs`, `crates/web/src/import.rs`)
+  and the spectrum (`crates/store/src/derived.rs`, `crates/web/src/ops.rs`) subtract the first time from the last
+  unguarded, so such a file gives a wrong row count there. Opening it as recorded is guarded (Dec 22).
 - **Copy as CSV** stops at 100,000 rows (owner, Nov 8); a bigger copy would be an export.
 - **The folder run's lockstep test** (`crates/store/src/checks.rs`, `mod lockstep`) allows a worker the window plus
   the longest stride plus a step back (142 samples, owner Dec 20: keep 142), measured where the gate is entered. A
@@ -81,22 +84,17 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
     demand (a full read), with blanks and a progress line until each is ready;
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
-- **Moved into v1 (owner, Dec 12): the release plan's "v1 additions, Dec 12" (git history).** ~~Stats in panes (owner, Dec 10), in this order.~~ Today Measure's Stats panel is a sidebar, one channel at a time,
-  so a saved layout or an HTML export can't show a channel's numbers; the workaround is a derived recipe per number
-  (`max(x)`, `mean(x)`) shown as a value tile. Wanted:
-  1. a **Stats pane view**, beside Values and Gauges: the pane's channels down, count, min, max, mean, std and missing
-     across, over the whole file, the time view or between cursors A and B (a toggle, kept with the layout). Exact,
-     from the core's stats query (the pyramid's sums), as Measure is; it travels into HTML exports. It can share its
-     code with the table's summary row above;
-  2. a **check tile** in a Gauges pane: a widget bound to one check rather than a channel, showing its name, its
-     verdict (✓, ✗, !), its key number ("max 16.2, limit 20") and its violation count; a click goes to the first
-     violation. From the check results the Rules & checks panel already has; a Checks pane still filters by channel.
 
 ## Security and accessibility (Dec 11)
 
 - **Read HDF5 in a separate process (security review, Dec 11).** The HDF5 C library parses a file in the app's own
   process, so a flaw in it is a flaw in the app. The CLI already ships beside the app: decode HDF5 (and MAT v7.3) there
   into the cache, as a child process with no network, and fuzz the HDF5 path (a `hdf5` target beside `mat5`).
+- **Clear the advisory warnings (owner, Dec 21).** `just advisories` finds no vulnerabilities at 1.0.0 but prints
+  warnings no release can fix yet: chrono unmaintained (RUSTSEC-2026-0543, through arrow and parquet 60.2, in every
+  lock file), and on Linux only, through Tauri's gtk3 stack, zbus_names, zvariant, zvariant_derive and
+  proc-macro-error unmaintained and glib's `VariantStrIter` unsound (RUSTSEC-2024-0429; the app never calls it).
+  Take parquet/arrow and Tauri releases that drop them, then check the warnings are gone.
 - **An accessibility audit (owner, Dec 11).** Never done: screen readers (roles and names across the shell, the pane
   stack, tables and dialogs), contrast in both themes, focus order. Keyboard use was covered by R3.4.
 - **Every file's stats side by side (owner, Dec 12).** One table, a row per file of a folder or a set of tabs, the
