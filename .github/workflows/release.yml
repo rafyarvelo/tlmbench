@@ -416,9 +416,10 @@ jobs:
           name: site
           path: ${{ runner.temp }}/out/*
 
-  # The Python wheels: the same workflow as every push (built, installed into a clean environment and tested)
+  # The Python wheels: the same workflow as every push (built, installed into a clean environment and tested). After
+  # everything else has passed: a final tag publishes them, and PyPI never takes the same version twice
   wheels:
-    needs: version
+    needs: [version, app, smoke, cli, docker, site]
     uses: ./.github/workflows/python.yml
     with:
       publish: ${{ needs.version.outputs.final == 'true' }}

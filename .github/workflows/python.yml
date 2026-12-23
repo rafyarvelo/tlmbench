@@ -113,8 +113,19 @@ jobs:
     permissions:
       id-token: write
     steps:
+      # the wheels and the sdist only: called from the release workflow, the run also holds the apps, the CLIs and the
+      # site, and the upload stopped at the .deb (v1.0.0's first run)
       - uses: actions/download-artifact@v8
         with:
+          pattern: wheel-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: sdist
+          path: dist
+      - run: ls -l dist && [ "$(ls dist | wc -l)" -eq 4 ] # three wheels and the sdist, nothing else
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          # a rerun after an upload that stopped halfway goes on with the files PyPI doesn't have yet
+          skip-existing: true

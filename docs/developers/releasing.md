@@ -20,7 +20,8 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
 - **cli** (macOS arm64 and x86_64, Windows, Linux x86_64 and arm64): an archive each, with `LICENSE-MIT`,
   `LICENSE-APACHE` and `THIRD_PARTY_LICENSES.md`; **docker**: the Linux binaries as
   `ghcr.io/<owner>/tlmbench` (`cli/Dockerfile`); **site**: browser-only mode as a zip; **wheels**: `python.yml`
-  (each wheel carries the same three licence files, copied into `python/`), published to PyPI for a final tag.
+  (each wheel carries the same three licence files, copied into `python/`), built after every other job has passed and
+  published to PyPI for a final tag.
 - **release** (tags only): every file, the software bill of materials (`sbom.cdx.json`, which must name the version),
   `SHA256SUMS`, a build-provenance attestation for each, and a draft GitHub
   Release with the CHANGELOG's entry. The owner reads it and publishes it.
@@ -33,8 +34,8 @@ below stay supported for a paid identity later: `APPLE_CERTIFICATE` (a base64 De
 `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD` (an app-specific password) and
 `APPLE_TEAM_ID` (tauri signs and notarises), and `WINDOWS_CERTIFICATE` (a base64 `.pfx`) with
 `WINDOWS_CERTIFICATE_PASSWORD`. Without them the build is unsigned and the smoke tests still run (the macOS one reports
-Gatekeeper's verdict). PyPI's trusted publisher must name `release.yml` (the workflow a tag starts) as well as
-`python.yml`, with the `pypi` environment.
+Gatekeeper's verdict). PyPI's trusted publisher for the project must name `python.yml` (the workflow whose job
+uploads, though a release tag starts `release.yml`) and the `pypi` environment.
 
 ## The runbook
 
@@ -47,9 +48,10 @@ Gatekeeper's verdict). PyPI's trusted publisher must name `release.yml` (the wor
    IBM Plex fonts, whose licence (`OFL.txt`) `fonts.css` references so every build carries it.
 3. Run the release candidate's gates ([Gates](gates.md#the-release-candidates-pass)) on a build of this commit.
 4. Tag `v<version>-rc.N` and push it: the workflow builds, smoke-tests and drafts a pre-release. Download every
-   installer on each OS and follow the owner's test plan (`docs/release/test-plan.md`).
+   installer on each OS and follow the owner's test plan (`docs/release/test-plan.md`). Its per-OS copies are kept
+   blank between releases: to clear one, delete it and run `python3 tools/testplan.py`.
 5. Fix what fails, tag the next `rc`. When a candidate passes, tag `v<version>`: the workflow publishes the wheels to PyPI
-   (the trusted publisher must name `release.yml` and `python.yml`, with the `pypi` environment) and drafts the release.
+   once every other job has passed (a version on PyPI can't be uploaded again), then drafts the release.
 6. Run the Pages workflow on `main` ("The web copy", below), so the web copy, its manual and browser-only mode match the release.
 7. Read the draft: every installer, the CLI archives, `SHA256SUMS`, attestations, `LICENSE-MIT`, `LICENSE-APACHE` and
    `THIRD_PARTY_LICENSES.md`, the manual inside the app. Publish it.
