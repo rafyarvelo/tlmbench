@@ -7,7 +7,7 @@ One pass per OS, on the release candidate's installers. Each item is a short thi
 This is the plan; don't fill it in. Each OS has its copy, with only its own items and wording: `test-plan-macos.md`,
 `test-plan-windows.md`, `test-plan-linux.md`. Fill in yours and hand it back. After changing this plan, run
 `python3 tools/testplan.py`: it rewrites the copies and keeps what was written in them.
-The agent fixes every F, ranked, and the next release candidate follows.
+Every F is fixed, or accepted for a later version, before the release.
 
 To go through it one item at a time: `just testplan-runner mac` (or `win`, `linux`) writes a page to open in a
 browser. It shows each item with the automated tests that already cover it and what only you can judge
@@ -35,8 +35,8 @@ FILE` writes them into your copy.
    `py -m pip install pyarrow`) and `make.py big` again.
    It writes `tlmbench-testdata` in your home folder: `flights/` (four flight CSVs and a `.tlmbench/` with a check set, a layout,
    widgets and events), `other/` (`bench.bin` with its descriptor, `modes.csv`), `browser/` (`bench.tlm`, Parquet files,
-   `flight.mat`), `wide/` (`wide-58M.bin`, 773 channels) and `big/`. Running it again writes the same files. A pass of
-   an earlier candidate: run it again, as rc.6 added `browser/flight.mat`.
+   `flight.mat`), `wide/` (`wide-58M.bin`, 773 channels) and `big/`. Running it again writes the same files. If you have
+   the folder from an earlier version, run it again: a newer `make.py` may write more.
 
 ## 1. Install and first open
 
@@ -100,8 +100,7 @@ runs: a tab of its own. Result:
 folder opens as Open folder… does. Result:
 
 **2.10** Open the `flights` folder in Explorer. Click the folder's ⋯ › **Refresh**, and straight away double-click
-`flight-2.csv`. Do it three times, quickly. Each double-click opens the file (or shows its tab): none is lost. (A UI
-test lost one on CI, Nov 25; this checks whether a person can.) Result:
+`flight-2.csv`. Do it three times, quickly. Each double-click opens the file (or shows its tab): none is lost. Result:
 
 **2.11** Right-click `other/bench.bin` in Explorer › Format descriptor…. Click **+ Add field**: the new field's name is
 selected; type `extra` and press Tab. That field is named `extra`, and no other field changed. Result:
@@ -129,8 +128,7 @@ Result:
 
 **3.8** Select a pane, then click a channel in the Explorer and point at it: icons appear at the row's end over the
 name (add, chart, table; × too if it's plotted). The chart icon opens it in a new pane right below the selected pane;
-so does Add pane, and the selection bar's Chart. Point at a category and at the open file: the same icons. (Added Nov
-25 for your 3.5 note.) Result:
+so does Add pane, and the selection bar's Chart. Point at a category and at the open file: the same icons. Result:
 
 **3.9** Masks per tab: open `flight-1.csv`, then make a second tab on the same file (**+** at the end of the tab strip ›
 Empty layout…, name it, and add a Table pane of battery_v there). In tab 1's table, filter battery_v `> 15` and tick
@@ -160,8 +158,8 @@ steps back through each, ⇧⌘Z (Ctrl+Shift+Z) redoes. Result:
 **4.6** Layouts: right-click a layout › Pin to the top bar; its button opens it; right-click the button › Unpin.
 Result:
 
-**4.7** Settings › Quiet interface on: pane headers show only the view menu and ⋯ until you point at them. Should it be
-on by default? Write yes or no in the note. Result: Note (yes/no):
+**4.7** Settings › Quiet interface on: pane headers show only the view menu and ⋯ until you point at them. Turn it
+off again (the default): the whole header shows. Result:
 
 **4.8** Quit and reopen: the tabs, the layout and the settings are as you left them. Result:
 
@@ -279,7 +277,7 @@ Result:
 **9.2** The spikes (every 0.25 s) stay visible at every zoom. Result:
 
 Items 9.3–9.7 use `wide/wide-58M.bin`: 773 f64 channels behind a 51,803-byte header, read through
-`wide/.tlmbench/decoders/wide.toml` (the shape that opened slowly in rc.4).
+`wide/.tlmbench/decoders/wide.toml`.
 
 **9.3** Settings › Files opened for the first time: **Starter charts** (the default). Open folder › `wide/` and open
 `wide-58M.bin`: a few charts (at most three panes) draw in under about a second, with "Opening…" on its tab until then.
@@ -313,7 +311,7 @@ Unlock lets you rearrange. Its Events panel lists the events with no + Marker at
 **10.4** Make Gauges beside a chart, and a chart below both. Save image (PNG): the image looks like the panes on screen,
 the layout and every view (the Gauges too), each pane's header included. Then add panes until the stack scrolls, scroll
 halfway and save again (PNG, then SVG): the image holds every pane, the ones out of view too, with their traces; the
-stack stays where you scrolled it (new in rc.6). Result:
+stack stays where you scrolled it. Result:
 
 **10.5** Export `wide/wide-58M.bin` as HTML (Light) and open it beside the app on the same file, both zoomed out on the
 same spiky channel: the viewer draws the same min/max band and line as the app. Result:
@@ -343,8 +341,8 @@ were. Result:
 Result:
 
 **11.5** Two windows: close one, then the last one with its close button (not Quit): the app quits. Start it again:
-the last window comes back where it was (one closed by hand is forgotten; Quit keeps every window, 11.2; owner, Dec
-14). Result:
+the last window comes back where it was (one closed by hand is forgotten; Quit keeps every window, 11.2).
+Result:
 
 ## 12. The command line
 
@@ -378,12 +376,11 @@ width. Result:
 
 **13.4 win** Last: uninstall (Settings › Apps › TelemetryBench). A new PowerShell says `tlmbench` isn't recognised. Result:
 
-## 14. Added in rc.6
+## 14. Several files, descriptors and formats, in depth
 
-The fixes from testing rc.5 on Windows and the features added on Dec 3 and Dec 6. Most items say how to reach the
-thing step by step; anything that doesn't match the words here is worth an F with a note.
+Most items say how to reach the thing step by step; anything that doesn't match the words here is worth an F with a note.
 
-**A tab of several files keeps its derived channels** (rc.5's data loss)
+**A tab of several files keeps its derived channels**
 
 **14.1** Open folder › `flights`. Select `flight-1.csv` and `flight-2.csv` (⌘/Ctrl-click), right-click › Open
 together. Right-click `altitude` in Explorer › Derive…: expression `altitude * 3.28`, name `alt_ft`, Applies to
@@ -434,7 +431,7 @@ stack draws panes as they come near; the window never stops responding. Write ho
 Note (seconds):
 
 **14.11** A Gauges pane and a Values pane each have a height grip under them, like a chart's: drag to resize, and the
-height is kept on reopen (rc.5's 7.5 F). Result:
+height is kept on reopen. Result:
 
 **14.12** Add panes until the stack scrolls, scroll halfway down, and drag a chip onto a pane that is partly above the
 top edge: the drop outline appears over the part you can see, and the drop lands where the outline was (above, beside,
@@ -468,7 +465,7 @@ folder's drops your copy and the folder's opens the file. Run `make.py` again af
 
 **New formats and the licences**
 
-**14.17** Open `browser/flight.mat`. The import dialog shows first (new in rc.6): "600 samples · 4 arrays · MAT file",
+**14.17** Open `browser/flight.mat`. The import dialog shows first: "600 samples · 4 arrays · MAT file",
 **Time array** `log.time` in seconds, **As recorded 10 Hz**, and `gain` marked "Left out: 1 values, not 600". Choose
 **Type › Skip** for `log.altitude`, type `volts` as the Name of `log.battery_v`, and click **Open**: channels `log.time`
 and `volts`, timed by `log.time` (60 s). The status line notes "left out: pilot (text), gain (1 values, not 600)".
@@ -482,7 +479,7 @@ the import dialog shows with the export's time as the **Time array**; click **Op
 **14.19** Help › Third-party licences opens `THIRD_PARTY_LICENSES.md` (in a text viewer or the file manager); it
 includes the HDF5 library's licence. Result:
 
-**14.20 win/linux** File › Exit (Ctrl+Q) closes every window at once; reopening brings them all back (rc.5's 11.2 F).
+**14.20 win/linux** File › Exit (Ctrl+Q) closes every window at once; reopening brings them all back.
 Result:
 
 **Live**
@@ -492,16 +489,11 @@ Result:
 within a few seconds it goes LIVE and data draws. Stop the sender. Connect again with Reconnect unticked: within about
 3 s the dialog says "nothing is listening at 127.0.0.1:5555" and no tab opens. Result:
 
-**14.22** Retest rc.5's open items on Windows: **2.6** (the Parquet file: run `py -m pip install pyarrow`, then `make.py`
-again), **3.9** (masks per tab, with the second tab as written there), **10.4** (Save image). Write the result on each
-item there. Result:
+## 15. Stats, tiles and layouts, in depth
 
-## 15. Added in rc.8
+Anything that doesn't match the words here is worth an F with a note.
 
-The six UI findings from Dec 11, the four v1 additions (Stats pane, stat tiles, check tile, Open each with layout) and
-three fixes from the rc.7 pass. Anything that doesn't match the words here is worth an F with a note.
-
-**The six UI findings**
+**Dialogs, focus and names**
 
 **15.1** Make a folder's channels.toml as in 14.15 (Share on `flights`, battery_v with a unit and a warn limit), then open
 the folder again and open the channel editor on battery_v. Its Unit and Limits boxes are dimmed, not like boxes you
@@ -577,7 +569,7 @@ one per file, each named "compare" and laid out the same, each showing its own f
 with layout ▸** › a layout. The app asks **Open 9 tabs?** ("Open each of the 9 files in a tab of its own, laid out with
 "compare"?") with **Open** and **Cancel**; Cancel opens none, Open opens one tab per file. Eight files or fewer do not ask. Result:
 
-**Since rc.7**
+**Starter charts, axes and shared settings**
 
 **15.17** Open `flight-1.csv` and a CSV of your own (or `other/modes.csv`) with a time column. The starter charts hold the data
 channels only: no chart of time against time, and `flight-1.csv`'s starter charts are rpm, temp and the rest, not `time`. Result:
@@ -586,7 +578,7 @@ channels only: no chart of time against time, and `flight-1.csv`'s starter chart
 margin widens to fit the long labels on every pane of the tab, so the plots stay lined up, and the labels clear the
 selected pane's bar. Set the range back (or Auto): the margin returns to its usual width; open another tab: it has the usual width. Result:
 
-**15.19** A MATLAB v7.3 `.mat` (MATLAB's `save -v7.3`; `make.py`'s `flight.mat` is v5, which rc.7 already read): the
+**15.19** A MATLAB v7.3 `.mat` (MATLAB's `save -v7.3`; `make.py`'s `flight.mat` is v5): the
 import dialog lists its arrays instead of saying "not an HDF5 or MAT file", and Open gives its channels. Without a v7.3
 file, write **–**. Result:
 
@@ -594,10 +586,10 @@ file, write **–**. Result:
 Open the folder again: Settings › Shared configuration lists a problem for `channels.toml` (the colour must be #rrggbb
 or a slot 1 to 8), and the app keeps working with the channel's own colour. Put a valid colour back, or delete the file. Result:
 
-**From the rc.7 pass (Dec 12–13)**
+**Short windows, and more on alignment and imports**
 
 **15.21** Make the window short (about 450 px tall) and open Share… (Explorer's folder ⋯, or the toolbar's **Export**
-menu › **Share with this folder…**, new): the list scrolls and the buttons stay in view. Do the same with Rules and
+menu › **Share with this folder…**): the list scrolls and the buttons stay in view. Do the same with Rules and
 checks › New, Derive… and Connect. After sharing, **Apply** is greyed. Result:
 
 **15.22** Repeat 14.14 on a pair you have never opened together (copy `flight-gap.csv` to `flight-w.csv`): with your
@@ -620,10 +612,9 @@ end of the view" line; a file's right-click › **One pane each ▸**; the impor
 columns that differ; with no file open, your layouts say "open a file first" and a shared one opens from the start
 page; Settings' cache size follows a file being built. Result:
 
-## 16. Added after rc.10
+## 16. Picking channels, rules and folder runs, in depth
 
-The fixes from the rc.10 pass (Dec 17). Use the test data folder (`tlmbench-testdata`). Anything that doesn't match
-the words here is worth an F with a note.
+Use the test data folder (`tlmbench-testdata`). Anything that doesn't match the words here is worth an F with a note.
 
 **16.1** Open `flights/flight-1.csv`. In Explorer's filter, type `flight-1` (the file's name): every channel
 shows. Click `altitude`, then Shift-click `temp`: the rows between are picked and the bar says "4 selected". Esc. Now

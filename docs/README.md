@@ -4,7 +4,7 @@
 
 - `release/test-plan.md`: the release test, one pass per OS on a release candidate (P or F per item); its data comes
   from `tools/testdata/make.py`. `tools/testplan.py` writes the per-OS copies (`test-plan-macos.md`, `-windows.md`,
-  `-linux.md`, each with the results recorded so far) and the guided runner; `test-plan-auto.toml` maps each item to the
+  `-linux.md`, each to be filled in for a pass and blank between releases) and the guided runner; `test-plan-auto.toml` maps each item to the
   automated tests that cover it; `test-plan-browser.md` tests the browser builds. The runbook is
   `developers/releasing.md`.
 - `post-v1.md`: what the owner placed after the release.

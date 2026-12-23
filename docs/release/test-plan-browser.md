@@ -5,13 +5,13 @@ HTML export viewer, and the copy on GitHub Pages. The main plan (`test-plan.md`)
 11.3 and 11.4 are the only browser items there, and this plan replaces them in depth.
 
 After `Result:` write **P** (pass) or **F** (fail); add a few words only for an F. Skip an item that doesn't apply by
-writing **–**. Items marked failed there and are fixed for the next candidate: on rc.2 an F is expected.
+writing **–**.
 
 What the browser builds leave out on purpose is listed in the manual, `docs/manual/18-browser-only.md`, "What the browser
 builds don't do" (the one list): a control left out there is expected to be missing, not an F.
 
 **Browsers:** (which, and their versions)
-**Release:** (e.g. 1.0.0-rc.6)
+**Release:** (e.g. 1.0.0)
 
 ## 0. Before you start
 
@@ -30,7 +30,7 @@ builds don't do" (the one list): a control left out there is expected to be miss
 **A1.1** The start page shows **Open recording…**; in Chromium also **Open folder…**; in Safari and Firefox it says once
 that this browser can't open folders. No Live, Layouts or Rules & checks in the rail. Result:
 
-**A1.2** Open recording… › `flights/flight-1.csv`: the import dialog asks how to read it, as in the app (owner, Dec 14);
+**A1.2** Open recording… › `flights/flight-1.csv`: the import dialog asks how to read it, as in the app;
 rename a column there and press Open. Charts appear with that name, the tab is named after the file, and no pane stays at
 "Reading 0%". Open another file with the same columns: it opens without asking. Result:
 
@@ -43,11 +43,11 @@ rename a column there and press Open. Charts appear with that name, the tab is n
 **A1.6** Settings › Clear cache, reload: the files have to be chosen again. Settings ends with this release's version.
 Result:
 
-**A1.7** *(new in rc.6)* Open recording… › `browser/flight.mat` (a MATLAB v7 file): channels `log.time`, `log.altitude`
+**A1.7** Open recording… › `browser/flight.mat` (a MATLAB v7 file): channels `log.time`, `log.altitude`
 and `log.battery_v`, timed by `log.time` (60 s), as in the app; the status line notes "left out: pilot (text), gain…".
 Result:
 
-**A1.8** *(new in rc.6)* Open an HDF5 or MAT v7.3 file (the main plan's 14.18 writes both from the app): the page says
+**A1.8** Open an HDF5 or MAT v7.3 file (the main plan's 14.18 writes both from the app): the page says
 they open in the app and it reads MAT v5 and v7 files; nothing else happens. Result:
 
 ### A2. Looking at data
@@ -70,7 +70,7 @@ they open in the app and it reads MAT v5 and v7 files; nothing else happens. Res
 
 **A2.8** Add `?renderer=2d` to the address and reload: the same charts, drawn without WebGL. Result:
 
-**A2.9** Derived channels (owner, Dec 14): pick `battery_v`, click **ƒ** in the selection bar, type `battery_v * 1000`
+**A2.9** Derived channels: pick `battery_v`, click **ƒ** in the selection bar, type `battery_v * 1000`
 (a mistake such as `battery_v *` is named under the field), name it `mV`, choose **Any file that has these channels**,
 **Add and plot**: a ƒ `mV` channel is added and drawn, 1000 times the volts. Open another file with `battery_v`: it has
 `mV` too. Explorer's **⋯** › **Recipes and profiles…** lists it; **Export…** shows its text. Result:

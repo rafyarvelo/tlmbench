@@ -7,7 +7,7 @@
 # person: what only a person at the real app can judge. An item with no `person` is fully automated: the runner
 #   shows it as such, and the pass on a release candidate may skip it.
 #
-# Written Dec 20, 2026 from app/ui/tests/README.md, the ledger and the test plan; keep it with the plan.
+# Drawn from app/ui/tests/README.md, the ledger and the test plan; keep it with the plan.
 
 [items]
 "1.1" = { tests = ["release.yml (SHA256SUMS over every file)"], person = "the download on this machine checks" }
@@ -47,7 +47,7 @@
 "4.4" = { tests = ["t_catdrop", "t_undo"] }
 "4.5" = { tests = ["t_layouts", "t_workspaces"] }
 "4.6" = { tests = ["t_pins", "t_layouttab"] }
-"4.7" = { tests = ["t_quiet"], person = "the owner's call: on by default or not" }
+"4.7" = { tests = ["t_quiet"] }
 "4.8" = { tests = ["t_sessions", "t_winrestore"], person = "a real quit and relaunch" }
 "4.9" = { tests = ["t_stack"], person = "macOS draws the scroll bar without scrolling first" }
 "4.10" = { tests = ["t_chips", "t_chipremove"] }
@@ -128,7 +128,6 @@
 "14.19" = { tests = ["release.yml (THIRD_PARTY_LICENSES.md in the bundle)"], person = "Help opens it on this machine" }
 "14.20" = { person = "File › Exit keeps every window (D-ui-81)" }
 "14.21" = { tests = ["t_nolisten"], person = "a real sender started late" }
-"14.22" = { person = "the Windows retest of rc.5's items" }
 "15.1" = { tests = ["t_chshare"] }
 "15.2" = { tests = ["t_widths"] }
 "15.3" = { tests = ["t_dialogs"] }
