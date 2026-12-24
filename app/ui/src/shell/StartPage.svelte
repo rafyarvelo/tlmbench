@@ -363,7 +363,16 @@
     color: var(--accent);
     font-size: 11px;
   }
+  /* one line, however long the name: the folder beside it gives up its room first, and the row's tip has the whole path */
+  .rec .nm {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .rec .dir {
+    flex: 0 1000 auto;
     min-width: 0;
     margin-left: auto;
     overflow: hidden;

@@ -15,6 +15,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - A file with no time has its sample numbers at whole, round steps along the time axis, each once. An array of one sample
   read -0, and long ones 21,600 and 43,200. Zero on a value axis is never -0.
 - A chart under a Spectrum pane is drawn where it is after the peaks' line arrives. Its labels could be left over its title.
+- A long recording name stays on one line on the start page.
 - Share: import profiles of files that start with the same columns are told apart, and one with a name goes by it.
 - Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
   spectrum. The difference didn't fit in 64 bits, so the row count was wrong.
