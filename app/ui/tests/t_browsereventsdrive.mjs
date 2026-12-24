@@ -94,15 +94,29 @@ check('...and the next event is kept again', ids(await save(b.id, ev('n', '1')))
 check('a file still opens', (await p.open(B)).profile?.prefix?.text === 'run' && JSON.parse(p.store.get('tlmbench.localHeaders')) != null);
 p.store.set('tlmbench.events', kept);
 
+// ---------- beside a folder's reports, which have a storage of their own ----------
+const report = { folder: path, at: 5, files: [A], rows: {} };
+const map = { folder: path, primary: a.id, file: b.id, method: 'manual', seconds: 2, knots: [['0', '2000000000']], locked: false, pairs: [] };
+await p.invoke('timemap_save', { map });
+const [mine, maps] = ['tlmbench.events', 'tlmbench.timemaps'].map((k) => p.store.get(k));
+check('a report is kept with your events and alignments as they were', (await p.invoke('report_keep', { set: 'Mine', report })) === true && p.store.get('tlmbench.events') === mine && p.store.get('tlmbench.timemaps') === maps);
+await p.invoke('reset_app', { kinds: ['reports'] });
+check('Reset of the reports leaves both', (await p.invoke('report_read', { set: 'Mine' })) === null && p.store.get('tlmbench.events') === mine && p.store.get('tlmbench.timemaps') === maps);
+await p.invoke('report_keep', { set: 'Mine', report });
+
 // ---------- reset, and a full storage ----------
 const { setItem } = localStorage;
 localStorage.setItem = () => {
   throw new Error('QuotaExceededError');
 };
 check('a browser with no room left says the event is not kept', /isn't kept/.test(await failure(() => save(a.id, ev('z', '1')))));
+check('...while a report still is', (await p.invoke('report_keep', { set: 'Mine', report: { ...report, at: 6 } })) === true);
 localStorage.setItem = setItem;
 await p.invoke('reset_app', { kinds: ['events'] });
 check('Reset app forgets yours, not the folder’s', ids(await list(a.id)) === 's2,s1' && !p.store.has('tlmbench.events'));
+check('...nor your alignments, nor the report', p.store.get('tlmbench.timemaps') === maps && (await p.invoke('report_read', { set: 'Mine' }))?.at === 6);
+await p.invoke('reset_app', { kinds: ['alignments', 'reports'] });
+check('all of it goes when all is asked', !p.store.has('tlmbench.timemaps') && (await p.invoke('report_read', { set: 'Mine' })) === null);
 
 // ---------- the file in a colleague's folder ----------
 const other = await boot({ folder: passed });

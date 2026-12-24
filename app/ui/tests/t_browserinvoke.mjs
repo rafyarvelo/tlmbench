@@ -60,7 +60,7 @@ const handle = (n, tree) =>
         kind: 'file',
         name: n,
         getFile: async () => new File([tree[n]], n),
-        createWritable: async () => ({ write: async (b) => void (tree[n] = new Uint8Array(b).slice()), close: async () => {} }),
+        createWritable: async () => ({ write: async (b) => void (tree[n] = typeof b === 'string' ? new TextEncoder().encode(b) : new Uint8Array(b).slice()), close: async () => {} }),
       }
     : dir(n, tree[n]);
 /** A folder on disk as such a tree. */
@@ -144,7 +144,7 @@ const near = (a, b) =>
     : a && b && typeof a === 'object' && typeof b === 'object'
       ? Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => k in b && near(a[k], b[k]))
       : a === b;
-const agrees = (runs, want) => runs.length > 0 && runs.every((r) => ['result', 'events', 't_first'].every((k) => near(r[k], want[r.set]?.[k])));
+const agrees = (runs, want) => Array.isArray(runs) && runs.length > 0 && runs.every((r) => ['result', 'events', 't_first'].every((k) => near(r[k], want[r.set]?.[k])));
 const first = {};
 for (const c of cases) {
   const o = await invoke('open', { path: `local://agree/${c.file}`, adjust: c.adjust });
@@ -187,6 +187,51 @@ const why = await failure('checks_run_path', { path: 'local://agree/odd.xyz', se
 check('a file no reader knows says why, as plain text', typeof why === 'string' && why.startsWith('No descriptor or plugin reads odd.xyz'), why);
 check('and one the folder does not list', /isn't open in this tab/.test(await failure('checks_run_path', { path: 'local://agree/none.csv', sets: ['Mine'], adjust: [] })));
 check('every Worker is gone after it', threads.every((t) => t.ended), threads.filter((t) => !t.ended).length);
+
+// ---------- what a tab keeps of a report ----------
+{
+  // 2,000 files by 20 checks, more than a site's settings have room for (about 5 million characters)
+  const outcomes = Array.from({ length: 20 }, (_, i) => ({ name: `Check number ${i}`, group: 'Group', kind: 'check', verdict: 'pass', count: 0, secs: 0, first: null, detail: 'a line about what it found' }));
+  const big = { folder, at: 1, files: [], rows: {} };
+  for (let i = 0; i < 2000; i++) big.files.push(`${folder}/run ${i}.csv`), (big.rows[big.files[i]] = { res: { set: 'Big', outcomes } });
+  const before = [...store].join();
+  const odd = 'Größe / "a": b?*';
+  const saved = await Promise.all([invoke('report_keep', { set: 'Big', report: { ...big, at: 0 } }), invoke('report_keep', { set: 'Big', report: big }), invoke('report_keep', { set: odd, report: { ...big, files: [], rows: {} } })]);
+  check('a report of 2,000 files is kept', saved.every(Boolean) && JSON.stringify(big).length > 5e6, [saved, JSON.stringify(big).length]);
+  check('and takes nothing from the room the settings have', [...store].join() === before);
+  check('it comes back whole, the last one made', JSON.stringify(await invoke('report_read', { set: 'Big' })) === JSON.stringify(big));
+  check('a set of any name has its own', (await invoke('report_read', { set: odd }))?.files.length === 0 && Object.keys(opfs['tlmbench-reports']).length === 2, Object.keys(opfs['tlmbench-reports']));
+  check('a set with no report has none', (await invoke('report_read', { set: 'None' })) === null);
+  await invoke('reset_app', { kinds: ['checks'] });
+  await invoke('cache_clear');
+  check('resetting other things leaves them', (await invoke('report_read', { set: 'Big' }))?.at === 1);
+  await invoke('reset_app', { kinds: ['reports'] });
+  check('Reset forgets them', !('tlmbench-reports' in opfs) && (await invoke('report_read', { set: 'Big' })) === null);
+  const { storage } = navigator;
+  navigator.storage = { getDirectory: async () => Promise.reject(new Error('QuotaExceededError')) };
+  check('with no storage it says so, and nothing fails', (await invoke('report_keep', { set: 'Big', report: big })) === false && (await invoke('report_read', { set: 'Big' })) === null);
+  navigator.storage = storage;
+}
+
+// ---------- a hidden tab ----------
+{
+  await invoke('check_set_save', { set: { schema: 1, name: 'Mine', runs_on_any_file: true, info_groups: [], check: [{ name: 'k', kind: 'check', group: 'G', expect: 'rpm < 3000', severity: 'fail', grace: 0, settle: 0, enabled: true }] }, replacing: null });
+  // a browser slows its timers to one a second, then one a minute: a short timer that never ends stands for that
+  const timer = globalThis.setTimeout;
+  let slowed = 0;
+  document.hidden = true;
+  globalThis.setTimeout = (f, ms, ...a) => (ms ? timer(f, ms, ...a) : (slowed++, 0));
+  const late = new Promise((r) => timer(() => r('stuck'), 20000));
+  const o = await Promise.race([invoke('open', { path: 'local://agree/flight.csv', adjust: [] }), late]);
+  const run = await Promise.race([invoke('checks_run', { file: o.id, sets }), late]);
+  const folderRun = await Promise.race([invoke('checks_run_path', { path: 'local://agree/flight.csv', sets, adjust: [] }), late]);
+  check('a tab in the background still runs checks at full speed', agrees(run, expected.flight) && agrees(folderRun, expected.flight) && !slowed, slowed);
+  workers = false;
+  check('and with no Worker', agrees(await Promise.race([invoke('checks_run_path', { path: 'local://agree/flight.csv', sets, adjust: [] }), late]), expected.flight) && !slowed, slowed);
+  workers = true;
+  globalThis.setTimeout = timer;
+  document.hidden = false;
+}
 
 // ---------- yours and the folder's ----------
 await invoke('recipe_save', { recipe: { ...recipes[0], expr: '1 + 1' }, replacing: null });

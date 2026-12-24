@@ -62,7 +62,7 @@ In browsers that have the folder picker (Chromium-based browsers; not Firefox or
 
 A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Its shared views are listed in **Layouts**, and its events in **Events**.
 
-**Run on folder…** in Rules & checks runs sets on every recording in the folder, as in the app: up to three files at a time, fewer when they are big. A file it only reads for the report isn't kept in the browser's storage. **Results as CSV…** saves as a download.
+**Run on folder…** in Rules & checks runs sets on every recording in the folder, as in the app: up to three files at a time, fewer when they are big. It carries on at full speed while you use another tab. A file it only reads for the report isn't kept in the browser's storage. Each set's last report is kept, apart from your settings, so it is there after a reload; **Reset app…** forgets it with **Things the app remembers**. If the browser has no room for it, the page says so and the report lasts until the tab closes. **Results as CSV…** saves as a download.
 
 <!-- shot: browser-report — The Report in a browser tab: a verdict for each flight and group. -->
 

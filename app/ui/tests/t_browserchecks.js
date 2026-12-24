@@ -250,7 +250,8 @@ try {
   await p.keyboard.press('Escape');
   await p.click('#reportTab [data-frun]');
   check('Run checks every recording in the folder', await until(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again', null, 120000), await text('#reportTab .frow'));
-  const kept = await p.evaluate(() => window.__tlmSettings.get('folderReports'));
+  const kept = await p.evaluate((l) => Object.fromEntries(l.map((s) => [s, window.__tlmApp.folderReport(s)])), ['Bench only', 'Numbers', 'Rules', 'Samples']);
+  check('the settings hold none of it', await p.evaluate(() => !/folderReports":\{"/.test(localStorage.getItem('tlmbench.settings')) && !Object.keys(window.__tlmSettings.get('folderReports')).length));
   const wrong = [];
   for (const [name, file] of [['steps', 'steps.csv'], ['bench', 'bench.tlm'], ['flight', 'flight.csv']])
     for (const s of ['Bench only', 'Numbers', 'Rules', 'Samples']) {
@@ -279,9 +280,26 @@ try {
     return names.sort().join() === want;
   }, Object.keys(files).sort().join()));
 
+  // a browser with no room left for the page: the settings say so once, and still work
+  await p.evaluate(() => {
+    window.__put = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    window.__tlmSettings.set('lineWidth', '2');
+  });
+  check('settings this browser can’t keep are said, not lost silently', await until(() => /didn’t keep your settings/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));
+  await p.evaluate(() => {
+    Storage.prototype.setItem = window.__put;
+    window.__tlmSettings.set('lineWidth', '0');
+  });
+
   // ---------- after a reload ----------
   await p.reload({ waitUntil: 'domcontentloaded' });
   check('a reload brings back your sets, and they run on the files that are back', await until(() => window.__tlmApp?.checkRuns()['local://agree/flight.csv']?.Mine?.outcomes[0].verdict === 'pass' || JSON.parse(localStorage.getItem('tlmbench.checkSets') ?? '[]').some((s) => s.name === 'Mine') && !!document.querySelector('#wsTabs .wstab'), null, 30000));
+  await rail('checks');
+  await p.click('#checksBody [data-cfolder]');
+  check("the folder's last report is back too", await until(() => window.__tlmApp.folderReport('Numbers') && document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again', null, 15000), await text('#reportTab .frow'));
   // Reset app… forgets them
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
   await rail('settings');

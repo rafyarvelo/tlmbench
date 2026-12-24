@@ -528,6 +528,12 @@ function sharedPart(all: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+/** Calls `f` once, when this browser didn't take the settings (no room left, or no storage for the page). */
+export function onUnsaved(f: () => void): void {
+  unsaved = f;
+}
+let unsaved: (() => void) | null = null;
+
 export function saveSettings(): void {
   const all = $state.snapshot(settings) as unknown as Record<string, unknown>;
   const shared = JSON.stringify(sharedPart(all));
@@ -536,6 +542,8 @@ export function saveSettings(): void {
     localStorage.setItem(WINDOW_KEY, JSON.stringify(Object.fromEntries(WINDOW_KEYS.map((k) => [k, all[k]]))));
   } catch {
     /* private mode: settings last this session */
+    unsaved?.();
+    unsaved = null;
   }
   if (shared !== sharedText) {
     const was = parse(sharedText);

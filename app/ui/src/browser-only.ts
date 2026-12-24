@@ -18,9 +18,10 @@ import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir, readVie
 import type { CheckSet } from './checks.svelte';
 import { eventsOf, findMap, forgetEvents, forgetMaps, identityOf, keepEvents, type Known, ownEvents, recordingName, type SavedMap, saveMap, setSharedEvents, setSharedMaps } from './browser-kept';
 import * as plugins from './browser-plugins';
+import { forgetReports, keepReport, readReport } from './browser-reports';
 import type { TlmEvent } from './events.svelte';
 import { isParquet, parquetDump } from './parquet-wasm';
-import { type Commands, installInternals, loadCore, stubs, TABLE_COMMANDS } from './wasmcore';
+import { type Commands, installInternals, loadCore, nextTask, stubs, TABLE_COMMANDS } from './wasmcore';
 import { capMemory } from './wasmcap';
 
 export const LOCAL_PREFIX = 'local://';
@@ -353,6 +354,7 @@ export async function installBrowserOnly(): Promise<void> {
     read: (path, into) => openLocal(path, null, null, into),
     size: async (path) => (await folderFile(path))?.size ?? 0,
     slot: () => nextId++,
+    pause: nextTask,
   });
 
   /** Shows file `file` with these adjustments and recipes (the app's adjust_apply and derive_apply): the core makes them
@@ -748,6 +750,8 @@ export async function installBrowserOnly(): Promise<void> {
     dropped_file: (a) => files.get(String(a.path)),
     // rules and checks, your sets kept in this browser and the folder's read with it
     ...checks.commands,
+    report_keep: (a) => keepReport(String(a.set), a.report),
+    report_read: (a) => readReport(String(a.set)),
     list_folder: async (a) => {
       // the folder's own descriptors first, so the files they name list as openable (the app reads them with the listing)
       await readShared(String(a.path).split('/').slice(0, 3).join('/'));
@@ -774,6 +778,7 @@ export async function installBrowserOnly(): Promise<void> {
       if ((a.kinds as string[]).includes('checks')) forgetSets();
       if ((a.kinds as string[]).includes('alignments')) forgetMaps();
       if ((a.kinds as string[]).includes('events')) forgetEvents();
+      if ((a.kinds as string[]).includes('reports')) await forgetReports();
       return null;
     },
     profile_delete: async (a) => {

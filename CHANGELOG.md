@@ -9,7 +9,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   set editor and its preview, **Mark when…** and **Add check…**, marks on charts and tables, the Checks view and check
   tiles. A big file is checked while the page keeps drawing. Sets are kept in the browser and go in and out as `.toml` files.
 - A folder's recipes and check sets are used in a tab, and **Run on folder…** gives its Report: pass rates, trends and the
-  results as CSV.
+  results as CSV. A set's last report is there after a reload.
 - Saved layouts in a tab: **Layouts** in the rail, **Save as…**, the **+** menu and **Open with layout ▸**, kept in the browser.
   A folder's shared views open with their files, and **Export file…** downloads a layout.
 - Several files in one tab: **Open together**, **Compare**, **Add to this tab**, a packet file's types, and every alignment
@@ -22,6 +22,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   out or refused with the reason.
 - A file keeps its events, alignments and stored columns when only the other choices of its import profile change (its checks,
   recipes, layout or prefix), and the profile's layout, panes and channel prefix are used in a tab.
+- Settings a browser has no room to keep are said once, where they were lost without a word.
 
 ## 1.0.1
 
