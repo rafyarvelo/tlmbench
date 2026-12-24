@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use tlmbench_core::datetime::{format_duration, format_time};
 use tlmbench_expr::{BinOp, Env, Expr, Grid, Recipe, Series, recipe};
 
 use crate::derived::RecEnv;
@@ -259,6 +260,66 @@ mod opt_ns {
     }
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
         Option::<String>::deserialize(d)?.map(|t| t.parse().map_err(serde::de::Error::custom)).transpose()
+    }
+}
+
+impl Verdict {
+    /// The result as every report writes it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Verdict::Fail => "Fail",
+            Verdict::Warn => "Warn",
+            Verdict::Err => "Error",
+            Verdict::Cant => "Can't run",
+            Verdict::Pass => "Pass",
+            Verdict::Na => "Not applicable",
+            Verdict::Mark => "Events",
+            Verdict::Off => "Off",
+        }
+    }
+}
+
+/// A value in a result, as every report writes it: whole from 1000 up, else three decimals at most.
+pub fn num(x: f64) -> String {
+    if x.abs() >= 1000.0 || x == x.trunc() {
+        format!("{x:.0}")
+    } else {
+        format!("{x:.3}").trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+}
+
+impl Outcome {
+    /// "Fail · 3× · 4.2 s · worst 5310 at +01:12:40", "Pass · max 16.2 (limit 20)", or why it didn't run.
+    pub fn describe(&self) -> String {
+        let parts = self.details(&format_time);
+        std::iter::once(self.verdict.word().to_owned()).chain(parts).collect::<Vec<_>>().join(" · ")
+    }
+
+    /// The parts of [`Outcome::describe`] after the verdict, with times as `at` writes them.
+    pub fn details(&self, at: &dyn Fn(i64) -> String) -> Vec<String> {
+        let mut parts = Vec::new();
+        match self.verdict {
+            Verdict::Fail | Verdict::Warn | Verdict::Mark if self.count > 0 => {
+                parts.push(format!("{}×", self.count));
+                parts.push(format_duration((self.secs * 1e9) as i64));
+                if let (Some(w), Some(t)) = (self.worst, self.worst_t) {
+                    parts.push(format!("worst {} at {}", num(w), at(t)));
+                }
+                if let Some(r) = self.runs.first() {
+                    parts.push(format!("first at {}", at(r.start)));
+                }
+            }
+            _ => {
+                if let (Some(v), Some(f)) = (self.value, &self.function) {
+                    let lim = self.limit.map(|l| format!(" (limit {})", num(l))).unwrap_or_default();
+                    parts.push(format!("{f} {}{lim}", num(v)));
+                }
+                if !self.message.is_empty() {
+                    parts.push(self.message.clone());
+                }
+            }
+        }
+        parts
     }
 }
 
