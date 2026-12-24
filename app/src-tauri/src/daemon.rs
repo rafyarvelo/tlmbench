@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
 use tauri::webview::InvokeRequest;
-use tauri::{Listener, Runtime, WebviewUrl, WebviewWindowBuilder};
+use tauri::{EventId, Listener, Runtime, WebviewUrl, WebviewWindowBuilder};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response as Handshake};
 use tungstenite::protocol::Role;
 use tungstenite::{Message, WebSocket};
@@ -52,7 +52,7 @@ pub fn browser_access<R: Runtime>(
         }
         Some(false) => {
             if let Some(s) = server.take() {
-                s.stop(&browser.clients);
+                s.stop(&app, &browser.clients);
             }
         }
         _ => {}
@@ -177,6 +177,8 @@ pub struct Server {
     pub token: String,
     /// While off, new connections are turned away.
     active: Arc<AtomicBool>,
+    /// The runtime's events passed on to the clients.
+    events: Vec<EventId>,
 }
 
 impl Server {
@@ -185,9 +187,13 @@ impl Server {
         format!("http://{}/?token={}", self.addr, self.token)
     }
 
-    /// Turns the clients away and closes the ones connected.
-    pub fn stop(&self, clients: &Clients) {
+    /// Turns the clients away and closes the ones connected. Their events end too: turned on again, a server passes them on
+    /// itself, and each client would get every event twice.
+    pub fn stop<R: Runtime>(&self, app: &tauri::AppHandle<R>, clients: &Clients) {
         self.active.store(false, Ordering::Release);
+        for &e in &self.events {
+            app.unlisten(e);
+        }
         for c in clients.0.lock().unwrap().values() {
             let _ = c.socket.lock().unwrap().close(None);
         }
@@ -228,7 +234,7 @@ pub fn serve<R: Runtime>(
         None => new_token()?,
     };
     // events reach every client (the windows of the app take them from the runtime itself)
-    for name in [
+    let events = [
         "settings-changed",
         "view-linked",
         "table-progress",
@@ -238,12 +244,14 @@ pub fn serve<R: Runtime>(
         "plugins-changed",
         "menu-action",
         "plugin-choices",
-    ] {
+    ]
+    .map(|name| {
         let clients = clients.clone();
         app.listen_any(name, move |e| {
             clients.broadcast(&frame(5, 0, format!("{{\"event\":\"{name}\",\"payload\":{}}}", e.payload()).as_bytes()));
-        });
-    }
+        })
+    })
+    .to_vec();
     let t = token.clone();
     let active = Arc::new(AtomicBool::new(true));
     let on = active.clone();
@@ -258,7 +266,7 @@ pub fn serve<R: Runtime>(
             });
         }
     });
-    Ok(Server { addr, token, active })
+    Ok(Server { addr, token, active, events })
 }
 
 fn mime(path: &std::path::Path) -> &'static str {
@@ -275,10 +283,18 @@ fn mime(path: &std::path::Path) -> &'static str {
     }
 }
 
+/// What the page may load and reach: itself and its own socket, as the app's window does (`csp` in `tauri.conf.json`). The
+/// page can ask the core to read and write files, so nothing a recording or a shared folder puts on it may run or call out.
+const PAGE_POLICY: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+     connect-src 'self' ws://127.0.0.1:* ws://localhost:*; frame-src tlmwidget: http://tlmwidget.localhost; \
+     object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
 fn respond(mut s: TcpStream, status: &str, kind: &str, body: &[u8]) {
     let _ = write!(
         s,
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\n\
+         Content-Security-Policy: {PAGE_POLICY}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
+         Connection: close\r\n\r\n",
         body.len()
     );
     let _ = s.write_all(body);
@@ -638,5 +654,42 @@ mod tests {
         assert!(get("/app.js").contains("text/javascript"));
         assert!(get("/../Cargo.toml").starts_with("HTTP/1.1 404"));
         assert!(get("/nothing").starts_with("HTTP/1.1 404"));
+        // the page has the window's policy: no script but its own files', and nothing reached but this server
+        let page = get("/?token=tok");
+        let policy = page.lines().find_map(|l| l.strip_prefix("Content-Security-Policy: ")).unwrap();
+        let rule = |name: &str| policy.split("; ").find_map(|r| r.trim().strip_prefix(name)).unwrap_or_default().trim();
+        assert_eq!((rule("default-src"), rule("script-src")), ("'self'", ""), "{policy}");
+        assert_eq!(rule("connect-src"), "'self' ws://127.0.0.1:* ws://localhost:*");
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        for r in conf["app"]["security"]["csp"].as_str().unwrap().split("; ").filter(|r| !r.starts_with("connect-src"))
+        {
+            assert!(policy.contains(r), "the window's own policy has {r}, this one {policy}");
+        }
+        assert!(page.contains("X-Content-Type-Options: nosniff") && page.contains("Referrer-Policy: no-referrer"));
+    }
+
+    #[test]
+    fn turned_off_and_on_again_each_event_comes_once() {
+        use tauri::Emitter;
+        let (first, app, clients) = start(None);
+        first.stop(app.handle(), &clients);
+        let again = serve(app.handle().clone(), clients, 0, Some("tok".into()), None, false).unwrap();
+        let mut c = connect(&again, "token=tok").unwrap();
+        c.read().unwrap(); // its hello
+        for n in 0..3 {
+            app.handle().emit("settings-changed", serde_json::json!({ "n": n })).unwrap();
+        }
+        app.handle().emit("menu-action", "last").unwrap();
+        let mut seen = Vec::new();
+        loop {
+            if let Message::Binary(b) = c.read().unwrap() {
+                let v: serde_json::Value = serde_json::from_slice(&b[5..]).unwrap();
+                match v["event"].as_str().unwrap() {
+                    "menu-action" => break,
+                    _ => seen.push(v["payload"]["n"].as_u64().unwrap()),
+                }
+            }
+        }
+        assert_eq!(seen, [0, 1, 2]);
     }
 }

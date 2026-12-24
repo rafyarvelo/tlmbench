@@ -19,8 +19,10 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   only, frames only from the widget scheme. **Code widgets** run in `tlmwidget://` frames with `default-src 'none'`
   and `sandbox="allow-scripts"`; the pane acts only on its own frame's messages. Shared code widgets wait for trust.
 - **The daemon** (`daemon.rs`): loopback only, a session token from the OS's random source (it refuses to start
-  without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Test:
-  `daemon` `the_page_is_served_from_its_folder_only`.
+  without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Its
+  answers carry the window's content policy, plus no framing by other pages, so nothing in a recording's names or a
+  folder's files can run in the page or call out. Tests: `daemon` `the_page_is_served_from_its_folder_only`,
+  `the_page_is_served_from_its_folder_and_nothing_else`.
 - **WASM plugins** (`crates/plugin/src/wasm.rs`, wasmtime; browser-only mode: `browser-plugin-worker.ts`, jco): a CPU
   deadline per call, a memory cap, no files but the recording lent through `source` and the ones it asked for through
   `files`, no network, environment or arguments,

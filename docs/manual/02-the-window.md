@@ -92,7 +92,7 @@ The header shows the pane's number, an optional name, and one chip per channel (
 
 On the right of the header:
 
-- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, and **Checks** (not in a browser tab).
+- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, **Stats** (see [chapter 4](04-reading-data.md)), and **Checks** (not in a browser tab).
 - A **coarse** label when the pane is drawn from summaries (see chapter 4).
 - On hover or selection, **⋯** (also right-click on the header).
 

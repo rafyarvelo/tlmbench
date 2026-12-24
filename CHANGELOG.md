@@ -16,6 +16,16 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   `.tlmbench/plugin-settings/`, so everyone reads the folder's recordings the same way. The folder's values win until you
   choose **Use mine instead**. A chosen file, or a setting its plugin calls personal, is never shared.
 
+### Safer
+- Browser access: the page has the same limits as the app's window (scripts only from the app, connections only to this
+  computer), so nothing in a file or a shared folder could run in it.
+
+### Licences
+- The notices (`THIRD_PARTY_LICENSES.md`) and the bill of materials list everything a download holds: the C libraries built
+  in, the parts of the system webview's loader on Windows, the system libraries inside the AppImage, and a licence text for
+  every package. The container image, the browser site and HTML exports point to them too.
+- The AppImage no longer carries a TIFF reader and its JBIG library, which the app never used.
+
 ### Fixed
 - A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
 - Browser-only mode: a file in a folder that changed since the last visit showed its earlier values after a reload.
@@ -25,6 +35,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Share: a widget you shared no longer reads as changed right after.
 - Browser access: a plugin built again shows in the page by itself, and Explorer counts the files it finds in a large
   folder, as in the app.
+- Browser access: turned off and on again, a page was told of every change twice.
 - On Windows, a native plugin without its `tlm_describe` function is refused with that said, not only "GetProcAddress
   failed".
 
