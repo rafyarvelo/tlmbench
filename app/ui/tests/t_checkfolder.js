@@ -298,6 +298,58 @@ run(
     await stays('...and when it fails instead');
     await fake(() => (window.__tlmFake.files = window.__files));
 
+    // a folder opened while the last session's files are still opening (each takes 2.5 s here) gets its own tabs, not theirs
+    const flights = () => fake((d) => [...window.__tlmFake.open.values()].filter((o) => o.r.path.startsWith(d)).length, DIR);
+    const restart = async (how, ready) => {
+      await p.evaluate(([d, how]) => (sessionStorage.setItem('late', how), window.__tlmSettings.set('folder', d)), [DIR, how]);
+      await p.reload();
+      await until(ready, null, 8000);
+      await p.keyboard.press('Escape');
+      if (!(await p.isVisible('#exFolder'))) await p.click('[data-rail="explorer"]');
+    };
+    const opens = () => /flights/.test(document.querySelector('#exFolder')?.textContent ?? '') && window.__tlmFake.calls.includes('open') && !!document.querySelector('#wsTabs .wstab.opening');
+    await restart('files', opens);
+    await choose(B, false);
+    check("a folder opened while the last session's files are still opening shows its own tabs", await until(() => [...document.querySelectorAll('#wsTabs .wstab')].map((t) => t.textContent.trim()).join().startsWith('esc.csv') && document.querySelectorAll('#wsTabs .wstab').length === 1, null, 2000), await names());
+    await p.waitForTimeout(3000);
+    await stays('...a file that arrives after that adds no tab, and both sessions stay');
+    check('...and is closed again', (await flights()) === 0, await flights());
+
+    // back before the file on its way has arrived: it is asked for again, and every tab comes back once
+    await restart('files', opens);
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await choose(DIR, false);
+    check('back in the first folder meanwhile, all its tabs come back, once each', await until((w) => [...document.querySelectorAll('#wsTabs .wstab .nm')].map((t) => t.textContent).join() === w, was.map((n) => n.replace('> ', '')).join(), 15000), [was, await strip()]);
+    await p.waitForTimeout(800);
+    check('...and the sessions stay', (await files0()) === saved, [saved, await files0()]);
+
+    // a file the app was asked to open is still opened, in front of the other folder's tabs
+    await restart('asked', opens);
+    await choose(B, false);
+    check('the file the app was asked to open at launch opens all the same, beside the tabs of the folder opened since', await until(() => [...document.querySelectorAll('#wsTabs .wstab')].map((t) => (t.getAttribute('aria-selected') === 'true' ? '> ' : '') + t.querySelector('.nm').textContent).join() === 'esc.csv,> flight_0415.tlm', null, 12000), await strip());
+    check('...and the first folder keeps its session', JSON.stringify([(await session()).files, (await session()).reports]) === JSON.stringify(JSON.parse(saved).slice(0, 2)), await session());
+    await p.evaluate(([B, f]) => window.__tlmSettings.set('sessions', { ...window.__tlmSettings.get('sessions'), [B]: { files: [f], active: f } }), [B, `${B}/esc.csv`]);
+
+    // a folder opened before the start has come to the last session's files
+    await restart('start', () => /flights/.test(document.querySelector('#exFolder')?.textContent ?? ''));
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await p.waitForTimeout(3000);
+    await stays("a folder opened before the last session's files are asked for keeps its own tabs, and both sessions stay");
+
+    // a shared configuration read late: the one of the folder opened since is what the core is left with
+    await fake((d) => (window.__tlmFake.slowIf = (cmd, a) => (cmd === 'config_use' && a.folder === d ? 1500 : 0)), DIR);
+    await choose(DIR, false);
+    await until((n) => /flights/.test(document.querySelector('#exFolder')?.textContent ?? '') && document.querySelectorAll('#wsTabs .wstab').length === n, others.length);
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await p.waitForTimeout(2000);
+    const used = await fake(() => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'use').map((c) => c.folder));
+    check("a first folder's shared configuration that is read late does not stay in place of the open one's", used.includes(DIR) && used.at(-1) === B, used);
+    await stays('...and its sets and sessions stay');
+    await p.evaluate(() => sessionStorage.setItem('late', '1'));
+
     // a folder that is gone: the files' tabs stay, and its session keeps the Report for when it is back
     await p.evaluate((d) => window.__tlmSettings.set('folder', d), DIR);
     await relaunch();
@@ -313,7 +365,10 @@ run(
       fake.checkSets = [SET, SET2];
       fake.checkOutcomes = {};
       // the later launches: no file asked for, and the folder with its sets is read late
-      if (sessionStorage.getItem('late')) Object.assign(fake, { launch: null, holdListing: true, checkSets: [] });
+      const late = sessionStorage.getItem('late');
+      if (late === '1') Object.assign(fake, { launch: null, holdListing: true, checkSets: [] });
+      // or its files are slow to open, one the app was asked for too, or the start itself is
+      else if (late) Object.assign(fake, { launch: late === 'asked' ? `${DIR}/flight_0415.tlm` : null, slowIf: (cmd, a) => (late === 'start' ? cmd === 'launch' && 2500 : cmd === 'open' && a.path.startsWith(DIR) && 2500) });
       fake.checkFileTimes = { [`${DIR}/archive/flight_0301.tlm`]: d12, [`${DIR}/flight_0412.tlm`]: d12, [`${DIR}/flight_0415.tlm`]: d15, [`${DIR}/flight_0418.tlm`]: d18, [`${DIR}/gps_logger.csv`]: d16 };
       const cant = (c) => ({ verdict: 'cant', message: `There's no channel called ${c}` });
       fake.checkFileOutcomes = {
