@@ -312,6 +312,18 @@ step = true
 3 = "Return"
 ```
 
+## `plugin-settings/<plugin>.toml`: a plugin's settings
+
+The settings one plugin asks for, as the folder shares them. Values only: never a file or where one is, nor a
+setting its plugin calls personal. The manual's [Settings a folder shares for a plugin](../manual/11-sharing.md#settings-a-folder-shares-for-a-plugin)
+says which value wins; `tlmbench plugins` names each plugin and `tlmbench plugins --check <plugin.wasm>` its keys.
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `schema` | integer | required | The file format's version: `1`. |
+| `plugin` | text | required | The plugin's name, as Settings › Plugins lists it. |
+| `settings` | table of text by name | — | Its settings by key: text, a number, or `true` and `false`. They win over a person's own while their folder is used. |
+
 ## `categories.toml`: event categories
 
 | Key | Type | Default | What |

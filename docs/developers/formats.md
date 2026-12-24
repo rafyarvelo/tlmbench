@@ -118,6 +118,7 @@ is a worked example, and [`.tlmbench/` configuration files](../reference/config.
 | `timemaps/*.toml` | how a pair of files lines up: the method, its channels (`channel`, and `in_target` when the other file names it otherwise) and the knots |
 | `alignment.toml` | `schema = 1`; how a new pair of the folder's files lines up: `method` (`starts`, `clock`, `timesrc`, `xcorr`, `events`, `plugin`) and what it needs (`channel`, `in_target`, `plugin`, `params`) |
 | `channels.toml` | `schema = 1`; by channel name, `[channels.<name>]`: `unit`, `decimals`, `labels` (stored value as text = label), `alarm_low`, `warn_low`, `warn_high`, `alarm_high`, `color` (palette slot 1–8 or `"#rrggbb"`), `width` (1 thin, 2 thick, 3 heavy), `dash`, `step`. Unknown keys are refused. The folder's unit, decimals, labels and limits win over a person's own; their colour and line win over the folder's. The CLI's `check` and derived channels and Python read its labels and limits |
+| `plugin-settings/<plugin>.toml` | `schema = 1`, `plugin` (its name) and `[settings]`: a plugin's settings by key, as text, a number or `true` and `false`; values only, never a chosen file. They win over a person's own unless they set the folder's aside. Unknown keys and a plugin's personal settings are left out, with a note |
 | `plugins/*.wasm` | sandboxed plugins (never native ones) |
 
 `tlmbench validate` lints a `.tlmbench/` folder.

@@ -426,6 +426,7 @@ fn needs() -> Needs {
             help: Some("Off: a channel has a value only where its own message came.".into()),
             kind: SettingKind::Toggle,         // or Text, Number, Choice(list)
             default: "true".into(),
+            personal: false,                   // true: a password, an account, a path, a taste: never shared with a folder
         }],
     }
 }
@@ -461,12 +462,34 @@ to the first finds the first still cached. Copying or touching a file changes no
 - Settings and chosen files are kept in `settings.toml` in your plugins folder. A folder's shared plugin has choices of
   its own, never the ones you made for yours, and a `settings.toml` that a folder brings is ignored.
 
-**In the other places a file opens:** a live recording keeps a copy of the companion files it was decoded with, so it
-reopens the same way later. The CLI and Python use the same `settings.toml` (or the one in the `--plugins` folder). A
-browser tab finds the files in the folder it opened, or keeps the one you choose in its Settings.
+**Sharing the settings with a folder.** In Settings › Plugins or **Share…**, a person can write a plugin's settings to the
+folder's `.tlmbench/plugin-settings/<plugin>.toml`:
 
-A value that depends on the data rather than the person (which messages to show, a sensor's address) belongs in the
-descriptor's `params`, which goes with the folder. Native plugins read files themselves and have no `needs`; the app
+```toml
+schema = 1
+plugin = "messages"
+
+[settings]
+hold = "false"
+```
+
+- The folder's value wins over the person's own while a recording in that folder opens, until they pick **Use mine
+  instead** for that plugin and folder. It is a value like any other in the cache key: the same value is the same
+  decode, whoever set it, and a changed one decodes again at the next open.
+- Only values are shared, never a chosen file or where it is. Mark a setting `personal: true` when each person has their
+  own (a password, an account, a path, a colour they like): Share leaves it out and a folder's value for it is ignored.
+- A value is checked against the kind you declared before your plugin sees it. One that doesn't fit stops the open and
+  names the file; a key you don't declare is left out, and the recording's notes say so.
+- No trust question is asked, as values run nothing. They reach the plugin of that name, yours or the folder's.
+- Without a file for it, the plugin gets the person's settings as before, so a read-only folder needs nothing.
+
+**In the other places a file opens:** a live recording keeps a copy of the companion files it was decoded with, so it
+reopens the same way later, and the settings a folder shared go with it. The CLI and Python use the same
+`settings.toml` (or the one in the `--plugins` folder) and read what the folder shares. A browser tab finds the files and
+the shared settings in the folder it opened, or keeps the ones you choose in its Settings; it can't share.
+
+A value that is part of the format (which messages to show, a sensor's address) can go in the descriptor's `params`
+instead, which always goes with the folder. Native plugins read files themselves and have no `needs`; the app
 doesn't know which files those are, so it doesn't decode again when one changes. Alignment plugins can't ask either.
 
 ### Worked example: messages described by a 5.6 MB definition

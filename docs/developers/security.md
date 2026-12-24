@@ -35,6 +35,12 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   plugin never gets the settings or files chosen for the person's own plugin of the same name, and a `settings.toml` in
   a folder is ignored. The plugin has no way out of the sandbox for what it reads but the channels it returns. Tests:
   `companion.rs`, `crates/plugin/tests/asking.rs`.
+- **A folder's plugin settings** (`crates/decode/src/plugin_settings.rs`, `companion.rs`): values only, checked against
+  the kinds the plugin declares, so they ask for no trust; they reach a sandboxed plugin and nothing else, and the
+  recording's notes say what came from the folder. A setting its plugin calls personal (a password, a path) is never
+  written by Share and never taken from a folder; a chosen file's path is never written either. A link leading out of
+  the folder isn't followed. A plugin whose author doesn't mark a password as personal would let a person share it: Share
+  shows the values before it writes them. Tests: `companion.rs`, `asking.rs`, `t_plugins`, `t_companion`.
 - **A folder's configuration**: colours must be `#rrggbb` or a palette slot 1 to 8 (anything else makes the file a
   problem); `alignment.toml`'s method is one of six names; profiles and value labels reach the page only as escaped
   text.

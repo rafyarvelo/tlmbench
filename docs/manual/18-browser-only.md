@@ -11,7 +11,7 @@ Browser-only mode is TelemetryBench in a browser tab, with nothing to install. I
 - **Parquet**: snappy, LZ4, gzip, brotli and Zstandard, with the app's rules for the time column, units and nulls. The reader is a separate module of about 1 MB that the page fetches only when a Parquet file opens.
 - **MATLAB files** (`.mat`) saved as v5 or v7 (MATLAB's default), read as the app reads them. A v7.3 file, and any HDF5 file, needs the app: the HDF5 library doesn't run in the page.
 - **Fixed-width and packet files through descriptors**. A descriptor is kept in the browser and found by file name.
-- **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*. A file or setting a plugin asks for is found in the open folder or set in **Settings › Plugins**, as in the app, and kept in this browser.
+- **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*. A file or setting a plugin asks for is found in the open folder or set in **Settings › Plugins**, as in the app, and kept in this browser. Settings the folder shares for a plugin win over yours, as in the app, until you choose **Use mine instead**; sharing your own needs the app.
 
 A CSV or MAT file opens through the **import dialog** the first time its columns are seen, as in the app (see [Opening data](03-opening-data.md)): the time column or array, names, units, categories, types and the rate. The choices are kept in this browser by the file's header, so a file with the same columns opens with them without asking; **Import settings…** in a file's right-click menu changes them, and **Settings › Import profiles** lists and forgets them.
 
@@ -23,7 +23,7 @@ The parse runs in a Worker, so a big file doesn't freeze the tab. What was read 
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab (your own recipes are) (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, its `plugin-settings/` give its plugins their settings, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab (your own recipes are) (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
 
 ## What the browser builds don't do
 
@@ -47,7 +47,7 @@ After v1:
 - **Events**: the Events panel and event markers. Events from a recording's own file aren't shown either.
 - **Rules and checks**: Rules & checks in the rail, the Checks view of a pane, Mark when… and Add check…, the Report.
 - **Saved layouts**: Layouts in the rail, Save as…, the + menu's layouts; a folder's shared views. A tab keeps the panes its file opened with.
-- **A folder's recipes, check sets, layouts and events** in its `.tlmbench/` (its categories, widgets, icons, `channels.toml`, decoders and plugins are used).
+- **A folder's recipes, check sets, layouts and events** in its `.tlmbench/` (its categories, widgets, icons, `channels.toml`, decoders, plugins and plugin settings are used).
 - **A phone layout**: the page works on a phone, laid out as on a computer.
 
 ### The HTML export viewer

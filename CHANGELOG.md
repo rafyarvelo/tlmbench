@@ -12,12 +12,15 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   live streams and browser-only mode. Plugins made for 1.0 work as they are.
 - **Settings for plugins.** A plugin can ask for fields of its own (text, a number, a switch, a list) and files a person
   chooses, shown under it in Settings › Plugins. `tlmbench plugins --check` lists what a plugin asks for.
+- **Sharing a plugin's settings.** **Share with this folder…** under a plugin, or Share…, writes its settings to the folder's
+  `.tlmbench/plugin-settings/`, so everyone reads the folder's recordings the same way. The folder's values win until you
+  choose **Use mine instead**. A chosen file, or a setting its plugin calls personal, is never shared.
 
 ### Fixed
+- A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
 - After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
   that the plugin decodes could still show the earlier decode's values.
 
-- A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;
