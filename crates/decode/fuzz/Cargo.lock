@@ -1322,6 +1322,7 @@ dependencies = [
  "thiserror",
  "tlmbench-core",
  "toml",
+ "windows-sys",
  "zstd",
 ]
 
@@ -1329,6 +1330,7 @@ dependencies = [
 name = "tlmbench-decode-fuzz"
 version = "0.0.0"
 dependencies = [
+ "hdf5-metno",
  "libfuzzer-sys",
  "tempfile",
  "tlmbench-core",

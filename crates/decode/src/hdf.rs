@@ -1,6 +1,7 @@
 //! HDF5 and MATLAB files (MAT v5/v7, and v7.3, which is HDF5), decoded once into the columnar cache (see
 //! [`crate::cache`]) and read through maps after that. Which arrays become channels, and the time, follow
-//! [`crate::arrays`].
+//! [`crate::arrays`]. The app and the command line have the HDF5 library read a file in a process of its own
+//! ([`crate::reader`]); this is what runs there.
 //!
 //! HDF5: every numeric dataset in the file, groups walked in order, named by its path (`imu/ax`); a vector, or a
 //! matrix of up to 64 columns read as one channel per column (`name_1`…). A `unit` or `units` attribute gives the
@@ -17,6 +18,7 @@ use crate::csv::Inspection;
 use crate::descriptor::DType;
 use crate::error::{Result, format_err, io_err};
 use crate::profile::ImportProfile;
+use crate::reader;
 
 /// Opens an HDF5 file, or a MAT v7.3 one, through the cache under `root`, with an import profile's choices (keyed by
 /// the names of its arrays; see [`inspect_file`]).
@@ -25,7 +27,7 @@ pub fn open_hdf5(path: &Path, root: &Path, mat: bool, profile: Option<&ImportPro
     let dir = root.join("hdf5").join(cache::profiled_key(source.fingerprint()?, profile));
     let manifest = match cache::read_manifest(&dir) {
         Some(m) => m,
-        None => cache::build_entry(&dir, |tmp| build_hdf5(&source, tmp, mat, profile))?,
+        None => cache::build_entry(&dir, |tmp| reader::build(&source, tmp, mat, profile))?,
     };
     cache::load(path, &dir, manifest, if mat { "MAT" } else { "HDF5" })
 }
@@ -52,7 +54,6 @@ pub fn open_mat5(path: &Path, root: &Path, profile: Option<&ImportProfile>) -> R
 /// What the import dialog shows of an HDF5 or MAT file: its arrays, the detected time and the first values (see
 /// [`arrays::inspect`]). The arrays' names are the key its import profile is saved by.
 pub fn inspect_file(path: &Path) -> Result<Inspection> {
-    const SHOWN: usize = 8;
     // as much as opening reads: a MAT v7.3 file's HDF5 signature is at 512, after a user block (up to 2048)
     let head = crate::bytes::read_head(path, 4096)?;
     let head = &head[..];
@@ -68,10 +69,22 @@ pub fn inspect_file(path: &Path) -> Result<Inspection> {
         return Err(format_err(path, "not an HDF5 or MAT file"));
     }
     let mat = arrays::looks_like_mat73(head);
+    let (list, first) = reader::heads(path, mat)?;
+    Ok(arrays::inspect(&list, &first, if mat { "MAT" } else { "HDF5" }))
+}
+
+/// How many values of each array the import dialog shows.
+const SHOWN: usize = 8;
+
+/// A file's arrays, with the first values of each.
+pub(crate) type Heads = (Vec<Array>, Vec<Vec<f64>>);
+
+/// The arrays of an HDF5 (or MAT v7.3) file and the first values of each, read by the library in this process.
+pub(crate) fn read_heads(path: &Path, mat: bool) -> Result<Heads> {
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
     let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
     let (mut found, mut skipped) = (Vec::new(), Vec::new());
-    walk(&file, "", mat, &mut found, &mut skipped);
+    walk(&file, "", mat, &mut Vec::new(), &mut found, &mut skipped);
     let first: Vec<Vec<f64>> = found
         .iter()
         .map(|(a, loc)| {
@@ -97,8 +110,7 @@ pub fn inspect_file(path: &Path) -> Result<Inspection> {
             read.unwrap_or_default()
         })
         .collect();
-    let list: Vec<Array> = found.into_iter().map(|f| f.0).collect();
-    Ok(arrays::inspect(&list, &first, if mat { "MAT" } else { "HDF5" }))
+    Ok((found.into_iter().map(|f| f.0).collect(), first))
 }
 
 /// Where an array's values are: a dataset, and for a matrix the column (or, MATLAB's being column-major, the row).
@@ -109,12 +121,13 @@ struct Loc {
     rows: bool,
 }
 
-fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<Manifest> {
+/// Decodes the file into the cache entry `tmp`, read by the library in this process.
+pub(crate) fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<Manifest> {
     let path = source.path.as_path();
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
     let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
     let (mut found, mut skipped) = (Vec::new(), Vec::new());
-    walk(&file, "", mat, &mut found, &mut skipped);
+    walk(&file, "", mat, &mut Vec::new(), &mut found, &mut skipped);
     let list: Vec<Array> = found.iter().map(|f| f.0.clone()).collect();
     write(
         source,
@@ -148,11 +161,23 @@ fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportPro
     )
 }
 
-/// Every numeric dataset under `g`, in order, with what can't be read listed with why.
-fn walk(g: &hdf5::Group, prefix: &str, mat: bool, out: &mut Vec<(Array, Loc)>, skipped: &mut Vec<String>) {
+/// Every numeric dataset under `g`, in order, with what can't be read listed with why. `inside` is the groups `g` is in:
+/// a link in a group can lead back to one of them, and is left alone.
+fn walk(
+    g: &hdf5::Group,
+    prefix: &str,
+    mat: bool,
+    inside: &mut Vec<(u64, hdf5::LocationToken)>,
+    out: &mut Vec<(Array, Loc)>,
+    skipped: &mut Vec<String>,
+) {
+    let Ok(here) = g.loc_info().map(|i| (i.fileno, i.token)) else { return };
+    if inside.contains(&here) {
+        return;
+    }
+    inside.push(here);
     let sep = if mat { "." } else { "/" };
-    let Ok(names) = g.member_names() else { return };
-    for n in names {
+    for n in g.member_names().unwrap_or_default() {
         // MATLAB's own: the targets of cell references, its subsystem data
         if mat && n.starts_with('#') {
             continue;
@@ -160,7 +185,7 @@ fn walk(g: &hdf5::Group, prefix: &str, mat: bool, out: &mut Vec<(Array, Loc)>, s
         let shown = if prefix.is_empty() { n.clone() } else { format!("{prefix}{sep}{n}") };
         let at = if g.name() == "/" { format!("/{n}") } else { format!("{}/{n}", g.name()) };
         if let Ok(sub) = g.group(&n) {
-            walk(&sub, &shown, mat, out, skipped);
+            walk(&sub, &shown, mat, inside, out, skipped);
             continue;
         }
         let Ok(ds) = g.dataset(&n) else { continue };
@@ -207,6 +232,7 @@ fn walk(g: &hdf5::Group, prefix: &str, mat: bool, out: &mut Vec<(Array, Loc)>, s
             ));
         }
     }
+    inside.pop();
 }
 
 /// A string attribute, however it was written (variable or fixed length, ASCII or UTF-8).
@@ -338,6 +364,27 @@ mod tests {
         assert!(info.skipped.iter().any(|s| s.starts_with("gain (2 values")), "{:?}", info.skipped);
         assert!(info.skipped.iter().any(|s| s.starts_with("cube (3 dimensions")), "{:?}", info.skipped);
         assert!(info.notes.iter().any(|n| n.starts_with("left out: ") && n.contains("gain")), "{:?}", info.notes);
+    }
+
+    /// Links can make a group part of itself, directly or through others: each group is read once on the way down, and
+    /// one that is linked from two places is read at both.
+    #[test]
+    fn a_group_linked_into_itself_is_read_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("round.h5");
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            let run = f.create_group("run").unwrap();
+            run.new_dataset_builder().with_data(&[1.0f64, 2.0]).create("v").unwrap();
+            run.link_hard("/run", "itself").unwrap();
+            run.link_soft("/", "top").unwrap();
+            f.link_soft("/run", "latest").unwrap();
+        }
+        let i = inspect_file(&path).unwrap();
+        let mut names: Vec<_> = i.columns.iter().map(|c| c.source.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["latest/v", "run/v"]);
+        assert_eq!(open_hdf5(&path, &tmp.path().join("cache"), false, None).unwrap().info().channels.len(), 2);
     }
 
     /// MAT v7.3 is HDF5 under MATLAB's header: a struct's fields are `data.field`, vectors are (1, n), an n×k matrix

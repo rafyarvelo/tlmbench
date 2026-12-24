@@ -1,0 +1,203 @@
+//! HDF5 files are read by a second process of the program (`tlmbench_decode::reader`): what a file does to the HDF5
+//! library happens there. Each failure here is a real one, in a real reader started by the real `tlmbench`; the ones no
+//! harmless file can cause are asked for with `TLMBENCH_READER_FAULT`, which only a debug build knows.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+const BIN: &str = env!("CARGO_BIN_EXE_tlmbench");
+
+struct Bench {
+    dir: tempfile::TempDir,
+}
+
+impl Bench {
+    /// A folder with `good.h5` (`time`, `v`) and `good.csv` in `data/`, and room for a cache.
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("data")).unwrap();
+        let b = Self { dir };
+        let f = hdf5::File::create(b.data("good.h5")).unwrap();
+        let t: Vec<f64> = (0..100).map(|i| f64::from(i) * 0.5).collect();
+        f.new_dataset_builder().with_data(&t).create("time").unwrap();
+        f.new_dataset_builder().with_data(&t).create("v").unwrap();
+        std::fs::write(b.data("good.csv"), "time,v\n0,1\n1,2\n").unwrap();
+        b
+    }
+
+    fn data(&self, name: &str) -> PathBuf {
+        self.dir.path().join("data").join(name)
+    }
+
+    fn cache(&self) -> PathBuf {
+        self.dir.path().join("cache")
+    }
+
+    fn command(&self, args: &[&str], files: &[&Path], env: &[(&str, &str)]) -> Command {
+        let mut c = Command::new(BIN);
+        c.args(args).args(files).arg("--cache").arg(self.cache()).envs(env.iter().copied());
+        // the library leaves a file it writes open to programs started meanwhile (by a test beside this one), with its lock
+        c.env("HDF5_USE_FILE_LOCKING", "FALSE");
+        c
+    }
+
+    fn run(&self, args: &[&str], files: &[&Path], env: &[(&str, &str)]) -> Output {
+        self.command(args, files, env).output().unwrap()
+    }
+
+    /// Everything in the cache's `hdf5` folder.
+    fn entries(&self) -> Vec<PathBuf> {
+        let dir = std::fs::read_dir(self.cache().join("hdf5"));
+        dir.into_iter().flatten().map(|e| e.unwrap().path()).collect()
+    }
+}
+
+fn text(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).into_owned()
+}
+
+/// Whatever ends the reader, the file is an error that names it and says why, nothing of it stays in the cache, and the
+/// files after it on the same command line are read; the same file opens once the reader is well again.
+#[test]
+fn a_reader_that_fails_fails_its_file_and_nothing_else() {
+    let b = Bench::new();
+    let (h5, csv) = (b.data("good.h5"), b.data("good.csv"));
+    let stopped = "the HDF5 library stopped while reading it";
+    for (fault, why) in [
+        ("segfault", stopped),
+        ("abort", stopped),
+        ("overflow", stopped),
+        ("panic", stopped),
+        ("silent", "the reader's answer can't be read"),
+        ("garbage", "the reader's answer can't be read"),
+        ("spin", "gave up reading it"),
+    ] {
+        let env = [("TLMBENCH_READER_FAULT", fault), ("TLMBENCH_READER_SECONDS", "1")];
+        let o = b.run(&["info"], &[&h5, &csv], &env);
+        let (out, err) = (text(&o.stdout), text(&o.stderr));
+        assert_eq!(o.status.code(), Some(2), "{fault}: {err}");
+        assert!(err.contains("good.h5: HDF5: ") && err.contains(why), "{fault}: {err}");
+        assert!(out.contains("good.csv") && out.contains("Samples   2"), "{fault}: {out}");
+        assert!(b.entries().is_empty(), "{fault} left {:?}", b.entries());
+        // the import dialog's reading goes the same way
+        let o = b.run(&["inspect"], &[&h5], &env);
+        assert!(!o.status.success() && text(&o.stderr).contains(why), "{fault}: {}", text(&o.stderr));
+    }
+    let o = b.run(&["info"], &[&h5], &[]);
+    assert!(o.status.success() && text(&o.stdout).contains("Samples   100"), "{}", text(&o.stderr));
+    assert_eq!(b.entries().len(), 1);
+}
+
+/// A harmless file of a few KB that says it holds 35 trillion values: no memory holds them, which ended the whole
+/// program in 1.0.1.
+#[test]
+fn a_file_larger_than_any_memory_fails_alone() {
+    let b = Bench::new();
+    let path = b.data("vast.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    for name in ["time", "v"] {
+        f.new_dataset::<f64>().chunk(1024).shape(1usize << 45).create(name).unwrap();
+    }
+    f.close().unwrap();
+    assert!(std::fs::metadata(&path).unwrap().len() < 100_000);
+    let o = b.run(&["info"], &[&path, &b.data("good.h5")], &[]);
+    let (out, err) = (text(&o.stdout), text(&o.stderr));
+    assert_eq!(o.status.code(), Some(2), "{err}");
+    assert!(err.contains("vast.h5: HDF5: ") && err.contains("needs more memory than this computer has"), "{err}");
+    assert!(out.contains("Samples   100"), "{out}");
+}
+
+/// What a reader taken over by a file could still reach: the file and the cache entry it fills. Nothing on the network,
+/// no other program, no file elsewhere, nothing written beside the data.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn the_reader_reaches_the_file_and_its_cache_entry_only() {
+    let b = Bench::new();
+    // outside on macOS is people's folders: a place in the home folder, not the temporary one
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+    let outside = if cfg!(target_os = "macos") { tempfile::tempdir_in(home) } else { tempfile::tempdir() }.unwrap();
+    std::fs::write(outside.path().join("there"), b"private").unwrap();
+    let env = [("TLMBENCH_READER_FAULT", "escape"), ("TLMBENCH_READER_OUTSIDE", outside.path().to_str().unwrap())];
+    let o = b.run(&["info"], &[&b.data("good.h5")], &env);
+    assert_eq!(text(&o.stderr).trim(), "tlmbench: reader: can still: read the file, write the entry");
+    assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(b.dir.path().join("data")).unwrap().count(), 2);
+}
+
+/// A recording that links to a dataset in another file of its folder still reads it, also when it is opened through a
+/// link to it from somewhere else.
+#[test]
+fn a_link_to_a_file_in_the_same_folder_is_read() {
+    let b = Bench::new();
+    let path = b.data("main.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    f.link_external("good.h5", "/time", "time").unwrap();
+    f.link_external("good.h5", "/v", "linked").unwrap();
+    f.close().unwrap();
+    let mut ways = vec![path.clone()];
+    #[cfg(unix)]
+    {
+        let elsewhere = b.dir.path().join("elsewhere.h5");
+        std::os::unix::fs::symlink(&path, &elsewhere).unwrap();
+        ways.push(elsewhere);
+    }
+    for p in &ways {
+        let o = b.run(&["info"], &[p], &[]);
+        assert!(text(&o.stdout).contains("linked"), "{p:?}: {}{}", text(&o.stdout), text(&o.stderr));
+        let _ = std::fs::remove_dir_all(b.cache());
+    }
+}
+
+/// A file named without its folder, from the folder it is in.
+#[test]
+fn a_file_in_the_current_folder_opens_by_its_name() {
+    let b = Bench::new();
+    let mut c = b.command(&["info"], &[Path::new("good.h5")], &[]);
+    let o = c.current_dir(b.dir.path().join("data")).output().unwrap();
+    assert!(text(&o.stdout).contains("Samples   100"), "{}", text(&o.stderr));
+}
+
+/// The reader stops when the program that asked is gone, so quitting in the middle of a long file leaves nothing running.
+#[cfg(unix)]
+#[test]
+fn a_reader_stops_with_the_program_that_asked() {
+    let b = Bench::new();
+    let env = [("TLMBENCH_READER_FAULT", "spin"), ("TLMBENCH_READER_SECONDS", "60")];
+    let mut c = b.command(&["info"], &[&b.data("good.h5")], &env);
+    let mut parent = c.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let started = Instant::now();
+    let readers = || readers_of(&b.data("good.h5"));
+    while readers() == 0 {
+        assert!(started.elapsed() < Duration::from_secs(20), "no reader started");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    parent.kill().unwrap();
+    parent.wait().unwrap();
+    let killed = Instant::now();
+    while readers() > 0 {
+        assert!(killed.elapsed() < Duration::from_secs(20), "the reader is still running");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// How many readers of `file` are running.
+#[cfg(unix)]
+fn readers_of(file: &Path) -> usize {
+    let o = Command::new("ps").args(["-axww", "-o", "args="]).output().unwrap();
+    text(&o.stdout).lines().filter(|l| l.contains("__read-hdf5") && l.contains(file.to_str().unwrap())).count()
+}
+
+/// A program replaced by an update while it runs would start a reader of another version: that one says so, rather than
+/// answer in words this one may not know.
+#[test]
+fn a_reader_of_another_version_says_so() {
+    use std::io::Write;
+    let b = Bench::new();
+    let mut c = Command::new(BIN);
+    c.arg("__read-hdf5").arg(b.data("good.h5")).stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut child = c.spawn().unwrap();
+    child.stdin.as_mut().unwrap().write_all(b"{\"version\":\"0.0.1\",\"asks\":\"something new\"}\n").unwrap();
+    let o = child.wait_with_output().unwrap();
+    assert_eq!((o.status.code(), o.stdout.len()), (Some(72), 0));
+}

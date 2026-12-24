@@ -444,6 +444,8 @@ fn run_export_html(args: Vec<String>) -> Result<(), Fail> {
 }
 
 fn main() -> ExitCode {
+    // before anything else: this may be the process that reads an HDF5 file for another
+    tlmbench_decode::reader::start();
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Plugins { json, check, file, common } => match check {
