@@ -133,7 +133,12 @@
     const o = fake.open.get(file);
     const route = o?.group ? groupRoute(o, ch) : null;
     if (!route || route.m === o.group.members[0]) return valueAt(r, ch, i);
-    return valueAt(route.r, route.local, Math.min(route.r.samples - 1, Math.floor((i * route.r.rate) / r.rate)));
+    return heldAt(r, route, i);
+  }
+  /** Another file's last sample at row `i` of file 1, through that file's time map (none before its first). */
+  function heldAt(r, { m, r: own, local }, i) {
+    const j = Number((knotsAt(m.knots, timeAt(r, i), true) - timeAt(own, 0)) / dtNs(own));
+    return j < 0 || knotsAt(m.knots, timeAt(r, i), true) < timeAt(own, 0) ? NaN : valueAt(own, local, Math.min(own.samples - 1, j));
   }
   // a table column's value at row `i`, as the core reads it for a filter or sort: the time in seconds from the file's
   // first sample ("> 60"), `n` the sample number (a Time filter with unit "samples"), else the channel's cell
@@ -188,6 +193,7 @@
         if (attached.includes(x.name)) skipped.push({ name: x.name, why: `There's no channel called ${missing}` });
         continue;
       }
+      (r.place ??= {})[x.name] ??= r.base.length + Object.keys(r.place).length;
       r.chans.push({ name: x.name, unit: x.unit ?? null, dtype: 'f64', ...(x.category ? { category: x.category } : {}) });
       derived.push({ channel: r.chans.length - 1, name: x.name, expr: x.expr, automatic: !!x.automatic });
     }
@@ -227,10 +233,33 @@
     return { set: set.name, result: { set: set.name, outcomes, rollup: rollupOf(set, outcomes) }, events };
   }
   const timeAt = (r, i) => (r.t0 ?? T0) + BigInt(i) * dtNs(r);
+  // a derived channel keeps its own values when one before it goes (`r.place`: recipe name to the k its waves come from), and
+  // a scale and offset change a channel's values, as in the core (`r.adj`, by channel name)
   const valueAt = (r, ch, i) => {
     const s = i / r.rate;
-    return Math.fround((ch + 1) * Math.sin(s * (0.05 + 0.031 * ch)) + 0.3 * Math.sin(s * (1.7 + ch)));
+    const name = r.place || r.adj ? r.chans[ch]?.name : null;
+    const k = r.place?.[name] ?? ch;
+    const v = Math.fround((k + 1) * Math.sin(s * (0.05 + 0.031 * k)) + 0.3 * Math.sin(s * (1.7 + k)));
+    const a = r.adj?.[name];
+    return a ? v * (a.scale ?? 1) + (a.offset ?? 0) : v;
   };
+  /** The scales and offsets a file is opened (again) with. */
+  function adjustTo(r, adjust) {
+    const on = (adjust ?? []).filter((a) => a.scale != null || a.offset != null);
+    r.adj = on.length ? Object.fromEntries(on.map((a) => [a.channel, a])) : null;
+  }
+  /** The core shows a file with derived channels as another recording than its own, with no row left out (Apply to charts);
+   *  with its last derived channel gone its own is back, with what was left out of it before. An adjusted file is new. */
+  function shownAs(file, r, derived, fresh) {
+    const now = derived.length || fresh ? null : r.own ?? new Map();
+    if (!r.derivedOn && !derived.length && !fresh) return;
+    const mine = [...fake.maskFile].filter(([, f]) => f === file).map(([k]) => k);
+    if (!r.derivedOn && !fresh) r.own = new Map(mine.map((k) => [k, [fake.masks.get(k), fake.maskRuns.get(k), fake.maskBits.get(k)]]));
+    if (fresh) r.own = null;
+    for (const k of mine) [fake.masks, fake.maskRuns, fake.maskBits, fake.maskFile].forEach((m) => m.delete(k));
+    for (const [k, [n, runs, bits]] of now ?? []) fake.masks.set(k, n), fake.maskRuns.set(k, runs), fake.maskBits.set(k, bits), fake.maskFile.set(k, file);
+    r.derivedOn = derived.length > 0;
+  }
   const indexAt = (r, t) => Number((BigInt(t) - (r.t0 ?? T0)) / dtNs(r));
   const clampI = (r, i) => Math.max(0, Math.min(r.samples - 1, i));
   /** Whether tab `tab`'s masks (Apply to charts) leave sample `i` out: only that tab's, never another's. */
@@ -351,6 +380,7 @@
     maskRuns: new Map(),
     /** Each mask's left-out samples (1 = left out), by `<tab>:<owner>`. */
     maskBits: new Map(),
+    maskFile: new Map(),
     /** The tab each view, stats and values_at call named (`view:3`, `stats:3`, ...). */
     tabsAsked: [],
     marksAsked: [],
@@ -761,6 +791,8 @@
       fake.open.set(id, { r, progress: ch });
       r.base = r.chans.slice();
       const { derived, skipped } = applyRecipes(r, [...(recipes ?? []), ...(profile?.recipes ?? []).filter((n) => !(recipes ?? []).includes(n) && !(exclude ?? []).includes(n))], exclude ?? []);
+      adjustTo(r, adjust);
+      r.derivedOn = derived.length > 0;
       const info = { path, ...(part ? { part } : {}), format: path.endsWith('.csv') ? 'csv' : 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : r.timeCol ? { kind: 'column', name: r.timeCol } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
       const out = { id, info, range: [String(timeAt(r, 0)), String(timeAt(r, r.samples - 1))], status: r.built ? { state: 'built' } : { state: 'building', done: 0, total: r.samples }, derived, skipped, missing: missingOf(r, adjust), ...(profile ? { profile } : {}), event_channels: [...(profile?.event_columns ?? []).map((src) => r.chans[numeric.indexOf(src)]?.name).filter(Boolean), ...(fake.descriptorEvents?.[path] ?? [])] };
       // a small file the core reads before its reply gets here (the desktop app's channel is quicker than the reply):
@@ -875,8 +907,10 @@
       fake.adjustFiles.push(file);
       badWhen(adjust);
       const r = o.r;
+      adjustTo(r, adjust);
       r.chans = r.base.slice();
       const { derived, skipped } = applyRecipes(r, recipes, exclude ?? []);
+      shownAs(file, r, derived, true);
       const info = { path: r.path, format: 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
       return { id: file, info, range: [String(timeAt(r, 0)), String(timeAt(r, r.samples - 1))], status: { state: 'built' }, derived, skipped, missing: missingOf(r, adjust) };
     },
@@ -893,6 +927,7 @@
       // the other files of the tab: their channels by the names the tab gives them, and by their file's short name
       const extra = (fake.open.get(group)?.group?.members ?? []).slice(1).flatMap((m, i) => fake.open.get(m.file).r.chans.flatMap((c) => [`${c.name}·${i + 2}`, ...(prefixes?.[i + 1] ? [`${prefixes[i + 1]} ${c.name}`] : [])]));
       const { derived, skipped } = applyRecipes(r, recipes, exclude ?? [], extra);
+      shownAs(file, r, derived, false);
       fake.derivedApplied.push({ file, recipes, exclude, group, ...(prefixes ? { prefixes } : {}) });
       const info = { path: r.path, format: 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
       return { id: file, info, range: [String(timeAt(r, 0)), String(timeAt(r, r.samples - 1))], status: { state: 'built' }, derived, skipped, missing: r.missing ?? [] };
@@ -1160,8 +1195,7 @@
         const own = route && route.m !== o.group.members[0] ? route : null;
         for (let k = 0; k < n; k++) {
           const i = start + k;
-          const j = own ? Math.min(own.r.samples - 1, Math.floor((i * own.r.rate) / r.rate)) : i;
-          v.setFloat64(32 + 8 * n * (c + 1) + 8 * k, own ? valueAt(own.r, own.local, j) : valueAt(r, ch, i), true);
+          v.setFloat64(32 + 8 * n * (c + 1) + 8 * k, own ? heldAt(r, own, i) : valueAt(r, ch, i), true);
         }
       });
       return buf;
@@ -1226,6 +1260,7 @@
       fake.masks.set(`${tab}:${owner}`, r.samples - kept);
       fake.maskRuns.set(`${tab}:${owner}`, runs.map(([a, b]) => [a, b]));
       fake.maskBits.set(`${tab}:${owner}`, bits);
+      fake.maskFile.set(`${tab}:${owner}`, file);
       return { matched: kept, total: r.samples, done: true, hits: 0 };
     },
     // what the charts mark: the query's matches and what the masks leave out, in the span
@@ -1243,6 +1278,7 @@
           fake.masks.delete(k);
           fake.maskRuns.delete(k);
           fake.maskBits.delete(k);
+          fake.maskFile.delete(k);
         }
       }
     },
