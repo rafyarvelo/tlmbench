@@ -71,4 +71,4 @@ Hover an event that you can't edit to see a tag and why:
 
 In a table, every row inside an event gets its category's tint and an edge stripe. An **Event** column carries a tag on the event's first row (▸ name), its last row (◂ end) or the single row of an instant (● name). Click a tag to highlight the event in the panel.
 
-In a browser tab (no install), the Events panel and events of your own aren't available yet; what rules and checks mark is shown on the charts ([Browser-only mode](18-browser-only.md)).
+In a browser tab (no install), the events you add are kept in that browser, and there is no Share… ([Browser-only mode](18-browser-only.md)).

@@ -239,8 +239,8 @@ try {
   check('from the stored columns, with no parse', how === 'restored', how);
   check('with its channels listed again', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3 && /Speed/.test(document.querySelector('#explorer .tree')?.textContent ?? '')));
 
-  // what a tab doesn't have is hidden, not greyed (D-brow-05): editing events (owner's scope, Nov 15; rules and checks,
-  // layouts and several files came to it after 1.0.1: t_browserchecks, t_browserlayouts, t_browsertogether)
+  // what a tab doesn't have is hidden, not greyed (D-brow-05): live sources, Share, more windows (rules and checks, layouts,
+  // several files and events came to it after 1.0.1: t_browserchecks, t_browserlayouts, t_browsertogether, t_browserevents)
   const none = async (sel) => (await p.$$(sel)).length === 0;
   // the start page shows over the restored tabs at launch
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
@@ -250,7 +250,7 @@ try {
   await p.click('#stack [data-pane="0"] .chip');
   check('a channel\'s settings offer Scale, Offset and Treat as missing (owner, Dec 14)', await until(() => !!document.querySelector('#chEditor [data-d="unit"]')) && !!(await p.$('#chEditor [data-d="scale"]')) && !!(await p.$('#chEditor [data-m="vals"]')) && !!(await p.$('#chEditor [data-m="when"]')));
   await p.keyboard.press('Escape');
-  check('the rail has Rules & checks and Layouts, and no Events or Live', !(await none('[data-rail="layouts"]')) && !(await none('[data-rail="checks"]')) && (await none('[data-rail="live"]')) && (await none('[data-rail="events"]')) && !!(await p.$('[data-rail="explorer"]')) && !!(await p.$('[data-rail="measure"]')) && !!(await p.$('[data-rail="settings"]')), await p.$$eval('[data-rail]', (e) => e.map((x) => x.dataset.rail)));
+  check('the rail has Rules & checks, Layouts and Events, and no Live', !(await none('[data-rail="layouts"]')) && !(await none('[data-rail="checks"]')) && (await none('[data-rail="live"]')) && !(await none('[data-rail="events"]')) && !!(await p.$('[data-rail="explorer"]')) && !!(await p.$('[data-rail="measure"]')) && !!(await p.$('[data-rail="settings"]')), await p.$$eval('[data-rail]', (e) => e.map((x) => x.dataset.rail)));
   check('Explorer has the Derive button (ƒ)', !(await none('#exDerive')));
   await p.click('#explorer .tree .row.chan');
   check('a channel selected offers Add, Chart, Table, Remove and Derive', !!(await p.$('#selBar [data-sel="add"]')) && !(await none('#selBar [data-sel="derive"]')));
@@ -266,8 +266,9 @@ try {
   check('Explorer\'s ⋯ has Recipes and profiles…', (await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent ?? ''))).some((t) => /Recipes and profiles/.test(t)));
   await p.keyboard.press('Escape');
   await p.evaluate(() => window.__tlmSettings.set('leftPanel', 'events'));
-  check('a saved Events panel opens as Explorer', await until(() => !document.querySelector('[data-panel="events"]:not([hidden])') && !!document.querySelector('[data-panel="explorer"]:not([hidden]), #explorer')), await p.evaluate(() => window.__tlmSettings?.get?.('leftPanel')));
-  check('the bar has Event markers (what rules and checks mark) and + for layouts', !(await none('#wsTabNew')) && !(await none('#b-events')));
+  check('a saved Events panel opens (it was Explorer while a tab had none)', await until(() => !!document.querySelector('[data-panel="events"]:not([hidden]) #evMarker')), await p.evaluate(() => window.__tlmSettings?.get?.('leftPanel')));
+  await p.click('[data-rail="explorer"]');
+  check('the bar has Event markers and + for layouts', !(await none('#wsTabNew')) && !(await none('#b-events')));
   await p.click('#wsTabs .wstab .tm');
   const tm = await p.$$eval('.tabmenu .mi', (e) => e.map((x) => x.textContent ?? ''));
   check('the tab menu saves and exports the tab as a layout, with no Share or new window', ['Save layout', 'Save as', 'Export file', 'Close'].every((n) => tm.some((t) => t.startsWith(n))) && !tm.some((t) => /Share|window/.test(t)), tm);
@@ -294,7 +295,7 @@ try {
   await p.click('[data-rail="settings"]');
   await p.click('#setResetApp');
   const rs = await p.$$eval('.rrow', (e) => e.map((x) => x.textContent ?? ''));
-  check('Reset app lists none of what a tab lacks, and the import profiles, recipes, sets and layouts this browser keeps (D-brow-12, owner Dec 14)', !rs.some((t) => /Your events/.test(t)) && ['Import profiles', 'Recipes', 'Rules and checks', 'Layouts', 'Alignments'].every((n) => rs.some((t) => t.startsWith(n))), rs);
+  check('Reset app lists what this browser keeps: events, import profiles, recipes, sets, layouts and alignments (D-brow-12, owner Dec 14)', ['Your events', 'Import profiles', 'Recipes', 'Rules and checks', 'Layouts', 'Alignments'].every((n) => rs.some((t) => t.startsWith(n))), rs);
   // what it starts with ticked resets with no error (rc.4 browser plan A1.2: "reset_app is not available here"); settings and
   // the cache left as they are for the rest of this test
   await p.click('#resetDlg [data-reset="settings"]');

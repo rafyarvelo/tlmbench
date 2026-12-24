@@ -50,7 +50,7 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
   // ---------- alignment ----------
   check('the second file has an Alignment section', await align(2));
   const methods = await p.$$eval('[data-falign="2"] option', (o) => o.map((x) => x.value));
-  check('with the methods a tab has', ['starts', 'clock', 'timesrc', 'xcorr', 'sync', 'manual'].every((m) => methods.includes(m)), methods);
+  check('with every method the app has', ['starts', 'clock', 'timesrc', 'events', 'xcorr', 'sync', 'manual'].every((m) => methods.includes(m)), methods);
   await p.selectOption('[data-falign="2"]', 'xcorr');
   await until(() => !!document.querySelector('[data-fchan="2"]'));
   await p.selectOption('[data-fchan="2"]', 'sig');

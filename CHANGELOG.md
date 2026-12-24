@@ -14,6 +14,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   A folder's shared views open with their files, and **Export file…** downloads a layout.
 - Several files in one tab: **Open together**, **Compare**, **Add to this tab**, a packet file's types, and every alignment
   method, alignment plugins included. How a pair was left is kept in the browser; a folder's shared alignments are used.
+- Events in a tab: the **Events** panel, markers and ranges kept in the browser, a folder's shared events, events a marked
+  column makes, and **Event matching** to line files up.
+- A file keeps its events, alignments and stored columns when only the other choices of its import profile change (its checks,
+  recipes, layout or prefix), and the profile's layout, panes and channel prefix are used in a tab.
 
 ## 1.0.1
 

@@ -159,7 +159,7 @@ try {
   });
   check('a table tags the rows a rule marked', await until(() => !!document.querySelector('#stack [data-evtag]')));
   await p.evaluate(() => document.querySelector('#stack [data-evtag]')?.click());
-  check('a click on the tag shows Rules & checks (a tab has no Events panel)', await until(() => !!document.querySelector('[data-panel="checks"]:not([hidden])')));
+  check('a click on the tag shows the event in the Events panel', await until(() => !!document.querySelector('[data-panel="events"]:not([hidden]) .ev.revealed')));
 
   // ---------- the Checks view and a check tile ----------
   await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [1], mode: 'gauges' }]));

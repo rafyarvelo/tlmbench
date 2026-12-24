@@ -504,6 +504,22 @@ custom('browser-together', (out) =>
     await p.waitForTimeout(1500);
     await p.screenshot({ path: join(out, 'browser-together.png') });
   }));
+custom('browser-events', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    // a marker of yours beside the two the folder shares
+    await p.evaluate(() => {
+      const t = BigInt(window.__tlmApp.eventList()[0].start) + 10000000000n;
+      window.__tlmApp.setCursor('A', String(t));
+    });
+    await p.click('[data-rail="events"]');
+    await p.click('#evMarker');
+    await p.fill('#eventsPanel [data-evf="name"]', 'Level off');
+    await p.dispatchEvent('#eventsPanel [data-evf="name"]', 'change');
+    await p.click('#eventsPanel [data-evdone]');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-events.png') });
+  }, ['.tlmbench/events/flight-1.toml']));
 custom('browser-report', (out) =>
   browserFlights('flight-1.csv', async (p) => {
     await p.click('[data-rail="checks"]');

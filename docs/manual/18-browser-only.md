@@ -36,12 +36,22 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 
 **Several files in one tab** work as in the app (see [Several files in one tab](06-several-files.md)): **Open together**, **Compare**, **Add to this tab**, **Make primary**, and a packet file's types in one tab. Channels, tables, XY and derived channels read across the files.
 
-- **Alignment** runs the app's own methods in the page: **Align starts**, **Same clock**, **Offset**, **Sync points**, **Cross-correlation**, **Time channel**, and an alignment plugin, run in the same sandbox as a decoder (256 MB and 2 s a call, as in the app).
+- **Alignment** runs the app's own methods in the page: **Align starts**, **Same clock**, **Offset**, **Sync points**, **Event matching**, **Cross-correlation**, **Time channel**, and an alignment plugin, run in the same sandbox as a decoder (256 MB and 2 s a call, as in the app).
 - **How a pair was left is kept in this browser**, by what the files hold: rename a file and it still opens lined up. **Reset app…** forgets it.
 - **An open folder's alignments** (its `.tlmbench/timemaps/`, and its rule for new files) are used when you have none for the pair. A tab finds them by the files' names in the folder, so a file renamed since it was shared isn't matched (the app also knows it by its contents).
 - **Memory**: every file in a tab is held whole, so two big files need the room of both. When the page runs out, the app is the place for them.
 
 <!-- shot: browser-together — Two flights in one browser tab: a slot each in Explorer, the Alignment section open on the second, and their channels in the same panes. -->
+
+**Events** work as in the app (see [Events](07-events.md)): **Events** in the rail with its filters and groups, **Marker at A** and **Range A–B**, **Marker here** in a chart's right-click menu, names, categories and deleting, and marks on the charts, the overview and tables.
+
+- **Events you add are kept in this browser**, by what the file holds: rename or move the file and they are still there. Read the file another way (another time column or rate in **Import settings…**) and it counts as another recording, as in the app. **Reset app…** forgets them.
+- **An open folder's events** (its `.tlmbench/events/`) are listed beside yours, tagged **Shared** and read-only. A tab finds them by the recording's name in the folder, so a file renamed since they were shared shows none (the app also knows it by its contents).
+- **Events the file makes** come from a column marked **Events** in the import dialog, or from a descriptor's event fields.
+- **Event matching** in the Alignment section lines two files up by the events you added to both.
+- **To pass events on**, use the app: a tab has no Share….
+
+<!-- shot: browser-events — Browser-only mode with Events open: a marker of yours beside the folder's shared takeoff and turn, all marked on the charts. -->
 
 The parse runs in a Worker, so a big file doesn't freeze the tab. What was read is kept in the browser's private storage; the same file opens from it next time, and a reload brings back the files that were open. **Settings › Clear cache** empties it.
 
@@ -49,7 +59,7 @@ The parse runs in a Worker, so a big file doesn't freeze the tab. What was read 
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Its shared views are listed in **Layouts**. Events in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Its shared views are listed in **Layouts**, and its events in **Events**.
 
 **Run on folder…** in Rules & checks runs sets on every recording in the folder, as in the app: up to three files at a time, fewer when they are big. A file it only reads for the report isn't kept in the browser's storage. **Results as CSV…** saves as a download.
 
@@ -73,7 +83,6 @@ Needs the app:
 
 Later:
 
-- **Events**: the Events panel, lining files up by their events, and events you add, that a recording's own file holds or that the folder shares. What rules and checks mark is shown.
 - **A phone layout**: the page works on a phone, laid out as on a computer.
 
 ### The HTML export viewer
