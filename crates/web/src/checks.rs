@@ -315,6 +315,8 @@ mod tests {
         assert_eq!(column(&st, 0, Some(2), 1, 9).unwrap(), 2f64.to_le_bytes());
         assert_eq!(column(&st, 0, None, 1, 9).unwrap(), 1_000_000_000i64.to_le_bytes());
         assert!(column(&st, 0, Some(9), 0, 1).is_err());
+        // and so is one that ends before it starts
+        assert!(column(&st, 0, None, 1, 0).is_err() && column(&st, 0, Some(1), 1, 0).is_err());
         // a file sampled at a rate has no times to hand over: its rate says them
         crate::import::import_file(&mut st, 1, "even.csv", b"a\n1\n2\n", None).unwrap();
         assert!(column(&st, 1, None, 0, 2).unwrap().is_empty());
@@ -333,6 +335,50 @@ mod tests {
         assert_eq!(call("check_set_from_toml", json!({ "text": text }), &[]), kept);
         let later = call_native("check_set_from_toml", &json!({ "text": "schema = 9\nname = \"x\"\n" }), &[]).err();
         assert!(later.unwrap().contains("schema 9 isn't supported"));
+    }
+
+    #[test]
+    fn a_file_recorded_at_a_rate_is_handed_over_with_it() {
+        let meta = json!({ "samples": 4, "time": { "kind": "rate", "t0": "500", "hz": 50.0 }, "channels": [{ "name": "v" }], "format": "demo" });
+        let bin: Vec<u8> = [1f64, 2.0, 9.0, 1.0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        call("import_columns", json!({ "file": 0, "path": "a.demo", "meta": meta }), &bin);
+        let row = json!({ "name": "k", "expect": "v < 3" });
+        handed_over(0, 1, std::slice::from_ref(&row), &json!([]));
+        let one =
+            |file: u32| call("check_preview", json!({ "file": file, "check": row, "library": [], "env": {} }), &[]);
+        assert_eq!(one(0), one(1));
+        assert_eq!(one(1)["verdict"], "fail");
+    }
+
+    #[test]
+    fn a_command_asked_wrong_is_an_error() {
+        call("import_file", json!({ "file": 0, "path": "local://a.csv" }), b"time,v\n0,1\n1,5\n");
+        let right = [
+            ("checks_run", json!({ "file": 0, "sets": [], "library": [], "env": {} })),
+            (
+                "check_preview",
+                json!({ "file": 0, "check": { "name": "k", "expect": "v > 0" }, "library": [], "env": {} }),
+            ),
+            ("checks_source", json!({ "file": 0, "rows": [], "library": [] })),
+            ("column", json!({ "file": 0, "channel": 1, "from": 0, "to": 2 })),
+            ("check_set_from_toml", json!({ "text": "schema = 1\nname = \"x\"\n" })),
+            ("check_set_to_toml", json!({ "set": { "schema": 1, "name": "x" } })),
+        ];
+        for (cmd, args) in right {
+            assert!(call_native(cmd, &args, &[]).is_ok(), "{cmd}");
+            for k in args.as_object().unwrap().keys() {
+                let mut wrong = args.clone();
+                wrong[k] = json!({ "no": 1.5 });
+                if k == "env" {
+                    wrong[k] = json!({ "labels": 1 });
+                }
+                assert!(call_native(cmd, &wrong, &[]).is_err(), "{cmd} with a wrong {k}");
+                if k == "file" {
+                    wrong[k] = json!(99);
+                    assert!(call_native(cmd, &wrong, &[]).is_err(), "{cmd} on a file that isn't open");
+                }
+            }
+        }
     }
 
     #[test]
