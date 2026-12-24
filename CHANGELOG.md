@@ -19,6 +19,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   the slow one's, and its own were lost.
 - A folder opened while the last session's files are still opening shows its own tabs. It got the last session's instead, and
   lost its own. A file the app was asked to open at launch still opens.
+- A folder's shared configuration that is read after another folder was opened no longer stays in place of the other's.
 
 ## 1.0.1
 

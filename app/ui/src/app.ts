@@ -3638,11 +3638,18 @@ function ownConfig(): Record<string, unknown> {
   };
 }
 
+/** The folder whose configuration the core was last asked for and gave ('': none yet, or no folder). */
+let configOf = '';
+
 /** Points the core at the folder's nearest `.tlmbench/`: its recipes, check sets, profiles, decoders and events are
  * read besides yours, and its categories and widgets are used where yours don't say otherwise. False: it couldn't be read. */
 async function configUse(): Promise<boolean> {
+  const folder = settings.folder;
   try {
-    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
+    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: folder || null });
+    // another folder was opened since: its own counts, read again if this one came after it (the core keeps the last)
+    if (folder !== settings.folder) return configOf === settings.folder && configUse();
+    configOf = folder;
     Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {} });
     // the folder's labels and limits, for expressions and checks
     void labelsChanged();
@@ -3656,6 +3663,7 @@ async function configUse(): Promise<boolean> {
     if (waiting) note(`This folder shares ${waiting === 1 ? 'a plugin' : `${waiting} plugins`}. It won't load until you trust the folder in Settings › Plugins.`);
     return true;
   } catch (e) {
+    if (folder !== settings.folder) return false;
     note(`Couldn't read the folder's configuration: ${e}`);
     return false;
   }
@@ -3991,7 +3999,7 @@ async function listFolder(path: string): Promise<void> {
       void invoke('watch_folder', { path }).catch(() => (watching = ''));
     }
     // the views shared in it count under Explorer's .tlmbench row and fill Layouts; its other shared objects are read too
-    void loadShared().catch(() => (ui.shared = []));
+    void loadShared().catch(() => settings.folder === path && (ui.shared = []));
     void configUse().then((read) => {
       if (!read || settings.folder !== path) return;
       folderRead = path;
