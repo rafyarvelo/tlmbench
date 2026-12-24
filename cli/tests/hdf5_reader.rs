@@ -231,7 +231,7 @@ fn a_link_to_a_file_in_the_same_folder_is_read() {
 }
 
 /// A recording whose values are in a file elsewhere, where the reader may not look, says so and is never shown as zeros;
-/// skipped, the rest opens, and the values are read once the file is in the recording's folder. (On Windows the reader
+/// skipped, the rest opens, and the values are read once the file has moved to the recording's folder. (On Windows the reader
 /// may look anywhere, so there they are read.)
 #[test]
 fn values_in_a_file_elsewhere_are_never_zeros() {
@@ -270,13 +270,113 @@ fn values_in_a_file_elsewhere_are_never_zeros() {
     assert!(out.contains("time,100,0,0,49.5") && !out.contains("v,100"), "{out}{}", text(&o.stderr));
     // below the recording's folder, where HDF5's own setting says to look: then beside it, where the library looks by itself
     std::fs::create_dir(b.data("parts")).unwrap();
-    std::fs::copy(&away, b.data("parts/src.h5")).unwrap();
+    std::fs::rename(&away, b.data("parts/src.h5")).unwrap();
     let (out, err) = stats(&[("HDF5_VDS_PREFIX", "${ORIGIN}/parts")]);
     assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
     std::fs::remove_dir_all(b.cache()).unwrap();
     std::fs::rename(b.data("parts/src.h5"), b.data("src.h5")).unwrap();
     let (out, err) = stats(&[]);
     assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
+}
+
+/// Two days' folders with files of the same names, and a recording that names the other day's by its whole path: the
+/// reader may not open that one, and its own day's is not taken for it, for a virtual array and for a link. Once the
+/// other day's folder is gone, the one beside the recording is where the library looks. (On Windows the right one is
+/// read.)
+#[test]
+fn a_file_of_the_same_name_is_not_taken_for_the_right_one() {
+    let b = Bench::at(among_peoples_files());
+    let day0 = b.dir.path().join("day0");
+    std::fs::create_dir(&day0).unwrap();
+    std::fs::copy(b.data("good.h5"), day0.join("raw.h5")).unwrap();
+    let f = hdf5::File::create(b.data("raw.h5")).unwrap();
+    f.new_dataset_builder().with_data(&[-7.0f64; 100]).create("v").unwrap();
+    f.close().unwrap();
+    let right = day0.join("raw.h5").to_string_lossy().into_owned();
+    let (array, link) = (b.data("array.h5"), b.data("link.h5"));
+    for path in [&array, &link] {
+        std::fs::copy(b.data("good.h5"), path).unwrap();
+        let f = hdf5::File::append(path).unwrap();
+        if path == &array {
+            let far = f.new_dataset_builder().empty::<f64>().shape(100);
+            far.virtual_map(&right, "/v", 100, 0..100, 100, 0..100).create("far").unwrap();
+        } else {
+            f.link_external(&right, "/v", "far").unwrap();
+        }
+        f.close().unwrap();
+    }
+    let run = |args: &[&str], path: &Path| {
+        let o = b.run(args, &[path], &[]);
+        (text(&o.stdout), text(&o.stderr))
+    };
+    let why = format!("{right}, which is outside this file's folder, where TelemetryBench doesn't read");
+    let (out, err) = run(&["query", "stats"], &array);
+    if cfg!(windows) {
+        assert!(out.contains("far,100,0,0,49.5"), "{out}{err}");
+    } else {
+        assert!(err.contains(&format!("far takes its values from {why}")) && !out.contains("far"), "{out}{err}");
+        assert!(b.entries().is_empty(), "{:?}", b.entries());
+    }
+    let (out, err) = run(&["query", "stats"], &link);
+    assert!(out.contains("v,100,0,0,49.5") && out.contains("far,") == cfg!(windows), "{out}{err}");
+    let (out, err) = run(&["info"], &link);
+    assert!(out.contains(&format!("far (a link to {why})")) != cfg!(windows), "{out}{err}");
+
+    std::fs::remove_dir_all(b.cache()).unwrap();
+    std::fs::remove_dir_all(&day0).unwrap();
+    for path in [&array, &link] {
+        let (out, err) = run(&["query", "stats"], path);
+        assert!(out.contains("far,100,-7,0,-7,0"), "{out}{err}");
+    }
+}
+
+/// `v` in `f`: a virtual array of as many blocks of `n` values as there are files `part-0.h5`, `part-1.h5`, …, `v` in each.
+/// The crate has no unlimited selection, so the library's own calls.
+#[cfg(unix)]
+fn numbered(f: &hdf5::File, n: u64) {
+    use hdf5_sys::{h5d::*, h5p::*, h5s::*, h5t::H5T_NATIVE_DOUBLE};
+    hdf5::sync::sync(|| {
+        // SAFETY: one dimension throughout, so each size passed points at one value; every name ends in NUL.
+        unsafe {
+            let whole = H5Screate_simple(1, &0, &H5S_UNLIMITED);
+            assert!(H5Sselect_hyperslab(whole, H5S_SELECT_SET, &0, &n, &H5S_UNLIMITED, &n) >= 0);
+            let (block, plan) = (H5Screate_simple(1, &n, std::ptr::null()), H5Pcreate(*H5P_CLS_DATASET_CREATE));
+            assert!(H5Pset_virtual(plan, whole, c"part-%b.h5".as_ptr(), c"v".as_ptr(), block) >= 0);
+            let ds = H5Dcreate2(f.id(), c"v".as_ptr(), *H5T_NATIVE_DOUBLE, whole, 0, plan, 0);
+            assert!(ds >= 0);
+            H5Dclose(ds);
+            H5Pclose(plan);
+            H5Sclose(block);
+            H5Sclose(whole);
+        }
+    });
+}
+
+/// An array of numbered files ends at the first number that isn't there. One that is there, as a link to a file in another
+/// folder, is an error: the recording would end too soon without a word.
+#[cfg(unix)]
+#[test]
+fn a_numbered_file_out_of_reach_is_an_error_not_the_end() {
+    let b = Bench::at(among_peoples_files());
+    let far = b.dir.path().join("far.h5");
+    for n in 0..3 {
+        let f = hdf5::File::create(b.data(&format!("part-{n}.h5"))).unwrap();
+        f.new_dataset_builder().with_data(&[f64::from(n); 25]).create("v").unwrap();
+        f.close().unwrap();
+    }
+    let path = b.data("main.h5");
+    numbered(&hdf5::File::create(&path).unwrap(), 25);
+    let stats = || {
+        let o = b.run(&["query", "stats"], &[&path], &[]);
+        (text(&o.stdout), text(&o.stderr))
+    };
+    let (out, err) = stats();
+    assert!(out.contains("v,75,0,0,2"), "{out}{err}");
+    std::fs::remove_dir_all(b.cache()).unwrap();
+    std::fs::rename(b.data("part-1.h5"), &far).unwrap();
+    std::os::unix::fs::symlink(&far, b.data("part-1.h5")).unwrap();
+    let (out, err) = stats();
+    assert!(err.contains("v takes its values from part-1.h5, which is outside this file's folder"), "{out}{err}");
 }
 
 /// A link to a file elsewhere can't be followed either: it is listed with why, and the recording's own arrays open. (On

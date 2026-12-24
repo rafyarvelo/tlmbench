@@ -79,8 +79,8 @@ again.
 and macOS it can't write its coverage either, and reads as uncovered from `serve` on. To measure it, let it write to the
 folder of `LLVM_PROFILE_FILE` in a scratch copy of `confine.rs` (not committed: it would be a way out of the sandbox).
 
-**What an HDF5 file refers to** (`sources.rs`, Dec 24): on Linux as root "can't be opened" isn't reached (a file in the
-folder that its owner may not read).
+**What an HDF5 file refers to** (`sources.rs`, Dec 24): on Linux as root "which can't be opened" isn't reached (a file in
+the folder that its owner may not read).
 
 **Measure from an empty `target/llvm-cov-target`** (Dec 12): `cargo llvm-cov report` reads every test binary in that
 folder, and one left from an earlier build (another session's, or a build of one package) counts a file twice: on Dec 12

@@ -5321,6 +5321,7 @@ dependencies = [
  "blake3",
  "clap",
  "hdf5-metno",
+ "hdf5-metno-sys",
  "serde",
  "serde_json",
  "tempfile",

@@ -19,7 +19,7 @@ use crate::descriptor::DType;
 use crate::error::{Result, format_err, io_err};
 use crate::profile::ImportProfile;
 use crate::reader;
-use crate::sources::{self, Sources};
+use crate::sources::{self, Lost, Sources};
 
 /// Opens an HDF5 file, or a MAT v7.3 one, through the cache under `root`, with an import profile's choices (keyed by
 /// the names of its arrays; see [`inspect_file`]).
@@ -228,12 +228,19 @@ impl Walk {
             }
             let shown = if prefix.is_empty() { n.clone() } else { format!("{prefix}{sep}{n}") };
             let at = format!("{place}/{n}");
-            if let Ok(sub) = g.group(&n) {
+            // a link that leads nowhere in the file itself is left alone
+            let (holder, name) = match sources::follow(g, &n) {
+                Ok(place) => place,
+                Err(Lost::Gone) => continue,
+                Err(Lost::Because(why)) => {
+                    self.skipped.push(format!("{shown} ({why})"));
+                    continue;
+                }
+            };
+            if let Ok(sub) = holder.group(&name) {
                 self.group(&sub, &shown, &at)?;
-            } else if let Ok(ds) = g.dataset(&n) {
+            } else if let Ok(ds) = holder.dataset(&name) {
                 self.array(&ds, shown, at);
-            } else if let Some(why) = sources::dead_link(g, &n) {
-                self.skipped.push(format!("{shown} ({why})"));
             }
         }
         self.inside.pop();
@@ -259,12 +266,17 @@ impl Walk {
         }
         let unit = text_attr(ds, "unit").or_else(|| text_attr(ds, "units"));
         let (name, unit) = arrays::name_and_unit(&shown, unit);
-        let shape = ds.shape();
         let missing = self.sources.missing(ds);
+        // one that grows with its sources has no size when one of them can't be read
+        let Ok(shape) = ds.space().map(|s| s.shape()) else {
+            let why = missing.unwrap_or_else(|| "its size can't be read".into());
+            self.skipped.push(format!("{shown} ({why})"));
+            return;
+        };
         let vector = shape.iter().filter(|&&d| d > 1).count() <= 1;
         if vector {
             let len = shape.iter().product();
-            // one that grows with its sources has no values at all without them
+            // or has no values at all without the first
             if let (0, Some(why)) = (len, &missing) {
                 self.skipped.push(format!("{shown} ({why})"));
                 return;
@@ -501,7 +513,14 @@ mod tests {
             let f = hdf5::File::create(dir.join("middle.h5")).unwrap();
             virtually(&f, "v", "gone.h5", "v", 10);
             virtually(&f, "round", "middle.h5", "round", 10);
+            f.link_external("gone.h5", "/v", "linked").unwrap();
+            f.link_external("raw.h5", "/w", "way").unwrap();
+            f.link_soft("/loop", "loop").unwrap();
         }
+        // a whole path with something there: `raw.h5` beside the recording is another file, and not to be taken for it
+        std::fs::create_dir(tmp.path().join("taken")).unwrap();
+        std::fs::write(tmp.path().join("taken/raw.h5"), "words").unwrap();
+        let taken = tmp.path().join("taken/raw.h5").to_string_lossy().into_owned();
         let away = tmp.path().join("run/gone.h5").to_string_lossy().into_owned();
         for (from, array, why) in [
             ("gone.h5", "v", "gone.h5, which isn't there"),
@@ -510,6 +529,10 @@ mod tests {
             (".", "w", "w in this file, which isn't there"),
             ("notes.h5", "v", "notes.h5, which isn't an HDF5 file that can be read"),
             ("middle.h5", "round", "itself, through other files"),
+            ("middle.h5", "linked", "linked in middle.h5, a link to gone.h5, which isn't there"),
+            ("middle.h5", "way", "way in middle.h5, a link to /w in raw.h5, which isn't there"),
+            ("middle.h5", "loop", "loop in middle.h5, which isn't there"),
+            (taken.as_str(), "v", "taken/raw.h5, which isn't an HDF5 file that can be read"),
             ("middle.h5", "v", "gone.h5, which isn't there"),
         ] {
             let path = dir.join("main.h5");
@@ -570,6 +593,13 @@ mod tests {
         assert_eq!([at("beside", 9), at("whole", 9), at("moved", 9), at("here", 9)], [9.0, 9.0, 9.0, 2.0]);
         assert_eq!([at("numbered", 4), at("numbered", 9)], [4.0, 4.0]);
 
+        // one there and unreadable would end the array too soon
+        std::fs::write(dir.join("part-2.h5"), "words").unwrap();
+        let rec = open_hdf5(&path, &tmp.path().join("third"), false, None).unwrap();
+        let why = "numbered (takes its values from part-2.h5, which isn't an HDF5 file that can be read)";
+        assert!(rec.info().skipped.iter().any(|s| s == why), "{:?}", rec.info().skipped);
+        std::fs::remove_file(dir.join("part-2.h5")).unwrap();
+
         // the first of the numbered ones gone: the array has no length, and the note says why
         std::fs::remove_file(dir.join("part-0.h5")).unwrap();
         let rec = open_hdf5(&path, &tmp.path().join("other"), false, None).unwrap();
@@ -597,6 +627,9 @@ mod tests {
             g.new_dataset_builder().with_data(&[1.0f64; 10]).create("ax").unwrap();
             f.link_external("other.h5", "/b", "b").unwrap();
             f.link_external("sub/deep.h5", "/imu", "other").unwrap();
+            f.link_soft("/other/ax", "through").unwrap();
+            f.link_soft("no_file/x", "through_none").unwrap();
+            f.link_soft("nothing", "dangling").unwrap();
             f.link_external("other.h5", "/c", "no_array").unwrap();
             f.link_external("gone.h5", "/a", "no_file").unwrap();
         }
@@ -606,15 +639,50 @@ mod tests {
             let c = info.channels.iter().position(|c| c.name == name).unwrap_or_else(|| panic!("no {name}"));
             rec.value_at(c, 9, &Held::default())
         };
-        assert_eq!([at("b"), at("imu/ax"), at("other/ax")], [18.0, 1.0, 5.0]);
+        assert_eq!([at("b"), at("imu/ax"), at("other/ax"), at("through")], [18.0, 1.0, 5.0, 5.0]);
         let mut left = info.skipped.clone();
         left.sort();
         let why = [
             "no_array (a link to /c in other.h5, which isn't there)",
             "no_file (a link to gone.h5, which isn't there)",
+            "through_none (a link to gone.h5, which isn't there)",
         ];
         assert_eq!(left, why);
         assert!(info.notes.iter().any(|n| n.contains("no_file (a link to gone.h5")), "{:?}", info.notes);
+    }
+
+    /// An array can be the bytes of plain files, a part in each: one that ends too soon is an error, where the library gives
+    /// zeros, and nothing else changes.
+    #[test]
+    fn bytes_in_a_file_cut_short_are_an_error_not_zeros() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bytes: Vec<u8> = (0..60).flat_map(|i| f64::from(i).to_ne_bytes()).collect();
+        let part = |name: &str, b: &[u8]| {
+            std::fs::write(tmp.path().join(name), b).unwrap();
+            tmp.path().join(name).to_string_lossy().into_owned()
+        };
+        let (one, two) = (part("one.bin", &bytes), part("two.bin", &[&[9; 8], &bytes[..]].concat()));
+        let path = tmp.path().join("main.h5");
+        let open = |cache: &str| open_hdf5(&path, &tmp.path().join(cache), false, None);
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            // the first 20 of one file, then the other after its first 8 bytes, as far as it goes
+            let b = f.new_dataset_builder().empty::<f64>().shape(80);
+            b.external(&one, 0, 160).external(&two, 8, 0).create("v").unwrap();
+        }
+        let rec = open("a").unwrap();
+        let at = |i| rec.value_at(0, i, &Held::default());
+        assert_eq!([at(19), at(20), at(79)], [19.0, 0.0, 59.0]);
+        part("two.bin", &bytes);
+        let e = open("b").unwrap_err().to_string();
+        assert!(
+            e.contains("main.h5: HDF5: v takes its values from ") && e.contains("two.bin, which is cut short"),
+            "{e}"
+        );
+        // gone is the library's error
+        std::fs::remove_file(&one).unwrap();
+        let e = open("b").unwrap_err().to_string();
+        assert!(e.contains("two.bin, which is cut short") || e.contains("H5Dread()"), "{e}");
     }
 
     /// Groups that link to each other twice each can be reached in 2^40 ways: the walk stops and says so.

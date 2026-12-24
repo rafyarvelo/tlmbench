@@ -38,10 +38,11 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   programs and writing anywhere but its cache entry; on Linux reading anywhere but the file's folder (HDF5 files link to
   each other there), on macOS reading elsewhere under `/Users` and `/Volumes` (`/etc`, `/tmp` and `/Library` stay
   readable); on every system its processor time is bounded. The library takes a file it may not open for a missing one
-  and fills in zeros, so `sources.rs` tries every file that an array's values come from first and refuses the array. On Windows it can start no program, and
-  the network and the person's files stay in reach. Its answer is checked against the files it wrote before the entry is
-  kept. Filter plugins that HDF5 would load from a system folder are off. Tests: `cli/tests/hdf5_reader.rs`,
-  `crates/decode` `an_answer_that_doesnt_match_the_files_is_refused`.
+  and fills in zeros, or takes another of the same name beside the recording, so `sources.rs` tries every file that an
+  array or a link names first, and takes the first place that has a file in it, or none. On Windows it can start no
+  program, and the network and the person's files stay in reach. Its answer is checked against the files it wrote
+  before the entry is kept. Filter plugins that HDF5 would load from a system folder are off. Tests:
+  `cli/tests/hdf5_reader.rs`, `crates/decode` `an_answer_that_doesnt_match_the_files_is_refused`.
 - **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader and the HDF5
   path included.
 - **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file,
