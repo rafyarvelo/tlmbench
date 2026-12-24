@@ -237,6 +237,7 @@ pub fn serve<R: Runtime>(
         "folder-listing",
         "plugins-changed",
         "menu-action",
+        "plugin-choices",
     ] {
         let clients = clients.clone();
         app.listen_any(name, move |e| {

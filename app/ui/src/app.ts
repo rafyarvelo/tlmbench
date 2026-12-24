@@ -80,7 +80,7 @@ import { SvgContext, svg } from './svgctx';
 import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
-import { pluginsState, readPlugins } from './plugins.svelte';
+import { choicesChanged, pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
 import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
@@ -3554,6 +3554,7 @@ function ownConfig(): Record<string, unknown> {
     recordings,
     alignment: settings.alignRules[settings.folder] ?? null,
     channels: sharedChannels(),
+    plugin_settings: pluginSettingsToShare(),
   };
 }
 
@@ -3561,8 +3562,8 @@ function ownConfig(): Record<string, unknown> {
  * read besides yours, and its categories and widgets are used where yours don't say otherwise. */
 async function configUse(): Promise<void> {
   try {
-    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
-    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {} });
+    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared>; plugin_settings?: Record<string, Record<string, string>> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
+    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {}, pluginSettings: r.from.plugin_settings ?? {} });
     // the folder's labels and limits, for expressions and checks
     void labelsChanged();
     cfg.widgets = r.from.widgets.map((w) => widgetFrom(w, r.dir ?? ''));
@@ -3627,11 +3628,13 @@ async function shareScan(): Promise<void> {
 async function shareApply(): Promise<void> {
   const keys = (p: string) => shareDlg.rows.filter((r) => shareDlg.pick[rowKey(r)] === p).map(rowKey);
   const [mine, theirs] = [keys('share'), keys('use')];
+  const pluginRows = (p: string) => shareDlg.rows.filter((r) => r.kind === 'plugin-settings' && shareDlg.pick[rowKey(r)] === p).map((r) => r.name);
   Object.assign(shareDlg, { busy: true, error: '', done: '' });
   try {
     const parts: string[] = [];
     if (mine.length) {
       const written = await invoke<string[]>('config_share', { folder: settings.folder, own: ownConfig(), keys: mine });
+      await useFolders(pluginRows('share'));
       parts.push(written.length ? `Wrote ${written.length} file${written.length === 1 ? '' : 's'} to .tlmbench/` : 'The folder already had what you picked');
       if (shareDlg.git && shareDlg.ignore && written.length) {
         const added = await invoke<string[]>('config_gitignore', { folder: settings.folder, lines: recordingPatterns() });
@@ -3641,6 +3644,7 @@ async function shareApply(): Promise<void> {
     if (theirs.length) {
       const got = await invoke<{ from: { categories: Record<string, unknown>[]; widgets: Record<string, unknown>[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; views: { file: string; view: Workspace }[]; taken: string[] }>('config_pull', { folder: settings.folder, own: ownConfig(), keys: theirs });
       await takePulled(got);
+      await useFolders(pluginRows('use'));
       parts.push(`took ${theirs.length} from the folder`);
     }
     shareDlg.done = parts.join('; ') + '.';
@@ -3808,6 +3812,11 @@ let watching = '';
 // a plugin built again, added or removed in a plugins folder: the core read them again (hot reload); Settings follows
 void listen('plugins-changed', () => {
   void readPlugins().then(() => note('Plugins changed on disk: read them again.'));
+});
+
+// another window's Settings chose something for a plugin
+void listen<{ from: string }>('plugin-choices', (e) => {
+  if (e.payload.from !== WINDOW) choicesChanged();
 });
 
 void listen<{ path: string }>('folder-changed', (e) => {
@@ -7305,6 +7314,7 @@ Object.assign(actions, {
   },
   deriveRemove: (ch: number, from: 'file' | 'all') => void deriveRemove(ch, from),
   shareOpen: () => void shareOpen(),
+  mirrorConfig,
   shareClose: () => {
     shareDlg.open = false;
   },

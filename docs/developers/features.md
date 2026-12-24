@@ -7,7 +7,7 @@ difference (`A-NN`), and what only a real window shows (`X-win-NN`). IDs are sta
 `ci/ledger_check.py` (`just release-docs`, in CI) checks that every test, file and command named as evidence exists.
 The roadmap, the release plan and the reviews that the Source and Gap columns cite are in git history.
 
-Counts: **Done** 407 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (429 rows).
+Counts: **Done** 408 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (430 rows).
 
 How to read the evidence. A row added or moved after R1 says the date its evidence was run. Otherwise a test named here was run in the review and passed on Nov 11, 2026 (macOS, M1): the Rust
 tests with `cargo nextest run --workspace --no-fail-fast` (269 passed, 1 skipped), the app's UI tests one at a time
@@ -410,6 +410,7 @@ adds or edits its row.
 | D-share-03 | design Files | A workspace never opens files; a session is saved automatically and restores them. | Done | `t_workspaces`, `t_sessions`, `t_slotsession` | |
 | D-share-04 | owner, Dec 3 | A folder's `.tlmbench/channels.toml` shares units, decimals, labels, limits, colours and line styles by channel name; the folder's meaning wins unless Use mine instead, your looks win; Share writes it; `check` and Python read its labels and limits. | Done | `tlmbench-store::config::tests::a_folders_channels_toml_reads_shares_and_feeds_expressions`, `t_chshare`, Python `test_check_reads_the_folders_limits` (Dec 6, rc.6) | |
 | D-share-05 | owner, Dec 3 | A folder's `.tlmbench/alignment.toml` sets how new pairs of its files line up (Use for new files in this folder). | Done | `t_alignrule` (Dec 6, rc.6) | |
+| D-share-06 | owner, Dec 23 (after 1.0.1) | A person shares a plugin's settings with a folder (`.tlmbench/plugin-settings/<plugin>.toml`): the folder's values win unless Use mine instead, chosen files and personal settings are never shared; the CLI, Python and browser-only mode read them. | Done | `tlmbench-store::config::a_plugins_settings_are_shared_by_value_one_file_a_plugin`, `tlmbench-decode::companion::a_folder_shares_a_plugins_settings_by_value`, `tlmbench-plugin::asking::a_folders_shared_settings_win_until_you_set_them_aside`, `t_plugins`, `t_companion` | |
 | D-cfg-01 | design Shared configuration | Every config file carries `schema = N`, is migrated on save and never on read; `tlmbench validate` checks a folder. | Done | `tlmbench::config::validate_lints_the_folder_and_exits_3_on_problems`, `tlmbench-store::config::a_bad_file_is_a_problem_not_a_crash_and_validate_finds_bad_expressions` | Only schema 1 exists, so no migration has been exercised |
 | D-cfg-02 | design Shared configuration | Shared events merge with yours by stable id and keep their author. | Done | `tlmbench-store::config::events_merge_by_id_and_find_their_recording_by_identity_then_name`, `t_share` | Deleting an event you shared doesn't remove it from the folder |
 | D-cfg-03 | design Shared configuration | The folder's categories win a shared id; Settings shows both lists. | Done | `t_share` | |

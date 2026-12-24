@@ -333,6 +333,7 @@ impl Store {
             files: Vec::new(),
             packet_types: Vec::new(),
             events: Vec::new(),
+            companion: None,
             packets: None,
             schema: tlmbench_decode::descriptor::SCHEMA,
             name: Some("derived".into()),

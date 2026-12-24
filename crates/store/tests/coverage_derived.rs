@@ -134,6 +134,7 @@ fn a_recipe_that_is_one_number_is_a_flat_line_over_every_chunk() {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,

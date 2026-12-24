@@ -199,6 +199,7 @@ fn write_tlm(path: &PathBuf, a: &Args, t0: i64) -> io::Result<()> {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: Some("tlmbench-gen synthetic".into()),
@@ -289,6 +290,7 @@ fn packet_descriptor(a: &Args, t0: i64, compression: Compression) -> Descriptor 
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: Some(Packets {
             sync: Some("EB90".into()),
             header_size: 16,

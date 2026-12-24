@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::plugin::{DecoderPlugin, Tier, set_plugins};
 use tlmbench_decode::{OpenOptions, open};
 use tlmbench_plugin::{Limits, WasmDecoder};
@@ -168,7 +169,7 @@ fn a_growing_decoder_follows_a_file_still_being_written_and_a_decoder_does_not_s
     f.write_all(&[record(0), record(1)].concat()).unwrap();
     f.write_all(&record(2)[..5]).unwrap();
     f.flush().unwrap();
-    let mut s = template.open(&path).unwrap();
+    let mut s = template.open(&path, &Lent::default()).unwrap();
     let a = s.next(100).unwrap().unwrap();
     assert_eq!((a.rows, a.time.clone()), (2, vec![0, 1_000_000]));
     assert!(s.next(100).unwrap().is_none());

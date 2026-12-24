@@ -85,6 +85,17 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
 
+## Companion files and settings for plugins (owner, Dec 23): built
+
+Built on a branch after 1.0.1; [the decoder guide](developers/decoder-plugins.md#companion-files-and-settings) says how
+it works, and the design doc's [Companion files and plugin settings](design.md#companion-files-and-plugin-settings-dec-23-2026)
+holds the decisions. Left for later, when someone asks:
+
+- **Native and alignment plugins** can't ask for files or settings (native ones need a change to the C interface).
+- An open tab doesn't reload by itself when a companion file changes; the next open reads it.
+- **Share…** shares the descriptor and a plugin's settings, not a companion file kept only in your own `decoders/`:
+  copy it into the folder by hand.
+
 ## Security and accessibility (Dec 11)
 
 - **Read HDF5 in a separate process (security review, Dec 11).** The HDF5 C library parses a file in the app's own

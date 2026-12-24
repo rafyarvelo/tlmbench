@@ -438,6 +438,7 @@ impl CsvParser {
             files: Vec::new(),
             packet_types: Vec::new(),
             events: Vec::new(),
+            companion: None,
             packets: None,
             schema: SCHEMA,
             name: Some("tailed CSV".into()),

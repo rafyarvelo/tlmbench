@@ -28,12 +28,14 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [widget-editor.png](widget-editor.png) | [09-widgets-and-gauges.md](../../manual/09-widgets-and-gauges.md) |
 | [connect-dialog.png](connect-dialog.png) | [10-live.md](../../manual/10-live.md) |
 | [share-dialog.png](share-dialog.png) | [11-sharing.md](../../manual/11-sharing.md) |
+| [share-plugin-settings.png](share-plugin-settings.png) | [11-sharing.md](../../manual/11-sharing.md) |
 | [trust-widget.png](trust-widget.png) | [11-sharing.md](../../manual/11-sharing.md) |
 | [export-data.png](export-data.png) | [12-exporting.md](../../manual/12-exporting.md) |
 | [viewer-unlock.png](viewer-unlock.png) | [12-exporting.md](../../manual/12-exporting.md) |
 | [windows-two.png](windows-two.png) | [13-windows.md](../../manual/13-windows.md) |
 | [browser-access.png](browser-access.png) | [13-windows.md](../../manual/13-windows.md) |
 | [settings-all.png](settings-all.png) | [14-settings.md](../../manual/14-settings.md) |
+| [plugin-settings.png](plugin-settings.png) | [14-settings.md](../../manual/14-settings.md) |
 | [reset-app.png](reset-app.png) | [14-settings.md](../../manual/14-settings.md) |
 | [shortcuts-menu.png](shortcuts-menu.png) | [15-keyboard-and-mouse.md](../../manual/15-keyboard-and-mouse.md) |
 | [cli-check.png](cli-check.png) | [16-command-line.md](../../manual/16-command-line.md) |

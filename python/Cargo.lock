@@ -2145,6 +2145,7 @@ dependencies = [
  "tlmbench-core",
  "tlmbench-decode",
  "tlmbench-store",
+ "toml",
  "wasmtime",
  "wasmtime-wasi",
 ]

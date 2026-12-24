@@ -510,6 +510,12 @@
     folderChanged(path) {
       emit('folder-changed', { path: path ?? fake.watched });
     },
+    /** Another window's Settings chose `choice` for the plugin under `key`: kept, and every window hears of it. */
+    chosenElsewhere(key, choice) {
+      const put = (list) => (list ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      [fake.pluginFiles, fake.plugins] = [put(fake.pluginFiles), put(fake.plugins)];
+      emit('plugin-choices', { from: 'w2' });
+    },
     /** A plugins folder changed and the core read it again (hot reload): the event it sends every window. */
     pluginsChanged() {
       emit('plugins-changed', (fake.plugins ?? []).length);
@@ -1671,6 +1677,14 @@
         if (p.shared && p.tier === 'wasm' && p.waiting) return fake.trustedFolders.includes(p.folder) ? { ...p, kind: p.kindWhenTrusted, status: { state: 'loaded' } } : { ...p, kind: null, status: { state: 'untrusted' } };
         return p;
       });
+      return fake.plugins;
+    },
+    // what is chosen for a plugin's files and settings, kept under its key: the core answers with the plugins read again
+    plugin_choose({ key, choice }) {
+      if (fake.chooseFails) throw fake.chooseFails;
+      (fake.choices ??= []).push({ key, choice });
+      fake.pluginFiles = (fake.pluginFiles ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      fake.plugins = (fake.plugins ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
       return fake.plugins;
     },
     plugins_reveal() {

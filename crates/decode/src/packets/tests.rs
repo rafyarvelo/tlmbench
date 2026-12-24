@@ -37,6 +37,7 @@ fn desc(compression: Compression, checksum: Checksum) -> Descriptor {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: Some(Packets {
             sync: Some("EB90".into()),
             header_size: 12,

@@ -113,7 +113,7 @@ trait Source {
 | 2. WASM plugin | Rust, C, Zig, Go, AssemblyScript | `wasmtime` sandbox, one `.wasm` file | Near native | Sandboxed; no file or network access | Odd framing, custom compression, checksums; shareable and hot-reloadable |
 | 3. Native plugin | Rust (or C ABI) | Shared library implementing `Decoder` | Native, zero-copy from mmap | None: trusted code | Heaviest formats where every cycle counts |
 
-The WASM interface is small: the host passes byte ranges, and the plugin returns a schema and column buffers. It is defined once in a WIT file, with a template crate and test harness, so a new plugin starts from `cargo generate`. A tier-1 descriptor can name a tier-2 or tier-3 plugin for one field or packet type, so most of a format stays declarative.
+The WASM interface is small: the host passes byte ranges, and the plugin returns a schema and column buffers. It is defined once in a WIT file, with a template crate and test harness, so a new plugin starts from `cargo generate`. A tier-1 descriptor can name a tier-2 or tier-3 plugin for one field or packet type, so most of a format stays declarative. A WASM plugin can also ask for files that go with a recording and for settings a person fills in; see [Companion files and plugin settings](#companion-files-and-plugin-settings-dec-23-2026).
 
 **Time base.** Each channel resolves to `i64` nanoseconds since epoch (or since start, for relative logs). Channels at different rates are not resampled at ingest; they are aligned only when drawn or exported. The schema names each channel's time source, one of five:
 
@@ -769,6 +769,7 @@ Everything a team defines is personal by default (in the app cache) and shared a
 | Layouts (shared views) | app cache | Share → `.tlmbench/views/<name>.tlmview.json` |
 | Widgets and icons (SVG and code widgets) | app cache | Share → `.tlmbench/widgets/<name>/` (widget.toml plus its SVG or code) and `.tlmbench/icons/` |
 | Time maps (alignment between files) | app cache, per file pair | Share → `.tlmbench/timemaps/<name>.toml` |
+| A plugin's settings (after 1.0.1) | `settings.toml` in the plugins folder | Share → `.tlmbench/plugin-settings/<plugin>.toml`, values only |
 | Caches (pyramids, check results) | app cache only | never shared, never in `.tlmbench/` |
 
 **Made for version control.** `.tlmbench/` is meant to be committed: next to the recordings, or as its own repository pointed to with `--config`, so many recording folders share one reviewed set of rules. The file rules that keep diffs small and merges easy:
@@ -1262,3 +1263,29 @@ This section folds in what the code settled from Dec 17 to Dec 21, up to 1.0.0 (
 ### Exports
 
 - An HTML export carries, in its manifest's `display`, each exported channel's limits, look (alias, colour, line, unit) and decimals, and its value labels, as the app showed them; the viewer takes them as its settings.
+
+## Companion files and plugin settings (Dec 23, 2026)
+
+For the release after 1.0.1. A format can need a file beside the recording to be read (a message definition, a calibration table), and a plugin can need values a person chooses. A sandboxed plugin has no files, so it asks and the app lends. Every item is Accepted: the owner asked for each on Dec 23, or kept it as built. How to use it: `docs/developers/decoder-plugins.md`.
+
+### Files a plugin reads
+
+- Accepted Two ways to name a file: the descriptor names it for its payload plugins (`companion = "telemetry.def"`), or the plugin asks for its own through `needs`. Either is a plain name or a `*` pattern, never a path. An empty name is a file only ever chosen in Settings.
+- Accepted Where it is looked for, first found wins: the recording's folder, the descriptor's, the open folder's `.tlmbench/decoders/`, the file chosen in Settings › Plugins, then the person's own `decoders/`. A folder's file goes with its data, so it comes before the one chosen.
+- Accepted A needed file that isn't found stops the open, and the message says where the app looked. A plugin can mark a file optional. Two files that match one pattern in a folder are an error that names both.
+- Accepted At most 64 MB a file, read once for a recording however many fields and packet types use it. The plugin gets bytes and a name, never where the file is. A link leading out of a shared folder isn't followed.
+- Accepted The contents are part of the cache key, so a changed file decodes again at the next open and going back finds the earlier decode. The recording's notes name what it was read with.
+- Accepted A live recording keeps a copy of the files it was decoded with.
+- Accepted Plugins built for 1.0 work unchanged. Native and alignment plugins can't ask.
+
+### Settings a plugin asks for
+
+- Accepted A plugin lists its fields (text, number, switch or list, each with a default) and Settings › Plugins shows them under it. A person's values are kept in `settings.toml` in their plugins folder, on their computer.
+- Accepted **Sharing with a folder.** Share… (Plugin settings), or Share with this folder… under the plugin, writes `.tlmbench/plugin-settings/<plugin>.toml`: one file a plugin, values only, by the person's act alone. The dialog shows the values first.
+- Accepted **Which value wins:** the folder's, then the person's own, then the plugin's default. Use mine instead sets the folder's aside for that plugin in that folder, kept on the person's computer; Use the folder's goes back. With `channels.toml`, this is the second shared kind where the folder wins, for the same reason: it says what the data means.
+- Accepted **The cache:** a setting's value is part of the key, and only the value: the same one set by a person or a folder is the same decode, and a changed one decodes again at the next open.
+- Accepted **Trust:** shared values run nothing, so no question is asked. Each is checked against the kind the plugin declares before the plugin gets it; one that doesn't fit stops the open and names its file, and an unknown key is left out with a note. The notes say which values came from the folder. A folder's own plugin still waits for trust, and never gets the choices made for a person's plugin of the same name.
+- Accepted **What isn't shared:** a chosen file or its path, and any setting its plugin marks `personal` (an operator's name, a path, a taste). Share leaves a personal setting out and a folder's value for one is ignored.
+- Accepted **Not for secrets:** settings are plain text on disk and shown in Settings and by `tlmbench plugins --check`, so a plugin shouldn't ask for a password or a key.
+- Accepted **Read-only folders:** shared values are read, Use mine instead is kept in the app, and Share offers Export… as for the rest.
+- Accepted **Elsewhere:** the command line, Python and browser-only mode read shared settings by the same rules; `tlmbench config export` writes them; a tab can't share. A live session keeps the shared values it was recorded with in its own `.tlmbench/`.
