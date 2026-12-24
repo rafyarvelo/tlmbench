@@ -14,6 +14,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ### Fixed
 - Checking a recording with no samples (a CSV with only its header) no longer crashes: its checks say that there is
   nothing to check.
+- A check or rule with a grace now works on slow recordings, and on channels with a value in few rows. With fewer than
+  four values a second each bad value was a violation of its own, so a check whose grace was longer than the time between
+  values always passed, and a rule marked nothing. Bad values that follow one another are now one violation at any rate.
+  Some checks that passed on such files will fail; without a grace they show fewer, longer violations. Results kept from
+  before are worked out again. Recordings with five or more values a second keep their results.
 
 ## 1.0.1
 

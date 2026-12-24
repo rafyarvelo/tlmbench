@@ -356,7 +356,7 @@ fn rules_text_channels_and_many_violations_in_a_file_without_times() {
     let html = Options { format: Format::Html, ..opts };
     report(&dir.path().join("cache"), &[dir.path().join("bench.csv")], &[bench], &html, &out);
     let page = fs::read_to_string(&out).unwrap();
-    assert!(page.contains("<title>sample 1</title>") && page.contains("<title>sample 3</title>"), "{page}");
+    assert!(page.contains("<title>sample 1</title>") && page.contains("<title>samples 3 to 6</title>"), "{page}");
 }
 
 #[test]

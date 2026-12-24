@@ -9,7 +9,7 @@
 //! events they make (Check failed, and a rule's own category) are read-only: they are recomputed with the results and
 //! never stored with the events you add.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -31,6 +31,11 @@ const KEEP_CHECK: usize = 200;
 const KEEP_RULE: usize = 500;
 /// Violations closer than this are one violation.
 const JOIN_SECS: f64 = 0.25;
+/// Values usually further apart than this (fewer than about five a second) are slow: there, bad values that follow one
+/// another are one violation too.
+const SLOW_SECS: f64 = 0.21;
+/// How far apart they can be, in usual spacings: past one missing value, not past two.
+const JOIN_SPACINGS: f64 = 2.5;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -642,8 +647,9 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
     let op = if let Expr::Bin { op, .. } = &expect { Some(*op) } else { None };
 
     let mut in_scope = 0usize;
-    let mut runs: Vec<(f64, f64)> = Vec::new(); // first and last sample time of each violation
-    let mut cur: Option<(f64, f64)> = None;
+    let mut runs: Vec<Run> = Vec::new();
+    let mut cur: Option<Run> = None;
+    let mut seen = Spacing::default();
     // a missing value breaks a check that says so, inside its scope (outside it, When masks samples to missing too)
     let missing_fails = k.missing == Missing::Fail && !mark;
     // the spans are in time order and don't overlap: only the first that ends after t can hold it (a When that flips
@@ -674,32 +680,29 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
     // with the quantity read here, each violation's worst value is found in the same pass (the samples between a
     // violation's own are on the right side of the limit, so they're never the worst); `up`: the larger is worse
     let up = matches!(op, Some(BinOp::Lt | BinOp::Le)) != mark;
-    let fresh = (if up { f64::NEG_INFINITY } else { f64::INFINITY }, None::<f64>);
-    let mut worst: Vec<(f64, Option<f64>)> = Vec::new(); // each run's worst value and when
-    let mut cur_w = fresh;
     let got = stream(target, env, &mut |s| {
         for i in 0..s.len() {
             let raw = s.v[i];
             let v = cmp(raw);
             if v.is_nan() && !(missing_fails && in_scope_at(s.time(i))) {
+                seen.missing(|| scoped && !in_scope_at(s.time(i)));
                 continue;
             }
             in_scope += 1;
-            if v.is_nan() || truthy(v) == mark {
-                let t = s.time(i);
-                match &mut cur {
-                    Some((_, last)) if t - *last <= JOIN_SECS + 1e-9 => *last = t,
+            let t = s.time(i);
+            let bad = v.is_nan() || truthy(v) == mark;
+            let linked = seen.value(t, bad);
+            if bad {
+                let r = match &mut cur {
+                    Some(r) if t - r.b <= JOIN_SECS + 1e-9 => r,
                     c => {
-                        if let Some(done) = c.take() {
-                            runs.push(done);
-                            worst.push(cur_w);
-                        }
-                        *c = Some((t, t));
-                        cur_w = fresh;
+                        runs.extend(c.take());
+                        c.insert(Run { a: t, b: t, linked, worst: None, tail: None })
                     }
-                }
-                if direct.is_some() && !raw.is_nan() && (if up { raw > cur_w.0 } else { raw < cur_w.0 }) {
-                    cur_w = (raw, Some(t));
+                };
+                r.b = t;
+                if direct.is_some() && worse(raw, r.worst, up) {
+                    r.worst = Some((raw, t));
                 }
             }
         }
@@ -708,10 +711,7 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
         Ok(g) => g,
         Err(m) => return bail(out, Verdict::Err, &m),
     };
-    if let Some(done) = cur.take() {
-        runs.push(done);
-        worst.push(cur_w);
-    }
+    runs.extend(cur);
     let sev = if k.severity == Severity::Warn { Verdict::Warn } else { Verdict::Fail };
 
     if let Got::Number(raw) = got {
@@ -751,41 +751,39 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
         return bail(out, Verdict::Na, if when.is_some() { "its When never held" } else { "no samples" });
     }
     out.scope_secs.get_or_insert(in_scope as f64 * dt);
-    type Worst = (f64, Option<f64>);
-    let (kept, kept_w): (Vec<(f64, f64)>, Vec<Worst>) =
-        runs.into_iter().zip(worst).filter(|((a, b), _)| b - a + dt + 1e-6 >= k.grace).take(k.runs_kept()).unzip();
+    let (kept, dt) = violations(runs.into_iter(), seen.usual(), dt, k, up);
     if kept.is_empty() {
         return out;
     }
     out.verdict = if mark { Verdict::Mark } else { sev };
     out.count = kept.len();
-    out.secs = kept.iter().map(|(a, b)| b - a + dt).sum();
+    out.secs = kept.iter().map(|r| r.b - r.a + dt).sum();
     // a rule's one-sample run is an instant
     let keep = if mark { KEEP_RULE } else { KEEP_CHECK };
     out.runs = kept
         .iter()
         .take(keep)
-        .map(|&(a, b)| Span { start: ns_of(t_first, a), end: ns_of(t_first, if mark { b } else { b + dt }) })
+        .map(|r| Span { start: ns_of(t_first, r.a), end: ns_of(t_first, if mark { r.b } else { r.b + dt }) })
         .collect();
 
     // the worst value: furthest past the limit, within the violations (the earliest of equals)
     if direct.is_some() {
-        let (w, wt) = kept_w.into_iter().fold(fresh, |b, x| if if up { x.0 > b.0 } else { x.0 < b.0 } { x } else { b });
-        if w.is_finite() {
+        let worst = kept.iter().filter_map(|r| r.worst).reduce(|w, x| if worse(x.0, Some(w), up) { x } else { w });
+        if let Some((w, t)) = worst.filter(|w| w.0.is_finite()) {
             out.worst = Some(w);
-            out.worst_t = wt.map(|t| ns_of(t_first, t));
+            out.worst_t = Some(ns_of(t_first, t));
         }
     } else if let (Some(l), Some(_)) = (lhs, op) {
-        let (mut w, mut wt) = fresh;
+        let (mut w, mut wt) = (if up { f64::NEG_INFINITY } else { f64::INFINITY }, None);
         let mut at = 0;
         let _ = stream(l, env, &mut |s| {
             for i in 0..s.len() {
                 let t = s.time(i);
-                while at < kept.len() && kept[at].1 < t {
+                while at < kept.len() && kept[at].b < t {
                     at += 1;
                 }
                 let v = s.v[i];
-                if at < kept.len() && kept[at].0 <= t && !v.is_nan() && (if up { v > w } else { v < w }) {
+                if at < kept.len() && kept[at].a <= t && !v.is_nan() && (if up { v > w } else { v < w }) {
                     (w, wt) = (v, Some(t));
                 }
             }
@@ -817,8 +815,9 @@ pub struct LiveCheck {
     scope_secs: f64,
     open: Option<(f64, f64)>,
     in_scope: usize,
-    runs: Vec<LiveRun>,
-    cur: Option<LiveRun>,
+    runs: Vec<Run>,
+    cur: Option<Run>,
+    seen: Spacing,
 }
 
 #[derive(Debug)]
@@ -834,14 +833,107 @@ struct LivePlan {
     causal: bool,
 }
 
+/// Bad values within [`JOIN_SECS`] of one another: a violation, or a part of one in a slow recording ([`violations`]).
 #[derive(Clone, Copy, Debug)]
-struct LiveRun {
+struct Run {
+    /// The times of its first and last.
     a: f64,
     b: f64,
+    /// Nothing but missing values lie between the run before and this one.
+    linked: bool,
     /// The worst value in it so far, and when; and the worst of the samples after its last violation (they count only
     /// if the run goes on past them, as a whole run's span does).
     worst: Option<(f64, f64)>,
     tail: Option<(f64, f64)>,
+}
+
+/// Whether `v` is further past a check's limit than the worst so far.
+fn worse(v: f64, than: Option<(f64, f64)>, up: bool) -> bool {
+    !v.is_nan() && than.is_none_or(|(w, _)| if up { v > w } else { v < w })
+}
+
+/// How far apart the values a check reads usually are. It isn't the recording's own spacing: a channel can have a value
+/// in one row of a hundred.
+#[derive(Clone, Debug, Default)]
+struct Spacing {
+    last: Option<f64>,
+    /// The scope ended since the last value, and since the last bad one the scope ended or a good value came.
+    left: bool,
+    parted: bool,
+    /// How many values came within [`SLOW_SECS`] of the one before.
+    close: usize,
+    /// The other spacings, by size (sixteen steps to a doubling): how many, and their sum.
+    slow: BTreeMap<i32, (usize, f64)>,
+}
+
+impl Spacing {
+    /// A row without a value; `out` says whether it is outside the scope.
+    fn missing(&mut self, out: impl FnOnce() -> bool) {
+        if !self.left && self.last.is_some() && out() {
+            (self.left, self.parted) = (true, true);
+        }
+    }
+
+    /// A value at `t`; for a bad one, whether nothing but missing values came since the last bad one.
+    fn value(&mut self, t: f64, bad: bool) -> bool {
+        if let Some(last) = self.last.replace(t)
+            && !std::mem::take(&mut self.left)
+        {
+            let d = t - last;
+            if d > SLOW_SECS {
+                let of = self.slow.entry((d.log2() * 16.0).floor() as i32).or_default();
+                *of = (of.0 + 1, of.1 + d);
+            } else if d > 0.0 {
+                self.close += 1;
+            }
+        }
+        !std::mem::replace(&mut self.parted, !bad) && bad
+    }
+
+    /// The median spacing of slow values; None when they aren't slow.
+    fn usual(&self) -> Option<f64> {
+        let mut before = self.close;
+        let half = (self.close + self.slow.values().map(|s| s.0).sum::<usize>()) / 2;
+        self.slow
+            .values()
+            .find(|s| {
+                before += s.0;
+                before > half
+            })
+            .filter(|_| self.close <= half)
+            .map(|s| s.1 / s.0 as f64)
+    }
+}
+
+/// The violations `runs` make, those shorter than the grace left out, and how long one value counts for. In a recording
+/// of slow values, runs with nothing but a missing value between them are one violation: each would last one value, and
+/// a grace would let any number of them pass. `dt`: the recording's own spacing.
+fn violations(runs: impl Iterator<Item = Run>, usual: Option<f64>, dt: f64, k: &Check, up: bool) -> (Vec<Run>, f64) {
+    let dt = usual.unwrap_or(dt);
+    let near = usual.map_or(0.0, |u| u * JOIN_SPACINGS);
+    let mut kept: Vec<Run> = Vec::new();
+    let mut cur: Option<Run> = None;
+    let long = |r: &Run| r.b - r.a + dt + 1e-6 >= k.grace;
+    for r in runs {
+        match &mut cur {
+            Some(c) if r.linked && r.a - c.b <= near => {
+                for (v, t) in c.tail.into_iter().chain(r.worst) {
+                    if worse(v, c.worst, up) {
+                        c.worst = Some((v, t));
+                    }
+                }
+                (c.b, c.tail) = (r.b, r.tail);
+            }
+            c => {
+                kept.extend(c.replace(r).filter(long));
+                if kept.len() >= k.runs_kept() {
+                    return (kept, dt);
+                }
+            }
+        }
+    }
+    kept.extend(cur.filter(long));
+    (kept, dt)
 }
 
 /// Samples `r` of `e` alone: element by element, or after its warm-up. `None` when it needs the whole recording, is
@@ -995,21 +1087,25 @@ impl LiveCheck {
             None => None,
         };
         let up = plan.lhs.as_ref().is_some_and(|(_, up)| *up);
-        let better =
-            |v: f64, w: Option<(f64, f64)>| !v.is_nan() && w.is_none_or(|(x, _)| if up { v > x } else { v < x });
+        let better = |v: f64, w: Option<(f64, f64)>| worse(v, w, up);
         let missing_fails = k.missing == Missing::Fail && !mark;
         let scoped = plan.when.is_some();
         // the spans are in time order and don't overlap: the one that ends after t is the only one that can hold it
         let in_scope_at =
             |t: f64| !scoped || mask.get(mask.partition_point(|&(_, y)| y <= t)).is_some_and(|&(x, _)| x <= t);
         let (mut in_scope, mut runs, mut cur) = (self.in_scope, std::mem::take(&mut self.runs), self.cur.take());
+        let mut seen = std::mem::take(&mut self.seen);
         for i in 0..s.len() {
             let (t, v) = (s.time(i), s.v[i]);
             let l = lhs.as_ref().map_or(f64::NAN, |x| x.v[i]);
             let counted = !(v.is_nan() && !(missing_fails && in_scope_at(t)));
             let hit = counted && (v.is_nan() || truthy(v) == mark);
+            let mut linked = false;
             if counted {
                 in_scope += 1;
+                linked = seen.value(t, hit);
+            } else {
+                seen.missing(|| scoped && !in_scope_at(t));
             }
             if hit {
                 match &mut cur {
@@ -1026,10 +1122,8 @@ impl LiveCheck {
                         }
                     }
                     c => {
-                        if let Some(done) = c.take() {
-                            runs.push(done);
-                        }
-                        *c = Some(LiveRun { a: t, b: t, worst: (!l.is_nan()).then_some((l, t)), tail: None });
+                        runs.extend(c.take());
+                        *c = Some(Run { a: t, b: t, linked, worst: (!l.is_nan()).then_some((l, t)), tail: None });
                     }
                 }
             } else if let Some(r) = &mut cur
@@ -1038,7 +1132,7 @@ impl LiveCheck {
                 r.tail = Some((l, t));
             }
         }
-        (self.in_scope, self.runs, self.cur, self.done) = (in_scope, runs, cur, n);
+        (self.in_scope, self.runs, self.cur, self.seen, self.done) = (in_scope, runs, cur, seen, n);
         Ok(true)
     }
 
@@ -1076,14 +1170,8 @@ impl LiveCheck {
             return na(out, if plan.when.is_some() { "its When never held" } else { "no samples" });
         }
         out.scope_secs.get_or_insert(self.in_scope as f64 * dt);
-        let kept: Vec<LiveRun> = self
-            .runs
-            .iter()
-            .chain(&self.cur)
-            .filter(|r| r.b - r.a + dt + 1e-6 >= k.grace)
-            .take(k.runs_kept())
-            .copied()
-            .collect();
+        let up = plan.lhs.as_ref().is_some_and(|(_, up)| *up);
+        let (kept, dt) = violations(self.runs.iter().chain(&self.cur).copied(), self.seen.usual(), dt, k, up);
         if kept.is_empty() {
             return out;
         }
@@ -1102,14 +1190,9 @@ impl LiveCheck {
             .take(keep)
             .map(|r| Span { start: ns_of(t_first, r.a), end: ns_of(t_first, if mark { r.b } else { r.b + dt }) })
             .collect();
-        if let Some((_, up)) = &plan.lhs {
-            let mut w: Option<(f64, f64)> = None;
-            for (v, t) in kept.iter().filter_map(|r| r.worst) {
-                if w.is_none_or(|(x, _)| if *up { v > x } else { v < x }) {
-                    w = Some((v, t));
-                }
-            }
-            if let Some((v, t)) = w {
+        if plan.lhs.is_some() {
+            let worst = kept.iter().filter_map(|r| r.worst).reduce(|w, x| if worse(x.0, Some(w), up) { x } else { w });
+            if let Some((v, t)) = worst {
                 out.worst = Some(v);
                 out.worst_t = Some(ns_of(t_first, t));
             }
@@ -1543,8 +1626,9 @@ impl Store {
         h.update(base.fingerprint().as_bytes());
         h.update(&rec.layout_id());
         h.update(set.version().as_bytes());
-        // what a result holds: v2 keeps a failed summary's place (`at`)
-        h.update(b"results v2");
+        // what a result holds: v2 keeps a failed summary's place (`at`); v4 joins the
+        // bad values of a slow recording (v3 is the table summaries branch's, for `median`)
+        h.update(b"results v4");
         let uses_env = set.checks.iter().any(|k| {
             let t = format!("{}{}", k.expect, k.when.as_deref().unwrap_or(""));
             t.contains('\'')

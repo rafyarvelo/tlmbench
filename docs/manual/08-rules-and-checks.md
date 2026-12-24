@@ -14,7 +14,7 @@ A *check* says what should be true in a recording and gets a verdict for each fi
 Both can have:
 
 - **When**: only the samples where this holds count, such as `flight_mode == 'Mission'`.
-- **Grace**: how long, in seconds, the condition may break before it counts. Shorter blips are ignored. For a rule, how long the condition must hold before it marks.
+- **Grace**: how long, in seconds, the condition may break before it counts. Shorter blips are ignored. For a rule, how long the condition must hold before it marks. Bad values within 0.25 seconds of one another are one violation. Where values come less often than about five a second, those that follow one another are one too, even past a single missing value; two missing values in a row, a good value or the end of **When** end it.
 - **Settle**: seconds to wait after **When** starts before looking.
 - **Missing values fail** (checks only): off by default, so missing values are no data rather than failures.
 - **First only** (rules only): marks just the first stretch where **Mark when** holds (after **Grace**), such as the first takeoff or the first time a battery drops below a level. Off by default, so a rule marks every stretch. In a set's file it is `first_only = true`.
