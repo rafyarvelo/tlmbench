@@ -1,9 +1,9 @@
 // The coverage hook (jscov.mjs) with a stand-in for the browser: which pages it measures, when it takes their coverage
 // and what it writes. What a real page gives it is Playwright's.
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { measure } from './jscov.mjs';
+import { measure, readRun } from './jscov.mjs';
 
 let ok = 0;
 let bad = 0;
@@ -25,6 +25,8 @@ const newPage = (ctx, broken) => {
       startJSCoverage: async (o) => (log.push(`start ${id} ${o.resetOnNavigation}`), broken ? Promise.reject(new Error('no')) : undefined),
       stopJSCoverage: async () => (log.push(`stop ${id}`), id === 5 ? Promise.reject(new Error('crashed')) : [app, other]),
     },
+    goto: async (url) => (log.push(`goto ${id} ${url}`), 'loaded'),
+    reload: async () => log.push(`reload ${id}`),
     close: async () => (log.push(`close ${id}`), ctx.list.splice(ctx.list.indexOf(p), 1)),
     context: () => ctx,
   };
@@ -52,6 +54,10 @@ check('the browser starts as the test asked', b.options, { args: ['--x'] });
 const ctx = await b.newContext();
 const one = await ctx.newPage();
 check('a page is measured once, from before it loads', took(), ['start 1 false']);
+check('it loads as asked, with nothing taken the first time', [await one.goto('a'), ...took()], ['loaded', 'goto 1 a']);
+await one.goto('b');
+await one.reload();
+check('each load after it is a measure of its own', took(), ['stop 1', 'start 1 false', 'goto 1 b', 'stop 1', 'start 1 false', 'reload 1']);
 newPage(ctx); // a window the page opened
 await one.close();
 check('its coverage is taken before it closes', took(), ['start 2 false', 'stop 1', 'close 1']);
@@ -64,10 +70,21 @@ await last.newPage();
 await b.close();
 check('and before the browser does, each page once; one that couldn\'t start is left alone', took(), ['start 3 false', 'start 4 false', 'start 5 false', 'stop 3', 'stop 5', 'close browser']);
 const files = readdirSync(out).sort();
-check('a file per page, none for a page that crashed', files, ['t_some-1.json', 't_some-2.json', 't_some-3.json']);
+check('a file per load, none for a page that crashed', files, ['t_some-1.json', 't_some-2.json', 't_some-3.json', 't_some-4.json', 't_some-5.json']);
 const read = files.map((f) => JSON.parse(readFileSync(join(out, f), 'utf8')));
-check('only the UI\'s own scripts are kept', read.map((r) => r.map((s) => s.url)), [[app.url], [app.url], [app.url]]);
-check('a script\'s text is written once per test', read.map((r) => r[0].source ?? null), ['let a;', null, null]);
+check('only the UI\'s own scripts are kept', read.map((r) => r.map((s) => s.url)), files.map(() => [app.url]));
+check('a script\'s text is written once per test', read.map((r) => r[0].source ?? null), ['let a;', null, null, null, null]);
 rmSync(out, { recursive: true, force: true });
+
+// the viewer runs from two builds: the one with source maps, and the one the CLI and the app embed, without
+const run = mkdtempSync(join(tmpdir(), 'tlm-jscov-'));
+const whole = (n) => [{ functionName: '', ranges: [{ startOffset: 0, endOffset: n, count: 1 }] }];
+const [bare, withMap] = ['let a;\n', 'let a;\n//# sourceMappingURL=data:x\n'];
+writeFileSync(join(run, 'a.json'), JSON.stringify([{ url: 'http://127.0.0.1:1/assets/v-1.js', source: bare, functions: whole(bare.length) }]));
+writeFileSync(join(run, 'b.json'), JSON.stringify([{ url: 'http://127.0.0.1:2/x/assets/v-1.js', source: withMap, functions: whole(withMap.length) }]));
+const { sources, results } = readRun(run);
+check('a script two tests loaded is one, with the text that has its source map', [...sources], [['http://ui/assets/v-1.js', withMap]]);
+check('and its range ends with the code in both', [...results()].map((r) => r[0].functions[0].ranges[0].endOffset), [6, 6]);
+rmSync(run, { recursive: true, force: true });
 console.log(`${bad ? 'FAIL' : 'PASS'} jscov: ${ok} ok, ${bad} failed`);
 process.exit(bad ? 1 : 0);

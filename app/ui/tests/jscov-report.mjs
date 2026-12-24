@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mapped, readRun } from './jscov.mjs';
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 const need = createRequire(join(process.cwd(), 'package.json'));
@@ -14,21 +15,11 @@ const { CoverageReport } = need('monocart-coverage-reports');
 const [raw, out = 'jscov-report'] = process.argv.slice(2);
 if (!raw) throw new Error('usage: node jscov-report.mjs <folder of the run> [<folder for the report>]');
 
-// one file at a time: all at once, a run's files don't fit in memory. A script is its name (each has its text's hash in
-// it), since each test serves the page from a port of its own
-const sources = new Map();
+const { files, sources, results } = readRun(raw);
+// one file at a time: all at once, a run's files don't fit in memory
 let all = { result: [] };
-const files = readdirSync(raw).filter((f) => f.endsWith('.json'));
-for (const f of files) {
-  const result = JSON.parse(readFileSync(join(raw, f), 'utf8')).map((s) => {
-    const url = s.url.replace(/^.*\/assets\//, 'http://ui/assets/');
-    if (s.source && !sources.has(url)) sources.set(url, s.source);
-    return { scriptId: '0', url, functions: s.functions };
-  });
-  all = mergeProcessCovs([all, { result }]);
-}
+for (const result of results()) all = mergeProcessCovs([all, { result }]);
 // (a chunk without a map is Vite's own glue, not a source file)
-const mapped = (text) => /\/\/# sourceMappingURL=data:/.test(text ?? '');
 const list = all.result.filter((s) => mapped(sources.get(s.url))).map((s) => ({ ...s, source: sources.get(s.url) }));
 if (!list.length) throw new Error('no script with its source map: build the UI with vite build --sourcemap inline, then run the tests');
 

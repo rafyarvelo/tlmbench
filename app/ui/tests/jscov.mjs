@@ -1,9 +1,9 @@
 // JavaScript coverage for a report (docs/developers/coverage.md). `run.sh` loads this into every test when
 // TLM_JS_COVERAGE names a folder: each page a test opens, in the browser of lib.js or in one of its own, is measured
-// from before it loads until it closes, and its scripts go to `<folder>/<test>-<page>.json`. The tests know nothing of
-// it. Not measured: web workers (Playwright's coverage is the page's own thread) and scripts written into a page
+// from before it loads until it closes, and its scripts go to `<folder>/<test>-<n>.json`, a file per load (a page that
+// loads hundreds of times would hold every script of every load until it closes). The tests know nothing of it. Not measured: web workers (Playwright's coverage is the page's own thread) and scripts written into a page
 // (the viewer of a one-file export, which is the viewer's own code again).
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,23 +12,32 @@ const asset = (url) => /\/assets\/[^/?#]+\.js$/.test(url);
 
 /** Measures every page of the browsers `chromium` launches from now on; `out` is the folder, `name` the test's. */
 export function measure(chromium, out, name) {
-  const started = new WeakMap();
-  const done = new WeakSet();
+  const on = new WeakMap(); // a page: whether it is being measured (a promise); a context: true once wrapped
+  const loaded = new WeakSet();
   const written = new Set();
   let n = 0;
   mkdirSync(out, { recursive: true });
 
+  const begin = (page) => on.set(page, page.coverage.startJSCoverage({ resetOnNavigation: false }).then(() => true, () => false));
   const start = (page) => {
-    if (!started.has(page)) {
-      started.set(page, page.coverage.startJSCoverage({ resetOnNavigation: false }).then(() => true, () => false));
+    if (!on.has(page)) {
+      begin(page);
+      for (const f of ['goto', 'reload']) {
+        const go = page[f].bind(page);
+        page[f] = async (...a) => {
+          if (loaded.has(page) && (await take(page))) await begin(page).get(page);
+          loaded.add(page);
+          return go(...a);
+        };
+      }
       const close = page.close.bind(page);
       page.close = async (...a) => (await take(page), close(...a));
     }
-    return started.get(page);
+    return on.get(page);
   };
   const take = async (page) => {
-    if (done.has(page) || !(await started.get(page))) return;
-    done.add(page);
+    if (!(await on.get(page))) return false;
+    on.set(page, false);
     try {
       const scripts = (await page.coverage.stopJSCoverage()).filter((s) => asset(s.url));
       // a script's text once per test: it is long, and every page of a test loads the same
@@ -38,13 +47,15 @@ export function measure(chromium, out, name) {
         return { ...s, source };
       });
       if (slim.length) writeFileSync(join(out, `${name}-${++n}.json`), JSON.stringify(slim));
+      return true;
     } catch (e) {
       console.log(`  (no coverage of a page: ${e.message})`);
+      return false;
     }
   };
   const context = (ctx) => {
-    if (started.has(ctx)) return ctx;
-    started.set(ctx, true);
+    if (on.has(ctx)) return ctx;
+    on.set(ctx, true);
     ctx.on('page', (p) => void start(p)); // a window the page opens itself
     const [newPage, close] = [ctx.newPage.bind(ctx), ctx.close.bind(ctx)];
     ctx.newPage = async (...a) => {
@@ -76,6 +87,27 @@ export function measure(chromium, out, name) {
     };
     return b;
   };
+}
+
+const MAP = '\n//# sourceMappingURL=';
+/** Whether a script's text has its source map in it. */
+export const mapped = (text) => !!text?.includes(`${MAP}data:`);
+
+/** What a run left in `raw`: its files, each script's text, and `results()`, each file's scripts for a merge. A script
+ *  is its name (which has its text's hash in it), since each test serves the page from a port of its own. */
+export function readRun(raw) {
+  const files = readdirSync(raw).filter((f) => f.endsWith('.json'));
+  const scripts = (f) => JSON.parse(readFileSync(join(raw, f), 'utf8')).map((s) => ({ ...s, url: s.url.replace(/^.*\/assets\//, 'http://ui/assets/') }));
+  // the text with its source map, where a test had it: the viewer that the CLI and the app embed is the same code without
+  const sources = new Map();
+  for (const f of files) for (const s of scripts(f)) if (s.source && !mapped(sources.get(s.url))) sources.set(s.url, s.source);
+  // a script's whole range ends with its text, map included: ended with the code, the two are the same script
+  const ends = new Map([...sources].map(([url, text]) => [url, text.includes(MAP) ? text.lastIndexOf(MAP) : text.trimEnd().length]));
+  const cut = (g, end) => ({ ...g, ranges: g.ranges.map((x) => ({ ...x, endOffset: Math.min(x.endOffset, end) })) });
+  function* results() {
+    for (const f of files) yield scripts(f).map(({ url, functions }) => ({ scriptId: '0', url, functions: functions.map((g) => cut(g, ends.get(url) ?? Infinity)) }));
+  }
+  return { files, sources, results };
 }
 
 if (process.env.TLM_JS_COVERAGE) {
