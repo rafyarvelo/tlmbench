@@ -137,7 +137,8 @@ run(
     await p.fill('#lvDesc', '/data/frames.toml');
     await p.click('#lvConnect');
     await until((e) => document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip === e, TCP);
-    await p.click('[data-rail="checks"]');
+    // the panel stays open from the folder run, and its rail button would hide it
+    if (!(await p.isVisible('#checksPanel [data-cmore]'))) await p.click('[data-rail="checks"]');
     await p.click('#checksPanel [data-cmore]');
     const item = await p.$eval('[data-cm="report"]', (b) => ({ off: b.disabled || b.getAttribute('aria-disabled') === 'true', tip: b.dataset.tip }));
     check('a live tab has no report, and the item says where it is', item.off && /Open the recording/.test(item.tip ?? ''), item);

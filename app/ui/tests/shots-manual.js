@@ -234,7 +234,7 @@ scene('report-tab', REPORT, async (p) => {
   await p.click('#reportTab [data-ftab="report"]');
   await p.waitForTimeout(600);
 });
-scene('report-menu', { ...REPORT, clip: { x: 640, y: 0, width: 800, height: 400 } }, async (p) => {
+scene('report-menu', { ...REPORT, clip: { x: 640, y: 0, width: 800, height: 500 } }, async (p) => {
   await reportTab(p);
   await p.click('#reportTab [data-freport]');
   await p.waitForSelector('.reportmenu');
