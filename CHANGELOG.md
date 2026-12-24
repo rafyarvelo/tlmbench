@@ -28,6 +28,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ### Fixed
 - A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
   the session's files. It could be left out, or come back empty.
+- Layout tabs come back at the next launch as they were: a layout open on two files on both, in their order, with no extra
+  tab for a file that only a layout showed.
+- A channel derived from several files comes back with its tab when the folder's own recipes are read after it.
 
 ## 1.0.1
 

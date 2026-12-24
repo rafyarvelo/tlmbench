@@ -9,16 +9,23 @@ import { runTab } from './browsertab.js';
 
 const csv = (n) => `time,Speed [m/s],temp\n${Array.from({ length: 400 }, (_, i) => `${i / 10},${Math.sin(i / 40 + n)},${20 + i / 300}`).join('\n')}\n`;
 const view = { schema: 1, name: 'Speed check', by: 'a.chen', files: [{ path: 'day 1/a.csv', slot: 1 }], view: [5, 15], panes: [{ channels: ['Speed'] }, { channels: ['temp'] }] };
-const files = { 'day 1/a.csv': csv(0), 'b.csv': csv(1), '.tlmbench/views/speed.tlmview.json': JSON.stringify(view), '.tlmbench/views/bad.tlmview.json': '{ nope' };
+const files = { 'day 1/a.csv': csv(0), 'b.csv': csv(1), '.tlmbench/views/speed.tlmview.json': JSON.stringify(view), '.tlmbench/views/bad.tlmview.json': '{ nope', '.tlmbench/views/any.tlmview.json': JSON.stringify({ schema: 1, name: 'Any file', panes: [{ channels: ['temp'] }] }) };
 
 await runTab('browserlayouts', { files }, async ({ p, check, until, text, settings, tabs, rail, row, openFolder, open, folder, reload, imports }) => {
+  /** Open file… in Layouts, with this file. */
+  const choose = async (name, body) => {
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#lyFile')]);
+    await fc.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) });
+  };
   check('the folder lists its recordings', await openFolder());
-  check("Explorer's .tlmbench row counts the shared views", await until(() => /2 shared views/.test(document.querySelector('#exShared')?.textContent ?? '')), await text('#exShared'));
+  check("Explorer's .tlmbench row counts the shared views", await until(() => /3 shared views/.test(document.querySelector('#exShared')?.textContent ?? '')), await text('#exShared'));
 
   // ---------- a view the folder shares, with no file open ----------
   await rail('layouts');
   check('Layouts is in the rail, and says the layouts are this browser\'s', await until(() => /Your layouts · this browser/i.test(document.querySelector('#layoutsPanel')?.textContent ?? '')), await text('#layoutsPanel'));
   check('the folder\'s views are listed, the one that can\'t be read says so', await until(() => /by a\.chen/.test(document.querySelector('[data-lshared="speed.tlmview.json"]')?.textContent ?? '') && document.querySelector('[data-lshared="bad.tlmview.json"]')?.disabled), await text('#layoutsPanel'));
+  await choose('ready.tlmview.json', { schema: 1, name: 'Ready', panes: [{ channels: ['temp'] }] });
+  check('a layout file with no recording open joins yours, and the note says to open one', await until(() => /Added "Ready" to your layouts\. Open a recording to show it\./.test(document.querySelector('#wsNote')?.textContent ?? '') && !!document.querySelector('[data-lopen="Ready"]')), await text('#wsNote'));
   await p.click('[data-lshared="speed.tlmview.json"]');
   check('a click opens its file with its panes', await imports(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Speed check' && window.__tlmApp.panes().length === 2), [await tabs(), await text('#wsNote')]);
   check('at the time range it was shared with', await until(() => { const v = window.__tlmApp.view(); return Math.abs(v.t0 / 1e9 - 5) < 0.01 && Math.abs(v.t1 / 1e9 - 15) < 0.01; }), await p.evaluate(() => window.__tlmApp.view()));
@@ -31,7 +38,7 @@ await runTab('browserlayouts', { files }, async ({ p, check, until, text, settin
   await p.click('.tabmenu [data-ws="saveas"]');
   await p.fill('#wsName', 'Mine');
   await p.press('#wsName', 'Enter');
-  check('Save as… keeps the tab as a layout of yours', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Mine') && (await settings()).workspaces?.[0]?.name === 'Mine', await tabs());
+  check('Save as… keeps the tab as a layout of yours', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Mine') && (await settings()).workspaces?.some((w) => w.name === 'Mine'), await tabs());
   await rail('layouts');
   check('listed as yours, open', await until(() => /open/.test(document.querySelector('[data-lopen="Mine"] [data-lyhint]')?.textContent ?? '')));
   await p.click('#wsTabNew');
@@ -50,6 +57,9 @@ await runTab('browserlayouts', { files }, async ({ p, check, until, text, settin
   await p.click('.filemenu [data-fm="withlayout"]');
   await p.click('.filemenu [data-fmlayout="Mine"]');
   check('Open with layout ▸ opens it on the file clicked', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Mine' && /a\.csv/.test(document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip ?? '')), await tabs());
+  await rail('layouts');
+  await p.click('[data-lshared="any.tlmview.json"]');
+  check('a view the folder shares for no file in particular opens on the one in front', await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'Any file' && /a\.csv/.test(document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip ?? '')), await tabs());
   const before = await tabs();
   await reload();
   check('a reload brings the tabs back with their layouts', await until((n) => [...document.querySelectorAll('#wsTabs .wstab .nm')].map((x) => x.textContent).join() === n, before.join()), [before, await tabs()]);
@@ -58,10 +68,6 @@ await runTab('browserlayouts', { files }, async ({ p, check, until, text, settin
   check('nothing was written to the folder', JSON.stringify(await folder()) === JSON.stringify(Object.keys(files).sort()), await folder());
 
   // ---------- a layout file somebody sent ----------
-  const choose = async (name, body) => {
-    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#lyFile')]);
-    await fc.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) });
-  };
   const front = (name, panes) => until(([n, k]) => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === n && window.__tlmApp.panes().length === k, [name, panes]);
   await choose('sent.tlmview.json', { schema: 1, name: 'Sent', files: [{ path: 'b.csv', slot: 1 }], view: [2, 4], panes: [{ channels: ['temp'] }, { channels: ['Speed'] }, { channels: ['Speed', 'temp'] }] });
   check('Open file… opens a layout with its own file from the folder', (await front('Sent', 3)) && /b\.csv/.test((await p.getAttribute('#wsTabs [aria-selected=true]', 'data-tip')) ?? ''), [await tabs(), await text('#wsNote')]);

@@ -55,6 +55,16 @@ await runTab('browserevents', { files }, async ({ p, check, until, text, rail, r
   await p.click('#eventsPanel .evitem:has(.evname:text-is("Climb"))', { button: 'right' });
   await p.click('.evmenu [data-em="delete"]');
   check('Delete takes one away', (await until(() => ![...document.querySelectorAll('#eventsPanel .evname')].some((x) => x.textContent === 'Climb'))) && !(await kept()).some((e) => e.name === 'Climb'), await kept());
+  await p.evaluate(() => {
+    window.__put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === 'tlmbench.events') throw new DOMException('full', 'QuotaExceededError');
+      return window.__put.call(this, k, v);
+    };
+  });
+  await p.click('#evMarker');
+  check('a browser with no room for an event says so, and keeps the ones it has', (await until(() => /storage for the page is full, so the event isn't kept/.test(document.querySelector('#evMsg')?.textContent ?? ''))) && (await kept()).length === 1, [await text('#evMsg'), await kept()]);
+  await p.evaluate(() => void (Storage.prototype.setItem = window.__put));
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#evExport')]);
   const out = readFileSync(await dl.path(), 'utf8');
   check('Export downloads yours as the file a folder holds, with none of the folder’s', dl.suggestedFilename() === 'a-csv.toml' && /recording = "a\.csv"/.test(out) && /name = "Liftoff"/.test(out) && !/Takeoff/.test(out), [dl.suggestedFilename(), out]);
