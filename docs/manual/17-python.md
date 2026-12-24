@@ -82,7 +82,7 @@ rec.show(layout=tlmbench.config("runs/").views[0].data)   # a layout shared in .
 
 From a script or a terminal, `show` opens the charts in your browser. In a notebook they are the cell's output, so make it the cell's last line. You get the viewer of an [HTML export](12-exporting.md#the-viewer), not the app: zoom, cursors, tables, statistics and your events are there, and nothing you change is saved. It opens unlocked, unlike an export you send to someone.
 
-<!-- shot: python-show — A notebook cell ending in rec.show(["altitude", "battery_v"], height=520), with its two charts under it. -->
+<!-- shot: python-show — A notebook cell that ends in rec.show(), with its two charts under it. -->
 
 - **Where the page is.** `show` writes the export to a temporary folder and serves it to this computer only, at an address nobody can guess. The folder can take as much space as an export (up to 250 MB each; `budget` changes that) and goes away when Python ends, or when you call `close()` on what `show` returned. If Python is killed, it stays until the system clears its temporary files.
 - **When a script ends.** After `show` as its last line, a script waits until the browser has loaded the page, then ends. The page works on, but can't be reloaded. To keep it, use `rec.show().wait()`, which holds the script until you press Ctrl+C.
