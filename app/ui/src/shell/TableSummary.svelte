@@ -247,7 +247,8 @@
 {/if}
 
 {#if menu}
-  <Menu class="summenu" anchor={menu.anchor} onclose={() => (menu = null)} {items} label="Summary number" />
+  <!-- closing clears `menu` while the Menu still reads its anchor -->
+  <Menu class="summenu" anchor={menu?.anchor ?? null} onclose={() => (menu = null)} {items} label="Summary number" />
 {/if}
 
 <style>
