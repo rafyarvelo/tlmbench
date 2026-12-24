@@ -1,0 +1,74 @@
+# The app's UI tests for one branch, by hand (Actions › UI tests › Run workflow, or `gh workflow run ui-tests.yml -f
+# branch=<name>`): the suite of CI's Linux job without the rest of it, on one Linux machine, in the same image. The branch
+# needs nothing from here. The result is on the run's page; the tests' output, with a picture of a failure, in its artifact.
+name: UI tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch, tag or commit to test"
+        required: true
+      tests:
+        description: "Only these tests, such as t_view t_checks (empty: all)"
+        default: ""
+  push:
+    paths: [".github/workflows/ui-tests.yml"]
+
+run-name: UI tests of ${{ inputs.branch || github.ref_name }}
+
+concurrency:
+  group: ui-tests-${{ inputs.branch || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  ui-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.branch || github.sha }}
+          persist-credentials: false
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # the same tag as ci.yml's `image` job, which builds it for main and for pull requests
+      - id: image
+        run: |
+          hash=$(cat ci/Dockerfile ci/versions.env ci/setup.sh rust-toolchain.toml requirements-dev.txt \
+            prototype/tests/package.json prototype/tests/package-lock.json | sha256sum | cut -c1-16)
+          ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tlmbench-ci:$hash
+          docker pull -q "$ref" || { echo "::error::There is no CI image for this branch: it changes a pinned tool version. Run CI on it first, which builds the image."; exit 1; }
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+      - name: Build what the tests need
+        run: |
+          docker run --rm -w /work -e CI -v "$PWD:/work" "${{ steps.image.outputs.ref }}" \
+            bash -c "(cd prototype/tests && npm ci --no-audit --no-fund) && (cd app/ui && npm ci --no-audit --no-fund) && just viewer && just plugin-template && cargo build -p tlmbench && just app-build"
+      - name: just app-test
+        shell: bash # with pipefail, so the suite's failure isn't tee's success
+        env:
+          TESTS: ${{ inputs.tests }}
+        # as in ci.yml: t_sharero's folder is mounted read-only (the container's root writes to a chmod'ed one), and a test
+        # that skips fails
+        run: |
+          mkdir -p .ci-sharero && node -e "require('fs').writeFileSync('.ci-sharero/run.csv', 'time,rpm,temp\n' + Array.from({ length: 2000 }, (_, i) => \`\${i / 100},\${Math.sin(i / 50)},\${20 + i / 300}\`).join('\n') + '\n')"
+          read -ra tests <<< "$TESTS"
+          code=0
+          docker run --rm --shm-size=1g -w /work -e CI -e STRICT_SKIP=1 -v "$PWD:/work" \
+            -v "$PWD/.ci-sharero:/data/sharero:ro" -e TLMBENCH_SHARERO_DIR=/data/sharero "${{ steps.image.outputs.ref }}" \
+            just app-test "${tests[@]}" | tee ui-tests.txt || code=$?
+          { echo "UI tests of \`$(git rev-parse --short HEAD)\`"; echo; echo '```'; grep -A3 '^FAIL' ui-tests.txt || true; grep '^== ' ui-tests.txt || echo "the suite didn't finish"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-tests
+          path: app/ui/tests/out/
+          if-no-files-found: ignore
