@@ -3,7 +3,7 @@
 // Called by shots.js: `node shots.js OUTDIR --manual [id ...]`. Every scene writes OUTDIR/<id>.png, light (the manual is
 // printed), and OUTDIR/<id>-dark.png where `dark: true`. `OUTDIR/manual-images.txt` lists which chapter uses which image.
 import { open } from './lib.js';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -459,6 +459,33 @@ custom('browser-folder', async (out) => {
   await p.screenshot({ path: join(out, 'browser-folder.png') });
   await b.close();
   srv.close();
+});
+custom('python-show', async (out) => {
+  const venv = process.env.TLMBENCH_VENV || join(ROOT, '.venv');
+  const PY = [join(venv, 'bin/python'), join(venv, 'Scripts/python.exe')].find(existsSync);
+  if (!PY) throw new Error('needs the Python package (just test) built after just viewer');
+  // the cell as a reader types it, over what a notebook is given for it, in a page that looks like one
+  const cell = 'import tlmbench\n\nrec = tlmbench.open("flight-1.csv")\nrec.show(["altitude", "battery_v"], height=520)';
+  const script = 'import sys, tlmbench\nrec = tlmbench.open("flight-1.csv")\nprint(rec.show(["altitude", "battery_v"], height=520, browser=False)._repr_html_(), flush=True)\nsys.stdin.read()';
+  const run = spawn(PY, ['-c', script], { cwd: join(td(), 'flights'), env: { ...process.env, TLMBENCH_CACHE: join(testdata, 'cache') } });
+  let shown = '';
+  let err = '';
+  run.stderr.on('data', (d) => (err += d));
+  await new Promise((res) => {
+    run.stdout.on('data', (d) => (shown += d).includes('\n') && res());
+    run.on('close', res);
+  });
+  if (!shown) throw new Error(`show failed: ${err}`);
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1100, height: 760 }, colorScheme: 'light' })).newPage();
+  const mono = 'font:13px/1.5 ui-monospace,Menlo,Consolas,monospace';
+  await p.setContent(`<body style="margin:0;background:#fff;font-family:system-ui"><div id=c style="padding:14px"><div style="display:flex;gap:10px"><span style="${mono};color:#307fc1;padding-top:9px">[1]:</span><pre style="flex:1;margin:0;padding:9px 12px;border:1px solid #dcdfe3;background:#f7f8fa;${mono}">${cell}</pre></div><div style="margin:10px 0 0 42px">${shown}</div></div></body>`);
+  const frame = await (await p.waitForSelector('iframe')).contentFrame();
+  await frame.waitForFunction(() => window.__tlmViewerLoaded === true, null, { timeout: 20000 });
+  await p.waitForTimeout(500);
+  await p.locator('#c').screenshot({ path: join(out, 'python-show.png') });
+  await b.close();
+  run.stdin.end();
 });
 custom('windows-two', async (out) => {
   const shots = [];
