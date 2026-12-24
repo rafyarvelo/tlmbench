@@ -36,7 +36,7 @@ const failure = async (f) => {
   }
 };
 const until = async (cond) => {
-  for (let i = 0; i < 400 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
+  for (const t = Date.now(); Date.now() - t < 15000 && !cond(); ) await new Promise((r) => setTimeout(r, 5));
   return cond();
 };
 
@@ -139,7 +139,7 @@ const csv = ['time,a,b,c', ...Array.from({ length: rows }, (_, i) => `${i / 10},
 const set = (name, expect, more = {}) => ({ schema: 1, name, runs_on_any_file: true, info_groups: [], check: [{ name: 'k', kind: 'check', group: 'G', expect, severity: 'fail', grace: 0, settle: 0, enabled: true, ...more }] });
 {
   threads.length = 0;
-  const p = await page({ idleMs: 300 });
+  const p = await page({ idleMs: 1000 });
   p.open(0, csv, 'local://x.csv');
   await p.ask('check_set_save', { set: set('A', 'a < 50'), replacing: null });
   await p.ask('check_set_save', { set: set('B', 'b < 5000 && a >= 0'), replacing: null });
@@ -242,11 +242,14 @@ const set = (name, expect, more = {}) => ({ schema: 1, name, runs_on_any_file: t
   threads.length = 0;
   let going = 0;
   let most = 0;
+  /** How many files a read waits for before it goes on (their Workers start in their own time). */
+  let beside = 3;
   const p = await page({
     size: async (path) => Number(path.split('/')[1]) * 2 ** 20,
     read: async (path, into) => {
       most = Math.max(most, ++going);
-      await new Promise((r) => setTimeout(r, 30));
+      if (beside > 1) await until(() => most >= beside);
+      else await new Promise((r) => setTimeout(r, 30));
       going--;
       if (path.startsWith('bad')) throw new Error('not a recording');
       p.open(50, csv, path);
@@ -259,7 +262,7 @@ const set = (name, expect, more = {}) => ({ schema: 1, name, runs_on_any_file: t
   const small = await Promise.all([one('x/10'), one('y/10'), one('z/10')]);
   check('small files are read together', most === 3, most);
   check('a set for other files, or with nothing to run, is left out', small.every((r) => r.map((x) => x.set).join() === 'A'), small);
-  most = 0;
+  [most, beside] = [0, 1];
   await Promise.all([one('x/200'), one('y/200'), one('z/200')]);
   check('big files are read one at a time', most === 1, most);
   check('a file that does not read says why, in plain text', (await failure(() => one('bad/1'))) === 'not a recording');
