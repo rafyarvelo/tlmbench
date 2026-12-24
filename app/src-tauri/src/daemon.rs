@@ -234,6 +234,8 @@ pub fn serve<R: Runtime>(
         "table-progress",
         "html-export-progress",
         "folder-changed",
+        "folder-listing",
+        "plugins-changed",
         "menu-action",
         "plugin-choices",
     ] {

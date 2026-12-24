@@ -21,6 +21,12 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Browser-only mode: a file in a folder that changed since the last visit showed its earlier values after a reload.
 - After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
   that the plugin decodes could still show the earlier decode's values.
+- A tab of several live sources no longer freezes the app when you try a check in the editor or export it to HTML.
+- Share: a widget you shared no longer reads as changed right after.
+- Browser access: a plugin built again shows in the page by itself, and Explorer counts the files it finds in a large
+  folder, as in the app.
+- On Windows, a native plugin without its `tlm_describe` function is refused with that said, not only "GetProcAddress
+  failed".
 
 ## 1.0.1
 

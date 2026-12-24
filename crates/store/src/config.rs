@@ -763,20 +763,26 @@ pub struct Row {
 /// yours is the same as the folder's when the rest matches.
 const VIEW_EXTRAS: [&str; 3] = ["by", "files", "view"];
 
+/// An object's files as they are compared: without who shared it, for a layout or a widget (Share signs what it writes,
+/// so yours would read as changed right after you shared it).
 fn comparable(i: &Item) -> Vec<(String, Vec<u8>)> {
-    if i.kind != Kind::Views {
-        return i.files.clone();
-    }
-    i.files
-        .iter()
-        .map(|(p, b)| {
+    let bare = |p: &str, b: &[u8]| match i.kind {
+        Kind::Views => {
             let mut v: serde_json::Value = serde_json::from_slice(b).unwrap_or_default();
             if let Some(o) = v.as_object_mut() {
                 VIEW_EXTRAS.iter().for_each(|k| drop(o.remove(*k)));
             }
-            (p.clone(), json_of(&v))
-        })
-        .collect()
+            json_of(&v)
+        }
+        Kind::Widgets if p.ends_with("/widget.toml") => {
+            let text = std::str::from_utf8(b).unwrap_or_default();
+            let Ok(mut t) = text.parse::<toml::Table>() else { return b.to_vec() };
+            t.remove("by");
+            t.to_string().into_bytes()
+        }
+        _ => b.to_vec(),
+    };
+    i.files.iter().map(|(p, b)| (p.clone(), bare(p, b))).collect()
 }
 
 /// The cache's objects against the folder's.

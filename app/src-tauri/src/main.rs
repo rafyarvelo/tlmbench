@@ -122,8 +122,10 @@ impl Files {
         if let Some(o) = self.bases.lock().unwrap().get(&id) {
             return Ok(o.clone());
         }
-        // a tab of several files: events and checks are kept against its primary
-        if let Some(g) = self.groups.lock().unwrap().get(&id).cloned() {
+        // a tab of several files: events and checks are kept against its primary (looked up with the groups let go: a
+        // live primary asks for them again)
+        let group = self.groups.lock().unwrap().get(&id).cloned();
+        if let Some(g) = group {
             return self.base(g.file_ids()[0]);
         }
         // a live source's events are kept against the recording itself, not its derived channels' join

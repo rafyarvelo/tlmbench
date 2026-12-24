@@ -115,8 +115,9 @@ impl NativeDecoder {
         if v != ABI {
             return Err(format!("{}: built for plugin interface {v}, this app has {ABI}", path.display()));
         }
+        // (said as the others below: Windows' own words don't name what is missing)
         let describe: Symbol<DescribeFn> =
-            unsafe { lib.get(b"tlm_describe\0") }.map_err(|e| format!("{}: {e}", path.display()))?;
+            unsafe { lib.get(b"tlm_describe\0") }.map_err(|_| format!("{}: missing tlm_describe", path.display()))?;
         let mut a = About { name: Str::NONE, version: Str::NONE, description: Str::NONE, files: Str::NONE };
         // SAFETY: the plugin fills `a` with strings it keeps alive.
         unsafe { describe(&mut a) };
