@@ -224,6 +224,33 @@ fn a_log_started_over_goes_on_as_the_next_part_with_its_trigger() {
 }
 
 #[test]
+fn a_tab_of_two_live_files_grows_with_them() {
+    let mut d = Daemon::start();
+    let (a, b) = (d.write("a.csv", "time,x\n0,1\n1,2\n"), d.write("b.csv", "time,y\n0,5\n1,6\n"));
+    let mut connect = |p: &str| {
+        let o = d.ok("live_connect", json!({ "args": { "endpoint": format!("file://{p}"), "record": false } }));
+        d.until("its rows", |d| state(d, &o)["samples"] == 2);
+        o
+    };
+    let (la, lb) = (connect(&a), connect(&b));
+    let members = json!([{ "file": la["id"], "knots": [] }, { "file": lb["id"], "knots": [] }]);
+    let g = d.ok("group_set", json!({ "members": members, "progress": "__CHANNEL__:8" }));
+    assert_eq!(g["range"], json!(["0", ns(1.0)]));
+    std::fs::OpenOptions::new().append(true).open(&b).unwrap().write_all(b"2,7\n3,8\n").unwrap();
+    d.until("the tab reaches the new rows", |d| {
+        d.ok("group_state", json!({ "group": g["id"] }))["range"] == json!(["0", ns(3.0)])
+    });
+    let y = g["slots"][1]["first"].as_u64().unwrap() as usize + channel(&lb, "y");
+    let v = d.ok("values_at", json!({ "file": g["id"], "channels": [y], "t": ns(3.0) }));
+    assert_eq!(v[0]["value"], 8.0);
+    // the tab's events are its first file's
+    let event = json!({ "id": "e1", "name": "Bang", "start": "0", "duration": "0" });
+    d.ok("event_save", json!({ "file": g["id"], "event": event }));
+    assert_eq!(d.ok("events_list", json!({ "file": la["id"] })).as_array().unwrap().len(), 1);
+    assert_eq!(d.ok("events_list", json!({ "file": lb["id"] })), json!([]));
+}
+
+#[test]
 fn a_packet_stream_opens_a_source_for_each_type() {
     let mut d = Daemon::start();
     let kind = |id: u8, name: &str| {

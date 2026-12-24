@@ -4,6 +4,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+- A tab of several live sources no longer freezes the app when you try a check in the editor or export it to HTML.
 - Share: a widget you shared no longer reads as changed right after.
 
 ## 1.0.1
