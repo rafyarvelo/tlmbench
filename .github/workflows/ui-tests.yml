@@ -12,13 +12,11 @@ on:
       tests:
         description: "Only these tests, such as t_view t_checks (empty: all)"
         default: ""
-  push:
-    paths: [".github/workflows/ui-tests.yml"]
 
-run-name: UI tests of ${{ inputs.branch || github.ref_name }}
+run-name: UI tests of ${{ inputs.branch }}
 
 concurrency:
-  group: ui-tests-${{ inputs.branch || github.ref_name }}
+  group: ui-tests-${{ inputs.branch }}
   cancel-in-progress: true
 
 permissions:
@@ -32,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.branch || github.sha }}
+          ref: ${{ inputs.branch }}
           persist-credentials: false
       - uses: docker/login-action@v4
         with:
@@ -64,7 +62,7 @@ jobs:
           docker run --rm --shm-size=1g -w /work -e CI -e STRICT_SKIP=1 -v "$PWD:/work" \
             -v "$PWD/.ci-sharero:/data/sharero:ro" -e TLMBENCH_SHARERO_DIR=/data/sharero "${{ steps.image.outputs.ref }}" \
             just app-test "${tests[@]}" | tee ui-tests.txt || code=$?
-          { echo "UI tests of \`$(git rev-parse --short HEAD)\`"; echo; echo '```'; grep -A3 '^FAIL' ui-tests.txt || true; grep '^== ' ui-tests.txt || echo "the suite didn't finish"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "UI tests of \`$(git rev-parse --short HEAD)\`"; echo; echo '```'; grep -A3 '^FAIL' ui-tests.txt | grep -v '^==\|^PASS' || true; grep '^== ' ui-tests.txt || echo "the suite didn't finish"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           exit $code
       - if: always()
         uses: actions/upload-artifact@v7
