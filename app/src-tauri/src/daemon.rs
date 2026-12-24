@@ -671,6 +671,21 @@ mod tests {
             (&s["count"], &s["min"], &s["minT"], &s["percentiles"][0]),
             (&json!(50), &json!(90.0), &json!(ns(9.5)), &json!(90.0))
         );
+        // the summaries give the same at once (`stats`, null until the file is read), places included, in one file and in both
+        for (file, channel) in [(&a["id"], x), (&g["id"], x), (&g["id"], cols + x)] {
+            let ask = json!({ "file": file, "channels": [channel], "span": { "t0": ns(1.0), "t1": ns(2.0) } });
+            let quick = (0..100)
+                .find_map(|_| {
+                    let got = send("stats", ask.clone()).unwrap();
+                    got.is_null().then(|| std::thread::sleep(std::time::Duration::from_millis(50)));
+                    (!got.is_null()).then(|| got[0].clone())
+                })
+                .unwrap();
+            let read = send("table_summary", summary(file, channel, Value::Null)).unwrap();
+            for k in ["count", "min", "minT", "max", "maxT", "mean"] {
+                assert_eq!(quick[k], read[k], "{k} of {channel}");
+            }
+        }
         // what isn't there says so
         let refused = send("table_summary", summary(&a["id"], x, json!(9))).unwrap_err();
         assert!(refused.contains("that query is gone"), "{refused}");
