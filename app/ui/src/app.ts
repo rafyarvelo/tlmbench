@@ -1013,6 +1013,7 @@ function drawFrame(): void {
   panes().forEach((chans, i) => {
     if (!hasPlot(i)) return;
     const r = plotRect(i);
+    drawnTop[i] = Math.round(r.y);
     if (r.y + r.h + PAD.timeLabels < clip.y || r.y - 4 > clip.y + clip.h) return;
     ctx.save();
     ctx.beginPath();
@@ -1100,6 +1101,8 @@ function drawFrame(): void {
   state.onPaint?.({ coarse, complete });
 }
 
+/** Where each pane's plot was when it was last drawn (tests: the canvases are over the panes, not in them). */
+const drawnTop: number[] = [];
 /** Each pane's axes as last drawn. */
 const paneY: Record<AxisKey, YAxis>[] = [];
 
@@ -7683,6 +7686,8 @@ export const gateApi = {
   commandInfo,
   settingsNow: () => ({ ...settings }),
   focusOn: () => ui.focus,
+  /** Each plot's top as last drawn, and where its pane has it now. */
+  plotTops: () => panes().flatMap((_, i) => (hasPlot(i) ? [{ drawn: drawnTop[i] ?? null, now: Math.round(plotRect(i).y) }] : [])),
   /** Per pane and channel: the runs of the min/max band under a reduced line (0 for a raw trace). */
   envelopes: () => state.layers.map((l) => (l ? [...l.traces.values()].map((t) => t.gl.env?.runs.length ?? 0) : null)),
   /** Per pane and channel: the connected stretches drawn dashed, and the solid runs. */
