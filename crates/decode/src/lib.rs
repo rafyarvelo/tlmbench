@@ -83,6 +83,16 @@ fn boxed<C: Channels + 'static>(c: C, opts: &OpenOptions) -> Box<dyn Recording> 
 }
 
 /// Opens a recording, choosing the decoder from the options and the file's first bytes. A packet file with several
+/// Whether `path` is a binary file nothing here claims, so the descriptor form is the way to open it. One that a plugin
+/// or a descriptor claims isn't, even when it fails to open: the reason (a missing companion file, say) is what helps.
+pub fn needs_descriptor(path: &Path, cache_root: &Path) -> bool {
+    let head = read_head(path, 4096).unwrap_or_default();
+    !head.is_empty()
+        && preview::looks_binary(&head)
+        && descriptor::discover(path, cache_root).is_none()
+        && plugin::find(path, &head).is_none()
+}
+
 /// packet types needs `opts.part` to say which (or use [`open_all`]).
 pub fn open(path: &Path, opts: &OpenOptions) -> Result<Box<dyn Recording>> {
     let mut all = open_all(path, opts)?;

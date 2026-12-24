@@ -17,6 +17,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
   that the plugin decodes could still show the earlier decode's values.
 
+- A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

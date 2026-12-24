@@ -579,7 +579,9 @@ export async function installBrowserOnly(): Promise<void> {
       // a file a descriptor or the folder's plugin names isn't asked about (that plugin may wait for trust: it says so)
       if (OWN_FORMAT.test(path) || claimOf(path) || plugins.folderPluginNaming(fileName(path))) return false;
       const head = await headOf(path, 4096).catch(() => new Uint8Array());
-      return head.length > 0 && (core('looks_binary', {}, head) as boolean);
+      if (!head.length || !(core('looks_binary', {}, head) as boolean)) return false;
+      // nor one your plugin claims: why it didn't open (a missing companion file, say) is what helps
+      return !(await plugins.claim(new File([head as BlobPart], fileName(path)), trustedFolders()).catch(() => null));
     },
     descriptor_list: (a) => allDescriptors().map((k) => keptAsKnown(k, String(a.path))),
     descriptor_save: (a) => saveDescriptor(a.descriptor as Kept['descriptor'], (a.replace as string | null) ?? null),

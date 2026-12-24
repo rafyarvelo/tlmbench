@@ -3935,15 +3935,7 @@ async fn folder_sniff(paths: Vec<String>) -> Result<Vec<Option<bool>>, String> {
 #[tauri::command]
 async fn needs_descriptor(path: String, files: State<'_, Files>) -> Result<bool, String> {
     let root = files.store.root().to_owned();
-    spawn_blocking(move || {
-        let p = Path::new(&path);
-        let head = tlmbench_decode::read_head(p, 4096).unwrap_or_default();
-        !head.is_empty()
-            && tlmbench_decode::preview::looks_binary(&head)
-            && tlmbench_decode::descriptor::discover(p, &root).is_none()
-    })
-    .await
-    .map_err(|e| e.to_string())
+    spawn_blocking(move || tlmbench_decode::needs_descriptor(Path::new(&path), &root)).await.map_err(|e| e.to_string())
 }
 
 /// A descriptor that could decode a file, and whether its `files` patterns name this one.
