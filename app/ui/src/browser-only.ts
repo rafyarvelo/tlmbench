@@ -10,8 +10,9 @@
 // need the app; derived channels and a channel's scale, offset and missing values are made by the core in the page, from the
 // recipes kept in this browser; several files, events and checks in a tab are after v1 (docs/post-v1.md).
 
-import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir } from './browser-folder';
+import { companionFor, folderFile, listFolder, pickFolder, readConfig, readPluginsDir } from './browser-folder';
 import * as plugins from './browser-plugins';
+import type { PluginChoice } from './plugins.svelte';
 import { isParquet, parquetDump } from './parquet-wasm';
 import { type Commands, installInternals, loadCore, stubs, TABLE_COMMANDS } from './wasmcore';
 import { capMemory } from './wasmcap';
@@ -195,6 +196,14 @@ const keptAsKnown = (k: Kept & { shared?: boolean }, path: string) => ({ id: k.i
 const names = (k: Kept, name: string) => (k.descriptor.files ?? []).some((g) => nameMatches(g, name));
 /** The descriptor that names this file, if one does. */
 const claimOf = (path: string) => allDescriptors().find((k) => names(k, fileName(path))) ?? null;
+
+/** The payload plugins a descriptor names for packet type `part` (its own fields', when it has no types). */
+function payloadsOf(d: Kept['descriptor'], part: string | null): string[] {
+  type Layout = { name?: string; plugin?: string; fields?: { plugin?: string }[] };
+  const types = (d.packet_types as Layout[] | undefined) ?? [];
+  const of = types.length ? (part == null ? types.slice(0, 1) : types.filter((t) => t.name === part)) : [d as Layout];
+  return [...new Set(of.flatMap((t) => [t.plugin, ...(t.fields ?? []).map((f) => f.plugin)]).filter((n): n is string => !!n))];
+}
 
 /** Save in the descriptor form: kept in this browser under an id from its name (`replace`: the one being edited). */
 function saveDescriptor(descriptor: Kept['descriptor'], replace: string | null): ReturnType<typeof keptAsKnown> {
@@ -381,6 +390,14 @@ export async function installBrowserOnly(): Promise<void> {
       if (parts.length > 1) throw new Error(`${f.name} has ${parts.length} packet types: each opens in a tab of its own.`);
     }
     const described = claim ? { descriptor: claim.descriptor, part } : undefined;
+    // what its plugins ask for (a companion file, their settings), found before the page's storage is asked: a changed one
+    // is another decode
+    const beside = (name: string) => companionFor(path, name, nameMatches);
+    const decoder = plugin ? await plugins.ready(plugin, null, beside) : null;
+    const payloads = new Map<string, plugins.Ready>();
+    if (claim)
+      for (const n of payloadsOf(claim.descriptor, part)) payloads.set(n, await plugins.payloadReady(n, (claim.descriptor.companion as string | undefined) ?? null, trustedFolders(), beside));
+    const asked = [decoder, ...payloads.values()].map((r) => r?.key ?? '').join('');
     // the import dialog's choices for its header, when it has some (D-brow-12)
     const profile = !claim && !plugin ? await profileFor(path, f) : null;
     const k = nextId++;
@@ -391,7 +408,8 @@ export async function installBrowserOnly(): Promise<void> {
       (await keyOf(f)) +
       (profile ? `-i${(await digest(JSON.stringify(profile))).slice(0, 12)}` : '') +
       (claim ? `-${(await digest(JSON.stringify(claim.descriptor))).slice(0, 12)}${part ? `-${part.replace(/[^\w.-]+/g, '_')}` : ''}` : '') +
-      (plugin ? `-p${plugin.id.slice(0, 12)}` : '');
+      (plugin ? `-p${plugin.id.slice(0, 12)}` : '') +
+      (asked ? `-a${(await digest(asked)).slice(0, 16)}` : '');
     remember(slot, key);
     const note = (done: number, total: number) => progress?.({ message: { done, total, builtUntil: null, error: null }, index: 0 });
     const cached = await readCache(key);
@@ -408,7 +426,7 @@ export async function installBrowserOnly(): Promise<void> {
     // a descriptor that names a payload plugin (D-ingest-09): the core lists the plugin's work, the plugin runs in its own
     // Worker, then the core reads the file with what it gave
     if (described && /"plugin"/.test(JSON.stringify(described.descriptor))) {
-      const r = await openWithPayload(f, k, path, described);
+      const r = await openWithPayload(f, k, path, described, payloads);
       (window as unknown as { __tlmCache?: string; __tlmParse?: string }).__tlmCache = 'miss';
       (window as unknown as { __tlmParse?: string }).__tlmParse = 'payload';
       setTimeout(() => {
@@ -422,7 +440,7 @@ export async function installBrowserOnly(): Promise<void> {
     }
     if (plugin) {
       // decoded in the plugin's own Worker, then loaded by the page's core
-      const { meta, bin } = await plugins.decode(plugin, f);
+      const { meta, bin } = await plugins.decode(decoder!, f);
       const r = core('import_columns', { file: k, path, meta }, new Uint8Array(bin));
       (window as unknown as { __tlmCache?: string; __tlmParse?: string }).__tlmCache = 'miss';
       (window as unknown as { __tlmParse?: string }).__tlmParse = 'plugin';
@@ -464,7 +482,7 @@ export async function installBrowserOnly(): Promise<void> {
 
   /** Reads a described file whose descriptor names a payload plugin: a plugin packet type's rows load as a plugin's
    *  columns; plugin fields' values join the descriptor's channels. */
-  async function openWithPayload(f: File, k: number, path: string, described: { descriptor: unknown; part: string | null }): Promise<unknown> {
+  async function openWithPayload(f: File, k: number, path: string, described: { descriptor: unknown; part: string | null }, payloads: Map<string, plugins.Ready>): Promise<unknown> {
     const bytes = new Uint8Array(await f.arrayBuffer());
     const out = new Uint8Array(core('payload_requests', { descriptor: described.descriptor, part: described.part }, bytes) as ArrayBuffer);
     const n = Number(new DataView(out.buffer, out.byteOffset).getBigUint64(0, true));
@@ -481,7 +499,7 @@ export async function installBrowserOnly(): Promise<void> {
     const work = out.slice(8 + n);
     const args = { file: k, path, descriptor: described.descriptor, part: described.part };
     if (meta.kind === 'packets') {
-      const r = await plugins.payloadRun(meta.plugin!, { kind: 'packets', type: meta.type!, params: meta.params!, packets: meta.packets!, bin: work.buffer }, trustedFolders());
+      const r = await plugins.payloadRun(payloads.get(meta.plugin!)!, { kind: 'packets', type: meta.type!, params: meta.params!, packets: meta.packets!, bin: work.buffer });
       if (r.kind !== 'decoded') throw new Error(`${meta.plugin}: no rows`);
       const notes = meta.damaged ? [`${meta.damaged} damaged packet${meta.damaged === 1 ? '' : 's'} skipped`] : [];
       return core('import_columns', { file: k, path, meta: { ...r.meta, notes } }, new Uint8Array(r.bin));
@@ -494,7 +512,7 @@ export async function installBrowserOnly(): Promise<void> {
     let at = 0;
     for (const [i, fd] of fields.entries()) {
       const len = fd.size * records;
-      const r = await plugins.payloadRun(fd.plugin, { kind: 'fields', records, fields: [{ name: fd.name, params: fd.params, dtype: fd.dtype, size: fd.size }], bin: work.slice(at, at + len).buffer }, trustedFolders());
+      const r = await plugins.payloadRun(payloads.get(fd.plugin)!, { kind: 'fields', records, fields: [{ name: fd.name, params: fd.params, dtype: fd.dtype, size: fd.size }], bin: work.slice(at, at + len).buffer });
       at += len;
       if (r.kind !== 'values') throw new Error(`${fd.plugin}: no values`);
       values.set(new Float64Array(r.bin), i * records);
@@ -576,6 +594,10 @@ export async function installBrowserOnly(): Promise<void> {
     },
     plugin_remove: async (a) => {
       await plugins.removePlugin(String(a.file));
+      return plugins.rows(trustedFolders());
+    },
+    plugin_choose: async (a) => {
+      await plugins.choose(String(a.key), a.choice as PluginChoice, (p) => files.get(p));
       return plugins.rows(trustedFolders());
     },
     descriptor_share: () => {

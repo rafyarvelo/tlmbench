@@ -134,6 +134,29 @@ export async function folderFile(path: string): Promise<File | null> {
   return h ? h.getFile() : null;
 }
 
+/** The file a plugin's or descriptor's companion name stands for, for the recording at `path`: beside it, then in the
+ *  folder's `.tlmbench/decoders/` (`matches`: a name against a pattern). Hidden files never count, nor the recording. */
+export async function companionFor(path: string, name: string, matches: (pattern: string, name: string) => boolean): Promise<File | null> {
+  if (/[/\\:]/.test(name) || name.startsWith('.')) throw new Error(`companion "${name}" must be a plain file name`);
+  const one = async (hits: [string, FileSystemFileHandle][], where: string): Promise<File | null> => {
+    if (hits.length > 1) throw new Error(`${hits.length} files in ${where} match the companion file "${name}" (${hits.map((h) => h[0]).sort().slice(0, 4).join(', ')}): keep the one that describes this data`);
+    return hits.length ? hits[0][1].getFile() : null;
+  };
+  const dir = path.slice(0, path.lastIndexOf('/') + 1);
+  const beside = [...fileHandles].filter(([p]) => p !== path && p.startsWith(dir) && !p.slice(dir.length).includes('/') && matches(name, p.slice(dir.length))).map(([p, h]) => [p.slice(dir.length), h] as [string, FileSystemFileHandle]);
+  const found = await one(beside, 'its folder');
+  if (found || !fileHandles.has(path)) return found;
+  const hits: [string, FileSystemFileHandle][] = [];
+  try {
+    const root = await rootOf(path.slice(FILE_PREFIX.length).split('/')[0]);
+    const h = (await (await root.getDirectoryHandle('.tlmbench')).getDirectoryHandle('decoders')) as DirHandle;
+    for await (const e of h.values()) if (e.kind === 'file' && !e.name.startsWith('.') && matches(name, e.name)) hits.push([e.name, e as FileSystemFileHandle]);
+  } catch {
+    /* no shared decoders */
+  }
+  return one(hits, '.tlmbench/decoders');
+}
+
 /** The folder's own `.tlmbench/` as texts by their path inside it (`widgets/dial/widget.toml`), for the core to read as
  *  the app reads one; none when it has none. Text files only, and none over 1 MB. Read access only, as everything here. */
 export async function readConfig(path: string): Promise<Record<string, string> | null> {

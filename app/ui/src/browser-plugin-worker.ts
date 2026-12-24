@@ -1,6 +1,7 @@
 // Browser-only mode's plugin sandbox (ledger D-brow-09; owner, Nov 16): a WASM decoder plugin, the same `.wasm` component
 // the app runs on wasmtime, translated here by jco (fetched only when a plugin is used) and run in this Worker of its own.
-// What it gets is what the app's sandbox gives: the file through `source.len` and `source.read` and nothing else (no
+// What it gets is what the app's sandbox gives: the file through `source.len` and `source.read`, what it asked for through
+// `files` and `settings`, and nothing else (no
 // network, no folders, no environment or arguments, clocks fixed at zero, stdout and stderr thrown away). Its memory is capped by
 // rewriting the core modules' memory limits before they compile; the page ends this Worker when a call runs past the CPU
 // limit. One Worker does one job: `about` (describe), `sniff`, or `decode` (start, then next until it ends).
@@ -12,6 +13,13 @@ import * as io from '@bytecodealliance/preview2-shim/io';
 import * as random from '@bytecodealliance/preview2-shim/random';
 import * as sockets from '@bytecodealliance/preview2-shim/sockets';
 import { capMemory } from './wasmcap';
+import type { PluginField, PluginNeeds } from './plugins.svelte';
+
+/** The files and settings a plugin asked for, as found for one recording (the app's `Lent`). */
+export interface Lent {
+  files: { id: string; name: string; bytes: ArrayBuffer }[];
+  settings: Record<string, string>;
+}
 
 /** What a descriptor's payload plugin decodes (the core's `payload_requests`, D-ingest-09): a packet type's packets, each
  *  `[header length u32][payload length u32][header][payload]`, or plugin fields' bytes, field after field. */
@@ -30,11 +38,12 @@ export interface PluginJob {
   head?: Uint8Array;
   name?: string;
   payload?: PayloadWork;
+  lent?: Lent;
 }
 
 export type PluginReply =
   | { kind: 'progress'; rows: number }
-  | { kind: 'about'; about: { name: string; version: string; description?: string; files: string[] } }
+  | { kind: 'about'; about: { name: string; version: string; description?: string; files: string[]; needs?: PluginNeeds } }
   | { kind: 'sniff'; yes: boolean }
   | { kind: 'decoded'; meta: Record<string, unknown>; bin: ArrayBuffer }
   | { kind: 'values'; bin: ArrayBuffer }
@@ -84,6 +93,8 @@ interface Decoder {
   sniff(head: Uint8Array, name: string): boolean;
   start(): { channels: { name: string; unit?: string; dtype: string }[]; timed: boolean };
   next(max: number): { rows: number; time: BigInt64Array | bigint[]; columns: Uint8Array[] } | undefined;
+  /** Only the `asking-` worlds have it. */
+  needs?(): { files: PluginNeeds['files']; settings: { key: string; label: string; help?: string; kind: { tag: PluginField['kind']; val?: string[] }; default: string }[] };
 }
 
 /** A payload plugin's exports (the WIT's `payload` world, as jco names them). */
@@ -112,6 +123,7 @@ async function instantiate(job: PluginJob): Promise<Decoder> {
       return new Uint8Array(reader.readAsArrayBuffer(file.slice(o, Math.min(file.size, o + len))));
     },
   };
+  const lentFile = (id: string) => job.lent?.files.find((f) => f.id === id);
   const zero = { seconds: 0n, nanoseconds: 0 };
   // stdout and stderr go nowhere; no environment, arguments or working folder
   const sink = { write() {}, flush() {}, blockingFlush() {}, drop() {} };
@@ -119,6 +131,18 @@ async function instantiate(job: PluginJob): Promise<Decoder> {
   const imports: Record<string, unknown> = {
     'tlmbench:plugin/source': source,
     'tlmbench:plugin/types': {},
+    'tlmbench:plugin/files': {
+      find: (id: string) => {
+        const f = lentFile(id);
+        return f && { name: f.name, len: BigInt(f.bytes.byteLength) };
+      },
+      read: (id: string, offset: bigint, len: number) => {
+        const b = lentFile(id)?.bytes;
+        if (!b || offset >= BigInt(b.byteLength)) return new Uint8Array();
+        return new Uint8Array(b, Number(offset), Math.min(len, b.byteLength - Number(offset)));
+      },
+    },
+    'tlmbench:plugin/settings': { get: (key: string) => (job.lent && Object.hasOwn(job.lent.settings, key) ? job.lent.settings[key] : undefined) },
     // nothing from the machine: no environment, arguments or working folder, and clocks that say zero
     'wasi:cli/environment': { getEnvironment: () => [], getArguments: () => [], initialCwd: () => undefined },
     'wasi:cli/exit': sys.exit,
@@ -263,7 +287,14 @@ self.onmessage = async (e: MessageEvent<PluginJob>) => {
   const job = e.data;
   try {
     const p = await instantiate(job);
-    if (job.op === 'about') return post({ kind: 'about', about: p.describe() });
+    if (job.op === 'about') {
+      const n = p.needs?.();
+      const needs = n && {
+        files: n.files.map((f) => ({ id: f.id, name: f.name, label: f.label, required: f.required })),
+        settings: n.settings.map((s) => ({ key: s.key, label: s.label, help: s.help ?? null, kind: s.kind.tag, ...(s.kind.tag === 'choice' ? { choices: [...(s.kind.val ?? [])] } : {}), default: s.default })),
+      };
+      return post({ kind: 'about', about: { ...p.describe(), ...(needs ? { needs } : {}) } });
+    }
     if (job.op === 'payload') {
       const r = payload(p as unknown as Payload, job.payload!);
       return post(r, r.kind === 'values' || r.kind === 'decoded' ? [r.bin] : []);
