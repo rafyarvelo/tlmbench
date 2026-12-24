@@ -79,7 +79,7 @@ class PluginWorker {
     const times = new BigInt64Array(100).map((_, i) => BigInt(i) * 100_000_000n);
     const rpm = new Float64Array(100).map((_, i) => 40 * i);
     const answer = {
-      about: () => ({ kind: 'about', about: decoder ? { name: 'demo', version: '1', files: ['*.demo'] } : { name: 'sevens', version: '1', files: [] } }),
+      about: () => ({ kind: 'about', is: decoder ? 'decoder' : 'payload', about: decoder ? { name: 'demo', version: '1', files: ['*.demo'] } : { name: 'sevens', version: '1', files: [] } }),
       sniff: () => ({ kind: 'sniff', yes: false }),
       decode: () => ({ kind: 'decoded', meta: { samples: 100, time: { kind: 'column', name: 'time' }, index: false, channels: [{ name: 'rpm', unit: null }], format: 'demo (plugin)' }, bin: Buffer.concat([Buffer.from(times.buffer), Buffer.from(rpm.buffer)]) }),
       payload: () => ({ kind: 'values', bin: new Float64Array(job.payload.records).fill(7).buffer }),
