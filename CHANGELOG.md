@@ -2,6 +2,13 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- A tab of several live sources no longer freezes the app when you try a check in the editor or export it to HTML.
+- Share: a widget you shared no longer reads as changed right after.
+- Browser access: a plugin built again shows in the page by itself, and Explorer counts the files it finds in a large
+  folder, as in the app.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;
