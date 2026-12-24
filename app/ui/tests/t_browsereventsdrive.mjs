@@ -79,6 +79,14 @@ const found = await match();
 check('three events of one name in each line the files up', found.note === 'Paired 3 “Go” events' && BigInt(found.knots[0][1]) - BigInt(found.knots[0][0]) === 1500000000n, found);
 check("the folder's events are not matched on (they are nobody's here)", /No “Turn” events in both files/.test(await failure(() => match('Turn'))));
 
+// ---------- storage that can't be read ----------
+const kept = p.store.get('tlmbench.events');
+for (const k of ['tlmbench.events', 'tlmbench.timemaps', 'tlmbench.localHeaders']) p.store.set(k, '{broken');
+check("what can't be read back is nothing, not a failure", ids(await list(a.id)) === 's2,s1' && (await p.invoke('timemap_find', { folder: path, primary: a.id, file: b.id })) === null);
+check('...and the next event is kept again', ids(await save(b.id, ev('n', '1'))) === 'n' && JSON.parse(p.store.get('tlmbench.events')) != null);
+check('a file still opens', (await p.open(B)).profile?.prefix?.text === 'run' && JSON.parse(p.store.get('tlmbench.localHeaders')) != null);
+p.store.set('tlmbench.events', kept);
+
 // ---------- reset, and a full storage ----------
 const { setItem } = localStorage;
 localStorage.setItem = () => {
