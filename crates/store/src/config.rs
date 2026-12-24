@@ -805,7 +805,8 @@ pub fn compare(cache: &[Item], folder: &[Item]) -> Vec<Row> {
 }
 
 /// Profiles of the same name (files that start with the same columns) get the columns only they have, or lack, after
-/// it: "time, altitude, speed (with temp)". Two profiles never have the same columns: those are what a profile is for.
+/// it: "time, altitude, speed (with temp)". Where that leaves two alike (the app never writes two for the same columns,
+/// but a file in a folder can be copied by hand) their files' names follow: "(without temp, copy.toml)".
 fn tell_profiles_apart<'a>(rows: &mut [Row], items: impl Iterator<Item = &'a Item>) {
     let columns: BTreeMap<String, Vec<String>> = items
         .filter(|i| i.kind == Kind::Profiles)
@@ -824,7 +825,8 @@ fn tell_profiles_apart<'a>(rows: &mut [Row], items: impl Iterator<Item = &'a Ite
     };
     for ks in same.into_values().filter(|ks| ks.len() > 1) {
         let headers: Vec<&Vec<String>> = ks.iter().map(|&k| &columns[&rows[k].key]).collect();
-        for (h, &k) in headers.iter().zip(&ks) {
+        let mut apart: Vec<String> = Vec::new();
+        for h in &headers {
             let own: Vec<&String> = h.iter().filter(|c| headers.iter().any(|o| !o.contains(c))).collect();
             let mut lacks: Vec<&String> = Vec::new();
             for c in headers.iter().flat_map(|o| o.iter()).filter(|c| !h.contains(c)) {
@@ -833,9 +835,20 @@ fn tell_profiles_apart<'a>(rows: &mut [Row], items: impl Iterator<Item = &'a Ite
                 }
             }
             lacks.sort();
-            let apart =
-                if own.is_empty() { format!("without {}", some(&lacks)) } else { format!("with {}", some(&own)) };
-            rows[k].name = format!("{} ({apart})", rows[k].name);
+            apart.push(match (own.is_empty(), lacks.is_empty()) {
+                (false, _) => format!("with {}", some(&own)),
+                (true, false) => format!("without {}", some(&lacks)),
+                (true, true) => String::new(),
+            });
+        }
+        for (a, &k) in apart.iter().zip(&ks) {
+            let file = rows[k].key.rsplit('/').next().unwrap_or_default();
+            let words = match (apart.iter().filter(|x| *x == a).count() > 1, a.is_empty()) {
+                (false, _) => a.clone(),
+                (true, true) => file.to_string(),
+                (true, false) => format!("{a}, {file}"),
+            };
+            rows[k].name = format!("{} ({words})", rows[k].name);
         }
     }
 }

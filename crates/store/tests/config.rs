@@ -237,6 +237,38 @@ fn profiles_of_files_that_start_alike_are_told_apart() {
     assert_eq!(names(&theirs), got);
 }
 
+/// A profile's file copied by hand in a folder has the same columns: the files' names tell the two apart (they both read
+/// "(without )").
+#[test]
+fn profiles_with_the_same_columns_go_by_their_files() {
+    use tlmbench_decode::profile::{self, ImportProfile};
+    let cache = tempfile::tempdir().unwrap();
+    let save = |header: &[&str]| {
+        let header: Vec<String> = header.iter().map(|c| c.to_string()).collect();
+        profile::save(cache.path(), &header, &ImportProfile::default()).unwrap();
+    };
+    save(&["time", "altitude", "speed"]);
+    let folder = tempfile::tempdir().unwrap();
+    let shared = folder.path().join(".tlmbench");
+    let names = || -> Vec<String> {
+        config::share(&shared, &config::cache_items(cache.path(), &Own::default())).unwrap();
+        let (items, problems) = config::read_folder(&shared);
+        assert!(problems.is_empty(), "{problems:?}");
+        let rows = config::compare(&[], &items);
+        rows.into_iter().filter(|r| r.kind == Kind::Profiles).map(|r| r.name).collect()
+    };
+    assert_eq!(names(), ["time, altitude, speed"]);
+    let file = std::fs::read_dir(shared.join("profiles")).unwrap().next().unwrap().unwrap();
+    std::fs::copy(file.path(), shared.join("profiles/copy.toml")).unwrap();
+    let own = file.file_name().into_string().unwrap();
+    let base = "time, altitude, speed";
+    assert_eq!(names(), [format!("{base} (copy.toml)"), format!("{base} ({own})")]);
+    // beside one with another column, which is told apart by that alone
+    save(&["time", "altitude", "speed", "temp"]);
+    let want = ["with temp".to_string(), "without temp, copy.toml".into(), format!("without temp, {own}")];
+    assert_eq!(names(), want.map(|w| format!("{base} ({w})")));
+}
+
 #[test]
 fn a_bad_file_is_a_problem_not_a_crash_and_validate_finds_bad_expressions() {
     let folder = tempfile::tempdir().unwrap();

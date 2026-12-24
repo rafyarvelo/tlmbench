@@ -43,7 +43,7 @@ The dialog lists everything you have, grouped by kind: **Layouts**, **Events you
 | **Same** | Identical (hidden unless you tick the box at the bottom) | none |
 | **Only in the folder** | You don't have it | **Use the folder's** |
 
-An import profile goes by its own name, or by its first three columns; when several start with the same columns, the row adds what sets each apart, such as **(with temp)**.
+An import profile goes by its own name, or by its first three columns; when several start with the same columns, the row adds what sets each apart, such as **(with temp)**. Two with exactly the same columns (a file copied by hand) show their files' names.
 
 For a row that differs you pick **Share mine** or **Use the folder's**; for events, **Share (merges)** joins your events with the folder's. Nothing is shared and nothing overwrites a colleague's file unless you choose it. **Share all** picks Share on every row that can take it; **Clear** puts every row back to **Leave**.
 
