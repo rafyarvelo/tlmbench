@@ -42,6 +42,10 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   (kqueue or inotify would shorten the window a truncation loses); live checks re-read the whole recording every 2 s (the
   changed tail would do for rules and sample checks).
 - **Checks:** `tlmbench check` streams each row on one thread (rows could run in parallel).
+- **Checks on bursts and short dropouts** (review of the check fixes, Dec 24, 2026): a file with bursts of three or more
+  values once a second has one violation for each burst, so a longer grace lets them pass, as in 1.0.1; whether the time
+  between bursts is missing data is the owner's to say. In a recording that is mostly slow, two bad values on either
+  side of a short dropout in its fast part can join, since the usual spacing is long (rare).
 - **Derived channels:** replay for rolling windows by time; two passes of a one-number recipe in one read.
 - **Plugins:** compile once into the app cache (`Engine::precompile_component`) instead of at each scan; reload a plugin
   when its file changes; WASI's secure random still comes from the OS.
@@ -115,13 +119,12 @@ holds the decisions. Left for later, when someone asks:
 
 ## Exports (owner, Dec 14)
 
-- **A printable report (PDF), from the app and the CLI (owner, Dec 14).** For a file's or a folder's checks to sign, file
-  or attach (flight test, QA, a customer): a layout that is the same on every machine and prints. The CLI must make it
-  too (e.g. `tlmbench check flights/ --set "Flight limits" --pdf report.pdf`), and the app runs no external programs,
-  so the PDF is written by the core (a Rust PDF writer in `crates/export`), one writer for both: the checks summary as
-  a table, each chart drawn as vector paths from the pyramid, the file name and time span in a header. A print
-  stylesheet for the HTML export's viewer is still worth having for a browser's own Print, but isn't the report.
-  Looking at data stays the HTML export's job, and one picture the image export's (an SVG prints sharp).
+- **A print stylesheet for the HTML export's viewer (owner, Dec 14)**, for a browser's own Print. The report of
+  check results (PDF and HTML) is built: `crates/export/src/check_report.rs`, the manual's chapter 8.
+- **The check report's next steps (found Dec 23, while building it).** Charts of a saved layout's panes rather than
+  the checks' own (`--layout`, as `export html` has); limits from a channel's warn and alarm limits on checks that use
+  `past_warn` and `past_alarm`; tagged PDF for screen readers and PDF/A for archives; fonts for scripts the report's
+  don't have (Chinese, Japanese and Korean file and channel names print as boxes; the HTML shows them).
 
 ## UI findings left open (from `ui-audits.md` and `docs-findings.md`, Nov 14 to Dec 12; moved Dec 21)
 

@@ -213,3 +213,51 @@ fn live_folders_count_in_the_cache_and_a_dead_process_leaves_none_behind() {
     drop(live);
     assert!(kinds(&store).is_empty());
 }
+
+/// A gap in a live recording doesn't make a bad value count for longer: at each length its checks say what they say of
+/// the file opened whole.
+#[test]
+fn a_long_gap_in_a_live_recording_does_not_stretch_its_checks() {
+    use tlmbench_store::checks::{Check, CheckSet, LiveSet, Verdict};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("gap.tlm");
+    reference::write_header(&mut fs::File::create(&path).unwrap(), &descriptor(true)).unwrap();
+    // 100 samples a second, an hour with nothing after sample 3000, `a` over its limit at samples 2000 and 4000
+    let add = |from: i64, to: i64| {
+        let mut f = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        for i in from..to {
+            let t = i * 10_000_000 + if i >= 3000 { 3_600_000_000_000 } else { 0 };
+            f.write_all(&t.to_le_bytes()).unwrap();
+            f.write_all(&(if i == 2000 || i == 4000 { 90f32 } else { 20.0 }).to_le_bytes()).unwrap();
+            f.write_all(&f32::from(i % 500 < 100).to_le_bytes()).unwrap();
+        }
+    };
+    let row = |grace, when: Option<&str>| Check {
+        name: "a".into(),
+        expect: "a < 80".into(),
+        when: when.map(Into::into),
+        grace,
+        enabled: true,
+        ..Check::default()
+    };
+    let checks = vec![row(0.2, None), row(0.0, None), row(0.0, Some("b > 0"))];
+    let set = CheckSet { name: "S".into(), checks, ..CheckSet::default() };
+    let store = Store::new(Some(&dir.path().join("cache")));
+    add(0, 1500);
+    let live = store.open_live(&path).unwrap();
+    let (mut state, mut n) = (LiveSet::default(), 1500);
+    for to in [2500, 3000, 3001, 3700, 6000] {
+        add(n, to);
+        n = to;
+        assert!(live.refresh().unwrap());
+        let got = store.run_checks_live(&live.opened(), &set, &[], &mut state).outcomes;
+        let whole = store.run_checks(&store.open(&path, None).unwrap(), &set, &[]).unwrap().outcomes;
+        for (g, w) in got.iter().zip(&whole) {
+            assert_eq!((g.verdict, g.count, &g.runs), (w.verdict, w.count, &w.runs), "at {n} samples");
+            assert!((g.secs - w.secs).abs() < 1e-6, "at {n} samples: {g:?} {w:?}");
+        }
+        let bad = if n > 4000 { 2 } else { 1 };
+        assert_eq!((got[0].verdict, got[1].count, got[2].count), (Verdict::Pass, bad, bad), "at {n} samples");
+        assert!((got[1].secs - 0.01 * bad as f64).abs() < 1e-6, "at {n} samples: {:?}", got[1]);
+    }
+}

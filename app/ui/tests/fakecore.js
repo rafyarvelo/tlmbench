@@ -1515,6 +1515,14 @@
       if (fake.exportFails) throw fake.exportFails;
       return { out: req.out, viewer: true, report: { mode: req.mode === 'light' ? 'light' : 'full', bytes: 4_200_000, trimmed: false }, bytes: req.single ? 5_600_000 : 4_200_000 };
     },
+    // Save report…: what the page asked the core to write
+    async save_check_report(req) {
+      (fake.pdfReports ??= []).push(req);
+      emit('check-report-progress', { done: 1, total: 2 });
+      if (fake.holdPdf) await new Promise((r) => (fake.releasePdf = r));
+      if (fake.exportFails) throw fake.exportFails;
+      return { path: req.out, pages: fake.pdfPages ?? 3, charts: 2, bytes: 123_456 };
+    },
     save_file({ path, bytes }) {
       fake.saved_files.push({ path, bytes });
       return null;
@@ -1608,6 +1616,7 @@
       return null;
     },
     reveal_path({ path }) {
+      if (fake.revealFails) throw fake.revealFails;
       (fake.revealedPaths ??= []).push(path);
       return null;
     },

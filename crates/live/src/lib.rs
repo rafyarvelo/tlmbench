@@ -1814,13 +1814,25 @@ mod tests {
         let h = src.health();
         assert!(h.reconnecting && !h.ended && h.error.is_none() && h.records_written == 0, "{h:?}");
         let listener = TcpListener::bind(&addr).unwrap();
-        let sender = thread::spawn(move || {
-            let (mut s, _) = listener.accept().unwrap();
-            s.write_all(&records(0..10)).unwrap();
-            thread::sleep(Duration::from_millis(200));
+        // a try given up just as the device comes up is still accepted, with no one at its other end: Windows asks a
+        // refused address again after 0.5 and 1 s, and a try ends at 1 s (CI 51640907778)
+        drop(TcpStream::connect(&addr).unwrap());
+        let device = thread::spawn(move || {
+            loop {
+                let (mut s, _) = listener.accept().unwrap();
+                s.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+                // the source never writes: only a link it still has runs out of time
+                let sent = s.write_all(&records(0..10));
+                if sent.is_ok()
+                    && matches!(s.read(&mut [0]), Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut))
+                {
+                    break s;
+                }
+            }
         });
+        // kept until the source has stopped: dropped before its listener, the source could connect once more
+        let _link = device.join().unwrap();
         until(&|h| h.records_written == 10 && !h.reconnecting);
-        sender.join().unwrap();
         let h = src.stop();
         assert_eq!((h.records_written, h.reconnects, h.files.len()), (10, 0, 1), "{h:?}");
     }

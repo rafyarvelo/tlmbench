@@ -12,11 +12,15 @@
 //! CSV, and nanoseconds (a UTC timestamp for dates) in Parquet and Arrow. Recordings without time (sample numbers)
 //! get no time column. Each file is written under a temporary name and renamed when complete, so a failed export
 //! leaves nothing; beside it goes `<name>.channels.csv`, listing each channel's unit, type, rate and file.
+//!
+//! [`html`] writes the HTML export and [`check_report`] the printable report of a check run (PDF).
 
+pub mod check_report;
 mod columnar;
 mod csv;
 mod hdf;
 pub mod html;
+mod pdf;
 pub mod widgets;
 
 use std::fs;

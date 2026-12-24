@@ -209,7 +209,7 @@ scene('check-editor', { viewport: WIDE, open: { setup: (f, [a, b]) => { f.checkS
   await p.click('#recDlg [data-kaddr]');
   await p.waitForTimeout(600);
 });
-scene('report-tab', { viewport: WIDE, open: { setupArg: [LIMITS, DIR, [day(1), day(2), day(3), day(4)]], setup: (f, [SET, DIR, days]) => {
+const REPORT = { viewport: WIDE, open: { setupArg: [LIMITS, DIR, [day(1), day(2), day(3), day(4)]], setup: (f, [SET, DIR, days]) => {
   f.checkSets = [SET];
   f.checkOutcomes = {};
   const names = ['flight-1', 'flight-2', 'flight-bad', 'flight-gap'];
@@ -220,15 +220,25 @@ scene('report-tab', { viewport: WIDE, open: { setupArg: [LIMITS, DIR, [day(1), d
     [`${DIR}/flight-bad.csv`]: { 'Battery above 12 V': { verdict: 'fail', runs: [[40, 50]], value: 11.4 }, 'Temperature under 50': { verdict: 'warn', runs: [[30, 35]], value: 52 } },
     [`${DIR}/flight-gap.csv`]: { 'Battery above 12 V': { value: 12.9 }, 'Temperature under 50': { value: 35.1 } },
   };
-} } }, async (p) => {
+} } };
+const reportTab = async (p) => {
   await folder(p);
   await p.click('[data-rail="checks"]');
   await p.click('#checksBody [data-cfolder]');
   await p.waitForSelector('#reportTab');
   await p.click('#reportTab [data-frun]');
   await p.waitForFunction(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again', null, { timeout: 10000 });
+};
+scene('report-tab', REPORT, async (p) => {
+  await reportTab(p);
   await p.click('#reportTab [data-ftab="report"]');
   await p.waitForTimeout(600);
+});
+scene('report-menu', { ...REPORT, clip: { x: 640, y: 0, width: 800, height: 500 } }, async (p) => {
+  await reportTab(p);
+  await p.click('#reportTab [data-freport]');
+  await p.waitForSelector('.reportmenu');
+  await p.waitForTimeout(400);
 });
 scene('settings-all', { viewport: WIDE }, async (p) => {
   await p.click('#b-settings');
@@ -541,6 +551,17 @@ custom('cli-check', async (out) => {
   await p.setContent(`<body style="margin:0;background:#e8ebef"><pre id=t style="display:inline-block;margin:14px;padding:16px 20px;border-radius:10px;background:#0d1117;color:#e6edf3;font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 1px 6px #0004"><span style="color:#8b949e">$</span> ${esc(cmd)}\n${body.replace(/&/g, '&amp;').replace(/&amp;lt;/g, '&lt;')}<span style="color:#8b949e">$</span> echo $?\n${r.status}\n</pre></body>`);
   await p.locator('#t').screenshot({ path: join(out, 'cli-check.png') });
   await b.close();
+});
+
+// a page of the printable report, as the CLI writes it (the app's is the same); pdftoppm (Poppler) makes the picture
+custom('check-report', async (out) => {
+  const CLI = join(ROOT, 'target/release/tlmbench');
+  if (!existsSync(CLI)) throw new Error('needs the release CLI (cargo build --release -p tlmbench)');
+  td();
+  const pdf = join(testdata, 'report.pdf');
+  spawnSync(CLI, ['check', 'flight-bad.csv', '--set', 'Flight limits', '--cache', join(testdata, 'cache'), '--pdf', pdf], { cwd: join(td(), 'flights') });
+  const r = spawnSync('pdftoppm', ['-r', '110', '-png', '-singlefile', pdf, join(out, 'check-report')], { encoding: 'utf8' });
+  if (r.error || r.status) throw new Error(`needs pdftoppm (Poppler): ${r.error?.message ?? r.stderr}`);
 });
 
 /** Runs the scenes (all, or the ids given) into `out`. */

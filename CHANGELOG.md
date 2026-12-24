@@ -16,7 +16,29 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   `.tlmbench/plugin-settings/`, so everyone reads the folder's recordings the same way. The folder's values win until you
   choose **Use mine instead**. A chosen file, or a setting its plugin calls personal, is never shared.
 
+### Analysis
+- A report of check results, as a PDF to print and sign or as one HTML file: the result, a row per file, every check with
+  what it expects, and a chart of each failing one with its limit, its violations marked and a close-up of the worst.
+  **Save report…** in the Report tab and in the Rules & checks panel's ⋯ menu; `tlmbench check --pdf report.pdf` and
+  `--html report.html`, with `--paper` and `--charts`. `--report html` now writes this report too, charts included
+  (`--charts none` leaves them out).
+
 ### Fixed
+- Checking a recording with no samples (a CSV with only its header) no longer crashes: its checks say that there is
+  nothing to check.
+- A check or rule with a grace now works on slow recordings, and on channels with a value in few rows. With fewer than
+  four values a second each bad value was a violation of its own, so a check whose grace was longer than the time between
+  values always passed, and a rule marked nothing. Bad values that follow one another are now one violation at any rate.
+  Some checks that passed on such files will fail; without a grace they show fewer, longer violations. Results kept from
+  before are worked out again. This goes by the values around each violation, so it holds for a recording that slows
+  down or speeds up. Recordings with five or more values a second all the way keep their results.
+- A check or rule with a grace no longer fails on a single bad value because the recording has a long gap somewhere. The
+  gap was counted into the usual time between samples, so with an hour missing one bad value in a file of 100 samples a
+  second could last 0.3 seconds. Some checks that failed on such files will pass, and the lengths they show are shorter.
+  Results kept from before are worked out again. Recordings without long gaps keep their results.
+- A check's **When** no longer reaches past the samples beside it where a recording changes its rate. It reached half
+  the average time between samples, which in the fast part is many samples, so values outside **When** were checked too,
+  and the preview, a file and live data could give different answers. Recordings with a steady rate keep their results.
 - A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
 - Browser-only mode: a file in a folder that changed since the last visit showed its earlier values after a reload.
 - After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
