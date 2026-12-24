@@ -11036,6 +11036,100 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:generic/hdf5@2.3.0",
+   "name": "HDF5 (C library)",
+   "version": "2.3.0",
+   "purl": "pkg:generic/hdf5@2.3.0",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/HDFGroup/hdf5"
+    }
+   ],
+   "cpe": "cpe:2.3:a:hdfgroup:hdf5:2.3.0:*:*:*:*:*:*:*"
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:nuget/Microsoft.Web.WebView2",
+   "name": "Microsoft WebView2 loader (Windows)",
+   "version": "in webview2-com-sys 0.39.1",
+   "purl": "pkg:nuget/Microsoft.Web.WebView2",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://www.nuget.org/packages/Microsoft.Web.WebView2"
+    }
+   ]
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:generic/rust-std@1.99.1",
+   "name": "The Rust standard library",
+   "version": "1.99.1",
+   "purl": "pkg:generic/rust-std@1.99.1",
+   "licenses": [
+    {
+     "expression": "MIT OR Apache-2.0"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/rust-lang/rust"
+    }
+   ],
+   "cpe": "cpe:2.3:a:rust-lang:rust:1.99.1:*:*:*:*:*:*:*"
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:generic/zstd@1.5.7",
+   "name": "Zstandard (C library)",
+   "version": "1.5.7",
+   "purl": "pkg:generic/zstd@1.5.7",
+   "licenses": [
+    {
+     "expression": "BSD-3-Clause"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/facebook/zstd"
+    }
+   ],
+   "cpe": "cpe:2.3:a:facebook:zstandard:1.5.7:*:*:*:*:*:*:*"
+  },
+  {
+   "type": "library",
+   "bom-ref": "pkg:generic/zlib@1.4",
+   "name": "zlib (C library)",
+   "version": "1.4",
+   "purl": "pkg:generic/zlib@1.4",
+   "licenses": [
+    {
+     "expression": "Zlib"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/madler/zlib"
+    }
+   ],
+   "cpe": "cpe:2.3:a:zlib:zlib:1.4:*:*:*:*:*:*:*"
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:npm/%40bytecodealliance/jco-node-fs@0.3.2",
    "name": "@bytecodealliance/jco-node-fs",
    "version": "0.3.2",

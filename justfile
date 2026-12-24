@@ -42,6 +42,7 @@ pages out: viewer
 
 # Browser-only mode as a static site in app/browser/dist (hosting: docs/manual/18-browser-only.md)
 browser-site: viewer
+    cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_LICENSES.md app/browser/dist/
     @echo "app/browser/dist is ready: serve it from any static host"
 
 # The User Manual as one PDF (docs/manual/build/TelemetryBench-manual.pdf, bundled with the app): fails on a broken link

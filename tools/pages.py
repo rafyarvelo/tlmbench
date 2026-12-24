@@ -3,7 +3,7 @@
 
     OUT/index.html   a landing page (docs/web/index.html)
     OUT/manual/      the User Manual as HTML (tools/manual/build.mjs --web)
-    OUT/app/         browser-only mode, the static site in app/browser/dist (`just viewer` builds it)
+    OUT/app/         browser-only mode, the static site in app/browser/dist (`just viewer` builds it), with the licences
     OUT/sample/      an HTML export of tools/testdata/make.py's flight-bad.csv, made by the release CLI
 
 Needs `just viewer` done, the release CLI built after it (`cargo build --release --bin tlmbench`: it embeds the viewer)
@@ -41,6 +41,8 @@ def main() -> int:
 
     run("node", ROOT / "tools/manual/build.mjs", "--web", out / "manual")
     shutil.copytree(site, out / "app")
+    for name in ("LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_LICENSES.md"):
+        shutil.copy(ROOT / name, out / "app" / name)
     shutil.copy(ROOT / "docs/web/index.html", out / "index.html")
     (out / ".nojekyll").write_text("")
 

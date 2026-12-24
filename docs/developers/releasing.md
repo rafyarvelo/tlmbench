@@ -19,7 +19,8 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
   back, nothing written next to it. Then it is uninstalled.
 - **cli** (macOS arm64 and x86_64, Windows, Linux x86_64 and arm64): an archive each, with `LICENSE-MIT`,
   `LICENSE-APACHE` and `THIRD_PARTY_LICENSES.md`; **docker**: the Linux binaries as
-  `ghcr.io/<owner>/tlmbench` (`cli/Dockerfile`); **site**: browser-only mode as a zip; **wheels**: `python.yml`
+  `ghcr.io/<owner>/tlmbench` (`cli/Dockerfile`); **site**: browser-only mode as a zip; both with the same three files;
+  **wheels**: `python.yml`
   (each wheel carries the same three licence files, copied into `python/`), built after every other job has passed;
   **pypi**: for a final tag, uploads them to PyPI.
 - **release** (tags only): every file, the software bill of materials (`sbom.cdx.json`, which must name the version),
@@ -46,7 +47,9 @@ one naming `python.yml` serves a `py-v<version>` tag, which publishes the wheels
    their copies in `python/` are current (`python3 tools/third_party.py` writes them; `just lint` checks them), and
    `sbom.cdx.json` names the version. A devDependency whose code lands in the bundles, or a file vendored into the
    repository, is listed by hand in that tool (`BUNDLED_DEV`, `VENDORED`): the Svelte runtime, Vite's preload helper, the
-   IBM Plex fonts, whose licence (`OFL.txt`) `fonts.css` references so every build carries it.
+   IBM Plex fonts, whose licence (`OFL.txt`) `fonts.css` references so every build carries it. So is what a crate brings
+   that isn't Rust (`native`), and what the AppImage takes from Ubuntu (`APPIMAGE`, in words): the release build drops the
+   TIFF picture loader there, since it brings the one library under the GPL alone, and stops if that is back.
 3. Run the release candidate's gates ([Gates](gates.md#the-release-candidates-pass)) on a build of this commit.
 4. Tag `v<version>-rc.N` and push it: the workflow builds, smoke-tests and drafts a pre-release. Download every
    installer on each OS and follow the owner's test plan (`docs/release/test-plan.md`). Its per-OS copies are kept

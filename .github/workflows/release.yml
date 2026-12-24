@@ -78,6 +78,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential cmake pkg-config file libssl-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev patchelf
+          # the AppImage takes the picture loaders of the system it is built on. The one for TIFF, which the app never reads,
+          # brings JBIG-KIT, the only library in there under the GPL alone (audit, Dec 24)
+          sudo rm "$(pkg-config --variable=gdk_pixbuf_moduledir gdk-pixbuf-2.0)/libpixbufloader-tiff.so"
+          sudo "$(pkg-config --variable=gdk_pixbuf_query_loaders gdk-pixbuf-2.0)" --update-cache
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -170,6 +174,11 @@ jobs:
               (cd "$RUNNER_TEMP" && 7z a -tzip "$out/TelemetryBench-$v-windows-x64-portable.zip" "TelemetryBench-$v-windows-x64-portable" > /dev/null) ;;
             Linux)
               cp "$b"/appimage/*.AppImage "$out/TelemetryBench-$v-linux-x86_64.AppImage"
+              # what THIRD_PARTY_LICENSES.md says of it holds: nothing under the GPL alone, and each package's licence is there
+              (cd "$RUNNER_TEMP" && "$out"/*.AppImage --appimage-extract > /dev/null)
+              gpl=$(find "$RUNNER_TEMP/squashfs-root" -name 'libjbig*' -o -name 'libtiff*')
+              [ -z "$gpl" ] || { echo "::error::the AppImage carries $gpl"; exit 1; }
+              ls "$RUNNER_TEMP"/squashfs-root/usr/share/doc/*/copyright | wc -l
               cp "$b"/deb/*.deb "$out/TelemetryBench-$v-linux-amd64.deb" ;;
           esac
           ls -la "$out"
@@ -354,6 +363,7 @@ jobs:
             tar xzf archives/tlmbench-$v-linux-${a%%:*}.tar.gz -C "$RUNNER_TEMP"
             cp "$RUNNER_TEMP/tlmbench-$v-linux-${a%%:*}/tlmbench" cli/dist/${a#*:}/
           done
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_LICENSES.md cli/dist/
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
@@ -410,6 +420,7 @@ jobs:
       - run: just viewer
       - run: |
           mkdir -p "$RUNNER_TEMP/out"
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_LICENSES.md app/browser/dist/
           cd app/browser/dist && zip -qr "$RUNNER_TEMP/out/tlmbench-${{ needs.version.outputs.version }}-browser-site.zip" .
       - uses: actions/upload-artifact@v7
         with:

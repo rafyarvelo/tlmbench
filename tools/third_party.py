@@ -15,7 +15,9 @@ crates/web-parquet: the viewer and browser-only mode) and the Python extension r
 platform; build scripts' and tests' dependencies are not shipped. npm: the UI's `dependencies` (what Vite bundles into
 the app, the viewer and the browser page), with what they depend on, and the devDependencies whose code ends up in the
 bundles too (BUNDLED_DEV). Files vendored into the repository rather than installed (VENDORED: the IBM Plex fonts) are
-listed by hand, with their licence texts.
+listed by hand, with their licence texts. So is what a crate brings along that isn't Rust (`native`): the C libraries it
+compiles in (HDF5, zlib, Zstandard), Microsoft's WebView2 loader, and Rust's own library. A package that ships no licence
+text gets the standard one (`standard`). What the Linux AppImage takes from Ubuntu is told in words (APPIMAGE).
 """
 import json
 import re
@@ -39,6 +41,22 @@ VENDORED = {
     ("IBM Plex Sans and IBM Plex Mono (fonts)", "Google Fonts subsets"):
         ("OFL-1.1", "https://github.com/IBM/plex", "app/ui/src/fonts", ("OFL.txt",)),
 }
+
+# the licence text for a package that ships none, from one that does: (crate, file); MIT has its authors' names in it
+STANDARD = {
+    "Apache-2.0": ("", "LICENSE-APACHE"),
+    "Apache-2.0 WITH LLVM-exception": ("wasmtime", "LICENSE"),
+    "BSD-3-Clause": ("alloc-no-stdlib", "LICENSE"),
+    "MPL-2.0": ("cssparser", "LICENSE"),
+}
+APPIMAGE = """The Linux AppImage also carries, as Ubuntu 22.04 builds them, the shared libraries its window needs: WebKitGTK,
+GTK 3, GLib, libsoup, GStreamer, Pango, Cairo, ICU and what they use in turn. Most are under the GNU LGPL 2.1 or later,
+the MIT License or a BSD licence. `./TelemetryBench-<version>-linux-x86_64.AppImage --appimage-extract` unpacks them: each
+package's licence is in `squashfs-root/usr/share/doc/<package>/copyright`, a library in `squashfs-root/usr/lib` can be
+replaced with your own build, and `squashfs-root/AppRun` starts the result. Six come without that file: bzip2 and libcap
+(BSD), D-Bus (AFL-2.1 or GPL-2.0-or-later), keyutils (LGPL-2.1-or-later), liblzma (0BSD) and libselinux (public domain).
+Their source code is Ubuntu's, at https://packages.ubuntu.com/source/jammy/. The `.deb` carries none of them: it uses
+the system's."""
 
 
 def texts(folder: Path, license_file: str = "", names: tuple = ()) -> list[tuple[str, str]]:
@@ -108,6 +126,61 @@ def npm() -> dict:
     return out
 
 
+def native(rust: dict) -> dict:
+    """What the crates bring along that isn't Rust, as VENDORED lists it, each with its version read from its own files."""
+    where = {n: (v, folder) for (n, v), (_, _, folder, _) in rust.items()}
+
+    def found(crate: str, file: str, *patterns: str) -> str:
+        text = (where[crate][1] / file).read_text(encoding="utf-8", errors="replace")
+        return ".".join(re.search(p, text).group(1) for p in patterns)
+
+    hdf5, zlib, zstd = where["hdf5-metno-src"][1] / "ext/hdf5", where["libz-sys"][1] / "src/zlib", where["zstd-sys"][1] / "zstd"
+    rustc = re.search(r'channel = "([^"]+)"', (ROOT / "rust-toolchain.toml").read_text(encoding="utf-8")).group(1)
+    return {
+        ("HDF5 (C library)", found("hdf5-metno-src", "ext/hdf5/src/H5public.h", *(rf"#define H5_VERS_{p}\s+(\d+)" for p in ("MAJOR", "MINOR", "RELEASE")))):
+            ("BSD-3-Clause", "https://github.com/HDFGroup/hdf5", hdf5, ("LICENSE",)),
+        ("zlib (C library)", found("libz-sys", "src/zlib/zlib.h", r'#define ZLIB_VERSION "([^"]+)"')):
+            ("Zlib", "https://github.com/madler/zlib", zlib, ("LICENSE",)),
+        ("Zstandard (C library)", where["zstd-sys"][0].split("+zstd.")[1]):
+            ("BSD-3-Clause", "https://github.com/facebook/zstd", zstd, ("LICENSE",)),
+        ("Microsoft WebView2 loader (Windows)", f"in webview2-com-sys {where['webview2-com-sys'][0]}"):
+            ("BSD-3-Clause", "https://www.nuget.org/packages/Microsoft.Web.WebView2", "tools/licences", ("webview2-loader.txt",)),
+        ("The Rust standard library", rustc):
+            ("MIT OR Apache-2.0", "https://github.com/rust-lang/rust", ".", ("LICENSE-APACHE",)),
+    }
+
+
+# their names for a scanner: (package URL, CPE), {} their version
+NATIVE_IDS = {
+    "HDF5 (C library)": ("pkg:generic/hdf5@{}", "cpe:2.3:a:hdfgroup:hdf5:{}:*:*:*:*:*:*:*"),
+    "zlib (C library)": ("pkg:generic/zlib@{}", "cpe:2.3:a:zlib:zlib:{}:*:*:*:*:*:*:*"),
+    "Zstandard (C library)": ("pkg:generic/zstd@{}", "cpe:2.3:a:facebook:zstandard:{}:*:*:*:*:*:*:*"),
+    "Microsoft WebView2 loader (Windows)": ("pkg:nuget/Microsoft.Web.WebView2", ""),
+    "The Rust standard library": ("pkg:generic/rust-std@{}", "cpe:2.3:a:rust-lang:rust:{}:*:*:*:*:*:*:*"),
+}
+
+
+def authors_of(folder: Path, name: str) -> str:
+    """The authors a crate's manifest names, else the crate's own."""
+    m = re.search(r"^authors = \[(.*?)\]", (folder / "Cargo.toml").read_text(encoding="utf-8"), re.M | re.S) if (folder / "Cargo.toml").is_file() else None
+    who = [re.sub(r"\s*<[^>]*>", "", a) for a in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))] if m else []
+    return ", ".join(who) or f"the {name} authors"
+
+
+def standard(lic: str, authors: str, rust: dict) -> str:
+    """The licence text for a package that ships none: of the licences it offers, MIT if it can be, else the first one
+    that STANDARD has."""
+    offers = [p.strip(" ()") for p in re.split(r"/| OR ", lic)]
+    if "MIT" in offers:
+        head, body = (ROOT / "LICENSE-MIT").read_text(encoding="utf-8").strip().split("Copyright", 1)
+        return f"{head}Copyright (c) {authors}\n" + body.split("\n", 1)[1]
+    crate, name = next((STANDARD[o] for o in offers if o in STANDARD), ("", ""))
+    if not name:
+        sys.exit(f"{lic}: a package under it ships no licence text; add one to STANDARD")
+    folder = next(f for (n, _), (_, _, f, _) in sorted(rust.items()) if n == crate) if crate else ROOT
+    return (folder / name).read_text(encoding="utf-8").strip()
+
+
 def shipped() -> tuple[dict, dict]:
     rust = {}
     for manifest in ("Cargo.toml", "crates/web/Cargo.toml", "crates/web-parquet/Cargo.toml", "python/Cargo.toml"):
@@ -135,6 +208,9 @@ def sbom(rust: dict, js: dict) -> str:
         return c
 
     comps = [comp(f"pkg:cargo/{n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(rust.items())]
+    for (n, v), (l, r, *_) in sorted(native(rust).items()):
+        purl, cpe = (i.format(v) for i in NATIVE_IDS[n])
+        comps.append({**comp(purl, n, v, l, r), **({"cpe": cpe} if cpe else {})})
     comps += [comp(f"pkg:npm/{n.replace('@', '%40', 1) if n.startswith('@') else n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(js.items())]
     comps += [comp("pkg:github/ibm/plex", n, v, l, r) for (n, v), (l, r, *_) in sorted(VENDORED.items())]
     bom = {
@@ -172,15 +248,17 @@ def render(rust: dict, js: dict) -> str:
         lines.append(f"| {n} (Rust) | {v} | {lic} |")
     for (n, v), (lic, *_) in sorted(js.items()):
         lines.append(f"| {n} (npm) | {v} | {lic} |")
-    for (n, v), (lic, *_) in sorted(VENDORED.items()):
+    for (n, v), (lic, *_) in sorted({**native(rust), **VENDORED}.items()):
         lines.append(f"| {n} | {v} | {lic} |")
+    mpl = [f"[{n}](https://crates.io/crates/{n}/{v})" for (n, v), (lic, *_) in sorted(rust.items()) if "MPL-2.0" in lic]
+    lines += ["", f"The packages under the Mozilla Public License 2.0 are used unchanged. Their source code: {', '.join(mpl)}.", "", APPIMAGE]
     # each distinct text once, with the packages that ship it
     by_text: dict[str, list[str]] = {}
     for kind, table in (("Rust", rust), ("npm", js)):
         for (n, v), (_, _, folder, license_file) in sorted(table.items()):
-            for _, t in texts(folder, license_file):
+            for t in [t for _, t in texts(folder, license_file)] or [standard(table[(n, v)][0], authors_of(folder, n), rust)]:
                 by_text.setdefault(t, []).append(f"{n} {v}")
-    for (n, v), (_, _, folder, names) in sorted(VENDORED.items()):
+    for (n, v), (_, _, folder, names) in sorted({**native(rust), **VENDORED}.items()):
         for _, t in texts(ROOT / folder, names=names):
             by_text.setdefault(t, []).append(n)
     lines += ["", "## Licence texts", ""]
