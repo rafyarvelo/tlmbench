@@ -643,8 +643,8 @@ impl Source {
         self.counters.written.load(Ordering::Acquire)
     }
 
-    /// Nothing has answered at the TCP address yet, and the source keeps trying ([`Options::connect_timeout`]). Set as
-    /// soon as the first try fails; false once it connects, or gives up and [`Health::error`] says why.
+    /// Without [`Options::reconnect`]: nothing has answered at the TCP address yet, and the source keeps trying
+    /// ([`Options::connect_timeout`]). Set as soon as the first try fails; false once it connects, or gives up and [`Health::error`] says why.
     pub fn unanswered(&self) -> bool {
         self.counters.unanswered.load(Ordering::Acquire)
     }
@@ -865,7 +865,7 @@ fn linked<S>(
     }
 }
 
-/// A TCP source's first connection: tried until [`Options::connect_timeout`], [`Source::unanswered`] meanwhile.
+/// A TCP source's first connection without [`Options::reconnect`]: tried until [`Options::connect_timeout`], [`Source::unanswered`] meanwhile.
 fn connect_tcp(addr: &str, stop: &AtomicBool, opts: &Options, counters: &[&Counters]) -> io::Result<TcpStream> {
     let waiting = |on: bool| counters.iter().for_each(|c| c.unanswered.store(on, Ordering::Release));
     let r = connect_tcp_until(addr, stop, Some(Instant::now() + opts.connect_timeout), || waiting(true));
@@ -874,8 +874,8 @@ fn connect_tcp(addr: &str, stop: &AtomicBool, opts: &Options, counters: &[&Count
 }
 
 /// Connects to `addr`, trying again until `deadline` (None: one try) or the source stops, and calling `failed` after
-/// each try that is followed by another. Each try waits up to
-/// [`TRY`] for an answer (a slow link's handshake takes more than a poll).
+/// each try that is followed by another. Each try waits up to [`TRY`] for an answer (a slow link's handshake takes more
+/// than a poll).
 fn connect_tcp_until(
     addr: &str,
     stop: &AtomicBool,
@@ -1802,7 +1802,8 @@ mod tests {
         assert_eq!(h.error.as_deref(), Some(format!("nothing is listening at {addr}").as_str()), "{h:?}");
         assert!(h.ended && !h.reconnecting, "{h:?}");
 
-        let opts = Options { reconnect: true, ..quick };
+        // the app's 3 s don't hold it up: it is reconnecting from the first try that fails
+        let opts = Options { reconnect: true, connect_timeout: Duration::from_secs(60), ..quick };
         let src = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &opts).unwrap();
         let until = |f: &dyn Fn(&Health) -> bool| {
             let t = Instant::now();

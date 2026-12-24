@@ -282,7 +282,8 @@ pub(crate) fn start(
             let r = match &endpoint {
                 Endpoint::Tcp(a) => linked(
                     |first| {
-                        if first {
+                        // with Reconnect one try: a tab opens on it, reconnecting, and the tries go on there
+                        if first && !opts.reconnect {
                             connect_tcp(a, &stop, &opts, &held)
                         } else {
                             connect_tcp_until(a, &stop, None, || ())

@@ -597,7 +597,7 @@ mod tests {
         let (server, _app, _clients) = start(None);
         let mut c = connect(&server, "token=tok").unwrap();
         c.read().unwrap();
-        let args = serde_json::json!({ "args": {
+        let mut args = serde_json::json!({ "args": {
             "endpoint": endpoint, "descriptor": desc.to_string_lossy(), "dir": dir.path().to_string_lossy(),
         } });
         let asked = std::time::Instant::now();
@@ -620,6 +620,17 @@ mod tests {
         assert_eq!(waiting[0].1, endpoint.as_str());
         assert!(waiting[0].2 + Duration::from_millis(500) < asked.elapsed(), "well before it gives up: {said:?}");
         assert!(why.contains(&format!("nothing is listening at 127.0.0.1:{port}")), "{why}");
+
+        // with Reconnect the tab opens at once, with no sample yet
+        args["args"]["reconnect"] = true.into();
+        let asked = std::time::Instant::now();
+        let (kind, reply) = ask(&mut c, 2, "live_connect", args);
+        assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&reply));
+        assert!(asked.elapsed() < Duration::from_secs(2), "{:?}", asked.elapsed());
+        let opened: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+        assert!(opened["range"].is_null(), "{opened}");
+        let (kind, state) = ask(&mut c, 3, "live_stop", serde_json::json!({ "file": opened["id"] }));
+        assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&state));
     }
 
     #[test]
