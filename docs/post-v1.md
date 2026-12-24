@@ -51,6 +51,9 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   when its file changes; WASI's secure random still comes from the OS.
 - **Several files:** two tabs aligning the same pair differently overwrite one pair's saved time map (the last wins); an XY
   plot across files needs interpolation.
+- **Tabs after a restart (review, Dec 24):** with two layouts of the same name on one file, yours and the folder's, the session
+  keeps only the name of the one in front, so the other may come back in front. A recipe that can never apply to a tab of
+  several files is tried again, with its note, each time the folder's configuration is read.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
 - **Damaged times over 292 years apart:** resampling a CSV on import (`crates/decode/src/cache.rs`, `crates/web/src/import.rs`)
   and the spectrum (`crates/store/src/derived.rs`, `crates/web/src/ops.rs`) subtract the first time from the last
