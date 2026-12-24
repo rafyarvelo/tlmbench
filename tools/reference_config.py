@@ -415,7 +415,7 @@ def config() -> tuple[str, list[str]]:
         return p.table(p.fields(p.item(path, name)))
 
     for path, names in [
-        (f"{store}/checks.rs", ["Kind", "Severity", "Missing"]),
+        (f"{store}/checks_core.rs", ["Kind", "Severity", "Missing"]),
         (f"{decode}/descriptor.rs", ["Endian", "Counts", "Checksum", "Compression", "TimeUnit", "DType"]),
         (f"{decode}/profile.rs", ["ColumnKind"]),
         (f"{store}/config_core.rs", ["ChannelColor"]),
@@ -445,8 +445,8 @@ def config() -> tuple[str, list[str]]:
         "a rule marks where its `expect` holds as events. `tlmbench check` and the app run them; the manual's",
         "[Rules and checks](../manual/08-rules-and-checks.md) chapter explains them.",
         "",
-        *top("CheckSet", f"{store}/checks.rs"),
-        *sub("Check", f"{store}/checks.rs"),
+        *top("CheckSet", f"{store}/checks_core.rs"),
+        *sub("Check", f"{store}/checks_core.rs"),
         *example("checks/flight-acceptance.toml"),
         "",
         "## `recipes/<name>.toml`: derived channels",

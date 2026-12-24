@@ -1,0 +1,12 @@
+schema = 1
+
+[[recipe]]
+name = "Power"
+expr = "\"Bus Volts\" * current"
+unit = "W"
+automatic = true
+
+[[recipe]]
+name = "Smooth power"
+expr = "sma(Power, 2s)"
+automatic = false

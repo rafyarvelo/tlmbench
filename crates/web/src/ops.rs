@@ -13,6 +13,7 @@ use tlmbench_core::wire;
 use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport};
 
 use crate::Reply;
+use crate::checks_core::{Check, CheckSet};
 use crate::data::{Ds, State, Tm, dtype};
 use crate::group::{Slot, route, slots};
 
@@ -247,6 +248,39 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
             let rs: Vec<tlmbench_expr::Recipe> = arg(a, "recipes")?;
             Ok(Reply::Json(json!(crate::derive::recipes_to_toml(&rs))))
         }
+        // rules and checks (the app's checks_run, check_preview and the texts of its sets); `source` and `column` hand a
+        // file's channels to the page's checks Worker, whose core takes them as an export's (`open_export`, `put_*`)
+        "checks_run" => Ok(Reply::Json(crate::checks::run(
+            st,
+            arg(a, "file")?,
+            &arg::<Vec<CheckSet>>(a, "sets")?,
+            &arg::<Vec<tlmbench_expr::Recipe>>(a, "library")?,
+            &arg(a, "env")?,
+            a["counted"].as_bool() == Some(true),
+        )?)),
+        "check_preview" => Ok(Reply::Json(crate::checks::one(
+            st,
+            arg(a, "file")?,
+            &arg::<Check>(a, "check")?,
+            &arg::<Vec<tlmbench_expr::Recipe>>(a, "library")?,
+            &arg(a, "env")?,
+        )?)),
+        "checks_source" => Ok(Reply::Json(crate::checks::source(
+            st,
+            arg(a, "file")?,
+            &arg::<Vec<Check>>(a, "rows")?,
+            &arg::<Vec<tlmbench_expr::Recipe>>(a, "library")?,
+        )?)),
+        "column" => Ok(Reply::Bytes(crate::checks::column(
+            st,
+            arg(a, "file")?,
+            arg::<Option<usize>>(a, "channel")?,
+            arg(a, "from")?,
+            arg(a, "to")?,
+        )?)),
+        "check_set_keep" => Ok(Reply::Json(json!(crate::checks::keep(&a["set"])?))),
+        "check_set_from_toml" => Ok(Reply::Json(json!(crate::checks_core::from_toml(&arg::<String>(a, "text")?)?))),
+        "check_set_to_toml" => Ok(Reply::Json(json!(crate::checks_core::to_toml(&arg::<CheckSet>(a, "set")?)))),
         "hash" => Ok(Reply::Json(Value::String(blake3::hash(bin).to_hex().to_string()))),
         "view" => view(st, a),
         "values_at" => values_at(st, a),

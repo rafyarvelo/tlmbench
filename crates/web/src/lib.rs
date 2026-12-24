@@ -7,6 +7,7 @@
 
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+mod checks;
 mod data;
 mod derive;
 mod group;
@@ -58,6 +59,13 @@ mod packets {
 #[path = "../../store/src/config_core.rs"]
 #[allow(dead_code)]
 mod config_core;
+// rules and checks, run by the app's own code (its events too), so a set's verdicts are the app's
+#[path = "../../store/src/checks_core.rs"]
+#[allow(dead_code)]
+mod checks_core;
+#[path = "../../store/src/events_core.rs"]
+#[allow(dead_code)]
+mod events_core;
 #[path = "../../decode/src/profile.rs"]
 #[allow(dead_code)]
 mod profile;

@@ -69,7 +69,7 @@ pub struct ExprEnvIn {
 
 /// A file's channels as an expression environment: channels by name over `cols` (the values to read, by channel),
 /// the first `n` samples.
-struct DsEnv<'a> {
+pub(crate) struct DsEnv<'a> {
     d: &'a Ds,
     cols: Vec<Option<&'a [f64]>>,
     idx: HashMap<&'a str, usize>,
@@ -79,7 +79,7 @@ struct DsEnv<'a> {
 }
 
 impl<'a> DsEnv<'a> {
-    fn new(d: &'a Ds, cols: Vec<Option<&'a [f64]>>) -> Self {
+    pub(crate) fn new(d: &'a Ds, cols: Vec<Option<&'a [f64]>>) -> Self {
         let idx = d.info.channels.iter().take(cols.len()).enumerate().map(|(i, c)| (c.name.as_str(), i)).collect();
         // a text channel's own labels: `mode == 'Mission'`
         let labels = d
@@ -91,7 +91,7 @@ impl<'a> DsEnv<'a> {
         Self { d, cols, idx, n: d.len, labels, limits: HashMap::new() }
     }
 
-    fn with(mut self, env: &ExprEnvIn) -> Self {
+    pub(crate) fn with(mut self, env: &ExprEnvIn) -> Self {
         self.labels.extend(env.labels.iter().map(|l| ((l.channel.clone(), l.text.clone()), l.value)));
         self.limits = env.limits.iter().map(|l| ((l.channel.clone(), l.alarm), (l.lo, l.hi))).collect();
         self
@@ -117,7 +117,13 @@ impl Env for DsEnv<'_> {
 
     fn read(&self, name: &str, r: Range<usize>) -> Option<Series> {
         let (a, b) = (r.start.min(self.n), r.end.min(self.n));
-        let v = (*self.cols.get(*self.idx.get(name)?)?)?;
+        let c = *self.idx.get(name)?;
+        // a read of nothing asks whether the file has the channel: it does, whether or not its samples are here (a checks
+        // Worker is given only the channels its rows read)
+        if a >= b {
+            return Some(Series::new(Vec::new(), self.own_grid(a, a)));
+        }
+        let v = (*self.cols.get(c)?)?;
         Some(Series::new(v[a..b].to_vec(), self.own_grid(a, b)))
     }
 
@@ -415,6 +421,19 @@ pub fn recipes_from_toml(text: &str) -> Result<Vec<Recipe>, String> {
         recipe_check(&json!(r))?;
     }
     Ok(rs)
+}
+
+/// The recipes in a folder's `.tlmbench/recipes/`, by the texts of its files in name order (a later file wins a name);
+/// one that doesn't read is left out.
+pub fn shared_recipes(texts: impl Iterator<Item = String>) -> Vec<Recipe> {
+    let mut out: Vec<Recipe> = Vec::new();
+    for r in texts.filter_map(|t| recipe::from_toml(&t).ok()).flatten() {
+        match out.iter_mut().find(|o| o.name == r.name) {
+            Some(o) => *o = r,
+            None => out.push(r),
+        }
+    }
+    out
 }
 
 /// A recipe file's text (Export, and what Share writes).

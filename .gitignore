@@ -20,6 +20,8 @@ examples/recordings/*
 !examples/recordings/.tlmbench/
 .DS_Store
 *.tlm
+# a small generated file the checks' agreement tests read (not a recording)
+!crates/store/tests/agree/*.tlm
 
 # app build output (Tauri regenerates gen/ on each build)
 app/ui/dist/

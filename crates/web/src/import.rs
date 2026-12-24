@@ -304,7 +304,16 @@ pub fn config_of(files: &Value) -> Result<Value, String> {
             Some(json!({ "id": n.trim_end_matches(".toml"), "descriptor": d }))
         })
         .collect();
-    Ok(json!({ "from": from, "decoders": decoders }))
+    // the folder's recipes and check sets, read as the app reads them: a file that doesn't parse is left out
+    let texts = |dir: &str| -> Vec<String> {
+        crate::config_core::Tree::files(&l, dir, ".toml")
+            .into_iter()
+            .filter_map(|n| l.0.get(&format!("{dir}/{n}")).cloned())
+            .collect()
+    };
+    let checks = crate::checks::shared(texts("checks").into_iter());
+    let recipes = crate::derive::shared_recipes(texts("recipes").into_iter());
+    Ok(json!({ "from": from, "decoders": decoders, "checks": checks, "recipes": recipes }))
 }
 
 /// The packet types of a descriptor kept in the page, each a recording of its own: their names, or one empty name for a

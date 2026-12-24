@@ -1,0 +1,38 @@
+schema = 1
+name = "Rules"
+runs_on_any_file = true
+
+[[check]]
+name = "High rpm"
+kind = "rule"
+group = "Alarm"
+category = "alarm"
+expect = "past_alarm(rpm) || rpm > 3450"
+
+[[check]]
+name = "First climb"
+kind = "rule"
+group = "Phases"
+category = "mode"
+expect = "mode == 'Climb'"
+first_only = true
+
+[[check]]
+name = "Low current for a while"
+kind = "rule"
+group = "Alarm"
+category = "warn"
+expect = "past_warn(current)"
+grace = 1
+
+[[check]]
+name = "Level up"
+kind = "rule"
+group = "Phases"
+expect = "level == 1"
+
+[[check]]
+name = "Not a rule"
+kind = "rule"
+group = "Phases"
+expect = "max(rpm) > 0"
