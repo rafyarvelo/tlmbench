@@ -1,6 +1,6 @@
 [package]
 name = "tlmbench-export"
-description = "TelemetryBench data export: a recording's samples to CSV, Parquet, Arrow IPC, HDF5 and MAT v7.3, streamed chunk by chunk"
+description = "TelemetryBench data export: a recording's samples to CSV, Parquet, Arrow IPC, HDF5 and MAT v7.3, streamed chunk by chunk, the HTML export and the printable check report"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 tlmbench-core.workspace = true
+tlmbench-expr.workspace = true
+tlmbench-store.workspace = true
 arrow-array.workspace = true
 arrow-ipc.workspace = true
 arrow-schema.workspace = true
@@ -19,6 +21,7 @@ thiserror.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 blake3.workspace = true
+flate2.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]

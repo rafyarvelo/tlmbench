@@ -1,0 +1,202 @@
+//! The printable check report: one PDF with a file's or a folder's check results and a chart of each failing check, to
+//! sign, file or attach. `tlmbench check --pdf` and the app's Report as PDF… both write through here.
+//!
+//! The first page has the result, what was checked and a line to sign. Then, per file, every check with its result, and
+//! the charts: the quantity a check compares, over the whole recording and close up around the worst violation, with its
+//! limit and each violation marked. Charts are vector paths from the pyramid, so a report of a long flight is as quick
+//! to make as a short one's and prints sharp. Nothing in it depends on the machine (its fonts are in the file); two runs
+//! on the same data differ only in the time they were made.
+
+mod layout;
+mod plots;
+
+use std::fs;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use tlmbench_core::{TimeSource, Timestamp};
+use tlmbench_store::Opened;
+use tlmbench_store::checks::{CheckSet, SetResult, Verdict};
+
+use crate::{Error, Result, io_err};
+use plots::Chart;
+
+/// The size of a page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Paper {
+    #[default]
+    Letter,
+    A4,
+}
+
+impl Paper {
+    /// Width and height in points.
+    fn points(self) -> (f64, f64) {
+        match self {
+            Paper::Letter => (612.0, 792.0),
+            Paper::A4 => (595.28, 841.89),
+        }
+    }
+}
+
+/// Which checks get a chart.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Charts {
+    /// Those that failed or warned.
+    #[default]
+    Failing,
+    /// Every check and rule that ran.
+    All,
+    None,
+}
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub paper: Paper,
+    pub charts: Charts,
+    /// When it is made, in nanoseconds since 1970 (UTC).
+    pub made: Timestamp,
+    /// The program that makes it: "TelemetryBench 1.0.1".
+    pub by: String,
+}
+
+/// One file's results, as a run found them.
+#[derive(Clone, Copy, Debug)]
+pub struct FileResult<'a> {
+    pub path: &'a Path,
+    /// Why it couldn't be read.
+    pub error: Option<&'a str>,
+    pub sets: &'a [(CheckSet, SetResult)],
+    /// The sets asked for that aren't for this file.
+    pub not_for: &'a [String],
+}
+
+/// What a file's charts are drawn from.
+#[derive(Debug)]
+pub struct Source {
+    pub opened: Arc<Opened>,
+    /// The recipes its checks can name.
+    pub recipes: Vec<tlmbench_expr::Recipe>,
+}
+
+/// What a report came to.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Written {
+    pub path: PathBuf,
+    pub pages: usize,
+    pub charts: usize,
+    pub bytes: u64,
+}
+
+/// A file as the report shows it.
+#[derive(Debug)]
+pub(crate) struct FileData<'a> {
+    pub res: FileResult<'a>,
+    /// Its name, with its folders under the one every file is in.
+    pub name: String,
+    pub about: Option<About>,
+    pub charts: Vec<Chart>,
+}
+
+#[derive(Debug)]
+pub(crate) struct About {
+    pub span: Option<(Timestamp, Timestamp)>,
+    /// Times are sample numbers.
+    pub index: bool,
+    pub samples: usize,
+    pub channels: usize,
+    pub format: String,
+    pub bytes: u64,
+    pub blake3: String,
+}
+
+/// The time now, for [`Options::made`].
+pub fn now() -> Timestamp {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as Timestamp)
+}
+
+/// Writes the report of `files` to `out`. `open` opens one, by its place in `files`, for its charts (a file with an error, or no set for it, isn't
+/// opened); `progress` hears how many files are done.
+pub fn write(
+    files: &[FileResult<'_>],
+    open: &mut dyn FnMut(usize) -> std::result::Result<Source, String>,
+    opts: &Options,
+    out: &Path,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<Written> {
+    let base = common_folder(files);
+    let mut data = Vec::with_capacity(files.len());
+    for (k, &res) in files.iter().enumerate() {
+        progress(k, files.len());
+        let mut name = res
+            .path
+            .strip_prefix(&base)
+            .ok()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(res.path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let (mut about, mut charts) = (None, Vec::new());
+        if res.error.is_none() && !res.sets.is_empty() {
+            let src = open(k).map_err(|e| Error::Write(format!("{}: {e}", res.path.display())))?;
+            let info = src.opened.recording().info();
+            // a packet file's types are recordings of their own
+            if let Some(part) = &info.part {
+                name = format!("{name} · {part}");
+            }
+            let (bytes, blake3) = crate::html::file_hash(res.path)?;
+            charts = plots::charts(&src, res.sets, opts.charts)?;
+            about = Some(About {
+                span: info.t_first.zip(info.t_last),
+                index: matches!(info.time, TimeSource::Index),
+                samples: info.samples,
+                channels: info.channels.len(),
+                format: info.format.clone(),
+                bytes,
+                blake3,
+            });
+        }
+        data.push(FileData { res, name, about, charts });
+    }
+    // (`tlmbench check .` still names the folder)
+    let here = if base.as_os_str().is_empty() { Path::new(".") } else { &base };
+    let base = fs::canonicalize(here).unwrap_or(base);
+    let folder = base.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let (pdf, pages) = layout::draw(&data, &folder, opts);
+    progress(files.len(), files.len());
+
+    // under a temporary name first, so a report that fails leaves nothing, and an old one is replaced whole
+    let name = out.file_name().ok_or_else(|| Error::Write(format!("{}: not a file name", out.display())))?;
+    let tmp = out.with_file_name(format!(".{}.tmp-{}", name.to_string_lossy(), std::process::id()));
+    if let Err(e) = fs::write(&tmp, &pdf).and_then(|()| fs::rename(&tmp, out)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(io_err(out)(e));
+    }
+    Ok(Written {
+        path: out.to_owned(),
+        pages,
+        charts: data.iter().map(|f| f.charts.len()).sum(),
+        bytes: pdf.len() as u64,
+    })
+}
+
+/// The deepest folder every file is in.
+fn common_folder(files: &[FileResult<'_>]) -> PathBuf {
+    let mut dirs = files.iter().map(|f| f.path.parent().unwrap_or(Path::new("")));
+    let mut common: Vec<Component<'_>> = dirs.next().map(|d| d.components().collect()).unwrap_or_default();
+    for d in dirs {
+        let same = common.iter().zip(d.components()).take_while(|(a, b)| **a == *b).count();
+        common.truncate(same);
+    }
+    common.iter().collect()
+}
+
+/// How a verdict counts in a report's result: whether its group counts toward the set's (an "info only" one doesn't).
+pub(crate) fn counted<'a>(res: &FileResult<'a>) -> impl Iterator<Item = Verdict> + use<'a> {
+    res.sets.iter().flat_map(|(set, r)| {
+        set.checks.iter().zip(&r.outcomes).filter(|(k, _)| !set.info_groups.contains(&k.group)).map(|(_, o)| o.verdict)
+    })
+}
+
+#[cfg(test)]
+mod tests;

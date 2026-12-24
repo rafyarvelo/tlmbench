@@ -5409,6 +5409,7 @@ dependencies = [
  "arrow-ipc",
  "arrow-schema",
  "blake3",
+ "flate2",
  "hdf5-metno",
  "ndarray",
  "parquet",
@@ -5419,6 +5420,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tlmbench-core",
  "tlmbench-decode",
+ "tlmbench-expr",
+ "tlmbench-store",
 ]
 
 [[package]]

@@ -2115,6 +2115,7 @@ dependencies = [
  "arrow-ipc",
  "arrow-schema",
  "blake3",
+ "flate2",
  "hdf5-metno",
  "ndarray",
  "parquet",
@@ -2123,6 +2124,8 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tlmbench-core",
+ "tlmbench-expr",
+ "tlmbench-store",
 ]
 
 [[package]]
