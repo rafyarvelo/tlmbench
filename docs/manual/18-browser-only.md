@@ -22,7 +22,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 <!-- shot: browser-checks — Browser-only mode with Rules & checks open: a flight that fails its battery check, the violations marked on its charts. -->
 
 - **Your sets are kept in this browser**, and **Reset app…** forgets them. The **⋯** of Rules & checks has **Import sets…** and **Export a set ▸**: each set is a `.toml` file, the same as in a folder's `.tlmbench/checks/`, so a set made here can go to a folder, to the app or to `tlmbench check --sets-from`.
-- **An open folder's sets** run on its files, read-only. Edit one and your copy is kept in this browser under the same name and wins; delete your copy and the folder's is back.
+- **An open folder's sets** run on its files, read-only. Edit one and your copy is kept in this browser under the same name and wins; delete your copy and the folder's is back. A set file that doesn't read is left out without a message (the app names it in Settings, and `tlmbench validate` does too).
 - **Results last as long as the tab.** They are worked out again when a file opens (the app keeps them in its cache).
 - **A big file** is checked beside the page, not in it, so you can keep looking at charts. A check needs memory for the channels it reads, on top of the open file's own: when the tab runs out, Rules & checks says so and the app is the place for that file.
 
