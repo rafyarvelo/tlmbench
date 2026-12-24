@@ -2,6 +2,19 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+**New**
+
+- Python: `rec.show()` opens a recording's charts in the browser from a script, or under the cell in a notebook. The page
+  is served to your own computer only; for a notebook on another computer (Colab, JupyterHub...) the output holds it.
+- Python: `export_html` writes one HTML file with `single_file=True`, cuts the time with `start` and `until`, and carries
+  your events, the shared ones and the folder's widgets, as the command line does.
+
+**For developers**
+
+- The Python wheels carry the viewer (about 3 MB more): `just viewer` before building them.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

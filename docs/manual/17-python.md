@@ -1,6 +1,6 @@
 # Python
 
-The `tlmbench` Python package is the same core as the app and the command line, as a library. Use it to read a recording into NumPy or Arrow, ask for what the app draws, compute exact statistics, run check sets, convert, and export HTML, all from a script or a notebook. It reads the same recordings and the same `.tlmbench/` folder, and it never writes beside your data. The app itself never runs Python: scripts run outside it and hand results back as files the app already reads.
+The `tlmbench` Python package is the same core as the app and the command line, as a library. Use it to read a recording into NumPy or Arrow, ask for what the app draws, compute exact statistics, run check sets, convert, export HTML and show the charts, all from a script or a notebook. It reads the same recordings and the same `.tlmbench/` folder, and it never writes beside your data. The app itself never runs Python: scripts run outside it and hand results back as files the app already reads.
 
 The full list of functions and their signatures is in [`docs/python-api.md`](../python-api.md), generated from the package's docstrings. This chapter shows how to use them.
 
@@ -11,6 +11,8 @@ pip install tlmbench
 ```
 
 It needs Python 3.10 or later and NumPy 2. Install `pyarrow` as well (`pip install pyarrow`) if you want `to_arrow()`.
+
+There are wheels for macOS, Windows x64 and Linux x86_64. Elsewhere `pip` builds the package from source, which needs Rust and CMake, and that copy can't show charts: it has no viewer in it.
 
 ## Open a recording
 
@@ -69,6 +71,27 @@ df = polars.DataFrame(rec.arrow_stream(["motor_rpm"]))   # any reader of the Arr
 
 The columns cross by the Arrow C stream, not through a Python copy. An `arrow_stream()` can be read once.
 
+## Show the charts
+
+```python
+rec.show()                                    # the first few channels
+rec.show(["motor_rpm", "battery_v"])          # these, a pane each
+rec.show(["motor_rpm"], start="10 s", until="20 s")
+rec.show(layout=tlmbench.config("runs/").views[0].data)   # a layout shared in .tlmbench/
+```
+
+From a script or a terminal, `show` opens the charts in your browser. In a notebook they are the cell's output, so make it the cell's last line. You get the viewer of an [HTML export](12-exporting.md#the-viewer), not the app: zoom, cursors, tables, statistics and your events are there, and nothing you change is saved. It opens unlocked, unlike an export you send to someone.
+
+<!-- shot: python-show — A notebook cell ending in rec.show(["altitude", "battery_v"], height=520), with its two charts under it. -->
+
+- **Where the page is.** `show` writes the export to a temporary folder and serves it to this computer only, at an address nobody can guess. The folder can take as much space as an export (up to 250 MB each; `budget` changes that) and goes away when Python ends, or when you call `close()` on what `show` returned. If Python is killed, it stays until the system clears its temporary files.
+- **When a script ends.** After `show` as its last line, a script waits until the browser has loaded the page, then ends. The page works on, but can't be reloaded. To keep it, use `rec.show().wait()`, which holds the script until you press Ctrl+C.
+- **No browser.** On a computer without a display, `show` prints the address instead.
+- **A notebook on another computer** (Colab, Kaggle, JupyterHub, Codespaces, Databricks, or over SSH). Your browser can't reach the page there, so the output holds the page and its data: about 3 MB and up, with a limit of 25 MB before it is packed. Past that, long recordings lose their finest detail; give `channels`, `start` and `until`, or a bigger `budget`. The data is saved with the notebook, so share it with the same care as the recording.
+- **When the guess is wrong**, `embed=True` or `embed=False` decides whether the output holds the page, and `browser=True` opens the browser from a notebook. Spyder counts as a notebook: use `browser=True` there.
+
+`height` sets the output's height in a notebook, 640 pixels unless you say so. After you open a saved notebook again, run the cell again to see its charts, unless its output holds the page.
+
 ## What the app draws
 
 ```python
@@ -121,9 +144,10 @@ rec.delete_event(id)              # one of the events you added, by its id
 ```python
 path, rows = rec.convert("out/flight.parquet", "parquet", channels=["motor_rpm"], start=0, until=60)
 rec.export_html("site/", layout=view_dict, mode="auto", budget=250 * 1024 * 1024)
+rec.export_html("flight.html", channels=["motor_rpm"], start=0, until=60, single_file=True)
 ```
 
-`convert` writes `csv`, `parquet`, `arrow`, `hdf5` or `mat` to the file path you give and returns `(path, rows)`. `export_html` writes the same folder as `tlmbench export html` and returns its result as a dict. `layout` is a shared view (a dict or its JSON text), `channels` limits the data, `raw` lists channels that keep raw samples in Light mode, `mode` is `"auto"`, `"full"` or `"light"`, and `budget` is in bytes.
+`convert` writes `csv`, `parquet`, `arrow`, `hdf5` or `mat` to the file path you give and returns `(path, rows)`. `export_html` writes the same folder as `tlmbench export html` and returns its result as a dict. `layout` is a shared view (a dict or its JSON text), `channels` limits the data, `raw` lists channels that keep raw samples in Light mode, `mode` is `"auto"`, `"full"` or `"light"`, `start` and `until` cut the time, and `budget` is the size limit in bytes. With `single_file=True` it writes [one HTML file](12-exporting.md#folder-or-one-file) that opens from anywhere, up to 25 MB unless `budget` says otherwise. Your events and the ones shared in `.tlmbench/` go with either.
 
 ## Read a `.tlmbench/` folder
 

@@ -21,6 +21,11 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
 - **The daemon** (`daemon.rs`): loopback only, a session token from the OS's random source (it refuses to start
   without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Test:
   `daemon` `the_page_is_served_from_its_folder_only`.
+- **Python's `show()`** (`python/tlmbench/_show.py`): 127.0.0.1 only, on a port the system picks; answers GET for the
+  files its export wrote, looked up in a list (no path is ever built from a request), under 128 random bits a view, so
+  another user or a web page can't find a recording; nothing is cached by the browser. A page held in a notebook's output
+  runs in a frame with `sandbox="allow-scripts allow-downloads"`, out of the notebook's reach. Test: `test_show.py`
+  `test_only_the_exports_files_answer`.
 - **WASM plugins** (`crates/plugin/src/wasm.rs`, wasmtime; browser-only mode: `browser-plugin-worker.ts`, jco): a CPU
   deadline per call, a memory cap, no files but the one lent through `source`, no network, environment or arguments,
   standing clocks. Every chunk, payload batch and field is checked against its schema before a byte reaches the cache

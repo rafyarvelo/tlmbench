@@ -126,7 +126,11 @@ and `single.pack`, through `tlmbench-export`), so build them first.
 `tlmbench` is one binary over the same crates: `info`, `inspect`, `derive`, `cache`, `query`, `convert`, `export`,
 `check`, `validate`, `config`, `record`, `plugins`. Exit codes of `check` are fixed (0, 1, 2, 3) so CI can rely on them.
 The Python package (`python/`, pyo3 with the stable ABI, built by maturin) wraps the same core: what Python reads is what
-the app reads. [`docs/python-api.md`](../python-api.md) is generated from its docstrings.
+the app reads. [`docs/python-api.md`](../python-api.md) is generated from its docstrings. `Recording.show()`
+(`python/tlmbench/_show.py`) writes an HTML export to a temporary folder and serves it with the standard library's
+`http.server` parts: one server a process, on 127.0.0.1, answering only the files each export wrote, under a random path.
+A script that ends waits until the page has asked for all its data. In a notebook that runs on another computer the
+one-file export goes into the cell's output instead, in a sandboxed frame. It is not a GUI over the Python core.
 
 ## Where state lives
 

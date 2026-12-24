@@ -132,6 +132,7 @@ and draws its first chart in 0.4 s from a local static host (`just gate5`).
   import tlmbench
   rec = tlmbench.open("flight.tlm")
   rec.read(["volts"])        # NumPy; rec.to_arrow(), rec.view(), rec.stats(), rec.check(), rec.export_html()
+  rec.show(["volts"])        # the charts, in the browser or under a notebook's cell
   ```
 
   The app never runs Python; scripts run outside it.
