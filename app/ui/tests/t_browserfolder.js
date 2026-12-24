@@ -208,6 +208,44 @@ try {
     await ctx.close();
   }
 
+  // ---- a slow folder that answers after another was opened: that one stays, and its files still open
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    const has = async (fn, ms = 10000) => p.waitForFunction(fn, null, { timeout: ms }).then(() => true, () => false);
+    await p.addInitScript((csv) => {
+      const held = new Promise((r) => (window.__answer = r));
+      let n = 0;
+      window.showDirectoryPicker = async () => {
+        const name = n++ ? 'quick' : 'slow';
+        const d = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+        const w = await (await d.getFileHandle(`${name}.csv`, { create: true })).createWritable();
+        await w.write(csv);
+        await w.close();
+        if (name === 'quick') return d;
+        // its `.tlmbench/` is what is asked first: the listing starts only once that has answered
+        return {
+          kind: 'directory',
+          name,
+          queryPermission: async () => 'granted',
+          getDirectoryHandle: async (x) => (await held, d.getDirectoryHandle(x)),
+          values: () => d.values(),
+        };
+      };
+    }, CSV);
+    await p.goto(url, { waitUntil: 'domcontentloaded' });
+    await p.click('#startPage [data-start="folder"]');
+    check('a slow folder says it is being read', await has(() => /slow/.test(document.querySelector('#explorer [data-listing]')?.textContent ?? '')));
+    await p.click('#exFolder');
+    check('another opened meanwhile is listed', await has(() => !!document.querySelector('#explorer .row.file[data-path="local://quick/quick.csv"]')));
+    await p.evaluate(() => window.__answer());
+    await p.waitForTimeout(800);
+    check('and stays when the slow one answers', await p.evaluate(() => /quick/.test(document.querySelector('#exFolder')?.textContent ?? '') && !document.querySelector('#explorer [data-path*="slow"]') && !document.querySelector('#explorer [data-listing]')), await p.$eval('#explorer', (e) => e.innerText));
+    await p.dblclick('#explorer .row.file[data-path="local://quick/quick.csv"]');
+    check('its files still open', await has(() => !!document.getElementById('impGo'), 30000), await p.evaluate(() => document.querySelector('#wsNote')?.textContent));
+    await ctx.close();
+  }
+
   // ---- a browser without the picker: it says so, and Open recording… is there
   {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

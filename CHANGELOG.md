@@ -27,7 +27,12 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ### Fixed
 - A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
-  the session's files. It could be left out, or come back empty.
+  the session's files, however long the folder takes. It could be left out, or come back empty.
+- A slow folder that answers after another was opened no longer takes its place: the other folder's tabs were then saved as
+  the slow one's, and its own were lost.
+- A folder opened while the last session's files are still opening shows its own tabs. It got the last session's instead, and
+  lost its own. A file the app was asked to open at launch still opens.
+- A folder's shared configuration that is read after another folder was opened no longer stays in place of the other's.
 - Layout tabs come back at the next launch as they were: a layout open on two files on both, in their order, with no extra
   tab for a file that only a layout showed.
 - A channel derived from several files comes back with its tab when the folder's own recipes are read after it.

@@ -367,8 +367,10 @@ export async function installBrowserOnly(): Promise<void> {
     return core('apply', { file, adjust, library: allRecipes(), recipes, exclude, env: exprEnv, ...tab });
   }
 
-  /** The folder's `.tlmbench/` while it is being read: tabs that come back meanwhile wait for its recipes. */
+  /** The folder's `.tlmbench/` while it is being read: tabs that come back meanwhile wait for its recipes, but not for a
+   *  folder that doesn't answer. */
   let reading: Promise<unknown> = Promise.resolve();
+  const read = () => Promise.race([reading, new Promise((r) => setTimeout(r, 3000))]);
   /** Reads a folder's `.tlmbench/` (null: it has none) and keeps what it shares. */
   function readShared(folder: string): Promise<Shared | null> {
     const r = readSharedNow(folder);
@@ -640,7 +642,7 @@ export async function installBrowserOnly(): Promise<void> {
       const ch = a.progress as { id?: number } | string | undefined;
       const id = typeof ch === 'string' ? Number(ch.replace('__CHANNEL__:', '')) : ch?.id;
       const o = (await openLocal(String(a.path), id != null ? (callbacks.get(id) ?? null) : null, typeof a.part === 'string' ? a.part : null)) as { id: number };
-      await reading;
+      await read();
       // with the adjustments and recipes it should have (owner, Dec 14: derived channels and missing values in v1)
       const r = shape(o.id, (a.adjust as unknown[]) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []) as { info: { channels: { name: string }[] } };
       const profile = profileOf.get(o.id) ?? null;
@@ -656,7 +658,7 @@ export async function installBrowserOnly(): Promise<void> {
       return null;
     },
     // the recipe library, kept in this browser, with the open folder's; the core checks each as the app does
-    recipes_list: async () => (await reading, allRecipes()),
+    recipes_list: async () => (await read(), allRecipes()),
     recipe_save: (a) => {
       const r = core('recipe_check', { recipe: a.recipe }) as Recipe;
       const was = typeof a.replacing === 'string' ? a.replacing : null;

@@ -91,6 +91,10 @@ await p.invoke('config_use', { folder: null });
 const [, early, lib] = await Promise.all([p.invoke('list_folder', { path }), p.open(A, { recipes: ['loud'] }), p.invoke('recipes_list')]);
 check("a file that opens while the folder is read has the folder's recipe", early.derived.map((d) => d.name).join() === 'loud' && !early.skipped.length, early.skipped);
 check('...and the list waits for it too', lib.map((r) => r.name).sort().join() === 'gap,loud', lib);
+folder.getDirectoryHandle = () => new Promise(() => {});
+void p.invoke('list_folder', { path });
+check("a folder that never answers doesn't hold a file up", (await Promise.race([p.open(A), new Promise((r) => setTimeout(() => r(null), 8000))]))?.info.channels.length === 3);
+folder.getDirectoryHandle = dirOf;
 await p.idle();
 
 // ---------- a reload ----------
