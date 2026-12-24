@@ -146,6 +146,18 @@ fn a_plugin_gets_the_files_and_settings_it_asks_for() {
         .unwrap();
     let v = info();
     assert_eq!((&v["channels"][0]["name"], &v["channels"][0]["unit"]), (&"current (bench)".into(), &"mV".into()));
+
+    // the optional table is only ever chosen, here by a path from the plugins folder; `--check` says what counts
+    std::fs::write(plugins.join("offset.bin"), 1000f64.to_le_bytes()).unwrap();
+    std::fs::write(plugins.join("settings.toml"), "[asking]\nfiles = { table = \"offset.bin\" }\n").unwrap();
+    let stats = String::from_utf8_lossy(&read(&["query", "stats"]).stdout).to_string();
+    assert!(stats.contains("current,3,940,") && stats.contains(",1040,"), "{stats}");
+    let asks = String::from_utf8_lossy(&tlmbench(&["plugins", "--check", wasm.to_str().unwrap()]).stdout).to_string();
+    assert!(asks.contains("chosen: ") && asks.contains("offset.bin"), "{asks}");
+    // a settings file that doesn't parse: the plugin says so, rather than decode with other values
+    std::fs::write(plugins.join("settings.toml"), "[asking\n").unwrap();
+    let list = String::from_utf8_lossy(&tlmbench(&["plugins", "--plugins", p]).stdout).to_string();
+    assert!(list.contains("failed") && list.contains("settings.toml"), "{list}");
 }
 
 /// `record --plugin` (owner, Dec 1): the CLI's Decode with. A DEMO stream over TCP, written in odd pieces, is recorded

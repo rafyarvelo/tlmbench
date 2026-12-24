@@ -163,10 +163,6 @@ impl Lent {
         self.files.iter().find(|(i, _)| i == id).map(|(_, c)| c)
     }
 
-    pub fn files(&self) -> impl Iterator<Item = (&str, &Companion)> {
-        self.files.iter().map(|(i, c)| (i.as_str(), c))
-    }
-
     pub fn setting(&self, key: &str) -> Option<&str> {
         self.settings.get(key).map(String::as_str)
     }
@@ -614,6 +610,15 @@ mod tests {
         choice.files.insert("table".into(), d.join("gone.bin"));
         let e = lend(&asks(), &choice, None, &places(d), None).unwrap_err();
         assert!(e.contains("gone.bin") && e.contains("chosen in Settings"), "{e}");
+        // one only ever chosen, needed and not chosen: what Settings calls it, not where it was looked for
+        let mut needs = asks();
+        needs.files[1].required = true;
+        let e = lend(&needs, &UNCHOSEN, None, &places(d), None).unwrap_err();
+        assert_eq!(e, format!("it needs a file you choose in Settings › Plugins: {}", needs.files[1].label));
+        // nowhere but your own folder to look: that one place is named
+        let own = Places::in_dirs(Vec::new(), &d.join("cache"));
+        let e = lend(&NOTHING, &UNCHOSEN, Some("t.def"), &own, None).unwrap_err();
+        assert!(e.ends_with(&format!("isn't in {}", d.join("cache/decoders").display())), "{e}");
     }
 
     #[test]
@@ -631,5 +636,9 @@ mod tests {
         assert!(bad(&|n| n.settings[0].default = "x".into()).contains("not a number"));
         assert!(bad(&|n| n.settings[1].default = "yes".into()).contains("not true or false"));
         assert!(bad(&|n| n.settings = vec![n.settings[0].clone(); 65]).contains("more than 64"));
+        let long = "é".repeat(MAX_TEXT / 2);
+        assert!(FieldKind::Text.check(&long).is_ok());
+        let e = FieldKind::Text.check(&(long + "x")).unwrap_err();
+        assert!(e.ends_with("is longer than 4096 bytes") && e.chars().count() < 80, "{e}");
     }
 }
