@@ -8,6 +8,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Share: a widget you shared no longer reads as changed right after.
 - Browser access: a plugin built again shows in the page by itself, and Explorer counts the files it finds in a large
   folder, as in the app.
+- On Windows, a native plugin without its `tlm_describe` function is refused with that said, not only "GetProcAddress
+  failed".
 
 ## 1.0.1
 

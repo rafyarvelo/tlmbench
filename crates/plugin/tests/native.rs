@@ -127,7 +127,7 @@ fn a_native_plugin_for_another_interface_or_with_a_part_missing_is_refused() {
     let e = NativeDecoder::load(&compile(dir.path(), "newer", &abi(99))).unwrap_err();
     assert!(e.contains("built for plugin interface 99"), "{e}");
     let e = NativeDecoder::load(&compile(dir.path(), "bare", &abi(1))).unwrap_err();
-    assert!(e.contains("tlm_describe"), "{e}");
+    assert!(e.contains("missing tlm_describe"), "{e}");
     let describe = "#[unsafe(no_mangle)] pub extern \"C\" fn tlm_describe(_: *mut [usize; 8]) {}\n";
     let e = NativeDecoder::load(&compile(dir.path(), "half", &(abi(1) + describe))).unwrap_err();
     assert!(e.contains("missing tlm_sniff"), "{e}");
