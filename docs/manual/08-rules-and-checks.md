@@ -80,7 +80,7 @@ A quick start: right-click a channel and choose **Add check…** or **Mark when�
 
 In the editor choose any of:
 
-- **Run on every file with these channels.** Files where nothing can run don't show it. Where only some groups can run, those run and the rest are folded into "N checks can't run here".
+- **Run on every file with these channels.** Files where nothing can run don't show its results: the set is under **Not running on this file**, as **Not for this file**. Where only some groups can run, those run and the rest are folded into "N checks can't run here".
 - **This file**. A new set made while a file is open starts with this ticked, so it runs on that file once saved; untick it to save the set without attaching it.
 - **Whenever the layout … is in front**.
 

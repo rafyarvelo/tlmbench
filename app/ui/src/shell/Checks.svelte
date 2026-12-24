@@ -4,7 +4,7 @@
      cached by the file's contents and the set's version. -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
-  import { type Check, type CheckSet, checks, ICONCH, isFor, KIND_HELP, type Outcome, outcomeText, places, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
+  import { type Check, type CheckSet, checks, ICONCH, isFor, KIND_HELP, notForFile, type Outcome, outcomeText, places, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
   import { ICON } from '../icons';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
@@ -162,6 +162,8 @@
 
 {#snippet fileBody(cpath: string, ckey: string, pre: string)}
   {@const applied = setsFor(cpath, layout)}
+  {@const applied = setsFor(cpath, layout).filter((s) => !notForFile(s, results[s.name]))}
+  {@const idle = checks.sets.filter((s) => !applied.includes(s))}
   {@const idle = checks.sets.filter((s) => !applied.includes(s))}
   {@const results = checks.runs[ckey] ?? {}}
   {#if checks.running && !Object.keys(results).length}<p class="cknote" data-cprog>Checking…</p>{/if}
@@ -219,7 +221,7 @@
     <div class="cother">
       <div class="muted cotitle">Not running on this file</div>
       {#each idle as s (s.name)}
-        <div class="coset" data-cother={s.name}><span class="csn">{s.name}</span>{#if !isFor(s, cpath)}<span class="muted" data-cfor={s.name} data-tip="Only for files named {(s.files ?? []).join(', ')}. Edit the set to change it.">For other files</span>{:else}<button class="linkbtn" data-cattach={s.name} onclick={() => attach(cpath, s.name)}>Run here</button>{/if}<button class="cedit show" data-cedit={s.name} aria-label="Edit {s.name}" onclick={() => actions.checkEditor(s.name)}>{@html ICON.edit}</button></div>
+        <div class="coset" data-cother={s.name}><span class="csn">{s.name}</span>{#if !isFor(s, cpath)}<span class="muted" data-cfor={s.name} data-tip="Only for files named {(s.files ?? []).join(', ')}. Edit the set to change it.">For other files</span>{:else if notForFile(s, results[s.name])}<span class="muted" data-cnotfor={s.name} data-tip="It runs on files with its channels. None of its checks can run on this one.">Not for this file</span>{:else}<button class="linkbtn" data-cattach={s.name} onclick={() => attach(cpath, s.name)}>Run here</button>{/if}<button class="cedit show" data-cedit={s.name} aria-label="Edit {s.name}" onclick={() => actions.checkEditor(s.name)}>{@html ICON.edit}</button></div>
       {/each}
     </div>
   {/if}
