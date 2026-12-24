@@ -4,7 +4,7 @@ You can take your work out of TelemetryBench in three ways: the samples as a dat
 
 All three work on the tab in front. The command line does the same without the app: `tlmbench convert` for data, `tlmbench export html` for the page (see [the command line](16-command-line.md)). Each dialog shows the command that matches your choices under **Same as**.
 
-A printable report of check results, with charts, is **Report as PDF…** in Rules & checks ([chapter 8](08-rules-and-checks.md#a-printable-report)).
+A report of check results with charts, as a PDF or a web page, is **Save report…** in Rules & checks ([chapter 8](08-rules-and-checks.md#a-report-to-print-or-share)).
 
 ## Export data…
 

@@ -95,9 +95,10 @@ A recording's samples to CSV, Parquet, Arrow IPC, HDF5 or MAT v7.3, streamed chu
 [the manual's Exporting chapter](../manual/12-exporting.md) says what a user sees; [`viewer-store.md`](viewer-store.md) says what an
 export holds and the integrity rule: a viewer only ever shows a raw sample or an exact aggregate.
 
-It also writes the **printable check report** (`check_report.rs`): a run's results and charts as a PDF, the one writer behind
-`tlmbench check --pdf` and the app's Report as PDF…. `check_report/plots.rs` picks what a check's chart shows and reads it as
-views from the pyramid, `check_report/layout.rs` lays out the pages, and `pdf.rs` is a small PDF writer of its own (text, boxes,
+It also writes the **check report** (`check_report.rs`): a run's results and charts as a PDF or one HTML page, the one writer
+behind `tlmbench check --pdf` and `--html` and the app's Save report…. `check_report/plots.rs` picks what a check's chart shows
+and reads it as views from the pyramid; `check_report/layout.rs` lays out the PDF's pages and draws the charts, on a page or into
+an SVG (`check_report/canvas.rs`); `check_report/page.rs` writes the HTML, with no script and nothing to fetch; and `pdf.rs` is a small PDF writer of its own (text, boxes,
 lines, links, bookmarks) with IBM Plex Sans embedded, only the glyphs used. It runs no program and uses nothing of the
 machine's, so the same data gives the same bytes apart from the time it was made.
 

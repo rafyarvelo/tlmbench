@@ -104,12 +104,12 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 
 ## Exports (owner, Dec 14)
 
-- **A print stylesheet for the HTML export's viewer (owner, Dec 14)**, for a browser's own Print. The printable report of
-  check results (PDF) is built: `crates/export/src/check_report.rs`, the manual's chapter 8.
-- **The printable report's next steps (found Dec 23, while building it).** Charts of a saved layout's panes rather than
+- **A print stylesheet for the HTML export's viewer (owner, Dec 14)**, for a browser's own Print. The report of
+  check results (PDF and HTML) is built: `crates/export/src/check_report.rs`, the manual's chapter 8.
+- **The check report's next steps (found Dec 23, while building it).** Charts of a saved layout's panes rather than
   the checks' own (`--layout`, as `export html` has); limits from a channel's warn and alarm limits on checks that use
   `past_warn` and `past_alarm`; tagged PDF for screen readers and PDF/A for archives; fonts for scripts the report's
-  don't have (Chinese, Japanese and Korean file and channel names print as boxes).
+  don't have (Chinese, Japanese and Korean file and channel names print as boxes; the HTML shows them).
 
 ## UI findings left open (from `ui-audits.md` and `docs-findings.md`, Nov 14 to Dec 12; moved Dec 21)
 

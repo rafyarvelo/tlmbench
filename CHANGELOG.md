@@ -5,10 +5,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ## Unreleased
 
 ### Analysis
-- A printable report of check results (PDF): the result with a line to sign, a row per file, every check with what it
-  expects, and a chart of each failing one with its limit, its violations marked and a close-up of the worst. **Report as
-  PDF…** in the Report tab and in the Rules & checks panel's ⋯ menu; `tlmbench check --pdf report.pdf` (or
-  `--report pdf`), with `--paper` and `--charts`.
+- A report of check results, as a PDF to print and sign or as one HTML file: the result, a row per file, every check with
+  what it expects, and a chart of each failing one with its limit, its violations marked and a close-up of the worst.
+  **Save report…** in the Report tab and in the Rules & checks panel's ⋯ menu; `tlmbench check --pdf report.pdf` and
+  `--html report.html`, with `--paper` and `--charts`. `--report html` now writes this report too, charts included
+  (`--charts none` leaves them out).
 
 ### Fixed
 - Checking a recording with no samples (a CSV with only its header) no longer crashes: its checks say that there is
