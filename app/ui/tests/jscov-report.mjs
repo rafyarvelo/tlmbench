@@ -27,8 +27,10 @@ for (const f of files) {
   });
   all = mergeProcessCovs([all, { result }]);
 }
-const list = all.result.filter((s) => sources.has(s.url)).map((s) => ({ ...s, source: sources.get(s.url) }));
-if (!list.some((s) => /\/\/# sourceMappingURL=data:/.test(s.source))) throw new Error('the UI was built without its source maps: vite build --sourcemap inline');
+// (a chunk without a map is Vite's own glue, not a source file)
+const mapped = (text) => /\/\/# sourceMappingURL=data:/.test(text ?? '');
+const list = all.result.filter((s) => mapped(sources.get(s.url))).map((s) => ({ ...s, source: sources.get(s.url) }));
+if (!list.length) throw new Error('no script with its source map: build the UI with vite build --sourcemap inline, then run the tests');
 
 const report = new CoverageReport({
   name: 'TelemetryBench UI',
