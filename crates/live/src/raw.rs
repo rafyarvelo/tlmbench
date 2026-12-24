@@ -281,7 +281,13 @@ pub(crate) fn start(
             let held: Vec<&Counters> = all.iter().map(|c| &**c).collect();
             let r = match &endpoint {
                 Endpoint::Tcp(a) => linked(
-                    |first| if first { connect_tcp(a, &stop, &opts) } else { connect_tcp_until(a, &stop, None) },
+                    |first| {
+                        if first {
+                            connect_tcp(a, &stop, &opts, &held)
+                        } else {
+                            connect_tcp_until(a, &stop, None, || ())
+                        }
+                    },
                     |s| {
                         let r = pump(s, &stop, &mut feed);
                         link_ended();

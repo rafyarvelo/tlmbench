@@ -1216,7 +1216,7 @@ This section folds in what the code settled from Nov 25 to Dec 16, up to 1.0.0-r
 - A device's clock going back: the recording keeps the times as written; the live view's decoded records start their next part there, and the tab says "The device's clock went back". The live view reads records decoded into the cache's `live/`, dropped with the tab.
 - Decoder plugins on live streams: the WIT gains a `growing-decoder` world (`follows-growth`); the host calls `next` again once the file has grown. A plain `decoder` component is decoded by reopening the whole file at most once a second. Native plugins may export `tlm_follows_growth`. Connect's Decode with picks a loaded plugin; `tlmbench record --plugin` is the same.
 - A following live tab asks the core how far it has recorded about every frame, and a pane appends only what changed since its newest point. The display updates about every frame, not 30 Hz; rc.10's gate 3 measured latency p95 42 ms.
-- With Reconnect on, a TCP or serial source whose first connection fails opens its tab at once, Reconnecting, and records when the device comes up. With it off, Connect fails within about 3 s: "nothing is listening at host:port".
+- With Reconnect on, a TCP or serial source whose first connection fails opens its tab at once, Reconnecting, and records when the device comes up. With it off, Connect fails within about 3 s: "nothing is listening at host:port". Meanwhile the dialog says so from the first try that fails: "Nothing is listening at host:port yet. Still trying…".
 - A live tab's panes are its recording's layout, so the recording reopens with them.
 
 ### Sharing and folder configuration

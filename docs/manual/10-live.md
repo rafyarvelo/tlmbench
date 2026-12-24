@@ -7,7 +7,7 @@ TelemetryBench can follow a source while it records: a serial port, a TCP server
 1. Press **Connect live source…** on the start page, or the **Live** button in the rail.
 2. Pick the kind of source on the left, then fill in the form.
 3. Check the preview under the form (see below).
-4. Press **Connect**. A live tab opens, following the source. If nothing answers at a TCP address or serial port, the dialog says *nothing is listening* and stays open; with **Reconnect automatically if the link drops** on, the tab opens at once instead and waits (**RECONNECTING**) until the device is there, so you can connect first and power the rig second.
+4. Press **Connect**. A live tab opens, following the source. If nothing answers at a TCP address, the dialog says so right away and keeps trying for about 3 seconds. If nothing answers by then, or a serial port isn't there, it says why and stays open; with **Reconnect automatically if the link drops** on, the tab opens at once instead and waits (**RECONNECTING**) until the device is there, so you can connect first and power the rig second.
 
 ![The Connect a live source dialog on UDP: the kinds on the left, host and port, descriptor and where to record.](../images/manual/connect-dialog.png)
 

@@ -223,6 +223,8 @@ struct Counters {
     ended: AtomicBool,
     /// Reading is paused (a replay's clock stops; a device's frames are let go by).
     paused: AtomicBool,
+    /// Nothing answered the first try to connect, and the source is still trying.
+    unanswered: AtomicBool,
     reconnecting: AtomicBool,
     reconnects: AtomicU64,
     clock_resets: AtomicU64,
@@ -641,6 +643,12 @@ impl Source {
         self.counters.written.load(Ordering::Acquire)
     }
 
+    /// Nothing has answered at the TCP address yet, and the source keeps trying ([`Options::connect_timeout`]). Set as
+    /// soon as the first try fails; false once it connects, or gives up and [`Health::error`] says why.
+    pub fn unanswered(&self) -> bool {
+        self.counters.unanswered.load(Ordering::Acquire)
+    }
+
     pub fn health(&self) -> Health {
         let c = &self.counters;
         let get = |a: &AtomicU64| a.load(Ordering::Relaxed);
@@ -857,19 +865,30 @@ fn linked<S>(
     }
 }
 
-fn connect_tcp(addr: &str, stop: &AtomicBool, opts: &Options) -> io::Result<TcpStream> {
-    connect_tcp_until(addr, stop, Some(Instant::now() + opts.connect_timeout))
+/// A TCP source's first connection: tried until [`Options::connect_timeout`], [`Source::unanswered`] meanwhile.
+fn connect_tcp(addr: &str, stop: &AtomicBool, opts: &Options, counters: &[&Counters]) -> io::Result<TcpStream> {
+    let waiting = |on: bool| counters.iter().for_each(|c| c.unanswered.store(on, Ordering::Release));
+    let r = connect_tcp_until(addr, stop, Some(Instant::now() + opts.connect_timeout), || waiting(true));
+    waiting(false);
+    r
 }
 
-/// Connects to `addr`, trying again until `deadline` (None: one try) or the source stops. Each try waits up to
+/// Connects to `addr`, trying again until `deadline` (None: one try) or the source stops, and calling `failed` after
+/// each try that is followed by another. Each try waits up to
 /// [`TRY`] for an answer (a slow link's handshake takes more than a poll).
-fn connect_tcp_until(addr: &str, stop: &AtomicBool, deadline: Option<Instant>) -> io::Result<TcpStream> {
+fn connect_tcp_until(
+    addr: &str,
+    stop: &AtomicBool,
+    deadline: Option<Instant>,
+    failed: impl Fn(),
+) -> io::Result<TcpStream> {
     let to = resolve(addr)?;
     let stream = loop {
         let wait = deadline.map_or(TRY, |d| d.saturating_duration_since(Instant::now()).clamp(POLL, TRY));
         match TcpStream::connect_timeout(&to, wait) {
             Ok(s) => break s,
             Err(_) if deadline.is_some_and(|d| Instant::now() < d) && !stop.load(Ordering::Acquire) => {
+                failed();
                 thread::sleep(POLL)
             }
             Err(e) => return Err(no_link(addr, e)),
@@ -1767,7 +1786,18 @@ mod tests {
         let mut session = Session::create(dir.path()).unwrap();
         let t = Instant::now();
         let quick = Options { connect_timeout: Duration::from_millis(300), ..Options::default() };
-        let h = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &quick).unwrap().wait();
+        let src = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &quick).unwrap();
+        // it says so at the first try that fails, while it keeps trying
+        while !src.unanswered() {
+            assert!(!src.health().ended && t.elapsed() < Duration::from_secs(3), "{:?}", src.health());
+            thread::sleep(Duration::from_millis(1));
+        }
+        while src.health().error.is_none() {
+            assert!(t.elapsed() < Duration::from_secs(3), "{:?}", src.health());
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!src.unanswered(), "it gave up: the error says why");
+        let h = src.wait();
         assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
         assert_eq!(h.error.as_deref(), Some(format!("nothing is listening at {addr}").as_str()), "{h:?}");
         assert!(h.ended && !h.reconnecting, "{h:?}");

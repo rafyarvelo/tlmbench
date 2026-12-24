@@ -2410,6 +2410,10 @@ async function adoptLive(src: { id: number; name: string; endpoint: string }): P
 async function openLive(a: ConnectArgs, save: boolean, form: ConnectForm): Promise<void> {
   live.connecting = true;
   live.error = '';
+  // the core tries for about 3 s before it gives up: at the first try that fails it says so
+  const stop = await listen<{ endpoint: string }>('live-waiting', (e) => {
+    if (e.payload.endpoint === a.endpoint) live.waiting = `Nothing is listening at ${a.endpoint.replace(/^\w+:\/\//, '')} yet. Still trying…`;
+  });
   try {
     const target = live.addTo != null ? fileOf(live.addTo) : null;
     const addTo = target ? liveId(target) : null;
@@ -2447,6 +2451,8 @@ async function openLive(a: ConnectArgs, save: boolean, form: ConnectForm): Promi
   } catch (e) {
     live.error = `Couldn't connect: ${e}`;
   } finally {
+    stop();
+    live.waiting = '';
     live.connecting = false;
   }
 }

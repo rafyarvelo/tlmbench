@@ -5,6 +5,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ## Unreleased
 
 ### Changed
+- Connect says at once when nothing is listening at a TCP address, while it keeps trying for about 3 seconds.
 - On a window under 1,300 px wide the top bar leaves out how much time is visible, so tab names have more room.
 
 ### Fixed

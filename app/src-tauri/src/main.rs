@@ -1569,6 +1569,7 @@ async fn live_connect<R: tauri::Runtime>(
         }
         None => None,
     };
+    let (app, asked) = (window.app_handle().clone(), args.endpoint.clone());
     let entries = spawn_blocking(move || -> Result<Vec<LiveEntry>, String> {
         let endpoint: tlmbench_live::Endpoint = args.endpoint.parse()?;
         let plugin = args.plugin.filter(|p| !p.is_empty()).map(|p| decoder_plugin(&p)).transpose()?;
@@ -1614,8 +1615,14 @@ async fn live_connect<R: tauri::Runtime>(
         // the recording opens once it holds a sample, or at once with nothing yet while it is connecting again (owner,
         // Dec 3: connect first, power the rig second); the other packet types get a moment more to send theirs
         let started = Instant::now();
+        let mut told = false;
         while sources[0].records_written() == 0 {
             let h = sources[0].health();
+            // nothing answered yet: the dialog says so while the source keeps trying
+            if !told && sources[0].unanswered() {
+                told = true;
+                let _ = app.emit("live-waiting", serde_json::json!({ "endpoint": asked }));
+            }
             if let Some(e) = h.error {
                 return Err(e);
             }
