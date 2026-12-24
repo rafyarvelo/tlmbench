@@ -76,10 +76,15 @@ try {
   const note = () => p.evaluate(() => document.querySelector('#wsNote')?.textContent ?? '');
   await p.goto(url, { waitUntil: 'domcontentloaded' });
   check('the page and its core start', await until(() => !!window.__tlmApp?.dropReady?.() && !!document.querySelector('#startPage [data-start="folder"]'), null, 90000));
+  // a rail button hides its panel when it already shows, and a reload brings back the one left open
+  const rail = async (name) => {
+    await p.waitForSelector(`[data-rail="${name}"]`);
+    if ((await p.getAttribute(`[data-rail="${name}"]`, 'aria-pressed')) !== 'true') await p.click(`[data-rail="${name}"]`);
+  };
   await p.click('#startPage [data-start="folder"]');
   const row = '#explorer .row.file[data-path="local://runs/run.ask"]';
 
-  await p.click('[data-rail="settings"]');
+  await rail('settings');
   await until(() => !!document.querySelector('#pluginSet #pluginsAdd'));
   let chooser = p.waitForEvent('filechooser');
   await p.click('#pluginsAdd');
@@ -89,7 +94,7 @@ try {
 
   // each open starts from a list read again, with no tab for the file left
   const open = async () => {
-    await p.click('[data-rail="explorer"]');
+    await rail('explorer');
     await p.keyboard.press('Escape');
     await p.click('#exFolder');
     await p.click('.exmenu [data-ex="refresh"]');
@@ -131,7 +136,7 @@ try {
   got = await reads(40);
   check('a changed definition decodes again (20 × 2)', got === 40, [got, await note()]);
 
-  await p.click('[data-rail="settings"]');
+  await rail('settings');
   await until((a) => !!document.querySelector(a), ask, 60000);
   await p.fill(`${ask} [data-plugset="gain"] input`, '3');
   await p.press(`${ask} [data-plugset="gain"] input`, 'Tab');
@@ -143,7 +148,7 @@ try {
   await again();
   got = await reads(1120);
   check('the setting and the chosen file count, and are kept after a reload (20 × 2 × 3 + 1000)', got === 1120, [got, await note()]);
-  await p.click('[data-rail="settings"]');
+  await rail('settings');
   check('Settings shows both', await until((a) => document.querySelector(`${a} [data-plugset="gain"] input`)?.value === '3' && /offset\.bin/.test(document.querySelector(`${a} [data-plugfile="table"]`)?.textContent ?? ''), ask, 60000), await p.$eval('#pluginSet', (e) => e.textContent));
   await p.click(`${ask} [data-plugclear="table"]`);
   check('Clear forgets the file', await until((a) => !/offset\.bin/.test(document.querySelector(`${a} [data-plugfile="table"]`)?.textContent ?? ''), ask));
@@ -152,7 +157,7 @@ try {
   await again();
   got = await reads(200);
   check("a folder's shared setting comes before yours (20 × 2 × 5)", got === 200, [got, await note()]);
-  await p.click('[data-rail="settings"]');
+  await rail('settings');
   check('Settings shows it greyed, with no Share in a tab', await until((a) => document.querySelector(`${a} [data-plugset="gain"] input:disabled`)?.value === '5' && !document.querySelector(`${a} [data-plugshare]`), ask, 60000), await p.$eval('#pluginSet', (e) => e.textContent));
   await p.click(`${ask} [data-plugmine]`);
   await until((a) => document.querySelector(`${a} [data-plugset="gain"] input:not(:disabled)`)?.value === '3', ask);

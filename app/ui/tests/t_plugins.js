@@ -77,14 +77,17 @@ run(
     await p.fill(`${ask} [data-plugset="label"] input`, 'my rig');
     await p.press(`${ask} [data-plugset="label"] input`, 'Tab');
     await until(() => window.__tlmFake.choices.at(-1).choice.settings.label === 'my rig');
+    const rail = async (name) => {
+      if ((await p.getAttribute(`[data-rail="${name}"]`, 'aria-pressed')) !== 'true') await p.click(`[data-rail="${name}"]`);
+    };
     const openFolder = async (from) => {
       await fake(([d, from]) => ((window.__tlmFake.pickFolder = d), (window.__tlmFake.cfgFrom = { categories: [], widgets: [], ...from })), [DIR, from]);
       const n = await fake(() => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'use').length);
-      await p.click('[data-rail="explorer"]');
+      await rail('explorer');
       await p.click('#exFolder');
       if (await p.$('.exmenu [data-ex="refresh"]')) await p.click('.exmenu [data-ex="refresh"]');
       await until((n) => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'use').length > n, n);
-      await p.click('[data-rail="settings"]');
+      await rail('settings');
       await until((a) => !!document.querySelector(a), ask);
     };
     const own = () => fake(() => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'scan' || c.cmd === 'share').at(-1)?.own.plugin_settings);
