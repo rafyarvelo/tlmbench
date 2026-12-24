@@ -354,18 +354,21 @@ scene('tab-strip', { viewport: WIDE }, async (p) => {
 });
 
 
-scene('gauges-pane', { viewport: WIDE, files: { [`${DIR}/flight-1.csv`]: { channels: ['altitude', 'speed', 'battery_v', 'temp', 'heading', 'armed'], units: ['m', 'm/s', 'V', '°C', 'deg', 'state'], samples: 6000, rate: 100 } } }, async (p) => {
-  await gaugePane(p);
-  const types = { altitude: 'arc', speed: 'ring', battery_v: 'bar', temp: 'tank', armed: 'state', heading: 'compass' };
-  for (const [ch, t] of Object.entries(types)) {
-    const card = `#stack [data-gw="${ch}"]`;
-    if (!(await p.$(card))) continue;
-    await p.hover(card);
-    await p.click(`${card} [data-gwt]`);
-    await p.click(`.widgetmenu [data-wt="${t}"]`).catch(() => p.keyboard.press('Escape'));
-    await p.waitForTimeout(150);
-  }
+// one Gauges pane with six widgets, each at a value that looks like its channel; battery_v is below its warn limit
+const GAUGES = { altitude: { type: 'arc', min: 0, max: 200 }, speed: { type: 'ring', min: 0, max: 40 }, battery_v: { type: 'bar', min: 12, max: 17 }, temp: { type: 'tank', min: 0, max: 80 }, armed: { type: 'state' }, heading: { type: 'compass' } };
+const GAUGE_FILE = { channels: ['altitude', 'speed', 'battery_v', 'temp', 'armed', 'heading'], units: ['m', 'm/s', 'V', '°C', 'flag', 'deg'], labels: { armed: ['Disarmed', 'Armed'] }, samples: 6000, rate: 100 };
+scene('gauges-pane', { viewport: { width: 1440, height: 560 }, files: { [`${DIR}/flight-1.csv`]: GAUGE_FILE }, open: { settings: { limits: { battery_v: { wl: 14.4, al: 13.6 } } } } }, async (p) => {
+  await p.evaluate((widgets) => {
+    // samples of 10 ms, the view's end is what the cards read
+    Object.assign(window.__tlmFake.frameValue, { altitude: (i) => 130 + 32 * Math.sin(i / 1500), speed: (i) => 21 + 7 * Math.sin(i / 1100), battery_v: (i) => 16.4 - i / 2700, temp: (i) => 28 + i / 260, armed: () => 1, heading: () => 72 });
+    window.__tlmApp.setPanes([{ channels: [0, 1, 2, 3, 4, 5], mode: 'gauges', widgets }]);
+  }, GAUGES);
   await park(p);
+  // the picture is right only with all six and one of them in warn colour
+  await p.waitForFunction((widgets) => {
+    const cards = [...document.querySelectorAll('#stack [data-gw]')];
+    return cards.length === 6 && cards.every((c) => c.dataset.gtype === widgets[c.dataset.gw].type) && cards.filter((c) => c.classList.contains('warn')).map((c) => c.dataset.gw).join() === 'battery_v';
+  }, GAUGES);
   await p.waitForTimeout(500);
 });
 
