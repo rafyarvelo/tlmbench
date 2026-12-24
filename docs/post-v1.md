@@ -139,3 +139,7 @@ are for v1, each with the audit's recommendation; none was answered either way.
   the report's checks run from the files' tabs, or Run on folder.
 - **Real browsers other than Chromium** for browser-only mode and exports: folders need `showDirectoryPicker` (Chromium
   only); plugins need module Workers and `FileReaderSync`. The browser test plan covers Chromium.
+- **A file aligned by a Time channel comes back with "In this file" empty after a restart** (Dec 24, from the 1.1.0
+  reviews). The alignment itself is right; only the pick isn't shown, and picking a method again starts without it. The
+  session keeps the primary's channel but not this file's (`Session.groups` and `alignSaved` have no `inTarget`; the
+  pair's own saved map does). Recommendation: keep it in the session too.
