@@ -185,6 +185,13 @@ export const gNum = (v: number | null | undefined, dec?: number): string => {
   return v.toFixed(Math.min(9, Math.max(dec ?? 2, need)));
 };
 
+/** An end of a widget's scale: as `gNum`, without zeros at the end. A channel's three decimals wrote a range of 60 to 80
+ * as 60.000 to 80.000, which reads as thousands. */
+export const gEnd = (v: number, dec?: number): string => {
+  const t = gNum(v, dec);
+  return Math.abs(v) < 10000 && !t.includes('e') ? t.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : t;
+};
+
 export const polar = (cx: number, cy: number, r: number, deg: number): [number, number] => {
   const a = ((deg - 90) * Math.PI) / 180;
   return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
