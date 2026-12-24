@@ -4,7 +4,7 @@ The worked examples of the [decoder plugin guide](../../docs/developers/decoder-
 decodes a sample file that `make_samples.py` writes (standard-library Python, the same bytes every time):
 
 ```sh
-python3 examples/decoders/make_samples.py /tmp/samples     # bench.pkt, bench.blog, bench.demo
+python3 examples/decoders/make_samples.py /tmp/samples     # bench.pkt, bench.blog, bench.demo, bench.msg, bench.msgdef
 ```
 
 | Folder | Tier | Decodes |
@@ -12,6 +12,7 @@ python3 examples/decoders/make_samples.py /tmp/samples     # bench.pkt, bench.bl
 | `descriptor/bench-packets.toml` | 1, a descriptor | `bench.pkt`'s `imu` and `env` packets: sync word, length, type, CRC-16, gzip payloads |
 | `descriptor/bench-packets-burst.toml` | 2, the same plus a payload plugin | adds the `burst` packets, decoded by `payload-burst/` |
 | `payload-burst/` | 2, a payload plugin (WASM) | one burst payload (a start time and 256 samples) into 256 rows; carries the timeline on after a reboot |
+| `descriptor/bench-messages.toml`, `payload-messages/` | 2, a payload plugin (WASM) with a companion file and a setting | `bench.msg`: messages split across packets, described by `bench.msgdef` (5.6 MB of text the plugin asks for) |
 | `decoder-blog/` | 3, a decoder plugin (WASM) | `bench.blog`: blocks of records, some zlib-compressed; missing timestamps, a counter wrap and a reboot |
 | `native-demo/` | 4, a native decoder (C) | `bench.demo`, the decoder template's DEMO format |
 

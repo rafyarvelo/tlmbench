@@ -21,6 +21,7 @@ fn write(path: &Path, name: &str, rate_hz: f64, values: &[f32]) {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,

@@ -122,8 +122,10 @@ impl Files {
         if let Some(o) = self.bases.lock().unwrap().get(&id) {
             return Ok(o.clone());
         }
-        // a tab of several files: events and checks are kept against its primary
-        if let Some(g) = self.groups.lock().unwrap().get(&id).cloned() {
+        // a tab of several files: events and checks are kept against its primary (looked up with the groups let go: a
+        // live primary asks for them again)
+        let group = self.groups.lock().unwrap().get(&id).cloned();
+        if let Some(g) = group {
             return self.base(g.file_ids()[0]);
         }
         // a live source's events are kept against the recording itself, not its derived channels' join
@@ -1710,6 +1712,15 @@ async fn live_connect<R: tauri::Runtime>(
     let entries = spawn_blocking(move || -> Result<Vec<LiveEntry>, String> {
         let endpoint: tlmbench_live::Endpoint = args.endpoint.parse()?;
         let plugin = args.plugin.filter(|p| !p.is_empty()).map(|p| decoder_plugin(&p)).transpose()?;
+        // what a plugin asks for: beside the descriptor, then in the open folder and its shared decoders
+        let beside = args.descriptor.as_deref().map(Path::new).and_then(Path::parent).map(Path::to_path_buf);
+        let folders = tlmbench_store::config::overlay()
+            .into_iter()
+            .flat_map(|d| [d.parent().map(Path::to_path_buf), Some(d.join("decoders"))])
+            .flatten();
+        let places =
+            tlmbench_decode::companion::Places::in_dirs(beside.into_iter().chain(folders).collect(), store.root())
+                .sharing(tlmbench_store::config::overlay());
         let desc = match args.descriptor.filter(|d| !d.is_empty() && plugin.is_none()) {
             Some(p) => {
                 let text = std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}"))?;
@@ -1741,6 +1752,7 @@ async fn live_connect<R: tauri::Runtime>(
                 raw_ext: args.ext.filter(|e| !e.trim().is_empty()),
                 // a raw stream's decoded records go to the cache's live folders, swept after a crash (D-store-11)
                 decoded_root: Some(store.root().join("live")),
+                places,
                 ..Default::default()
             };
             let sources = match plugin {
@@ -4064,15 +4076,7 @@ async fn folder_sniff(paths: Vec<String>) -> Result<Vec<Option<bool>>, String> {
 #[tauri::command]
 async fn needs_descriptor(path: String, files: State<'_, Files>) -> Result<bool, String> {
     let root = files.store.root().to_owned();
-    spawn_blocking(move || {
-        let p = Path::new(&path);
-        let head = tlmbench_decode::read_head(p, 4096).unwrap_or_default();
-        !head.is_empty()
-            && tlmbench_decode::preview::looks_binary(&head)
-            && tlmbench_decode::descriptor::discover(p, &root).is_none()
-    })
-    .await
-    .map_err(|e| e.to_string())
+    spawn_blocking(move || tlmbench_decode::needs_descriptor(Path::new(&path), &root)).await.map_err(|e| e.to_string())
 }
 
 /// A descriptor that could decode a file, and whether its `files` patterns name this one.
@@ -4402,6 +4406,33 @@ async fn plugins_scan<R: tauri::Runtime>(
     .map_err(|e| e.to_string())
 }
 
+/// Settings › Plugins: keeps what was chosen for a plugin's files and settings (`key`, its `choice_key`) in your
+/// plugins folder and reads the plugins again. Files opened from then on use it, and the other windows hear of it
+/// (`plugin-choices`), so what they change next starts from it.
+#[tauri::command]
+async fn plugin_choose<R: tauri::Runtime>(
+    key: String,
+    choice: tlmbench_decode::companion::Choice,
+    window: tauri::Window<R>,
+    app: AppHandle<R>,
+) -> Result<Vec<tlmbench_plugin::Found>, String> {
+    spawn_blocking(move || {
+        let files = app.state::<Files>();
+        let own = plugins::own_dir(&app).ok_or("The app has no data folder")?;
+        let found = files.plugins.list();
+        let p = found.iter().find(|f| !f.needs.is_empty() && f.choice_key == key).ok_or("That plugin isn't loaded")?;
+        for (k, v) in &choice.settings {
+            let f = p.needs.settings.iter().find(|f| &f.key == k).ok_or("The plugin has no such setting")?;
+            f.kind.check(v)?;
+        }
+        let list = files.plugins.choose(own, &key, choice)?;
+        let _ = app.emit("plugin-choices", serde_json::json!({ "from": window.label() }));
+        Ok(list)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Settings › Plugins › Open folder: the file manager shows your plugins folder (made if it isn't there).
 #[tauri::command]
 async fn plugins_reveal<R: tauri::Runtime>(app: AppHandle<R>) -> Result<(), String> {
@@ -4634,6 +4665,7 @@ macro_rules! commands {
             gate_manifest,
             plugins_list,
             plugins_scan,
+            plugin_choose,
             plugins_reveal,
             daemon::browser_access,
             menu::menu_set,

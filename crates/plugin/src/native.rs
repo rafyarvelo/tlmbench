@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use libloading::{Library, Symbol};
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::plugin::{Chunk, DecoderPlugin, DecoderSession, PluginChannel, PluginInfo, PluginSchema, Tier};
 
@@ -114,8 +115,9 @@ impl NativeDecoder {
         if v != ABI {
             return Err(format!("{}: built for plugin interface {v}, this app has {ABI}", path.display()));
         }
+        // (said as the others below: Windows' own words don't name what is missing)
         let describe: Symbol<DescribeFn> =
-            unsafe { lib.get(b"tlm_describe\0") }.map_err(|e| format!("{}: {e}", path.display()))?;
+            unsafe { lib.get(b"tlm_describe\0") }.map_err(|_| format!("{}: missing tlm_describe", path.display()))?;
         let mut a = About { name: Str::NONE, version: Str::NONE, description: Str::NONE, files: Str::NONE };
         // SAFETY: the plugin fills `a` with strings it keeps alive.
         unsafe { describe(&mut a) };
@@ -159,7 +161,8 @@ impl DecoderPlugin for NativeDecoder {
         unsafe { f(head.as_ptr(), head.len(), Str::of(name)) != 0 }
     }
 
-    fn open(&self, path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+    /// A native plugin reads any file it wants itself: it asks for none here, and gets none.
+    fn open(&self, path: &Path, _lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
         let text = path.to_string_lossy();
         let open: Symbol<OpenFn> = unsafe { self.lib.get(b"tlm_open\0") }.map_err(|e| e.to_string())?;
         let mut schema = CSchema { channels: std::ptr::null(), n_channels: 0, timed: 0 };

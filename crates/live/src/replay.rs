@@ -124,6 +124,7 @@ fn descriptor(path: &Path, info: &tlmbench_core::RecordingInfo) -> Descriptor {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: Some(format!("replay of {}", path.file_name().unwrap_or_default().to_string_lossy())),

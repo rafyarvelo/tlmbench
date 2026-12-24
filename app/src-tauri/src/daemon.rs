@@ -235,7 +235,10 @@ pub fn serve<R: Runtime>(
         "html-export-progress",
         "check-report-progress",
         "folder-changed",
+        "folder-listing",
+        "plugins-changed",
         "menu-action",
+        "plugin-choices",
     ] {
         let clients = clients.clone();
         app.listen_any(name, move |e| {

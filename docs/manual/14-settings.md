@@ -86,6 +86,15 @@ Says whether the app is reading the folder's `.tlmbench/`, and has **Share…** 
 
 Lists the plugins found in your plugins folder (and the open folder's), each with its version, kind (**Decoder**, **Alignment**, **Payload**), tier (**WASM, sandboxed** or **Native, runs with your rights**) and whether it loaded, with the reason when it didn't. Native plugins have an **On** switch, off by default. A folder's plugins show *This folder has N plugins waiting for your OK* with **Trust this folder's plugins**, or *This folder's plugins are trusted* with **Stop trusting**. **Open folder** shows the plugins folder; **Rescan** reads it again.
 
+A plugin that asks for files or settings has a line for each under it:
+
+- **A file**, with where it comes from (*From the recording's folder* and its name) and **Choose…** to pick one for the folders that have none. A folder's own file comes first. **Clear** forgets the one you chose.
+- **A setting**, with the control its plugin asks for: text, a number, a switch or a list.
+
+![A plugin in Settings with the file it reads, the file chosen for it and its settings.](../images/manual/plugin-settings.png)
+
+A change counts for files you open from then on, in the command line and Python too. It's kept in `settings.toml` in your plugins folder, for each plugin, as plain text: don't put a password there. A folder's shared plugin has settings of its own. **Share with this folder…** gives your settings to everyone who opens the folder; a folder's shared values show greyed and win until you choose **Use mine instead** (see [Settings a folder shares for a plugin](11-sharing.md#settings-a-folder-shares-for-a-plugin)).
+
 ## Channels
 
 Appears when you've given channels a display, limits or value labels of their own: one row per channel, summarised, with **Reset**, and **Reset all** for every one.

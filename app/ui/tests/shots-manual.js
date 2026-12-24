@@ -281,6 +281,59 @@ scene('share-dialog', { viewport: WIDE, open: { setupArg: [DIR], setup: (f, [d])
   await p.waitForSelector('#shareDlg');
   await p.waitForTimeout(500);
 });
+/** A payload plugin that reads a definition file and asks for a calibration table and settings, as Settings lists it. */
+const MESSAGES = {
+  path: '/home/you/plugins/messages.wasm',
+  file: 'messages.wasm',
+  folder: null,
+  tier: 'wasm',
+  kind: 'payload',
+  name: 'messages',
+  version: '1.2.0',
+  description: 'Messages in pieces, read as a definition file says',
+  files: [],
+  shared: false,
+  status: { state: 'loaded' },
+  choice_key: 'messages',
+  needs: {
+    files: [
+      { id: 'companion', name: '*.msgdef', label: 'Message definition', required: true },
+      { id: 'table', name: '', label: 'Calibration table', required: false },
+    ],
+    settings: [
+      { key: 'gain', label: 'Gain', help: 'Multiplies every raw value', kind: 'number', default: '1' },
+      { key: 'hold', label: 'Hold values between messages', help: 'Off: a channel has a value only where its own message came', kind: 'toggle', default: 'true' },
+      { key: 'bus', label: 'Bus', help: null, kind: 'choice', choices: ['A', 'B'], default: 'A' },
+      { key: 'operator', label: 'Operator', help: null, kind: 'text', default: '', personal: true },
+    ],
+  },
+  choice: { settings: { gain: '2.5', bus: 'B' }, files: { table: '/home/you/calibration/bench-3.csv' } },
+};
+const withMessages = { setupArg: [DIR, MESSAGES], setup: (f, [d, plugin]) => {
+  f.pickFolder = d;
+  f.pluginFiles = [plugin];
+  f.plugins = [plugin];
+  f.cfgRows = [
+    { kind: 'decoders', key: 'decoders/bench-messages.toml', name: 'Bench messages', state: 'same', detail: null },
+    { kind: 'channels', key: 'channels.toml', name: 'Channels', state: 'changed', detail: null },
+    { kind: 'plugin-settings', key: 'plugin-settings/messages.toml', name: 'messages', state: 'new', detail: 'bus B, gain 2.5, hold true' },
+  ];
+} };
+scene('plugin-settings', { viewport: WIDE, open: withMessages }, async (p) => {
+  await withFolder(p);
+  await p.click('#b-settings');
+  await p.waitForSelector('[data-plugask="messages.wasm"]');
+  await p.$eval('[data-plugin="messages.wasm"]', (e) => e.scrollIntoView({ block: 'start' }));
+  await p.waitForTimeout(400);
+});
+scene('share-plugin-settings', { viewport: WIDE, open: withMessages }, async (p) => {
+  await withFolder(p);
+  await p.click('#b-settings');
+  await p.click('[data-plugask="messages.wasm"] [data-plugshare]');
+  await p.waitForSelector('[data-share-row^="plugin-settings"] select');
+  await p.selectOption('[data-share-row^="plugin-settings"] select', 'share');
+  await p.waitForTimeout(400);
+});
 scene('shortcuts-menu', { viewport: WIDE }, async (p) => {
   await p.click('#b-more');
   await p.waitForTimeout(400);

@@ -281,6 +281,8 @@ export const actions = {
   /** The Recipes manager: open, close, edit / duplicate / delete a recipe, automatic on or off, Export… and Import… text. */
   /** Share…: the dialog that writes what you pick to the folder's .tlmbench/ (or takes the folder's), and Export…. */
   shareOpen: () => {},
+  /** Keeps what the CLI reads of the settings (`config_mirror`) up to date. */
+  mirrorConfig: () => {},
   shareClose: () => {},
   shareApply: () => {},
   shareExport: () => {},

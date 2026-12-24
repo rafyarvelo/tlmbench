@@ -1042,6 +1042,8 @@ unit = "V"
             "icons/flag.svg": "<svg id='flag'/>",
             "decoders/esc.toml": FIELD_TIME.replace("name = \"t\"\nrecord_size", "name = \"t\"\nfiles = [\"*.esc\"]\nrecord_size"),
             "decoders/bad.toml": "not toml [",
+            "plugin-settings/my-format.toml": "schema = 1\nplugin = \"My format\"\nsettings = { gain = 2.5 }\n",
+            "plugin-settings/bad.toml": "schema = 9\nplugin = \"x\"\n",
             "views/a.tlmview.json": "{}",
         });
         let c = config_of(&files).unwrap();
@@ -1050,6 +1052,7 @@ unit = "V"
         assert_eq!(c["from"]["widgets"][0]["id"], "dial");
         assert_eq!(c["from"]["widgets"][0]["svg"], "<svg/>");
         assert_eq!(c["from"]["icons"][0]["name"], "flag");
+        assert_eq!(c["from"]["plugin_settings"], json!({ "My format": { "gain": "2.5" } }));
         let d = c["decoders"].as_array().unwrap();
         assert_eq!(d.len(), 1, "a descriptor that doesn't parse is left out");
         assert_eq!((d[0]["id"].as_str(), d[0]["descriptor"]["files"][0].as_str()), (Some("esc"), Some("*.esc")));

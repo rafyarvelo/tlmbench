@@ -197,7 +197,7 @@ Records a live source into a new session folder until it ends or `--seconds` pas
 
 Lists the plugins found in your plugins folder and the `--config` folders, with tier, version and whether they loaded. `--json` prints JSON.
 
-`tlmbench plugins --check <plugin.wasm> [file]` tries one plugin instead: what it says about itself and, with a file, what it decodes (schema, samples, time range) or why it can't. For writing a plugin.
+`tlmbench plugins --check <plugin.wasm> [file]` tries one plugin instead: what it says about itself, the files and settings it asks for and, with a file, what it decodes (schema, samples, time range) or why it can't. For writing a plugin. The settings and files chosen in the app count here too: both read `settings.toml` in the plugins folder (`--plugins <dir>` uses that folder's). Settings shared in the folder's `.tlmbench/`, or in a `--config` folder, win over them.
 
 ## Environment
 

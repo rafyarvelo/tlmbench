@@ -60,6 +60,7 @@ fn tlm(path: &Path, n: usize, f: impl Fn(usize) -> f32) {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,

@@ -185,6 +185,27 @@ fn widgets_categories_and_time_maps_round_trip() {
     assert_eq!(config::timemap_from_toml(&text).unwrap(), t);
 }
 
+/// Share writes your name into a widget that has none: the widget is still yours as shared, not changed by you.
+#[test]
+fn a_widget_signed_by_share_still_matches_yours() {
+    let folder = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let mine = Widget { id: "w".into(), name: "Bar".into(), svg: Some("<svg/>".into()), ..Default::default() };
+    let items = |w: &Widget| {
+        config::cache_items(cache.path(), &Own { widgets: vec![w.clone()], ..Default::default() })
+            .into_iter()
+            .filter(|i| i.kind == Kind::Widgets)
+            .collect::<Vec<_>>()
+    };
+    let signed = Widget { by: Some("ana".into()), ..mine.clone() };
+    config::share(folder.path(), &items(&signed)).unwrap();
+    let (theirs, _) = config::read_folder(folder.path());
+    let state = |w: &Widget| config::compare(&items(w), &theirs)[0].state;
+    assert_eq!(state(&mine), State::Same);
+    assert_eq!(state(&Widget { svg: Some("<svg><g/></svg>".into()), ..mine.clone() }), State::Changed);
+    assert_eq!(state(&Widget { icon: Some("<svg/>".into()), ..mine }), State::Changed);
+}
+
 #[test]
 fn profiles_share_as_toml_and_come_back() {
     use tlmbench_decode::profile::{self, ImportProfile, RateChoice};

@@ -6,7 +6,7 @@ component for `wasm32-wasip2`; the interface is `crates/plugin/wit/tlmbench.wit`
 - `template-decoder/`: a decoder (a file format). Copy the folder, rename the crate, replace the format code.
 - `template-estimator/`: an alignment method. Same way.
 - `template-payload/`: a payload decoder for a packet type or one field, named by a descriptor (`plugin = "name"`).
-- `test-hostile/` and `test-native/`: used by the tests. Not templates.
+- `test-hostile/`, `test-native/` and `test-asking/`: used by the tests. Not templates.
 
 The three templates are under MIT No Attribution (`LICENSE` in each, SPDX `MIT-0`): a plugin started from one is yours
 to license as you like, with no notice to keep. The rest of TelemetryBench is MIT OR Apache-2.0.

@@ -1,20 +1,22 @@
 //! A WASM payload plugin: the `payload` world of `wit/tlmbench.wit`, as a [`PayloadPlugin`]. A descriptor names it for a
-//! packet type or a field; the host hands it bytes only (no files, network or clock), under the decoder's limits.
+//! packet type or a field; the host hands it bytes only (no files, network or clock; what it asked for, and the companion file
+//! the descriptor names, as bytes too), under the decoder's limits.
 
 use std::path::{Path, PathBuf};
 
+use tlmbench_decode::companion::{Choice, Lent, Needs};
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::payload::{PayloadPlugin, PayloadSession};
 use tlmbench_decode::plugin::{Chunk, PluginChannel, PluginInfo, PluginSchema, Tier};
 use wasmtime::Store;
-use wasmtime::component::{Component, HasSelf, Linker};
+use wasmtime::component::{Component, HasSelf, Instance, Linker};
 
 use crate::wasm::{self, Host, Limits};
 
 // decode-field's call takes the store and its six arguments
 #[allow(clippy::too_many_arguments)]
 mod bindings {
-    wasmtime::component::bindgen!({ path: "wit/tlmbench.wit", world: "payload" });
+    wasmtime::component::bindgen!({ path: "wit/tlmbench.wit", world: "payload", with: { "tlmbench:plugin/files": crate::needs::files } });
 }
 use bindings::Payload;
 use bindings::tlmbench::plugin::types::Dtype;
@@ -57,6 +59,8 @@ pub struct WasmPayload {
     linker: Linker<Host>,
     info: PluginInfo,
     limits: Limits,
+    needs: Needs,
+    choice: Choice,
 }
 
 impl std::fmt::Debug for WasmPayload {
@@ -65,11 +69,18 @@ impl std::fmt::Debug for WasmPayload {
     }
 }
 
-fn instantiate(component: &Component, linker: &Linker<Host>, limits: Limits) -> Result<(Store<Host>, Payload), String> {
-    let mut store = wasm::store(limits, None);
+fn instantiate(
+    component: &Component,
+    linker: &Linker<Host>,
+    limits: Limits,
+    lent: &Lent,
+) -> Result<(Store<Host>, Payload, Instance), String> {
+    let mut store = wasm::store(limits, None, lent);
     wasm::arm(&mut store, limits);
-    let p = Payload::instantiate(&mut store, component, linker).map_err(|e| wasm::describe_error(e, "starting"))?;
-    Ok((store, p))
+    let starting = |e| wasm::describe_error(e, "starting");
+    let instance = linker.instantiate(&mut store, component).map_err(starting)?;
+    let p = Payload::new(&mut store, &instance).map_err(starting)?;
+    Ok((store, p, instance))
 }
 
 impl WasmPayload {
@@ -80,8 +91,9 @@ impl WasmPayload {
     pub fn load_with(path: &Path, limits: Limits) -> Result<Self, String> {
         let component = wasm::load(path)?;
         let mut linker = wasm::linker().map_err(|e| e.to_string())?;
-        Payload::add_to_linker::<Host, HasSelf<Host>>(&mut linker, |h| h).map_err(|e| e.to_string())?;
-        let (mut store, p) = instantiate(&component, &linker, limits)?;
+        bindings::tlmbench::plugin::types::add_to_linker::<Host, HasSelf<Host>>(&mut linker, |h| h)
+            .map_err(|e| e.to_string())?;
+        let (mut store, p, instance) = instantiate(&component, &linker, limits, &Lent::default())?;
         wasm::arm(&mut store, limits);
         let about = p.call_describe(&mut store).map_err(|e| wasm::describe_error(e, "describe"))?;
         let info = PluginInfo {
@@ -92,7 +104,14 @@ impl WasmPayload {
             files: about.files,
             path: PathBuf::from(path),
         };
-        Ok(Self { component, linker, info, limits })
+        let needs = crate::needs::of(&mut store, &instance, limits)?;
+        Ok(Self { component, linker, info, limits, needs, choice: Choice::default() })
+    }
+
+    /// With what the person chose for it in Settings.
+    pub fn with_choice(mut self, choice: Choice) -> Self {
+        self.choice = choice;
+        self
     }
 }
 
@@ -101,8 +120,16 @@ impl PayloadPlugin for WasmPayload {
         &self.info
     }
 
-    fn session(&self) -> Result<Box<dyn PayloadSession>, String> {
-        let (store, p) = instantiate(&self.component, &self.linker, self.limits)?;
+    fn needs(&self) -> &Needs {
+        &self.needs
+    }
+
+    fn choice(&self) -> &Choice {
+        &self.choice
+    }
+
+    fn session(&self, lent: &Lent) -> Result<Box<dyn PayloadSession>, String> {
+        let (store, p, _) = instantiate(&self.component, &self.linker, self.limits, lent)?;
         Ok(Box::new(Session { store, p, limits: self.limits }))
     }
 }

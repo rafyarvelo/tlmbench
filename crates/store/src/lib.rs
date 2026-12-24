@@ -58,11 +58,14 @@ pub mod xy;
 #[cfg(feature = "native")]
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+
+// `config_core.rs` is also a source file of `crates/web`, where this module is the crate's own
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 #[cfg(feature = "native")]
 use std::time::SystemTime;
+pub(crate) use tlmbench_decode::plugin_settings;
 
 pub use chunks::ChunkCache;
 pub use error::{Error, Result};
@@ -1284,6 +1287,7 @@ mod tests {
             files: Vec::new(),
             packet_types: Vec::new(),
             events: Vec::new(),
+            companion: None,
             packets: None,
             schema: SCHEMA,
             name: None,
