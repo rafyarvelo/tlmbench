@@ -5270,7 +5270,11 @@ function mapFacts(knots: [string, string][], own: bigint): { offset: number; dri
 /** Mirrors the tab's files into what the sidebar and the channel names read. */
 function publishSlots(f: OpenFile | null): void {
   const ms = f?.members;
-  if (f && ms && ms.length > 1) saveTimemapsSoon(f);
+  if (f && ms && ms.length > 1) {
+    saveTimemapsSoon(f);
+    // the session keeps each file's alignment too: a Lock changes nothing on the timeline, which is what saved it before
+    scheduleSessionSave();
+  }
   ui.slots = ms && ms.length > 1 ? ms.map((m, i): SlotRow => ({ slot: i + 1, file: m.id, path: m.path, key: runKey(ms, i), name: m.name || shortOf(m.path), first: m.first, count: m.count, align: { ...m.align, residuals: [...m.align.residuals], pairs: [...m.align.pairs] } })) : [];
 }
 
