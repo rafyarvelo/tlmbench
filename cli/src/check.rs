@@ -1,16 +1,17 @@
 //! `tlmbench check`: runs check sets (and the rules in them) on recordings, the same engine and cache as the app's
-//! folder run, and writes JUnit, CSV, JSON and HTML reports.
+//! folder run, and writes JUnit, CSV, JSON, HTML and PDF reports.
 //!
 //! Exit codes (the highest that applies): 0 everything passed; 1 a check failed (a warning too with `--fail-on warn`);
 //! 2 a file couldn't be read or a check couldn't run, a channel is missing (`--allow-cant-run` leaves these out);
 //! 3 a configuration error: a set that isn't found, a mistake in an expression, a bad argument.
 
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
-use tlmbench_core::datetime::{format_duration, format_time};
-use tlmbench_store::checks::{self, Check, CheckSet, Kind, Outcome, Sets, Verdict};
+use tlmbench_core::datetime::format_time;
+use tlmbench_export::check_report::Format;
+use tlmbench_store::checks::{self, Check, CheckSet, Kind, Outcome, Sets, Verdict, num};
 
 use super::{Common, Fail, recipe_library, store};
 
@@ -20,6 +21,7 @@ pub enum Report {
     Csv,
     Json,
     Html,
+    Pdf,
 }
 
 #[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +56,20 @@ pub struct Args {
     /// first violation there. The sets must be found by name in a `.tlmbench/checks` folder
     #[arg(long)]
     views: bool,
+    /// Write a printable report (PDF) to this file: the result with a line to sign, every check, and a chart of each
+    /// failing one. `--report pdf` writes the same to `<out>/report.pdf`
+    #[arg(long, value_name = "FILE")]
+    pdf: Option<PathBuf>,
+    /// The same report as one HTML file, light or dark, with nothing to fetch and no script. `--report html` writes it to
+    /// `<out>/report.html`
+    #[arg(long, value_name = "FILE")]
+    html: Option<PathBuf>,
+    /// The PDF's page size
+    #[arg(long, value_enum, default_value_t = Paper::Letter)]
+    paper: Paper,
+    /// The checks `--pdf` and `--html` chart: `failing` (and warning) ones, `all` that ran, or `none`
+    #[arg(long, value_enum, default_value_t = Charts::Failing)]
+    charts: Charts,
     /// Files checked at once
     #[arg(long, default_value_t = 1)]
     jobs: usize,
@@ -76,6 +92,19 @@ pub struct Args {
     stop_after: Option<f64>,
     #[command(flatten)]
     common: Common,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Paper {
+    Letter,
+    A4,
+}
+
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Charts {
+    Failing,
+    All,
+    None,
 }
 
 /// One file's results.
@@ -181,6 +210,9 @@ pub fn run(args: Args) -> Result<(), Fail> {
     if !args.report.is_empty() && args.out.is_none() {
         return Err(Fail(3, "--report needs --out".into()));
     }
+    if args.watch && (args.pdf.is_some() || args.html.is_some()) {
+        return Err(Fail(3, "--watch writes a report per file: use --report pdf,html --out DIR".into()));
+    }
     let files = discover(&args.paths, &args.common)?;
     if files.is_empty() {
         return Err(Fail(2, "no recordings found".into()));
@@ -200,7 +232,12 @@ pub fn run(args: Args) -> Result<(), Fail> {
     let results = check_files(&files, &args, &store, &lookup)?;
     print_summary(&results);
     if let Some(out) = &args.out {
-        reports(&results, out, &args)?;
+        reports(&results, out, &args, &store)?;
+    }
+    for (p, format) in [(&args.pdf, Format::Pdf), (&args.html, Format::Html)] {
+        if let Some(p) = p {
+            report(&results, p, format, &Vec::new(), &args, &store)?;
+        }
     }
     let code = exit_code(&results, &args);
     if code == 0 { Ok(()) } else { Err(Fail(code, String::new())) }
@@ -285,7 +322,7 @@ fn check_files(
 }
 
 /// Writes the reports `args` asks for into `out`.
-fn reports(results: &[FileRes], out: &Path, args: &Args) -> Result<(), Fail> {
+fn reports(results: &[FileRes], out: &Path, args: &Args, store: &tlmbench_store::Store) -> Result<(), Fail> {
     std::fs::create_dir_all(out).map_err(|e| Fail(2, format!("{}: {e}", out.display())))?;
     let links =
         if args.views && args.report.contains(&Report::Html) { export_views(results, out, args)? } else { Vec::new() };
@@ -294,11 +331,76 @@ fn reports(results: &[FileRes], out: &Path, args: &Args) -> Result<(), Fail> {
             Report::Junit => ("junit.xml", junit(results, args.fail_on)),
             Report::Csv => ("results.csv", csv(results)),
             Report::Json => ("results.json", json(results)),
-            Report::Html => ("report.html", html(results, &links)),
+            Report::Html => {
+                report(results, &out.join("report.html"), Format::Html, &links, args, store)?;
+                continue;
+            }
+            Report::Pdf => {
+                report(results, &out.join("report.pdf"), Format::Pdf, &links, args, store)?;
+                continue;
+            }
         };
         let p = out.join(name);
         std::fs::write(&p, text).map_err(|e| Fail(2, format!("{}: {e}", p.display())))?;
     }
+    Ok(())
+}
+
+/// The check report (`--pdf`, `--html`, `--report pdf,html`), written by the core as the app's is.
+fn report(
+    results: &[FileRes],
+    out: &Path,
+    format: Format,
+    links: &Links,
+    args: &Args,
+    store: &tlmbench_store::Store,
+) -> Result<(), Fail> {
+    use tlmbench_export::check_report::{self as report, FileResult, Options, Source};
+    let files: Vec<FileResult<'_>> = results
+        .iter()
+        .enumerate()
+        .map(|(i, f)| FileResult {
+            path: &f.path,
+            error: f.error.as_deref(),
+            sets: &f.sets,
+            not_for: &f.not_for,
+            view: links.get(i).and_then(Option::as_deref),
+        })
+        .collect();
+    // files are named from the folder given; files given by themselves, as they were typed from here
+    let root = match &args.paths[..] {
+        [one] if one.is_dir() => Some(one.clone()),
+        all if all.iter().all(|p| !p.components().any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))) => {
+            Some(PathBuf::new())
+        }
+        _ => None,
+    };
+    let opts = Options {
+        format,
+        root,
+        paper: match args.paper {
+            Paper::Letter => report::Paper::Letter,
+            Paper::A4 => report::Paper::A4,
+        },
+        charts: match args.charts {
+            Charts::Failing => report::Charts::Failing,
+            Charts::All => report::Charts::All,
+            Charts::None => report::Charts::None,
+        },
+        made: report::now(),
+        by: format!("TelemetryBench {}", env!("CARGO_PKG_VERSION")),
+        unreached: 0,
+        gone: Vec::new(),
+    };
+    let mut open = |k: usize| -> Result<Source, String> {
+        let path = &results[k].path;
+        let opened = store
+            .open_part(path, args.common.descriptor.as_deref(), args.common.part.as_deref())
+            .map_err(|e| e.to_string())?;
+        let (recipes, _) = recipe_library(path, &args.common, true, true).map_err(|Fail(_, m)| m)?;
+        Ok(Source { opened: Arc::new(opened), recipes })
+    };
+    report::write(&files, &mut open, &opts, out, &mut |_, _| {}).map_err(|e| Fail(2, e.to_string()))?;
     Ok(())
 }
 
@@ -364,7 +466,7 @@ fn watch(
             print_summary(&results);
             if let Some(out) = &args.out {
                 let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                reports(&results, &out.join(name), args)?;
+                reports(&results, &out.join(name), args, store)?;
             }
             worst = worst.max(exit_code(&results, args));
         }
@@ -375,54 +477,6 @@ fn watch(
 
 // ---------------------------------------------------------------------------------------------------------------
 // Words
-
-fn word(v: Verdict) -> &'static str {
-    match v {
-        Verdict::Fail => "Fail",
-        Verdict::Warn => "Warn",
-        Verdict::Err => "Error",
-        Verdict::Cant => "Can't run",
-        Verdict::Pass => "Pass",
-        Verdict::Na => "Not applicable",
-        Verdict::Mark => "Events",
-        Verdict::Off => "Off",
-    }
-}
-
-fn num(x: f64) -> String {
-    if x.abs() >= 1000.0 || x == x.trunc() {
-        format!("{x:.0}")
-    } else {
-        format!("{x:.3}").trim_end_matches('0').trim_end_matches('.').to_owned()
-    }
-}
-
-/// "Fail · 3× · 4.2 s · worst 5310 at +01:12:40", "max 16.2 (limit 20)", or why it didn't run.
-fn describe(o: &Outcome) -> String {
-    let mut parts = vec![word(o.verdict).to_owned()];
-    match o.verdict {
-        Verdict::Fail | Verdict::Warn | Verdict::Mark if o.count > 0 => {
-            parts.push(format!("{}×", o.count));
-            parts.push(format_duration((o.secs * 1e9) as i64));
-            if let (Some(w), Some(t)) = (o.worst, o.worst_t) {
-                parts.push(format!("worst {} at {}", num(w), format_time(t)));
-            }
-            if let Some(r) = o.runs.first() {
-                parts.push(format!("first at {}", format_time(r.start)));
-            }
-        }
-        _ => {
-            if let (Some(v), Some(f)) = (o.value, &o.function) {
-                let lim = o.limit.map(|l| format!(" (limit {})", num(l))).unwrap_or_default();
-                parts.push(format!("{f} {}{lim}", num(v)));
-            }
-            if !o.message.is_empty() {
-                parts.push(o.message.clone());
-            }
-        }
-    }
-    parts.join(" · ")
-}
 
 fn rows(f: &FileRes) -> impl Iterator<Item = (&CheckSet, &Check, &Outcome)> {
     f.sets.iter().flat_map(|(s, r)| s.checks.iter().zip(&r.outcomes).map(move |(k, o)| (s, k, o)))
@@ -438,17 +492,17 @@ fn print_summary(results: &[FileRes]) {
             println!("  not for this file: {}", f.not_for.join(", "));
         }
         for (s, r) in &f.sets {
-            println!("  {} · {}", s.name, word(r.rollup.verdict));
+            println!("  {} · {}", s.name, r.rollup.verdict.word());
             for g in &r.rollup.groups {
                 let what = if g.verdict == Verdict::Mark {
                     format!("{} events", g.events)
                 } else {
-                    word(g.verdict).to_owned()
+                    g.verdict.word().to_owned()
                 };
                 println!("    {}{} · {what}", g.name, if g.info { " (info only)" } else { "" });
                 for (k, o) in s.checks.iter().zip(&r.outcomes).filter(|(k, _)| k.group == g.name) {
                     if !matches!(o.verdict, Verdict::Pass | Verdict::Na | Verdict::Off) {
-                        println!("      {} · {}", k.name, describe(o));
+                        println!("      {} · {}", k.name, o.describe());
                     }
                 }
             }
@@ -494,7 +548,7 @@ fn junit(results: &[FileRes], fail_on: FailOn) -> String {
             x += &format!("    <testcase name=\"open\"><error message=\"{}\"/></testcase>\n", esc(e));
         }
         for (s, k, o) in cases {
-            let d = esc(&describe(o));
+            let d = esc(&o.describe());
             x += &format!("    <testcase classname=\"{}.{}\" name=\"{}\"", esc(&s.name), esc(&k.group), esc(&k.name));
             x += &match o.verdict {
                 Verdict::Fail => format!("><failure message=\"{d}\"/></testcase>\n"),
@@ -576,13 +630,6 @@ fn json(results: &[FileRes]) -> String {
 /// Per file, the folder (relative to the report) of its export, when it has a failing or warning check.
 type Links = Vec<Option<String>>;
 
-/// The link to file `i`'s export at the first violation of `o`: the viewer shows that span (`#show=start,end`).
-fn link(links: &Links, i: usize, o: &Outcome) -> Option<String> {
-    let dir = links.get(i)?.as_ref()?;
-    let r = o.runs.first()?;
-    Some(format!("{dir}/index.html#show={},{}", r.start, r.end))
-}
-
 /// `--views`: an HTML export per file with a failing or warning check, into `<out>/views/<n>-<name>`.
 fn export_views(results: &[FileRes], out: &Path, args: &Args) -> Result<Links, Fail> {
     let mut links: Links = Vec::new();
@@ -641,99 +688,4 @@ fn export_views(results: &[FileRes], out: &Path, args: &Args) -> Result<Links, F
         links.push(Some(dir));
     }
     Ok(links)
-}
-
-fn html(results: &[FileRes], links: &Links) -> String {
-    let class = |v: Verdict| format!("{v:?}").to_lowercase();
-    let mut x = String::from(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>Check report</title><style>\
-body{font:13px/1.4 system-ui,sans-serif;margin:24px;color:#1b1f24;background:#fff}h1{font-size:15px}h2{font-size:13px;margin:24px 0 8px}\
-table{border-collapse:collapse}td,th{border:1px solid #d0d7de;padding:4px 8px;text-align:left;vertical-align:top}\
-.fail{background:#ffd7d5}.warn{background:#fff1c2}.pass{background:#d3f5dc}.err,.cant{background:#e6e8eb}.na,.off{color:#6e7781}.mark{background:#dbeafe}\
-@media (prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}td,th{border-color:#30363d}.fail{background:#5b1d1d}.warn{background:#4d3b00}.pass{background:#12351f}.err,.cant{background:#262c34}.mark{background:#10294d}}\
-</style></head><body><h1>Check report</h1>",
-    );
-    // the grid: files × groups, one per set
-    let mut sets: Vec<&str> = Vec::new();
-    for f in results {
-        for (s, _) in &f.sets {
-            if !sets.contains(&s.name.as_str()) {
-                sets.push(&s.name);
-            }
-        }
-    }
-    for name in sets {
-        let mut groups: Vec<&str> = Vec::new();
-        for f in results {
-            for (s, r) in &f.sets {
-                if s.name == name {
-                    for g in &r.rollup.groups {
-                        if !groups.contains(&g.name.as_str()) {
-                            groups.push(&g.name);
-                        }
-                    }
-                }
-            }
-        }
-        x += &format!("<h2>{}</h2><table><tr><th>File</th><th>Result</th>", esc(name));
-        for g in &groups {
-            x += &format!("<th>{}</th>", esc(g));
-        }
-        x += "</tr>";
-        for (i, f) in results.iter().enumerate() {
-            let Some((set, r)) = f.sets.iter().find(|(s, _)| s.name == name) else { continue };
-            // a failing cell links to the export at the first violation (of the file, or of the group's first failing check)
-            let first = |group: Option<&str>| {
-                set.checks.iter().zip(&r.outcomes).find_map(|(k, o)| {
-                    (group.is_none_or(|g| k.group == g) && matches!(o.verdict, Verdict::Fail | Verdict::Warn))
-                        .then(|| link(links, i, o))
-                        .flatten()
-                })
-            };
-            let cell = |class: String, text: &str, href: Option<String>| match href {
-                Some(h) => format!("<td class=\"{class}\"><a href=\"{}\">{text}</a></td>", esc(&h)),
-                None => format!("<td class=\"{class}\">{text}</td>"),
-            };
-            x += &format!("<tr><td>{}</td>", esc(&f.path.display().to_string()));
-            x += &cell(class(r.rollup.verdict), word(r.rollup.verdict), first(None));
-            for g in &groups {
-                match r.rollup.groups.iter().find(|x| x.name == *g) {
-                    Some(gr) => x += &cell(class(gr.verdict), word(gr.verdict), first(Some(g))),
-                    None => x += "<td></td>",
-                }
-            }
-            x += "</tr>";
-        }
-        x += "</table>";
-    }
-    x += "<h2>Checks that didn't pass</h2><table><tr><th>File</th><th>Set</th><th>Group</th><th>Check</th><th>Result</th></tr>";
-    for (i, f) in results.iter().enumerate() {
-        if let Some(e) = &f.error {
-            x += &format!(
-                "<tr><td>{}</td><td colspan=\"3\"></td><td class=\"err\">{}</td></tr>",
-                esc(&f.path.display().to_string()),
-                esc(e)
-            );
-        }
-        for (s, k, o) in rows(f) {
-            if !matches!(o.verdict, Verdict::Pass | Verdict::Na | Verdict::Off) {
-                let text = esc(&describe(o));
-                let text = match link(links, i, o) {
-                    Some(h) => format!("<a href=\"{}\">{text}</a>", esc(&h)),
-                    None => text,
-                };
-                x += &format!(
-                    "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td class=\"{}\">{}</td></tr>",
-                    esc(&f.path.display().to_string()),
-                    esc(&s.name),
-                    esc(&k.group),
-                    esc(&k.name),
-                    class(o.verdict),
-                    text
-                );
-            }
-        }
-    }
-    x + "</table></body></html>\n"
 }

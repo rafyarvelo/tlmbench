@@ -297,20 +297,10 @@ fn plan(f: &File, o: &Options) -> Plan {
 /// configured the export (the layout, the check sets, the options: `config`, as the caller has it), the core's version,
 /// and each input file's size and BLAKE3 (the whole file, read once). A report's footer shows the same.
 pub fn provenance(command: &[String], config: &serde_json::Value, inputs: &[&Path]) -> Result<serde_json::Value> {
-    use std::io::Read;
     let mut files = Vec::new();
     for p in inputs {
-        let mut f = fs::File::open(p).map_err(io_err(p))?;
-        let (mut h, mut n, mut buf) = (blake3::Hasher::new(), 0u64, vec![0u8; 1 << 20]);
-        loop {
-            let k = f.read(&mut buf).map_err(io_err(p))?;
-            if k == 0 {
-                break;
-            }
-            h.update(&buf[..k]);
-            n += k as u64;
-        }
-        files.push(serde_json::json!({ "path": p, "bytes": n, "blake3": h.finalize().to_hex().to_string() }));
+        let (bytes, blake3) = file_hash(p)?;
+        files.push(serde_json::json!({ "path": p, "bytes": bytes, "blake3": blake3 }));
     }
     // serde_json keeps object keys sorted, so the same configuration always hashes the same
     let config_hash =
@@ -325,6 +315,21 @@ pub fn provenance(command: &[String], config: &serde_json::Value, inputs: &[&Pat
         "created": created,
         "inputs": files,
     }))
+}
+
+/// A file's size and the BLAKE3 of all of it.
+pub(crate) fn file_hash(path: &Path) -> Result<(u64, String)> {
+    use std::io::Read;
+    let mut f = fs::File::open(path).map_err(io_err(path))?;
+    let (mut h, mut n, mut buf) = (blake3::Hasher::new(), 0u64, vec![0u8; 1 << 20]);
+    loop {
+        let k = f.read(&mut buf).map_err(io_err(path))?;
+        if k == 0 {
+            return Ok((n, h.finalize().to_hex().to_string()));
+        }
+        h.update(&buf[..k]);
+        n += k as u64;
+    }
 }
 
 fn raw_bytes(len: usize) -> u64 {

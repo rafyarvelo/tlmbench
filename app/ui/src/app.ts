@@ -4892,6 +4892,46 @@ async function checkFolderCsv(): Promise<void> {
   }
 }
 
+/** Save report…: the results and charts as one PDF or HTML file, where the person chooses. The core runs the checks, or
+ *  reads their kept results, and writes the file as `tlmbench check --pdf` and `--html` do. */
+async function saveCheckReport(of: 'folder' | 'tab'): Promise<void> {
+  if (ui.task) return;
+  let entries: { path: string; file?: number; sets: string[] }[];
+  let base: string;
+  let unreached = 0;
+  if (of === 'folder') {
+    // the files of the run shown; a stopped run's report says how many it never got to, as its grid says "not run"
+    entries = folderRun.files.filter((p) => folderRun.rows[p]).map((path) => ({ path, sets: [...folderRun.sets] }));
+    unreached = folderRun.files.length - entries.length;
+    base = nameOf(ui.folder?.path ?? '');
+  } else {
+    const f = state.file;
+    if (!f) return;
+    const ms = severalOf(f) ?? [{ id: f.id, path: f.info.path }];
+    entries = ms.map((m) => ({ path: m.path, file: m.id, sets: setsFor(m.path, layoutNow()).map((s) => s.name) })).filter((e) => e.sets.length);
+    base = nameOf(f.info.path).replace(/\.[^.]+$/, '');
+  }
+  if (!entries.length) return void note('No set runs on this file: there is nothing to report.');
+  const { format, charts, paper } = settings.exportReport;
+  const out = await saveDialog({ defaultPath: `${base || 'checks'}-check-report.${format}`, filters: [{ name: format.toUpperCase(), extensions: [format] }] });
+  if (typeof out !== 'string') return;
+  ui.task = { label: 'Writing the report', done: 0, total: 1 };
+  const stop = await listen<{ done: number; total: number }>('check-report-progress', (e) => ui.task && Object.assign(ui.task, e.payload));
+  try {
+    await syncExprEnv();
+    // files are named from the folder that is open
+    const options = { format, charts, paper, root: ui.folder?.path ?? null, unreached };
+    const w = await invoke<{ pages: number }>('save_check_report', { entries, adjust: adjustList(), options, out });
+    note(`Wrote ${nameOf(out)}${format === 'pdf' ? `: ${w.pages} page${w.pages === 1 ? '' : 's'}` : ''}.`, () => void invoke('reveal_path', { path: out }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
+    ui.noteOk = true;
+  } catch (e) {
+    note(`Couldn't write the report: ${e}`);
+  } finally {
+    stop();
+    ui.task = null;
+  }
+}
+
 // ---------- The Report tab (S5.3-15, owner Nov 17): a folder run of the sets picked, a tab of its own in the strip ----------
 // Several sets at once (owner, Nov 28): the tab's key is its sets, one per line (`reportKey`).
 
@@ -7205,6 +7245,7 @@ Object.assign(actions, {
   checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
   checkFolderStop,
   checkFolderCsv: () => void checkFolderCsv(),
+  saveCheckReport: (of: 'folder' | 'tab') => void saveCheckReport(of),
   checkOpenCell,
   redraw: () => scheduleDraw(),
   hoverAt: (t: bigint | null) => {

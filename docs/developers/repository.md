@@ -8,7 +8,7 @@ crates/
   store/        cache, pyramid builds, checks, events, alignment, shared config (tlmbench-store)
   expr/         expression parser and evaluator                       (tlmbench-expr)
   live/         sockets, tailed files, ring buffer, raw recorder      (tlmbench-live)
-  export/       CSV, Parquet, Arrow, HDF5, MAT, HTML export           (tlmbench-export)
+  export/       CSV, Parquet, Arrow, HDF5, MAT, HTML export, check report (PDF, HTML) (tlmbench-export)
   plugin/       WASM and native plugin host, the WIT package, the C header (tlmbench-plugin)
   web/          the core as WASM for the viewer and browser-only mode (own target, not in the workspace)
   web-parquet/  the Parquet reader for browser-only mode              (own target, not in the workspace)

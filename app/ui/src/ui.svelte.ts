@@ -272,6 +272,8 @@ export const actions = {
   checkFolderRun: (_sets: string[]) => {},
   checkFolderStop: () => {},
   checkFolderCsv: () => {},
+  /** Save report…: the folder run's files and sets, or the tab in front's files with the sets that run on them. */
+  saveCheckReport: (_of: 'folder' | 'tab') => {},
   checkOpenCell: (_path: string, _set: string, _group: string) => {},
   /** Opens (or brings to the front) the Report tab of a set run on the folder; the set reported can change there. */
   openReport: (_set?: string) => {},
