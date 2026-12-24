@@ -19,17 +19,14 @@ use crate::descriptor::DType;
 use crate::error::{Result, format_err, io_err};
 use crate::profile::ImportProfile;
 use crate::reader;
-use crate::sources::{self, Lost, Sources};
+use crate::sources::{Lost, Sources};
 
 /// Opens an HDF5 file, or a MAT v7.3 one, through the cache under `root`, with an import profile's choices (keyed by
 /// the names of its arrays; see [`inspect_file`]).
 pub fn open_hdf5(path: &Path, root: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<CachedRecording> {
     let source = Source::open(path)?;
     let dir = root.join("hdf5").join(cache::profiled_key(source.fingerprint()?, profile));
-    let manifest = match cache::read_manifest(&dir) {
-        Some(m) => m,
-        None => cache::build_entry(&dir, |tmp| reader::build(&source, tmp, mat, profile))?,
-    };
+    let manifest = cache::entry_with_outside(path, &dir, |tmp| reader::build(&source, tmp, mat, profile))?;
     cache::load(path, &dir, manifest, if mat { "MAT" } else { "HDF5" })
 }
 
@@ -84,7 +81,7 @@ pub(crate) type Heads = (Vec<Array>, Vec<Vec<f64>>);
 pub(crate) fn read_heads(path: &Path, mat: bool) -> Result<Heads> {
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
     let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
-    let Walk { found, .. } = Walk::over(&file, mat).map_err(|e| bad(&e))?;
+    let Walk { found, .. } = Walk::over(&file, path, mat).map_err(|e| bad(&e))?;
     let first: Vec<Vec<f64>> = found
         .iter()
         .map(|(a, loc)| {
@@ -128,7 +125,7 @@ pub(crate) fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option
     let path = source.path.as_path();
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
     let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
-    let Walk { found, skipped, .. } = Walk::over(&file, mat).map_err(|e| bad(&e))?;
+    let Walk { found, skipped, sources, .. } = Walk::over(&file, path, mat).map_err(|e| bad(&e))?;
     let list: Vec<Array> = found.iter().map(|f| f.0.clone()).collect();
     // an array whose values are in a file that can't be read is an error and not zeros. It isn't left out quietly
     // either: the entry would be kept, and be wrong once the file is there
@@ -138,7 +135,7 @@ pub(crate) fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option
         }
         (_, loc) => Ok(loc),
     };
-    write(
+    let manifest = write(
         source,
         tmp,
         &list,
@@ -176,7 +173,8 @@ pub(crate) fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option
             }
             ds.read_raw::<i64>().map(Some).map_err(|e| bad(&e))
         },
-    )
+    )?;
+    Ok(Manifest { outside: Some(sources.outside), ..manifest })
 }
 
 /// The most links followed in a file. Groups that link to each other can be reached in more ways than any time allows
@@ -195,14 +193,14 @@ struct Walk {
 }
 
 impl Walk {
-    fn over(file: &hdf5::File, mat: bool) -> std::result::Result<Self, String> {
+    fn over(file: &hdf5::File, path: &Path, mat: bool) -> std::result::Result<Self, String> {
         let mut w = Self {
             mat,
             found: Vec::new(),
             skipped: Vec::new(),
             inside: Vec::new(),
             links: 0,
-            sources: Sources::default(),
+            sources: Sources::of(path),
         };
         w.group(file, "", "")?;
         Ok(w)
@@ -229,7 +227,7 @@ impl Walk {
             let shown = if prefix.is_empty() { n.clone() } else { format!("{prefix}{sep}{n}") };
             let at = format!("{place}/{n}");
             // a link that leads nowhere in the file itself is left alone
-            let (holder, name) = match sources::follow(g, &n) {
+            let (holder, name) = match self.sources.follow(g, &n) {
                 Ok(place) => place,
                 Err(Lost::Gone) => continue,
                 Err(Lost::Because(why)) => {
@@ -385,6 +383,7 @@ fn write(
         rate: pick.rate.map(|hz| ManifestRate { t0: 0, hz }),
         backwards,
         notes: arrays::left_out_note(&skipped).into_iter().collect(),
+        outside: None,
     };
     match pick.resample {
         Some(hz) => cache::resample(manifest, hz, tmp, &source.path),
@@ -685,6 +684,118 @@ mod tests {
         std::fs::remove_file(&one).unwrap();
         let e = open("b").unwrap_err().to_string();
         assert!(e.contains("two.bin, which is cut short") || e.contains("H5Dread()"), "{e}");
+    }
+
+    /// A cache entry is used again as long as the other files it was made from are what they were, and made again when one
+    /// of them changes, goes, or appears where the library would look first; its name stays the recording's.
+    #[test]
+    fn an_entry_follows_the_files_it_was_made_from() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (dir, cache) = (tmp.path().join("run"), tmp.path().join("cache"));
+        // `v` in the file `name`: ten times `x`
+        let flat = |name: &str, x: f64| {
+            let _ = std::fs::remove_file(dir.join(name));
+            let f = hdf5::File::create(dir.join(name)).unwrap();
+            f.new_dataset_builder().with_data(&[x; 10]).create("v").unwrap();
+        };
+        std::fs::create_dir(&dir).unwrap();
+        flat("raw.h5", 1.0);
+        flat("other.h5", 2.0);
+        let bytes = dir.join("v.bin");
+        std::fs::write(&bytes, 3.0f64.to_ne_bytes().repeat(10)).unwrap();
+        plain(&dir.join("part-0.h5"), &["v"], 5);
+        plain(&dir.join("part-1.h5"), &["v"], 5);
+        let (path, first) = (dir.join("main.h5"), tmp.path().join("first/raw.h5"));
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            virtually(&f, "array", first.to_str().unwrap(), "v", 10);
+            f.link_external("other.h5", "/v", "link").unwrap();
+            let b = f.new_dataset_builder().empty::<f64>().shape(10);
+            b.external(bytes.to_str().unwrap(), 0, 0).create("bytes").unwrap();
+            numbered(&f, c"parts", c"part-%b.h5", c"v", 5);
+        }
+        // the first value of each channel (-1: the entry's own files, changed below, so it was used again)
+        let values = |path: &Path| {
+            let rec = open_hdf5(path, &cache, false, None).unwrap();
+            let c = &rec.info().channels;
+            let v = |name: &str| c.iter().position(|c| c.name == name).map(|c| rec.value_at(c, 0, &Held::default()));
+            (["array", "link", "bytes"].map(|n| v(n).unwrap()), v("parts").is_some())
+        };
+        let entries = || std::fs::read_dir(cache.join("hdf5")).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
+        let used_again = |path: &Path| {
+            let [entry] = &entries()[..] else { panic!("{:?}", entries()) };
+            for f in std::fs::read_dir(entry).unwrap().map(|e| e.unwrap().path()) {
+                if f.extension().is_some_and(|e| e == "f64") {
+                    std::fs::write(f, (-1.0f64).to_ne_bytes().repeat(10)).unwrap();
+                }
+            }
+            values(path).0 == [-1.0; 3]
+        };
+        assert_eq!(values(&path), ([1.0, 2.0, 3.0], true));
+        assert!(used_again(&path));
+        flat("raw.h5", 10.0);
+        assert_eq!(values(&path), ([10.0, 2.0, 3.0], true));
+        assert!(used_again(&path));
+        flat("other.h5", 20.0);
+        assert_eq!(values(&path), ([10.0, 20.0, 3.0], true));
+        assert!(used_again(&path));
+        std::fs::write(&bytes, 30.0f64.to_ne_bytes().repeat(11)).unwrap();
+        assert_eq!(values(&path), ([10.0, 20.0, 30.0], true));
+        assert!(used_again(&path));
+        // a third part: the array is longer than the others now, and left out
+        plain(&dir.join("part-2.h5"), &["v"], 5);
+        assert_eq!(values(&path), ([10.0, 20.0, 30.0], false));
+        assert!(used_again(&path));
+        // the file at the whole path, where there was none, is the one the library takes
+        plain(&first, &["v"], 10);
+        assert_eq!(values(&path).0, [0.0, 20.0, 30.0]);
+        assert!(used_again(&path));
+
+        // the same recording in another folder has the same name in the cache, and not the same files
+        std::fs::remove_file(&first).unwrap();
+        let there = tmp.path().join("there");
+        std::fs::create_dir(&there).unwrap();
+        for f in ["main.h5", "other.h5", "part-0.h5", "part-1.h5", "part-2.h5"] {
+            std::fs::copy(dir.join(f), there.join(f)).unwrap();
+        }
+        let at = std::fs::metadata(&path).unwrap().modified().unwrap();
+        File::options().write(true).open(there.join("main.h5")).unwrap().set_modified(at).unwrap();
+        plain(&there.join("raw.h5"), &["w", "v"], 10);
+        assert_eq!(values(&path).0, [10.0, 20.0, 30.0]);
+        assert_eq!(values(&there.join("main.h5")).0, [0.0, 20.0, 30.0]);
+        assert_eq!(entries().len(), 1);
+
+        // gone, it is an error again, and not what was kept
+        std::fs::remove_file(there.join("raw.h5")).unwrap();
+        let e = open_hdf5(&there.join("main.h5"), &cache, false, None).unwrap_err().to_string();
+        assert!(e.contains("raw.h5, which isn't there"), "{e}");
+        assert_eq!(entries().len(), 1, "nothing is left beside the entry");
+    }
+
+    /// An entry from 1.0.1 may hold zeros for a file it couldn't read, and doesn't say: it is made again, once. A plain
+    /// file's entry is used from then on.
+    #[test]
+    fn an_entry_of_an_older_version_is_made_again_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (path, cache) = (tmp.path().join("run.h5"), tmp.path().join("cache"));
+        plain(&path, &["v"], 10);
+        let last = || open_hdf5(&path, &cache, false, None).unwrap().value_at(0, 9, &Held::default());
+        assert_eq!(last(), 9.0);
+        let entry = std::fs::read_dir(cache.join("hdf5")).unwrap().next().unwrap().unwrap().path();
+        let older = |changes: fn(&mut serde_json::Value)| {
+            std::fs::write(entry.join("c0.f64"), [0u8; 80]).unwrap();
+            let at = entry.join("manifest.json");
+            let mut m: serde_json::Value = serde_json::from_slice(&std::fs::read(&at).unwrap()).unwrap();
+            changes(&mut m);
+            std::fs::write(at, serde_json::to_vec(&m).unwrap()).unwrap();
+        };
+        older(|_| {});
+        assert_eq!(last(), 0.0, "used as it is");
+        older(|m| assert!(m.as_object_mut().unwrap().remove("outside").is_some()));
+        assert_eq!(last(), 9.0);
+        older(|m| m["version"] = 1.into());
+        assert_eq!(last(), 9.0);
+        assert_eq!(std::fs::read_dir(cache.join("hdf5")).unwrap().count(), 1);
     }
 
     /// Groups that link to each other twice each can be reached in 2^40 ways: the walk stops and says so.

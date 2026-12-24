@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use crate::arrays::Array;
-use crate::cache::{MANIFEST_VERSION, Manifest, Source};
+use crate::cache::{MANIFEST_VERSION, Manifest, Outside, Source};
 use crate::confine;
 use crate::descriptor::DType;
 use crate::error::{Error, Result, format_err};
@@ -195,6 +195,9 @@ fn check(
         return Err("it is for another file".into());
     }
     let size = m.rows.checked_mul(8).ok_or("too many rows")? as u64;
+    if !m.outside.as_ref().is_some_and(Outside::is_whole) {
+        return Err("the files it read".into());
+    }
     // plain files only: a link would have the app read something else
     let whole = |name: &str| fs::symlink_metadata(tmp.join(name)).is_ok_and(|f| f.is_file() && f.len() == size);
     for (k, c) in m.channels.iter().enumerate() {
@@ -365,6 +368,7 @@ mod tests {
             rate: None,
             backwards: Default::default(),
             notes: Vec::new(),
+            outside: Some(Outside::of(&src)),
         };
         (Source::open(&src).unwrap(), tmp, m)
     }
@@ -386,6 +390,11 @@ mod tests {
             ("a file nobody names", |_, d| fs::write(d.join("extra"), b"x").unwrap()),
             ("another file's size", |m, _| m.source_size = 1),
             ("another version's", |m, _| m.version = 1),
+            ("no word of other files", |m, _| m.outside = None),
+            ("another file by half its path", |m, _| {
+                let half = r#"{"folder":"/d","files":{"raw.h5":[1,2]}}"#;
+                m.outside = Some(serde_json::from_str(half).unwrap());
+            }),
             ("a first time that isn't", |m, _| m.t_first = Some(0)),
             ("times out of order", |m, d| {
                 fs::write(d.join("t.i64"), bytemuck::cast_slice(&[1i64, 9, 3])).unwrap();

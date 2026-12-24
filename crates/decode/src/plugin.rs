@@ -226,5 +226,6 @@ pub(crate) fn build_from(
         rate: None,
         backwards,
         notes: Vec::new(),
+        outside: None,
     })
 }

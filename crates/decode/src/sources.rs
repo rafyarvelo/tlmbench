@@ -18,6 +18,8 @@ use hdf5::sync::sync;
 use hdf5_sys::h5l::{H5Lget_val, H5Lunpack_elink_val};
 use hdf5_sys::h5p::{H5P_DEFAULT, H5Pget_virtual_count, H5Pget_virtual_dsetname, H5Pget_virtual_filename};
 
+use crate::cache::Outside;
+
 /// The most numbered sources looked at when the array's own size is unknown.
 const MOST_NUMBERED: usize = 1_000_000;
 
@@ -42,9 +44,11 @@ impl Lost {
 
 /// The sources asked about so far, by the folder of the file that names them, their file and their array: why each
 /// can't be read, or nothing when it can.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Sources {
     asked: HashMap<(PathBuf, String, String), Option<Problem>>,
+    /// Every place looked in for another file, and what was there: the cache entry is good while that stays so.
+    pub(crate) outside: Outside,
 }
 
 /// Why an array hasn't got its values. `gone`: only because the source it names isn't there.
@@ -55,12 +59,17 @@ struct Problem {
 }
 
 impl Sources {
+    /// For the recording at `path`.
+    pub(crate) fn of(path: &Path) -> Self {
+        Self { asked: HashMap::new(), outside: Outside::of(path) }
+    }
+
     /// Why `ds` can't be read whole, for the person to read after its name: a file its values are in is missing, or
     /// can't be opened, or hasn't got them. None: its values are its own, or every source is there.
     pub(crate) fn missing(&mut self, ds: &hdf5::Dataset) -> Option<String> {
         let plan = ds.dcpl().ok()?;
         if plan.layout() != Layout::Virtual {
-            return cut_short(ds, &plan);
+            return self.cut_short(ds, &plan);
         }
         mapped(&plan).iter().find_map(|(file, array)| {
             // numbered files or arrays (`run-%b.h5`): the first has to be there, and the array ends before the first
@@ -94,13 +103,13 @@ impl Sources {
         let (opened, shown) = if file == "." {
             (ds.file().map_err(|_| Lost::Gone), "this file")
         } else {
-            (open(&main, file, VIRTUAL), file.as_str())
+            (self.open(&main, file, VIRTUAL), file.as_str())
         };
         let lost = |l: Lost, name: &str| Problem { gone: matches!(l, Lost::Gone), ..because(l.after(name)) };
         let problem = match opened {
             Err(l) => Some(lost(l, shown)),
             // it has to be there, and its own sources too
-            Ok(f) => match follow(&f, array).map(|(g, name)| g.dataset(&name)) {
+            Ok(f) => match self.follow(&f, array).map(|(g, name)| g.dataset(&name)) {
                 Ok(Ok(source)) => self.missing(&source).map(|why| Problem { why, gone: false }),
                 Ok(Err(_)) => Some(lost(Lost::Gone, &format!("{array} in {shown}"))),
                 Err(l) => Some(lost(l, &format!("{array} in {shown}"))),
@@ -109,22 +118,99 @@ impl Sources {
         self.asked.insert(key, problem.clone());
         problem
     }
-}
 
-/// Why the values of `ds` aren't all there when they are the bytes of plain files (external storage): the library gives
-/// zeros past the end of one. A file that isn't there, or can't be opened, is its error to give.
-fn cut_short(ds: &hdf5::Dataset, plan: &hdf5::plist::DatasetCreate) -> Option<String> {
-    let mut left = ds.size().saturating_mul(ds.dtype().ok()?.size()) as u64;
-    // from the current folder, unless the setting names one
-    let folder = BYTES.folder(Path::new(&ds.filename())).unwrap_or_default();
-    plan.external().into_iter().find_map(|part| {
-        // 0: as many as there are
-        let here = if part.size == 0 { left } else { left.min(part.size as u64) };
-        left -= here;
-        let len = std::fs::metadata(folder.join(&part.name)).ok()?.len();
-        let short = len < (part.offset as u64).saturating_add(here) && here > 0;
-        short.then(|| format!("takes its values from {}, which is cut short", part.name))
-    })
+    /// Why the values of `ds` aren't all there when they are the bytes of plain files (external storage): the library gives
+    /// zeros past the end of one. A file that isn't there, or can't be opened, is its error to give.
+    fn cut_short(&mut self, ds: &hdf5::Dataset, plan: &hdf5::plist::DatasetCreate) -> Option<String> {
+        let mut left = ds.size().saturating_mul(ds.dtype().ok()?.size()) as u64;
+        // from the current folder, unless the setting names one
+        let folder = BYTES.folder(Path::new(&ds.filename())).unwrap_or_default();
+        plan.external().into_iter().find_map(|part| {
+            // 0: as many as there are
+            let here = if part.size == 0 { left } else { left.min(part.size as u64) };
+            left -= here;
+            let file = folder.join(&part.name);
+            self.outside.look(&file);
+            let len = std::fs::metadata(file).ok()?.len();
+            let short = len < (part.offset as u64).saturating_add(here) && here > 0;
+            short.then(|| format!("takes its values from {}, which is cut short", part.name))
+        })
+    }
+
+    /// Opens the file `name` that a file at `main` refers to, looking where the library does (`H5F_prefix_open_file`): an
+    /// absolute name as it is, then its last part; in the folders that the environment's `prefix` names, beside `main`, from
+    /// the current folder, and beside the file `main` is a link to. The first place with a file in it is the one: when that
+    /// can't be opened, a later one could be another file of the same name.
+    fn open(&mut self, main: &Path, name: &str, prefix: Prefix) -> Result<hdf5::File, Lost> {
+        let given = Path::new(name);
+        let rest = if given.is_absolute() { Path::new(given.file_name().unwrap_or_default()) } else { given };
+        let mut places: Vec<PathBuf> = given.is_absolute().then(|| given.to_owned()).into_iter().collect();
+        let folders = std::env::var_os(prefix.0).unwrap_or_default();
+        places.extend(std::env::split_paths(&folders).filter(|p| !p.as_os_str().is_empty()).map(|p| p.join(rest)));
+        if prefix == VIRTUAL {
+            places.extend(prefix.folder(main).map(|p| p.join(rest)));
+        }
+        places.extend(main.parent().map(|p| p.join(rest)));
+        places.push(rest.to_owned());
+        places.extend(main.canonicalize().ok().and_then(|p| Some(p.parent()?.join(rest))));
+        for place in places {
+            self.outside.look(&place);
+            if let Ok(f) = hdf5::File::open(&place) {
+                return Ok(f);
+            }
+            if !place.exists() {
+                continue;
+            }
+            let inside = || Some(place.canonicalize().ok()?.starts_with(main.canonicalize().ok()?.parent()?));
+            let why = match std::fs::File::open(&place) {
+                Err(e) if e.kind() == io::ErrorKind::PermissionDenied && inside() == Some(false) => {
+                    "which is outside this file's folder, where TelemetryBench doesn't read"
+                }
+                Err(_) => "which can't be opened",
+                Ok(_) => "which isn't an HDF5 file that can be read",
+            };
+            return Err(Lost::Because(why.into()));
+        }
+        Err(Lost::Gone)
+    }
+
+    /// Where `path` in `g` leads: the group that holds the array or group itself, and its name there. Each link on the way is
+    /// followed here, as the library would, but a link to another file only to the right one (see [`open`]).
+    pub(crate) fn follow(&mut self, g: &hdf5::Group, path: &str) -> Result<(hdf5::Group, String), Lost> {
+        // as many as the library follows
+        self.walk(g.clone(), path, &mut 16)
+    }
+
+    fn walk(&mut self, mut at: hdf5::Group, path: &str, left: &mut usize) -> Result<(hdf5::Group, String), Lost> {
+        if path.starts_with('/') {
+            at = at.file().and_then(|f| f.group("/")).map_err(|_| Lost::Gone)?;
+        }
+        let mut parts = path.split('/').filter(|p| !p.is_empty() && *p != ".").peekable();
+        let mut name = String::from(".");
+        while let Some(part) = parts.next() {
+            (at, name) = match at.link_info(part).map_err(|_| Lost::Gone)?.link_type {
+                LinkType::Hard => (at, part.to_owned()),
+                kind => {
+                    *left = left.checked_sub(1).ok_or(Lost::Gone)?;
+                    match target(&at, part, kind).ok_or(Lost::Gone)? {
+                        (None, object) => self.walk(at, &object, left)?,
+                        (Some(file), object) => {
+                            let f = self
+                                .open(Path::new(&at.filename()), &file, LINK)
+                                .map_err(|l| Lost::Because(l.after(&format!("a link to {file}"))))?;
+                            let root = f.group("/").map_err(|_| Lost::Gone)?;
+                            self.walk(root, &object, left)
+                                .map_err(|l| Lost::Because(l.after(&format!("a link to {object} in {file}"))))?
+                        }
+                    }
+                }
+            };
+            if parts.peek().is_some() {
+                at = at.group(&name).map_err(|_| Lost::Gone)?;
+            }
+        }
+        Ok((at, name))
+    }
 }
 
 /// The file and the array of each source of a virtual array, as they are written (see [`numbered`]).
@@ -179,79 +265,6 @@ impl Prefix {
             None => set.into(),
         })
     }
-}
-
-/// Opens the file `name` that a file at `main` refers to, looking where the library does (`H5F_prefix_open_file`): an
-/// absolute name as it is, then its last part; in the folders that the environment's `prefix` names, beside `main`, from
-/// the current folder, and beside the file `main` is a link to. The first place with a file in it is the one: when that
-/// can't be opened, a later one could be another file of the same name.
-fn open(main: &Path, name: &str, prefix: Prefix) -> Result<hdf5::File, Lost> {
-    let given = Path::new(name);
-    let rest = if given.is_absolute() { Path::new(given.file_name().unwrap_or_default()) } else { given };
-    let mut places: Vec<PathBuf> = given.is_absolute().then(|| given.to_owned()).into_iter().collect();
-    let folders = std::env::var_os(prefix.0).unwrap_or_default();
-    places.extend(std::env::split_paths(&folders).filter(|p| !p.as_os_str().is_empty()).map(|p| p.join(rest)));
-    if prefix == VIRTUAL {
-        places.extend(prefix.folder(main).map(|p| p.join(rest)));
-    }
-    places.extend(main.parent().map(|p| p.join(rest)));
-    places.push(rest.to_owned());
-    places.extend(main.canonicalize().ok().and_then(|p| Some(p.parent()?.join(rest))));
-    for place in places {
-        if let Ok(f) = hdf5::File::open(&place) {
-            return Ok(f);
-        }
-        if !place.exists() {
-            continue;
-        }
-        let inside = || Some(place.canonicalize().ok()?.starts_with(main.canonicalize().ok()?.parent()?));
-        let why = match std::fs::File::open(&place) {
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && inside() == Some(false) => {
-                "which is outside this file's folder, where TelemetryBench doesn't read"
-            }
-            Err(_) => "which can't be opened",
-            Ok(_) => "which isn't an HDF5 file that can be read",
-        };
-        return Err(Lost::Because(why.into()));
-    }
-    Err(Lost::Gone)
-}
-
-/// Where `path` in `g` leads: the group that holds the array or group itself, and its name there. Each link on the way is
-/// followed here, as the library would, but a link to another file only to the right one (see [`open`]).
-pub(crate) fn follow(g: &hdf5::Group, path: &str) -> Result<(hdf5::Group, String), Lost> {
-    // as many as the library follows
-    walk(g.clone(), path, &mut 16)
-}
-
-fn walk(mut at: hdf5::Group, path: &str, left: &mut usize) -> Result<(hdf5::Group, String), Lost> {
-    if path.starts_with('/') {
-        at = at.file().and_then(|f| f.group("/")).map_err(|_| Lost::Gone)?;
-    }
-    let mut parts = path.split('/').filter(|p| !p.is_empty() && *p != ".").peekable();
-    let mut name = String::from(".");
-    while let Some(part) = parts.next() {
-        (at, name) = match at.link_info(part).map_err(|_| Lost::Gone)?.link_type {
-            LinkType::Hard => (at, part.to_owned()),
-            kind => {
-                *left = left.checked_sub(1).ok_or(Lost::Gone)?;
-                match target(&at, part, kind).ok_or(Lost::Gone)? {
-                    (None, object) => walk(at, &object, left)?,
-                    (Some(file), object) => {
-                        let f = open(Path::new(&at.filename()), &file, LINK)
-                            .map_err(|l| Lost::Because(l.after(&format!("a link to {file}"))))?;
-                        let root = f.group("/").map_err(|_| Lost::Gone)?;
-                        walk(root, &object, left)
-                            .map_err(|l| Lost::Because(l.after(&format!("a link to {object} in {file}"))))?
-                    }
-                }
-            }
-        };
-        if parts.peek().is_some() {
-            at = at.group(&name).map_err(|_| Lost::Gone)?;
-        }
-    }
-    Ok((at, name))
 }
 
 /// What the link `name` in `g` says: the other file, if it leads to one, and the path there.

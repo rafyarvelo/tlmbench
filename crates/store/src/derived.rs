@@ -344,6 +344,7 @@ impl Store {
         for f in foreign {
             h.update(f.name.as_bytes());
             h.update(f.opened.fingerprint().as_bytes());
+            h.update(&f.opened.recording().layout_id());
             h.update(&(f.channel as u64).to_le_bytes());
             for &(a, b) in &f.map.knots {
                 h.update(&a.to_le_bytes());

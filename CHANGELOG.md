@@ -22,6 +22,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - An HDF5 file that says it holds more values than memory can is an error, not a crash.
 - An HDF5 array kept as plain bytes in another file (external storage) is an error when that file is cut short; the end
   read as zeros.
+- When a file that an HDF5 recording takes values from changes, the recording is read again; the old values stayed until
+  the cache was cleared. Each HDF5 and MATLAB v7.3 file is decoded once more after the update, since the cache of 1.0.1
+  may hold zeros for a file it couldn't read.
 - An HDF5 file whose groups link to each other in more ways than can be followed is refused; it never finished opening.
 - An array reached through a link to a group in another HDF5 file shows its own values. It was left out, or showed the
   values of an array with the same name in the file itself.

@@ -381,6 +381,49 @@ fn a_numbered_file_out_of_reach_is_an_error_not_the_end() {
     assert!(err.contains("v takes its values from part-1.h5, which is outside this file's folder"), "{out}{err}");
 }
 
+/// When a file that holds an array's values changes, everything made from it follows: the values, the statistics from the
+/// summaries, a derived channel and a check's result, all kept in the cache from before. Zeros that 1.0.1 kept for a
+/// missing file are not shown either.
+#[test]
+fn everything_kept_follows_a_file_the_values_come_from() {
+    let b = Bench::new();
+    let part = |x: f64| {
+        let f = hdf5::File::create(b.data("raw.h5")).unwrap();
+        f.new_dataset_builder().with_data(&[x; 1000]).create("v").unwrap();
+        f.close().unwrap();
+    };
+    let path = b.data("main.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    let v = f.new_dataset_builder().empty::<f64>().shape(1000);
+    v.virtual_map("raw.h5", "/v", 1000, 0..1000, 1000, 0..1000).create("v").unwrap();
+    f.close().unwrap();
+    let set = b.dir.path().join("set.toml");
+    std::fs::write(&set, "schema = 1\nname = \"Set\"\n[[check]]\nname = \"low\"\nexpect = \"max(v) < 5\"\n").unwrap();
+    for (x, code) in [(2.0, 0), (9.0, 1), (3.0, 0)] {
+        part(x);
+        for _ in 0..2 {
+            let o = b.run(&["query", "stats"], &[&path], &[]);
+            assert!(text(&o.stdout).contains(&format!("v,1000,{x},0,{x},0,{x},0")), "{x}: {}", text(&o.stdout));
+            let o = b.run(&["derive", "--expr", "max(v) * 2"], &[&path], &[]);
+            assert_eq!(text(&o.stdout).trim(), (x * 2.0).to_string(), "{}", text(&o.stderr));
+            let o = b.run(&["check", "--set", "Set", "--sets-from", set.to_str().unwrap()], &[&path], &[]);
+            assert_eq!(o.status.code(), Some(code), "{x}: {}{}", text(&o.stdout), text(&o.stderr));
+        }
+    }
+    assert_eq!(b.entries().len(), 1);
+
+    // the entry as 1.0.1 made it with the file missing
+    std::fs::remove_file(b.data("raw.h5")).unwrap();
+    let entry = &b.entries()[0];
+    std::fs::write(entry.join("c0.f64"), [0u8; 8000]).unwrap();
+    let mut m: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(entry.join("manifest.json")).unwrap()).unwrap();
+    m.as_object_mut().unwrap().remove("outside").unwrap();
+    std::fs::write(entry.join("manifest.json"), m.to_string()).unwrap();
+    let o = b.run(&["query", "stats"], &[&path], &[]);
+    assert!(text(&o.stderr).contains("v takes its values from raw.h5, which isn't there"), "{}", text(&o.stdout));
+}
+
 /// An array kept as the bytes of a plain file, where HDF5's own setting says to look: read when they are all there, an
 /// error when the file was cut short.
 #[test]
