@@ -10,6 +10,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   tiles. A big file is checked while the page keeps drawing. Sets are kept in the browser and go in and out as `.toml` files.
 - A folder's recipes and check sets are used in a tab, and **Run on folder…** gives its Report: pass rates, trends and the
   results as CSV.
+- Saved layouts in a tab: **Layouts** in the rail, **Save as…**, the **+** menu and **Open with layout ▸**, kept in the browser.
+  A folder's shared views open with their files, and **Export file…** downloads a layout.
 
 ## 1.0.1
 

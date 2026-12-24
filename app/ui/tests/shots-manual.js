@@ -425,12 +425,13 @@ custom('viewer-unlock', async (out) => {
   srv.close();
   await compose(join(out, 'viewer-unlock.png'), [locked, unlocked], { column: true });
 });
-/** Browser-only mode with make.py's flights as its folder (their `.tlmbench/` too), one flight open: `fn` takes the picture. */
-const browserFlights = async (name, fn) => {
+/** Browser-only mode with make.py's flights as its folder (their `.tlmbench/` too: their checks, and the files `shared` names), one flight open: `fn` takes
+ *  the picture. */
+const browserFlights = async (name, fn, shared = []) => {
   const SITE = join(ROOT, 'app/browser/dist');
   if (!existsSync(join(SITE, 'tlmbench_web.wasm'))) throw new Error('needs just viewer (app/browser/dist)');
   const flights = join(td(), 'flights');
-  const files = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv', '.tlmbench/checks/flight-limits.toml'].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
+  const files = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv', '.tlmbench/checks/flight-limits.toml', ...shared].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
   const srv = await serve(SITE);
   const b = await chromium.launch();
   const p = await (await b.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: 'light' })).newPage();
@@ -477,6 +478,18 @@ custom('browser-checks', (out) =>
     await p.waitForTimeout(500);
     await p.screenshot({ path: join(out, 'browser-checks.png') });
   }));
+custom('browser-layouts', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    // a layout of your own beside the one the folder shares
+    await p.click('[data-rail="layouts"]');
+    await p.click('#lySave');
+    await p.fill('#lyName', 'Climb');
+    await p.press('#lyName', 'Enter');
+    await p.waitForSelector('[data-lopen="Climb"]');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-layouts.png') });
+  }, ['.tlmbench/views/altitude-and-battery.tlmview.json']));
 custom('browser-report', (out) =>
   browserFlights('flight-1.csv', async (p) => {
     await p.click('[data-rail="checks"]');

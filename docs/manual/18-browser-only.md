@@ -26,13 +26,21 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 - **Results last as long as the tab.** They are worked out again when a file opens (the app keeps them in its cache).
 - **A big file** is checked beside the page, not in it, so you can keep looking at charts. A check needs memory for the channels it reads, on top of the open file's own: when the tab runs out, Rules & checks says so and the app is the place for that file.
 
+**Saved layouts** work as in the app (see [Tabs](02-the-window.md#tabs)): **Layouts** in the rail, **Save as…**, **Save layout**, **Revert changes** and **Rename…** in a tab's **⌄** menu, the **+** menu, pins, and **Open with layout ▸** in a file's right-click menu.
+
+- **Your layouts are kept in this browser**, with the tabs you had open, and **Reset app…** forgets them. They aren't the app's own list: another browser, and the app on the same computer, have theirs.
+- **An open folder's shared views** (its `.tlmbench/views/`) are listed beside yours and open their files, panes and time range. They are read-only here: **Save as…** keeps your own copy of one you changed.
+- **Export file…** in the tab's **⌄** menu downloads the layout as a `.tlmview.json`. Put it in a folder's `.tlmbench/views/` and everyone who opens the folder sees it.
+
+<!-- shot: browser-layouts — Browser-only mode with Layouts open: a layout of yours and the views the folder shares. -->
+
 The parse runs in a Worker, so a big file doesn't freeze the tab. What was read is kept in the browser's private storage; the same file opens from it next time, and a reload brings back the files that were open. **Settings › Clear cache** empties it.
 
 ## Folders
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Layouts and events in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Its shared views are listed in **Layouts**. Events in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
 
 **Run on folder…** in Rules & checks runs sets on every recording in the folder, as in the app: up to three files at a time, fewer when they are big. A file it only reads for the report isn't kept in the browser's storage. **Results as CSV…** saves as a download.
 
@@ -47,7 +55,7 @@ This is the one complete list. It covers both browser builds: browser-only mode 
 Needs the app:
 
 - **Live sources**: connecting, recording a session, triggers and file playback as a live source. No Live in the rail.
-- **Writing anything beside your data**: Share…, Save and Export file… in the tab menu, and sharing a descriptor to the folder. A folder is read-only in a tab.
+- **Writing anything beside your data**: Share… and Update shared copy… in the tab menu, and sharing a descriptor to the folder. A folder is read-only in a tab; Export file… saves a layout as a download.
 - **Native plugins**. WASM decoder and payload plugins work.
 - **Export to HTML** and **Export data**. Save the view as an image works, and saves as a download.
 - **Windows**: more than one window, dragging a tab out, linking time views or cursors between windows. A tab can't be dragged between browser tabs.
@@ -58,8 +66,6 @@ Later:
 
 - **Several files in one tab**: Add to tab, Open together, Compare runs, alignment and its methods. A packet file with several types opens a tab per type.
 - **Events**: the Events panel, and events you add, that a recording's own file holds or that the folder shares. What rules and checks mark is shown.
-- **Saved layouts**: Layouts in the rail, Save as…, the + menu's layouts; a folder's shared views. A tab keeps the panes its file opened with.
-- **A folder's layouts and events** in its `.tlmbench/` (everything else in it is used).
 - **A phone layout**: the page works on a phone, laid out as on a computer.
 
 ### The HTML export viewer

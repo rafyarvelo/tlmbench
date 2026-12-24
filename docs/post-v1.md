@@ -9,7 +9,7 @@ Each item says who placed it here and when.
 The design promises a tab that opens raw files dropped on it, with descriptors and WASM plugins working there, and its
 cache in the browser's private storage; the owner added read-only folders, as the prototype has (sheet F2). Those are v1
 (ledger S5.10-04, D-brow-01 to D-brow-10). What a browser page leaves out until after v1 (several files in one tab,
-events, saved layouts, a phone layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
+events, a phone layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
 is the one list (owner, Nov 28). Notes for whoever builds them:
 
 - Several files in one tab: `browser-only.ts` doesn't wire `group_set`, `group_state` and `group_map` as `viewer.ts`
@@ -18,6 +18,8 @@ is the one list (owner, Nov 28). Notes for whoever builds them:
 - Rules, checks and the folder's report, and a folder's recipes and check sets, came first (owner, Dec 23: D-brow-16 and
   D-brow-17). Left there: results kept across a reload (the app's cache keys them by contents and the set's version), and
   a PDF of the report, once the app has one.
+- Saved layouts came with the owner's yes of Dec 23 (D-brow-18). Left there: opening a `.tlmview.json` you were sent
+  without putting it in a folder first (the app doesn't either).
 - A phone layout: the prototype's `t_phone` (release review decision 8).
 
 ## Distribution (owner, Nov 15)
