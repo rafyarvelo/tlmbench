@@ -42,6 +42,17 @@ fn a_folder_lists_what_opens_and_watching_it_tells_of_a_new_file() {
 }
 
 #[test]
+fn a_folder_being_listed_is_told_to_the_page() {
+    let mut d = Daemon::start();
+    d.write("a.csv", flight());
+    let folder = d.data();
+    d.ok("list_folder", json!({ "path": folder }));
+    // on a slow machine a count of the files found so far can come first
+    let told = std::iter::repeat_with(|| d.event("folder-listing")).find(|e| e["files"].is_null());
+    assert_eq!(told, Some(json!({ "path": folder, "done": true })));
+}
+
+#[test]
 fn an_import_choice_is_kept_for_files_with_that_header() {
     let mut d = Daemon::start();
     let csv = d.write("odd.csv", "tick,volts\n0,1.5\n1,2.5\n2,3.5\n");
