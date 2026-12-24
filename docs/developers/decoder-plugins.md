@@ -27,7 +27,7 @@ pyramid and every view never know which tier decoded it.
 files they decode (standard-library Python, the same bytes every run):
 
 ```sh
-python3 examples/decoders/make_samples.py /tmp/samples       # bench.pkt, bench.blog, bench.demo
+python3 examples/decoders/make_samples.py /tmp/samples       # bench.pkt, bench.blog, bench.demo, bench.msg, bench.msgdef
 ```
 
 The outputs below came from those files and a release build of `tlmbench` on this commit.
@@ -54,7 +54,7 @@ What it covers:
   rounded to the ns), `"counter"` (a tick counter at `clock_hz` that wraps at `wraps_at`, 2 to the field's bits by
   default) or `"index"` (no time: the record number). `channel = false` keeps the time field off the channel list.
 - **Also:** `sequence` (a counter field; a jump is records lost on a live link), `events` (fields whose changes become
-  events).
+  events), `companion` (a file its payload plugins read: [Companion files and settings](#companion-files-and-settings)).
 
 ### Worked example: `bench-packets.toml`
 
@@ -217,7 +217,8 @@ that is a sign the format wants tier 3.
 
 ## Tier 3: a decoder plugin
 
-A decoder plugin reads the whole file. It gets no files, network or clock, only `source.len()` and
+A decoder plugin reads the whole file. It gets no files (but the ones it
+[asks for](#companion-files-and-settings)), network or clock, only `source.len()` and
 `source.read(offset, len)` (at most 256 MB a call; fewer bytes at the end of the file), and it answers four calls:
 
 1. `describe()`: its name, version, description and the file name patterns it decodes. Files matching a pattern come
@@ -237,7 +238,7 @@ holds 96 bytes for 8 records").
 
 Each call has 30 s of CPU and the instance 1 GB of memory; past either, the call fails with a message that says which.
 A panic fails the call the same way and doesn't crash the app. Standard output goes nowhere, the clock always reads
-zero and random numbers are seeded, so a plugin's result depends on the file alone: debug with `cargo test` and with
+zero and random numbers are seeded, so a plugin's result depends on the file (and what it asked for) alone: debug with `cargo test` and with
 error strings.
 
 Build for `world growing-decoder` (which adds `follows-growth() -> true`) and the plugin can also decode a live stream
@@ -396,6 +397,125 @@ $ tlmbench info /tmp/samples/bench.demo --plugins DIR --native-plugin libdemo_na
 `tlmbench plugins --check` loads WASM only; check a native plugin with `info` as above. A Rust native plugin looks like
 [`plugins/test-native`](../../plugins/test-native).
 
+## Companion files and settings
+
+Some formats aren't described by their code or their own bytes but by a file beside them: a message definition, a
+calibration table, a channel map. A plugin runs in a sandbox with no files, so it **asks** for what it needs and the
+app lends it, read-only, for one recording at a time. It can ask for fields in **Settings › Plugins** the same way.
+
+There are two ways in:
+
+- **A descriptor names the file** for its payload plugins: `companion = "bench.msgdef"`, or a pattern (`"*.msgdef"`)
+  when its name changes. Use this when the file belongs to the format the descriptor describes. The plugin reads it as
+  the file `companion`, and needs nothing but `world payload`.
+- **The plugin asks** by exporting `needs`: build for `world asking-decoder` (tier 3) or `world asking-payload`
+  (tier 2). It lists the files it wants and the settings it wants a person to choose.
+
+```rust
+fn needs() -> Needs {
+    Needs {
+        files: vec![FileNeed {
+            id: "companion".into(),            // what files::find and files::read call it
+            name: "*.msgdef".into(),           // its name or pattern in a folder; empty: only ever chosen in Settings
+            label: "Message definition".into(),
+            required: true,                    // false: the recording opens without it too
+        }],
+        settings: vec![Setting {
+            key: "hold".into(),
+            label: "Hold values between messages".into(),
+            help: Some("Off: a channel has a value only where its own message came.".into()),
+            kind: SettingKind::Toggle,         // or Text, Number, Choice(list)
+            default: "true".into(),
+        }],
+    }
+}
+```
+
+In `start` or `packet-schema`, the plugin reads them: `files::find(id)` gives the file's name and length,
+`files::read(id, offset, len)` its bytes, `settings::get(key)` the value (always text; a toggle is `true` or `false`).
+Parse the file once there and keep what came of it: every later call uses the same instance. `sniff` is lent nothing.
+
+**Where a file is looked for**, the first that has it:
+
+1. the recording's folder,
+2. the folder of the descriptor that names it,
+3. the open folder's `.tlmbench/decoders/`,
+4. the file chosen for the plugin in **Settings › Plugins**,
+5. your own `decoders/`, beside the descriptors you saved.
+
+So a file that travels with the data wins over the one you chose, and the one you chose serves every folder that
+brings none. When none has it, a required file stops the open with an error that says where it looked; an optional one
+is just not there.
+
+**When it changes, the recording is decoded again** the next time it opens. The decode is cached under the contents of
+every file lent and every setting's value, so an edited definition or another gain gets its own decode, and going back
+to the first finds the first still cached. Copying or touching a file changes nothing. The file's notes in the app and
+`tlmbench info` name what it was read with: `Read with bench.msgdef (5.6 MB, content 312cf4d3)`.
+
+**The rules** (they hold for a shared folder's plugins and descriptors, which may come from anyone):
+
+- A name is a plain file name, never a path: `/`, `\`, `:` and a leading dot are refused.
+- A link that leads out of its folder isn't followed, except in your own folder or for the file you chose yourself.
+- One file per name. A pattern that two files in a folder match is an error that names both.
+- At most 64 MB each. The plugin gets bytes and a name, never where the file is.
+- Settings and chosen files are kept in `settings.toml` in your plugins folder. A folder's shared plugin has choices of
+  its own, never the ones you made for yours, and a `settings.toml` that a folder brings is ignored.
+
+**In the other places a file opens:** a live recording keeps a copy of the companion files it was decoded with, so it
+reopens the same way later. The CLI and Python use the same `settings.toml` (or the one in the `--plugins` folder). A
+browser tab finds the files in the folder it opened, or keeps the one you choose in its Settings.
+
+A value that depends on the data rather than the person (which messages to show, a sensor's address) belongs in the
+descriptor's `params`, which goes with the folder. Native plugins read files themselves and have no `needs`; the app
+doesn't know which files those are, so it doesn't decode again when one changes. Alignment plugins can't ask either.
+
+### Worked example: messages described by a 5.6 MB definition
+
+`bench.msg` is a minute of messages, some split across packets, and `bench.msgdef` names 5,000 kinds of them in 5.6 MB of
+text. [`examples/decoders/payload-messages/`](../../examples/decoders/payload-messages) puts the pieces back together
+and reads each message as the definition says; the descriptor frames the packets, names the file, and says which
+messages to show:
+
+```toml
+companion = "*.msgdef"
+
+[[packet_types]]
+id = 1
+name = "messages"
+plugin = "messages"
+params = { show = "ENGINE,GPS" }
+```
+
+```text
+$ tlmbench plugins --check target/wasm32-wasip2/release/payload_messages.wasm /tmp/samples/bench.msg \
+    --descriptor ../descriptor/bench-messages.toml
+messages 0.1.0 (payload), .../payload_messages.wasm
+  Messages in pieces, read as a definition file says
+  file companion            *.msgdef         from the recording's folder
+  setting hold              "true" (default)  Hold values between messages
+  decoded in 0.05 s (cached: a second run is instant)
+  messages: 6600 samples
+    channel ENGINE.rpm           f64  rpm
+    channel ENGINE.oil_temp      f64  degC
+    channel GPS.altitude         f64  m
+    channel GPS.satellites       f64
+    time 0 .. 59990000000 ns
+    note: Decoded by the plugin "messages" 0.1.0
+    note: Read with bench.msgdef (5.6 MB, content 312cf4d3)
+```
+
+A big definition costs little when the plugin reads it once. A 20-minute recording in this format (9 MB, 132,000 rows)
+first opened with `tlmbench info` on a 4-core Linux machine (Dec 24, median of 5, 0.27 s of each is starting and
+compiling the plugins):
+
+| The definition | First open | Opened again |
+| --- | --- | --- |
+| 5.6 MB, lent as a companion file | 0.46 s | 0.24 s |
+| cut down to the two messages shown (163 bytes) | 0.44 s | 0.22 s |
+| 5.6 MB of text in the descriptor's `params` | 0.57 s | 0.27 s |
+
+`params` are handed over with every batch of packets, so that way costs more the longer the recording is.
+
 ## Time: what each tier does with an awkward clock
 
 | The file has | Tier 1 (descriptor) | Tiers 2 to 4 (code) |
@@ -426,7 +546,8 @@ it starts the next part of the recording (see the manual's [Live](../manual/10-l
 - **Bump the version, or use a fresh cache, when you change a plugin.** A plugin's decode is cached under the file's
   fingerprint, the plugin's name and its version, not the plugin's bytes: rebuild with the same version and `--check`,
   `info` and the app all show the old decode. `--cache /tmp/scratch` (or `TLMBENCH_CACHE`) during development avoids it.
-  A descriptor's text is part of its key, so editing a descriptor needs nothing.
+  A descriptor's text is part of its key, and so are its companion files and the plugin's settings, so editing one of
+  those needs nothing.
 - **`--check` prints the time range but not a decoder's notes**; `tlmbench info` shows them (a backwards-time note
   among them).
 - In the app, the plugins folder reloads when a file in it changes (**Settings › Plugins** shows what loaded, and why
@@ -437,7 +558,7 @@ it starts the next part of the recording (see the manual's [Live](../manual/10-l
 - **Yourself:** the `.wasm` (or the shared library) in your plugins folder. **Settings › Plugins › Open folder**, or
   `tlmbench plugins`, shows where it is.
 - **With a folder of recordings:** a `.wasm` in the folder's `.tlmbench/plugins/` and the descriptor, if any, in
-  `.tlmbench/decoders/`. Each person is asked to trust the folder's plugins before they load; native plugins are never
+  `.tlmbench/decoders/`, with any companion file beside it. Each person is asked to trust the folder's plugins before they load; native plugins are never
   read from there.
 - **The CLI and Python:** `--plugins DIR` and `plugins=`, plus the `plugins/` of each `--config` folder; Python's
   `tlmbench.plugins()` returns what `tlmbench plugins --json` prints.

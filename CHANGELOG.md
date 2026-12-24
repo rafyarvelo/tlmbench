@@ -2,6 +2,21 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Companion files.** A plugin can read a file that goes with the recording, such as a message definition: a descriptor
+  names it (`companion = "telemetry.def"`, or a pattern) or the plugin asks for it. It is found beside the recording,
+  beside the descriptor, in the folder's `.tlmbench/decoders/`, or chosen in Settings › Plugins. When it changes, the
+  recording is decoded again at the next open; nothing is written beside the data. In the app, the command line, Python,
+  live streams and browser-only mode. Plugins made for 1.0 work as they are.
+- **Settings for plugins.** A plugin can ask for fields of its own (text, a number, a switch, a list) and files a person
+  chooses, shown under it in Settings › Plugins. `tlmbench plugins --check` lists what a plugin asks for.
+
+### Fixed
+- After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
+  that the plugin decodes could still show the earlier decode's values.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

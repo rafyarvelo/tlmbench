@@ -85,6 +85,24 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
 
+## Companion files and settings for plugins (owner, Dec 23): built, choices open
+
+Built on a branch after 1.0.1; [the decoder guide](developers/decoder-plugins.md#companion-files-and-settings) says how
+it works. The design doc (`design.md`, Files and Plugins) needs a section once the owner has gone through these picks:
+
+| Choice | Pick | Instead |
+| --- | --- | --- |
+| Who names the file | the descriptor for its payload plugins, the plugin itself (`needs`) otherwise; a name or a `*` pattern | only one of the two |
+| Which file wins | the folder's (it goes with its data) over the one chosen in Settings | the chosen one first |
+| No file found | the recording doesn't open and the message says where the app looked; a plugin can mark a file optional | open with what can be read |
+| Size | 64 MB a file | any other limit |
+| A link that leads out of a shared folder | not followed | followed once the folder is trusted |
+| A plugin's settings | per person, on this computer (`settings.toml` in the plugins folder); what depends on the data goes in the descriptor's `params` | shareable in a folder's `.tlmbench/` |
+| A changed file | picked up at the next open | an open tab reloads by itself |
+| A live recording | keeps a copy of the file it was decoded with | names it only |
+| Native and alignment plugins | can't ask | add them (a change to the C interface) |
+| **Share…** | shares the descriptor; a companion file kept only in your own `decoders/` is copied by hand | copy it too |
+
 ## Security and accessibility (Dec 11)
 
 - **Read HDF5 in a separate process (security review, Dec 11).** The HDF5 C library parses a file in the app's own

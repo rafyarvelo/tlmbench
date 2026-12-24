@@ -85,8 +85,8 @@ Press **N sources** to open the Sources panel. Each source has a card with its s
 
 | Source | What is recorded |
 | --- | --- |
-| Serial, UDP or TCP with a descriptor | One file per connection, such as `source-1.bin`. The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it. A packet stream's types share the one file. |
-| Serial, UDP or TCP with a plugin | One file per connection, under one of the plugin's extensions, so it reopens through the plugin. |
+| Serial, UDP or TCP with a descriptor | One file per connection, such as `source-1.bin`. The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it, and of the companion file it names, if any. A packet stream's types share the one file. |
+| Serial, UDP or TCP with a plugin | One file per connection, under one of the plugin's extensions, so it reopens through the plugin. The files the plugin asked for are copied beside it. |
 | Tail a file | The bytes the file is written with, under its own extension (`source-1.csv`). It reopens as the file does. When the file is rotated or truncated, the new file at the path is the next part, `source-1-2.csv`. |
 | File playback | The records as played, `source-1.bin`, with their layout's copy beside it. |
 

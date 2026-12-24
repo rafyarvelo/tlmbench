@@ -43,7 +43,8 @@ for p in tlmbench.plugins():      # what loaded, and why the rest didn't
 ```
 
 - **Where they're read from.** `plugins` is a folder or a list of folders; by default it's your plugins folder, the one **Settings › Plugins** opens. The `plugins/` of each folder you name in `config` is read too. When you don't name `config`, the nearest `.tlmbench/`'s plugins are listed but not loaded, as the app waits for your OK before it loads a folder's plugins: name the folder in `config` to load them.
-- **WASM plugins** (decoders, payload decoders and alignment estimators) run in the same sandbox as in the app, with the same limits: no files, network or clock, a time budget for each call and a memory cap.
+- **Files and settings a plugin asks for** come from the recording's folder and from what you chose in **Settings › Plugins** (`settings.toml` in the plugins folder; with `plugins=`, that folder's own).
+- **WASM plugins** (decoders, payload decoders and alignment estimators) run in the same sandbox as in the app, with the same limits: no network or clock, no files but the ones the app lends, a time budget for each call and a memory cap.
 - **Native plugins** run with your rights, so each stays off until you name its file: `native_plugins=["libmyformat.dylib"]`. They load only from the `plugins` folders, never from a `config` folder.
 - **When something is wrong**, `open` raises `tlmbench.PluginError` (a `RuntimeError`): a descriptor names a plugin that isn't loaded, a plugin didn't load, or a native plugin you named isn't there or fails. The message names the plugin and why. A `plugins` folder that doesn't exist raises `FileNotFoundError`.
 

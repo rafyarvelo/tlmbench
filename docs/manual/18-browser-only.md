@@ -11,7 +11,7 @@ Browser-only mode is TelemetryBench in a browser tab, with nothing to install. I
 - **Parquet**: snappy, LZ4, gzip, brotli and Zstandard, with the app's rules for the time column, units and nulls. The reader is a separate module of about 1 MB that the page fetches only when a Parquet file opens.
 - **MATLAB files** (`.mat`) saved as v5 or v7 (MATLAB's default), read as the app reads them. A v7.3 file, and any HDF5 file, needs the app: the HDF5 library doesn't run in the page.
 - **Fixed-width and packet files through descriptors**. A descriptor is kept in the browser and found by file name.
-- **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*.
+- **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*. A file or setting a plugin asks for is found in the open folder or set in **Settings › Plugins**, as in the app, and kept in this browser.
 
 A CSV or MAT file opens through the **import dialog** the first time its columns are seen, as in the app (see [Opening data](03-opening-data.md)): the time column or array, names, units, categories, types and the rate. The choices are kept in this browser by the file's header, so a file with the same columns opens with them without asking; **Import settings…** in a file's right-click menu changes them, and **Settings › Import profiles** lists and forgets them.
 

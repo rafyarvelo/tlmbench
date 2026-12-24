@@ -426,6 +426,7 @@ refused. [File formats](../developers/formats.md#descriptors) has a worked examp
 | `schema` | integer | required | The file format's version: `1`. |
 | `name` | text | — | The descriptor's name. |
 | `files` | list of text | — | The files this descriptor decodes, by name (`*` matches any text): `["esc_bench_*.bin"]`. |
+| `companion` | text | — | A file that goes with the recording and describes its format, for the payload plugins this descriptor names: a file name, or a pattern one file matches (`"*.def"`). The app reads it once when the recording opens and hands it to the plugin; it is looked for beside the recording, then beside this descriptor, in the folder's `.tlmbench/decoders/` and in your own `decoders/` (at most 64 MB). |
 | `endian` | `"little"` or `"big"` | `"little"` | The byte order of every field. |
 | `header_size` | integer | `0` | Bytes before the first record (a file header). |
 | `record_size` | integer | `0` | Left out when `[[packet_types]]` give each type its own. |
