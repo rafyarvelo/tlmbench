@@ -109,6 +109,58 @@ fn a_changed_companion_file_or_setting_decodes_again() {
     assert!(e.contains("its setting Gain: \"loud\" is not a number"), "{e}");
 }
 
+/// What a folder shares for a plugin counts over your own for its files, is a decode of its own only when the value
+/// differs, and counts no more once you set the folder's aside.
+#[test]
+fn a_folders_shared_settings_win_until_you_set_them_aside() {
+    let _g = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    let b = Bench::new();
+    b.load();
+    b.define("volts 1");
+    b.choose(|c| drop(c.settings.insert("gain".into(), "3".into())));
+    assert_eq!((b.value(), b.entries()), (150.0, 1));
+    let tlm = b.at("data/.tlmbench");
+    std::fs::create_dir_all(tlm.join("plugin-settings")).unwrap();
+    let share = |s: &str| {
+        let text = format!("schema = 1\nplugin = \"asking\"\n[settings]\n{s}\n");
+        std::fs::write(tlm.join("plugin-settings/asking.toml"), text).unwrap();
+    };
+    share("gain = 5\nlabel = \" (theirs)\"");
+    let rec = b.open().unwrap();
+    assert_eq!((b.value(), b.entries()), (250.0, 2));
+    assert_eq!(rec.info().channels[0].name, "volts", "a personal setting isn't taken from a folder");
+    assert!(
+        rec.info().notes.iter().any(|n| n.ends_with("from the folder's .tlmbench/: gain \"5\"")),
+        "{:?}",
+        rec.info()
+    );
+    share("gain = 3");
+    assert_eq!((b.value(), b.entries()), (150.0, 2), "your own value, whoever set it: the decode there is");
+    share("gain = 5");
+    b.choose(|c| {
+        c.settings.insert("gain".into(), "3".into());
+        c.mine = vec![tlm.clone()];
+    });
+    assert_eq!(b.value(), 150.0);
+}
+
+#[test]
+fn a_file_its_plugin_cant_open_isnt_asked_to_be_described() {
+    let _g = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    let b = Bench::new();
+    let form = |f: &Path| tlmbench_decode::needs_descriptor(f, &b.at("cache"));
+    tlmbench_decode::plugin::set_plugins(Vec::new());
+    assert!(form(&b.file), "nothing claims it");
+    b.load();
+    // no definition: it doesn't open, and its plugin's reason is what helps
+    assert!(b.open().is_err() && !form(&b.file));
+    let other = b.at("data/other.bin");
+    std::fs::write(&other, [0u8, 159, 1, 200, 0, 3]).unwrap();
+    assert!(form(&other));
+    std::fs::write(&other, "a,b\n1,2\n").unwrap();
+    assert!(!form(&other), "text isn't binary");
+}
+
 #[test]
 fn stats_and_the_zoomed_out_view_are_of_the_new_decode() {
     let _g = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());

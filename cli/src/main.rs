@@ -1534,6 +1534,13 @@ fn record(
         places: tlmbench_decode::companion::Places::in_dirs(
             descriptor.map(|p| p.parent().unwrap_or(std::path::Path::new(".")).to_owned()).into_iter().collect(),
             &tlmbench_decode::cache::cache_root(None),
+        )
+        // and the plugin settings a folder shares: the descriptor's folder's, else those the recording will reopen with
+        .sharing(
+            tlmbench_decode::descriptor::shared_dirs(descriptor.and_then(|p| p.parent()).unwrap_or(&root))
+                .into_iter()
+                .filter_map(|d| d.parent().map(std::path::Path::to_owned))
+                .collect(),
         ),
         ..Default::default()
     };

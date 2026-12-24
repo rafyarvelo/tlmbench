@@ -57,6 +57,7 @@ fn a_file_of_every_kind_that_does_not_read_is_a_problem_with_its_path() {
     put(dir, "timemaps/bad.toml", "method = \n");
     put(dir, "timemaps/future.toml", "schema = 4\nprimary = \"a\"\nfile = \"b\"\nmethod = \"sync\"\n");
     put(dir, "categories.toml", "schema = 1\n[[category]\n");
+    put(dir, "plugin-settings/future.toml", "schema = 9\nplugin = \"a\"\n");
     put(dir, "widgets/nothing/readme.txt", "a folder that is not a widget");
     put(dir, "icons/dial.svg", "<svg/>");
     put(dir, "icons/ignored.png", "x");
@@ -75,11 +76,12 @@ fn a_file_of_every_kind_that_does_not_read_is_a_problem_with_its_path() {
         "timemaps/bad.toml",
         "timemaps/future.toml",
         "categories.toml",
+        "plugin-settings/future.toml",
         "widgets/nothing/widget.toml",
     ] {
         assert!(!why(&problems, p).is_empty(), "{p}");
     }
-    assert_eq!(problems.len(), 13, "{problems:?}");
+    assert_eq!(problems.len(), 14, "{problems:?}");
     assert!(why(&problems, "events/future.toml").contains("event file schema 9"));
     assert!(why(&problems, "profiles/future.toml").contains("profile schema 9"));
     assert!(why(&problems, "profiles/pattern.toml").contains("the prefix pattern"));
@@ -91,7 +93,7 @@ fn a_file_of_every_kind_that_does_not_read_is_a_problem_with_its_path() {
     assert_eq!(names(Kind::Icons), ["dial"]);
     assert_eq!(items.iter().find(|i| i.kind == Kind::Icons).unwrap().files[0].0, "icons/dial.svg");
     // validate reports the same files
-    assert_eq!(config::validate(dir).len(), 13);
+    assert_eq!(config::validate(dir).len(), 14);
 }
 
 /// A folder whose every object is good reads each kind back to the same bytes it was shared as.
@@ -420,7 +422,8 @@ fn every_kind_has_its_place_and_a_folder_gives_its_icons_widgets_and_categories(
             "icons",
             "timemaps",
             "alignment.toml",
-            "channels.toml"
+            "channels.toml",
+            "plugin-settings"
         ]
     );
     let d = tempfile::tempdir().unwrap();

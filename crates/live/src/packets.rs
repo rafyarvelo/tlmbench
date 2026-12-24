@@ -46,8 +46,8 @@ struct PluginField {
 pub(crate) struct Kept {
     /// The companion file the descriptor names.
     pub companion: Option<Companion>,
-    /// Each plugin's own needs and what it got.
-    pub plugins: Vec<(Needs, Lent)>,
+    /// Each plugin's name, its own needs and what it got.
+    pub plugins: Vec<(String, Needs, Lent)>,
 }
 
 fn session(
@@ -61,12 +61,12 @@ fn session(
         format!("{what} needs the plugin \"{name}\", which isn't loaded (Settings › Plugins lists them)")
     })?;
     let fail = |e: String| format!("{name}: {e}");
-    let lent = companion::lend(p.needs(), p.choice(), named, places, None).map_err(fail)?;
+    let lent = companion::lend(name, p.needs(), p.choice(), named, places, None).map_err(fail)?;
     if named.is_some() {
         kept.companion = lent.file(companion::COMPANION).cloned();
     }
     let s = p.session(&lent).map_err(fail)?;
-    kept.plugins.push((p.needs().clone(), lent));
+    kept.plugins.push((name.to_owned(), p.needs().clone(), lent));
     Ok(s)
 }
 

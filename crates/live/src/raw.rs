@@ -29,6 +29,7 @@ use std::time::Duration;
 use tlmbench_decode::companion::{self, Companion, Lent, Needs};
 use tlmbench_decode::descriptor::{DType, Descriptor, Field, TimeSpec, TimeUnit, name_matches};
 use tlmbench_decode::plugin::{DecoderPlugin, DecoderSession, PluginInfo, PluginSchema};
+use tlmbench_decode::plugin_settings::{self, PluginSettings};
 
 use crate::{
     Counters, Endpoint, Options, Parts, Ring, connect_tcp, connect_tcp_until, linked, open_serial, packets, pump,
@@ -167,6 +168,29 @@ pub(crate) fn keep_files(session: &Path, needs: &Needs, lent: &Lent, named: bool
         }
     }
     Ok(())
+}
+
+/// Keeps the settings that a folder shared for `plugin` in the session's own `.tlmbench/`, as [`keep_files`] keeps its
+/// files: the recording goes on reading as it was made. Yours stay yours, in Settings.
+pub(crate) fn keep_settings(session: &Path, plugin: &str, lent: &Lent) -> io::Result<()> {
+    if lent.shared().is_empty() {
+        return Ok(());
+    }
+    let s = PluginSettings::new(plugin, lent.shared().clone());
+    let path = session.join(".tlmbench").join(plugin_settings::DIR).join(s.file_name());
+    match std::fs::read_to_string(&path) {
+        Ok(there) if there == s.to_toml() => Ok(()),
+        Ok(_) => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "this session was recorded with other settings for {plugin}: connect in a new session to record with these"
+            ),
+        )),
+        Err(_) => {
+            std::fs::create_dir_all(path.parent().expect("in a folder"))?;
+            std::fs::write(&path, s.to_toml())
+        }
+    }
 }
 
 /// The extension a stream `plugin` decodes is recorded raw with, by default: its first `*.<ext>` file pattern's,
@@ -1064,7 +1088,7 @@ fields = [
         let lent = |text: &str| {
             std::fs::write(from.join("v3.def"), text).unwrap();
             let places = companion::Places::in_dirs(vec![from.clone()], t.path());
-            companion::lend(&needs, &companion::UNCHOSEN, None, &places, None).unwrap()
+            companion::lend("p", &needs, &companion::UNCHOSEN, None, &places, None).unwrap()
         };
         keep_files(&session, &needs, &lent("one"), false).unwrap();
         keep_files(&session, &needs, &lent("one"), false).unwrap();
@@ -1072,6 +1096,44 @@ fields = [
         let e = keep_files(&session, &needs, &lent("two"), false).unwrap_err().to_string();
         assert!(e.contains("already holds another v3.def"), "{e}");
         assert_eq!(std::fs::read(session.join("v3.def")).unwrap(), b"one", "the first recording's is as it was");
+    }
+
+    /// The settings a folder shared go with the recording: it reads the same from the session's own folder, and a
+    /// session never holds two of a plugin's.
+    #[test]
+    fn a_session_keeps_the_settings_a_folder_shared() {
+        let t = tempfile::tempdir().unwrap();
+        let (tlm, session) = (t.path().join("runs/.tlmbench"), t.path().join("session"));
+        std::fs::create_dir_all(tlm.join(plugin_settings::DIR)).unwrap();
+        std::fs::create_dir(&session).unwrap();
+        let field = |key: &str| companion::Field {
+            key: key.into(),
+            label: key.into(),
+            help: None,
+            kind: companion::FieldKind::Number,
+            default: "1".into(),
+            personal: false,
+        };
+        let needs = Needs { files: Vec::new(), settings: vec![field("gain"), field("rate")] };
+        let lend = |tlm: &Path| {
+            let places = companion::Places::in_dirs(Vec::new(), t.path()).sharing(vec![tlm.to_owned()]);
+            companion::lend("My format", &needs, &companion::UNCHOSEN, None, &places, None).unwrap()
+        };
+        let share = |gain: u32| {
+            let text = format!("schema = 1\nplugin = \"My format\"\nsettings = {{ gain = {gain} }}\n");
+            std::fs::write(tlm.join("plugin-settings/x.toml"), text).unwrap();
+        };
+        keep_settings(&session, "My format", &lend(&t.path().join("none"))).unwrap();
+        assert!(!session.join(".tlmbench").exists(), "nothing shared, nothing kept");
+        share(4);
+        let made = lend(&tlm);
+        keep_settings(&session, "My format", &made).unwrap();
+        keep_settings(&session, "My format", &made).unwrap();
+        share(9);
+        let again = lend(&session.join(".tlmbench"));
+        assert_eq!((again.setting("gain"), again.key()), (Some("4"), made.key()));
+        let e = keep_settings(&session, "My format", &lend(&tlm)).unwrap_err().to_string();
+        assert!(e.contains("recorded with other settings for My format"), "{e}");
     }
 
     // the decoder plugin list is process-wide

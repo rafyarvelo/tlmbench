@@ -481,8 +481,9 @@ impl Source {
         let plans = packets::plans(d, &opts.places, &mut kept).map_err(invalid)?;
         // beside the recording, for when it is opened as a file
         if let Some(dir) = raw_file.parent() {
-            for (needs, lent) in &kept.plugins {
+            for (plugin, needs, lent) in &kept.plugins {
                 raw::keep_files(dir, needs, lent, d.companion.is_some())?;
+                raw::keep_settings(dir, plugin, lent)?;
             }
         }
         let layouts: Vec<(Option<String>, Descriptor)> =
@@ -571,11 +572,12 @@ impl Source {
                 "a plugin decodes a live stream from a socket or a serial port: open a file of its kind as a file",
             ));
         }
-        let lent = companion::lend(plugin.needs(), plugin.choice(), None, &opts.places, None)
+        let lent = companion::lend(&plugin.info().name, plugin.needs(), plugin.choice(), None, &opts.places, None)
             .map_err(|e| io::Error::new(ErrorKind::InvalidInput, format!("{}: {e}", plugin.info().name)))?;
         // beside the recording, for when it is opened as a file
         if let Some(dir) = raw_file.parent() {
             raw::keep_files(dir, plugin.needs(), &lent, false)?;
+            raw::keep_settings(dir, &plugin.info().name, &lent)?;
         }
         let file = OpenOptions::new().write(true).create_new(true).open(raw_file)?;
         let ring_bytes = raw::DECODED_RING;

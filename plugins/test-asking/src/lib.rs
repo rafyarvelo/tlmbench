@@ -49,6 +49,7 @@ impl Guest for Asking {
             help: help.map(Into::into),
             kind,
             default: default.into(),
+            personal: key == "label",
         };
         Needs {
             files: vec![

@@ -21,6 +21,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::descriptor::{companion_name_ok, name_matches, shared_dirs};
+use crate::plugin_settings::{self, PluginSettings};
 
 /// The largest companion file read: a plugin holds it in its memory (1 GiB) beside what it makes of it, and the host
 /// hashes it on every open.
@@ -53,6 +54,9 @@ pub struct Field {
     pub kind: FieldKind,
     /// The value until the person sets one.
     pub default: String,
+    /// Each person's own (a taste, an account, a password, a path on their computer): never shared with a folder, and
+    /// never taken from one.
+    pub personal: bool,
 }
 
 /// What a field takes. Every value is text: a number as typed, a toggle `true` or `false`, a choice its own text.
@@ -144,10 +148,13 @@ pub struct Choice {
     /// By a file's id: where it is.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, PathBuf>,
+    /// The folders (their `.tlmbench/`) whose shared settings for this plugin the person set aside for their own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mine: Vec<PathBuf>,
 }
 
 /// The choice of a plugin nothing was chosen for.
-pub static UNCHOSEN: Choice = Choice { settings: BTreeMap::new(), files: BTreeMap::new() };
+pub static UNCHOSEN: Choice = Choice { settings: BTreeMap::new(), files: BTreeMap::new(), mine: Vec::new() };
 
 /// What one open lends a plugin.
 #[derive(Clone, Debug, Default)]
@@ -156,6 +163,9 @@ pub struct Lent {
     files: Vec<(String, Companion)>,
     /// Every setting it declares, set or default.
     settings: BTreeMap<String, String>,
+    /// The ones among them that a folder shares, and what to say of others it names.
+    shared: BTreeMap<String, String>,
+    ignored: Vec<String>,
 }
 
 impl Lent {
@@ -167,7 +177,12 @@ impl Lent {
         self.settings.get(key).map(String::as_str)
     }
 
-    /// What it adds to a cache key; nothing for a plugin that asks for nothing, whose entries stay as they were.
+    /// The settings that came from the folder's `.tlmbench/`: a live recording keeps them with it.
+    pub fn shared(&self) -> &BTreeMap<String, String> {
+        &self.shared
+    }
+
+    /// What it adds to a cache key: the values that count, wherever they came from; nothing for a plugin that asks for nothing, whose entries stay as they were.
     pub fn key(&self) -> String {
         let mut out = String::new();
         // lengths first: no two lists read the same
@@ -182,13 +197,23 @@ impl Lent {
 
     /// The notes a recording decoded with it carries.
     pub fn notes(&self) -> Vec<String> {
-        self.files.iter().map(|(_, c)| c.note()).collect()
+        let mut out: Vec<String> = self.files.iter().map(|(_, c)| c.note()).collect();
+        if !self.shared.is_empty() {
+            let all: Vec<String> = self.shared.iter().map(|(k, v)| format!("{k} {v:?}")).collect();
+            out.push(format!("Plugin settings from the folder's .tlmbench/: {}", all.join(", ")));
+        }
+        out.extend(self.ignored.iter().cloned());
+        out
     }
 }
 
-/// Finds and reads what `needs` asks for. `named` is the companion file a descriptor names: it stands for the plugin's
+/// Finds and reads what the plugin called `plugin` asks for (`needs`). `named` is the companion file a descriptor names: it stands for the plugin's
 /// file [`COMPANION`], whether or not the plugin asked for one. `recording` itself is never a companion file.
+///
+/// A setting a folder shares wins over the person's own, as the folder's own file does: the same data reads the same for
+/// everyone, until the person sets that folder's aside (`choice.mine`).
 pub fn lend(
+    plugin: &str,
     needs: &Needs,
     choice: &Choice,
     named: Option<&str>,
@@ -207,12 +232,77 @@ pub fn lend(
             lent.files.push((need.id, c));
         }
     }
+    if needs.settings.is_empty() {
+        return Ok(lent);
+    }
+    for dir in places.shared.iter().filter(|d| !choice.mine.iter().any(|m| same_dir(m, d))) {
+        for (key, v) in shared_settings(dir, plugin)?.map(|s| s.settings).unwrap_or_default() {
+            match needs.settings.iter().find(|f| f.key == key) {
+                Some(f) if f.personal => lent.ignored.push(format!(
+                    "The folder's .tlmbench/ sets {:?} for the plugin {plugin:?}, which is each person's own: not used",
+                    f.label
+                )),
+                Some(f) => {
+                    let place = dir.join(plugin_settings::DIR);
+                    let bad = |e| format!("its setting {}: {e} (shared in {})", f.label, place.display());
+                    f.kind.check(&v).map_err(bad)?;
+                    // the first folder that has it wins
+                    lent.shared.entry(key).or_insert(v);
+                }
+                None => lent.ignored.push(format!(
+                    "The folder's .tlmbench/ sets {key:?} for the plugin {plugin:?}, which has no such setting"
+                )),
+            }
+        }
+    }
     for f in &needs.settings {
-        let v = choice.settings.get(&f.key).unwrap_or(&f.default);
-        f.kind.check(v).map_err(|e| format!("its setting {}: {e} (Settings › Plugins)", f.label))?;
+        let v = match (lent.shared.get(&f.key), choice.settings.get(&f.key)) {
+            (Some(v), _) => v,
+            (None, own) => {
+                let v = own.unwrap_or(&f.default);
+                f.kind.check(v).map_err(|e| format!("its setting {}: {e} (Settings › Plugins)", f.label))?;
+                v
+            }
+        };
         lent.settings.insert(f.key.clone(), v.clone());
     }
     Ok(lent)
+}
+
+/// What the `.tlmbench/` folder `dir` shares for the plugin called `plugin`. Only regular files in the folder itself
+/// count, as with companion files. The plugin's own file not reading is an error, since its values would be missed; one
+/// of another name is `tlmbench validate`'s to report.
+fn shared_settings(dir: &Path, plugin: &str) -> Result<Option<PluginSettings>, String> {
+    let place = Place { dir: dir.join(plugin_settings::DIR), own: false };
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(&place.dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "toml"))
+        .collect();
+    paths.sort();
+    let own = PluginSettings::new(plugin, BTreeMap::new()).file_name();
+    let mut found: Option<(PathBuf, PluginSettings)> = None;
+    for p in paths {
+        let bad = |e: String| format!("the folder's plugin settings {}: {e}", p.display());
+        let s = match read(&place, p.clone()).and_then(|c| PluginSettings::parse(&String::from_utf8_lossy(c.bytes()))) {
+            Ok(s) if s.plugin == plugin => s,
+            Err(e) if p.file_name().is_some_and(|n| n == own.as_str()) => return Err(bad(e)),
+            _ => continue,
+        };
+        if let Some((first, _)) = &found {
+            return Err(bad(format!("{} is for the plugin {plugin:?} too: keep one", first.display())));
+        }
+        found = Some((p, s));
+    }
+    Ok(found.map(|(_, s)| s))
+}
+
+/// Whether two paths are one folder, however each is written.
+fn same_dir(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// A companion file as read: its bytes are what the key hashes and what the plugin sees, whatever happens to the file
@@ -286,7 +376,11 @@ struct Place {
 
 /// The folders to look in, best first.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Places(Vec<Place>);
+pub struct Places {
+    files: Vec<Place>,
+    /// The `.tlmbench/` folders whose shared plugin settings count.
+    shared: Vec<PathBuf>,
+}
 
 impl Places {
     /// For a recording at `path` (with the descriptor file that names the companion, when one does).
@@ -294,8 +388,15 @@ impl Places {
         let dir = parent(path);
         let mut dirs = vec![dir.clone()];
         dirs.extend(descriptor.map(parent));
-        dirs.extend(shared_dirs(&dir));
-        Self::in_dirs(dirs, cache_root)
+        let decoders = shared_dirs(&dir);
+        let shared = decoders.iter().map(|d| parent(d)).collect();
+        dirs.extend(decoders);
+        Self::in_dirs(dirs, cache_root).sharing(shared)
+    }
+
+    /// The same, with the plugin settings that the `.tlmbench/` folders `dirs` share.
+    pub fn sharing(self, dirs: Vec<PathBuf>) -> Self {
+        Self { shared: dirs, ..self }
     }
 
     /// `dirs` in their order, then the person's own `decoders/`: for a live stream, whose recording isn't there yet.
@@ -308,11 +409,11 @@ impl Places {
             }
         }
         out.push(Place { dir: own, own: true });
-        Self(out)
+        Self { files: out, shared: Vec::new() }
     }
 
     fn listed(&self) -> String {
-        let names: Vec<String> = self.0.iter().map(|p| p.dir.display().to_string()).collect();
+        let names: Vec<String> = self.files.iter().map(|p| p.dir.display().to_string()).collect();
         match names.split_last() {
             Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
             _ => names.concat(),
@@ -330,7 +431,7 @@ fn parent(p: &Path) -> PathBuf {
 /// The file `name` stands for in the first of `places` that has one, the person's own folder left out or alone.
 fn find(name: &str, places: &Places, own: bool, recording: Option<&Path>) -> Result<Option<Companion>, String> {
     companion_name_ok(name)?;
-    for place in places.0.iter().filter(|p| p.own == own) {
+    for place in places.files.iter().filter(|p| p.own == own) {
         let Some(path) = pick(name, &place.dir, recording)? else { continue };
         return read(place, path).map(Some);
     }
@@ -339,7 +440,7 @@ fn find(name: &str, places: &Places, own: bool, recording: Option<&Path>) -> Res
 
 /// The file `name` stands for in `dir` alone, a folder of the app's own (a live session's).
 pub fn in_folder(name: &str, dir: &Path) -> Result<Option<Companion>, String> {
-    find(name, &Places(vec![Place { dir: dir.to_owned(), own: true }]), true, None)
+    find(name, &Places { files: vec![Place { dir: dir.to_owned(), own: true }], shared: Vec::new() }, true, None)
 }
 
 /// The file `need` asks for (`chosen`: the one the person picked for it). One it can't do without and that is nowhere is
@@ -556,6 +657,7 @@ mod tests {
             help: None,
             kind,
             default: default.into(),
+            personal: key == "account",
         };
         Needs {
             files: vec![
@@ -577,48 +679,104 @@ mod tests {
         put(d.join("chosen/mine.def"), "chosen");
         put(d.join("chosen/cal.bin"), "table");
         let mut choice = Choice::default();
-        let e = lend(&asks(), &choice, None, &places(d), None).unwrap_err();
+        let e = lend("p", &asks(), &choice, None, &places(d), None).unwrap_err();
         assert!(e.contains("\"*.def\""), "{e}");
         choice.files.insert("companion".into(), d.join("chosen/mine.def"));
-        let first = lend(&asks(), &choice, None, &places(d), None).unwrap();
+        let first = lend("p", &asks(), &choice, None, &places(d), None).unwrap();
         assert_eq!(first.file("companion").unwrap().bytes(), b"chosen");
         assert!(first.file("table").is_none(), "only ever the chosen file, and none is");
         assert_eq!((first.setting("scale"), first.setting("nope")), (Some("1"), None));
         // each choice is its own key
         choice.files.insert("table".into(), d.join("chosen/cal.bin"));
-        let second = lend(&asks(), &choice, None, &places(d), None).unwrap();
+        let second = lend("p", &asks(), &choice, None, &places(d), None).unwrap();
         assert_eq!(second.file("table").unwrap().bytes(), b"table");
         choice.settings.insert("scale".into(), "2.5".into());
-        let third = lend(&asks(), &choice, None, &places(d), None).unwrap();
+        let third = lend("p", &asks(), &choice, None, &places(d), None).unwrap();
         assert_eq!(third.setting("scale"), Some("2.5"));
         assert!(first.key() != second.key() && second.key() != third.key());
         // the data's own file comes before the chosen one, and the one a descriptor names stands for it
         put(d.join("data/v3.def"), "the folder's");
         put(d.join("data/other.txt"), "the descriptor's");
-        let own = lend(&asks(), &choice, None, &places(d), None).unwrap();
+        let own = lend("p", &asks(), &choice, None, &places(d), None).unwrap();
         assert_eq!(own.file("companion").unwrap().bytes(), b"the folder's");
-        let named = lend(&asks(), &choice, Some("other.txt"), &places(d), None).unwrap();
+        let named = lend("p", &asks(), &choice, Some("other.txt"), &places(d), None).unwrap();
         assert_eq!(named.file("companion").unwrap().bytes(), b"the descriptor's");
-        let any = lend(&NOTHING, &UNCHOSEN, Some("other.txt"), &places(d), None).unwrap();
+        let any = lend("p", &NOTHING, &UNCHOSEN, Some("other.txt"), &places(d), None).unwrap();
         assert_eq!(any.file("companion").unwrap().name(), "other.txt");
-        assert_eq!(lend(&NOTHING, &UNCHOSEN, None, &places(d), None).unwrap().key(), "");
+        assert_eq!(lend("p", &NOTHING, &UNCHOSEN, None, &places(d), None).unwrap().key(), "");
         // a value that no longer fits, and a chosen file that went, say so
         choice.settings.insert("mode".into(), "z".into());
-        let e = lend(&asks(), &choice, None, &places(d), None).unwrap_err();
+        let e = lend("p", &asks(), &choice, None, &places(d), None).unwrap_err();
         assert!(e.contains("\"z\" is not one of a, b"), "{e}");
         choice.settings.clear();
         choice.files.insert("table".into(), d.join("gone.bin"));
-        let e = lend(&asks(), &choice, None, &places(d), None).unwrap_err();
+        let e = lend("p", &asks(), &choice, None, &places(d), None).unwrap_err();
         assert!(e.contains("gone.bin") && e.contains("chosen in Settings"), "{e}");
         // one only ever chosen, needed and not chosen: what Settings calls it, not where it was looked for
         let mut needs = asks();
         needs.files[1].required = true;
-        let e = lend(&needs, &UNCHOSEN, None, &places(d), None).unwrap_err();
+        let e = lend("p", &needs, &UNCHOSEN, None, &places(d), None).unwrap_err();
         assert_eq!(e, format!("it needs a file you choose in Settings › Plugins: {}", needs.files[1].label));
         // nowhere but your own folder to look: that one place is named
         let own = Places::in_dirs(Vec::new(), &d.join("cache"));
-        let e = lend(&NOTHING, &UNCHOSEN, Some("t.def"), &own, None).unwrap_err();
+        let e = lend("p", &NOTHING, &UNCHOSEN, Some("t.def"), &own, None).unwrap_err();
         assert!(e.ends_with(&format!("isn't in {}", d.join("cache/decoders").display())), "{e}");
+    }
+
+    /// A folder's shared settings: they win over yours, are in the key by value alone, and are noted; a personal one, one
+    /// the plugin hasn't, and other plugins' are never used; you can set the folder's aside; what doesn't fit is an error.
+    #[test]
+    fn a_folder_shares_a_plugins_settings_by_value() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        put(d.join("data/v3.def"), "x");
+        put(d.join("data/run.bin"), "x");
+        let tlm = d.join("data/.tlmbench");
+        let file = |name: &str, text: &str| put(tlm.join("plugin-settings").join(name), text);
+        let mut needs = asks();
+        needs.settings.push(Field { key: "account".into(), personal: true, ..needs.settings[0].clone() });
+        needs.settings.last_mut().unwrap().kind = FieldKind::Text;
+        let mut choice = Choice::default();
+        choice.settings.insert("scale".into(), "2.5".into());
+        choice.settings.insert("account".into(), "me".into());
+        // the folder's places as each open finds them
+        let open = |choice: &Choice| lend("p", &needs, choice, None, &places(d), None);
+        let own = open(&choice).unwrap();
+        assert_eq!((own.setting("scale"), own.shared().len()), (Some("2.5"), 0));
+
+        file("p.toml", "schema = 1\nplugin = \"p\"\n[settings]\nscale = 4\naccount = \"theirs\"\ngian = 1\n");
+        file("other.toml", "schema = 1\nplugin = \"q\"\n[settings]\nscale = 9\n");
+        file("broken.toml", "schema =");
+        file(".p.toml", "schema =");
+        let theirs = open(&choice).unwrap();
+        assert_eq!((theirs.setting("scale"), theirs.setting("account")), (Some("4"), Some("me")));
+        assert_ne!(theirs.key(), own.key());
+        let notes = theirs.notes();
+        assert!(notes[1].ends_with("from the folder's .tlmbench/: scale \"4\""), "{notes:?}");
+        let said = |what: &str| notes.iter().any(|n| n.contains(what));
+        assert!(
+            said("which is each person's own: not used") && said("\"gian\"") && said("no such setting"),
+            "{notes:?}"
+        );
+        assert!(!notes.iter().any(|n| n.contains("theirs")), "a personal value isn't repeated: {notes:?}");
+        // the same value set by the person is the same decode
+        choice.settings.insert("scale".into(), "4".into());
+        choice.mine = vec![tlm.join(".")];
+        let mine = open(&choice).unwrap();
+        assert_eq!((mine.shared().len(), mine.key()), (0, theirs.key()));
+        choice.mine = vec![d.join("elsewhere")];
+        assert_eq!(open(&choice).unwrap().shared().len(), 1);
+
+        // a value that doesn't fit, a second file for the plugin, and its own file not reading say so
+        file("p.toml", "schema = 1\nplugin = \"p\"\nsettings = { scale = \"loud\" }\n");
+        let e = open(&choice).unwrap_err();
+        assert!(e.contains("\"loud\" is not a number (shared in ") && e.contains("plugin-settings"), "{e}");
+        file("q.toml", "schema = 1\nplugin = \"p\"\n");
+        assert!(open(&choice).unwrap_err().contains("is for the plugin \"p\" too: keep one"));
+        file("p.toml", "schema = 9\nplugin = \"p\"\n");
+        assert!(open(&choice).unwrap_err().contains("schema 9 isn't supported"));
+        // a plugin with no settings doesn't read them
+        assert!(lend("p", &NOTHING, &choice, None, &places(d), None).is_ok());
     }
 
     #[test]

@@ -240,6 +240,7 @@ impl Guest for Messages {
                 help: Some("Off: a channel has a value only where its own message came.".into()),
                 kind: SettingKind::Toggle,
                 default: "true".into(),
+                personal: true, // a taste: never shared with a folder
             }],
         }
     }

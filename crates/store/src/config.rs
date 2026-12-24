@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use tlmbench_decode::plugin_settings::{self, PluginSettings};
+
 use crate::events::Event;
 use crate::{Error, Result};
 
@@ -44,10 +46,13 @@ pub enum Kind {
     Alignment,
     /// `channels.toml`: units, decimals, value labels, limits and looks by channel name (one file).
     Channels,
+    /// `plugin-settings/`: the values a plugin's settings have for the folder's data.
+    #[serde(rename = "plugin-settings")]
+    PluginSettings,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 13] = [
         Kind::Views,
         Kind::Events,
         Kind::Checks,
@@ -60,6 +65,7 @@ impl Kind {
         Kind::Timemaps,
         Kind::Alignment,
         Kind::Channels,
+        Kind::PluginSettings,
     ];
 
     /// Where its objects live in the folder (a directory; categories are the one single file).
@@ -77,6 +83,7 @@ impl Kind {
             Kind::Timemaps => "timemaps",
             Kind::Alignment => "alignment.toml",
             Kind::Channels => "channels.toml",
+            Kind::PluginSettings => plugin_settings::DIR,
         }
     }
 }
@@ -144,6 +151,8 @@ pub struct Own {
     pub alignment: Option<AlignRule>,
     /// Channel entries for the folder (the app merges yours with the folder's by their precedence).
     pub channels: BTreeMap<String, ChannelEntry>,
+    /// Your settings of each plugin that has any to share, by its name (never a personal one: the app leaves those out).
+    pub plugin_settings: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -538,6 +547,13 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
         },
         &mut problems,
     ));
+    items.extend(read_dir_items(
+        dir,
+        Kind::PluginSettings,
+        ".toml",
+        &|t| PluginSettings::parse(t).map(|f| (f.plugin.clone(), f.to_toml().into_bytes())),
+        &mut problems,
+    ));
     // categories: one file
     let cat = dir.join(Kind::Categories.path());
     if let Ok(t) = fs::read_to_string(&cat) {
@@ -691,6 +707,12 @@ pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {
             files: vec![("channels.toml".into(), channels_to_toml(&own.channels))],
         });
     }
+    for (plugin, settings) in &own.plugin_settings {
+        let f = PluginSettings::new(plugin, settings.clone());
+        let file = format!("{}/{}", plugin_settings::DIR, f.file_name());
+        let files = vec![(file, f.to_toml().into_bytes())];
+        items.push(Item { kind: Kind::PluginSettings, name: plugin.clone(), files });
+    }
     for w in own.widgets.iter().filter(|w| w.svg.is_some() || w.code.is_some()) {
         items.push(Item { kind: Kind::Widgets, name: w.name.clone(), files: widget_files(w) });
     }
@@ -776,6 +798,8 @@ pub fn compare(cache: &[Item], folder: &[Item]) -> Vec<Row> {
         } else {
             state
         };
+        // the values themselves, so a person sees what they share
+        let detail = if i.kind == Kind::PluginSettings { settings_detail(i) } else { detail };
         rows.push(Row {
             kind: i.kind,
             key: key.1,
@@ -791,6 +815,12 @@ pub fn compare(cache: &[Item], folder: &[Item]) -> Vec<Row> {
     }
     rows.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
     rows
+}
+
+/// "gain 2.5, unit mV" for a plugin's settings.
+fn settings_detail(i: &Item) -> Option<String> {
+    let f = PluginSettings::parse(&String::from_utf8_lossy(&i.files[0].1)).ok()?;
+    Some(f.settings.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "))
 }
 
 /// "2 of yours not shared, 1 of theirs not yours" for two event files ("" when yours are all there).
@@ -1307,6 +1337,42 @@ mod tests {
         let text = std::fs::read_to_string(dir.join("events/a.toml")).unwrap();
         assert!(text.contains("archive/a.csv") && !text.contains("runs/a.csv") && text.contains("Spike"), "{text}");
         assert!(renamed_recordings(&dir, &[moved]).is_empty());
+    }
+
+    /// A plugin's settings (owner, Dec 23): Share writes the values yours have, one file a plugin, and says them; a file
+    /// written by hand compares equal; the app and `config export` get what the folder holds, and a broken one is named.
+    #[test]
+    fn a_plugins_settings_are_shared_by_value_one_file_a_plugin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, dir) = (tmp.path().join("cache"), tmp.path().join("runs/.tlmbench"));
+        let settings = BTreeMap::from([("gain".to_owned(), "2.5".to_owned()), ("hold".to_owned(), "true".to_owned())]);
+        let own =
+            Own { plugin_settings: BTreeMap::from([("My format".into(), settings.clone())]), ..Default::default() };
+        let mine = cache_items(&root, &own);
+        let row = |mine: &[Item]| compare(mine, &read_folder(&dir).0).remove(0);
+        let r = row(&mine);
+        assert_eq!((r.state, r.name.as_str()), (State::New, "My format"));
+        assert_eq!(r.key, "plugin-settings/my-format.toml");
+        assert_eq!(r.detail.as_deref(), Some("gain 2.5, hold true"), "a person sees what they share");
+        assert_eq!(serde_json::to_value(r.kind).unwrap(), "plugin-settings");
+        assert_eq!(share(&dir, &mine).unwrap(), ["plugin-settings/my-format.toml"]);
+        assert!(share(&dir, &mine).unwrap().is_empty(), "the same again rewrites nothing");
+        assert_eq!(row(&mine).state, State::Same);
+        let at = dir.join("plugin-settings/my-format.toml");
+        fs::write(&at, "schema = 1\nplugin = \"My format\"\nsettings = { hold = true, gain = 2.5 }\n").unwrap();
+        assert_eq!(row(&mine).state, State::Same, "however it is written");
+        fs::write(&at, "schema = 1\nplugin = \"My format\"\nsettings = { gain = 3 }\n").unwrap();
+        assert_eq!(row(&mine).state, State::Changed);
+        assert_eq!(from_folder(&dir).plugin_settings["My format"]["gain"], "3");
+        // the CLI's export has them too
+        save_mirror(&root, &own).unwrap();
+        let out = tmp.path().join("out");
+        export(&root, &load_mirror(&root), &out).unwrap();
+        assert_eq!(from_folder(&out).plugin_settings["My format"], settings);
+        fs::write(&at, "schema = 1\n").unwrap();
+        let p = validate(&dir);
+        assert!(p[0].path == "plugin-settings/my-format.toml" && p[0].why.contains("plugin"), "{p:?}");
+        assert!(from_folder(&dir).plugin_settings.is_empty());
     }
 
     /// channels.toml (owner, Dec 3): read as an item, written by Share from yours, canonical so an unchanged entry

@@ -154,6 +154,14 @@ fn a_plugin_gets_the_files_and_settings_it_asks_for() {
     assert!(stats.contains("current,3,940,") && stats.contains(",1040,"), "{stats}");
     let asks = String::from_utf8_lossy(&tlmbench(&["plugins", "--check", wasm.to_str().unwrap()]).stdout).to_string();
     assert!(asks.contains("chosen: ") && asks.contains("offset.bin"), "{asks}");
+    // what the folder shares for the plugin counts over it, and says so
+    let shared = data.join(".tlmbench/plugin-settings");
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::write(shared.join("asking.toml"), "schema = 1\nplugin = \"asking\"\nsettings = { gain = 10 }\n").unwrap();
+    let v = info();
+    assert!(v["notes"].to_string().contains("from the folder's .tlmbench/: gain"), "{}", v["notes"]);
+    let stats = String::from_utf8_lossy(&read(&["query", "stats"]).stdout).to_string();
+    assert!(stats.contains("current,3,400,") && stats.contains(",1400,"), "{stats}");
     // a settings file that doesn't parse: the plugin says so, rather than decode with other values
     std::fs::write(plugins.join("settings.toml"), "[asking\n").unwrap();
     let list = String::from_utf8_lossy(&tlmbench(&["plugins", "--plugins", p]).stdout).to_string();

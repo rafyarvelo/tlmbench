@@ -129,8 +129,9 @@ pub fn open_with(path: &Path, root: &Path, plugin: &dyn DecoderPlugin) -> Result
     let source = Source::open(path)?;
     let info = plugin.info();
     let fp = source.fingerprint()?;
-    let lent = companion::lend(plugin.needs(), plugin.choice(), None, &Places::of(path, None, root), Some(path))
-        .map_err(|e| format_err(path, format!("{}: {e}", info.name)))?;
+    let lent =
+        companion::lend(&info.name, plugin.needs(), plugin.choice(), None, &Places::of(path, None, root), Some(path))
+            .map_err(|e| format_err(path, format!("{}: {e}", info.name)))?;
     let key = blake3::hash(format!("{fp}\0{}\0{}{}", info.name, info.version, lent.key()).as_bytes());
     let dir = root.join("plugin").join(&key.to_hex().as_str()[..32]);
     let manifest = match cache::read_manifest(&dir) {

@@ -92,7 +92,7 @@ fn named(path: &Path, what: &str, name: &str) -> Result<Arc<dyn PayloadPlugin>> 
 
 /// What `plugin` is lent to decode `path` as `desc` lays it out.
 fn lend(path: &Path, desc: &Descriptor, plugin: &dyn PayloadPlugin, places: &Places) -> Result<Lent> {
-    companion::lend(plugin.needs(), plugin.choice(), desc.companion.as_deref(), places, Some(path))
+    companion::lend(&plugin.info().name, plugin.needs(), plugin.choice(), desc.companion.as_deref(), places, Some(path))
         .map_err(|e| format_err(path, format!("{}: {e}", plugin.info().name)))
 }
 

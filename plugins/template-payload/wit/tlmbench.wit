@@ -49,6 +49,9 @@ interface types {
         kind: setting-kind,
         /// The value until the person sets one.
         default: string,
+        /// Each person's own: a taste, an account, a password, a path on their computer. Share never writes it to a
+        /// folder, and a folder's value for it is never used. False for what the data means.
+        personal: bool,
     }
 
     record needs {

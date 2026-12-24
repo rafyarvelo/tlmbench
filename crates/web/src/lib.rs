@@ -58,6 +58,9 @@ mod packets {
 #[path = "../../store/src/config_core.rs"]
 #[allow(dead_code)]
 mod config_core;
+#[path = "../../decode/src/plugin_settings.rs"]
+#[allow(dead_code)]
+mod plugin_settings;
 #[path = "../../decode/src/profile.rs"]
 #[allow(dead_code)]
 mod profile;

@@ -1579,7 +1579,8 @@ async fn live_connect<R: tauri::Runtime>(
             .flat_map(|d| [d.parent().map(Path::to_path_buf), Some(d.join("decoders"))])
             .flatten();
         let places =
-            tlmbench_decode::companion::Places::in_dirs(beside.into_iter().chain(folders).collect(), store.root());
+            tlmbench_decode::companion::Places::in_dirs(beside.into_iter().chain(folders).collect(), store.root())
+                .sharing(tlmbench_store::config::overlay());
         let desc = match args.descriptor.filter(|d| !d.is_empty() && plugin.is_none()) {
             Some(p) => {
                 let text = std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}"))?;

@@ -69,6 +69,7 @@ struct WitSetting {
     help: Option<String>,
     kind: WitKind,
     default: String,
+    personal: bool,
 }
 
 #[derive(ComponentType, Lift)]
@@ -107,6 +108,7 @@ pub(crate) fn of(store: &mut Store<Host>, instance: &Instance, limits: Limits) -
                     WitKind::Choice(c) => FieldKind::Choice(c),
                 },
                 default: s.default,
+                personal: s.personal,
             })
             .collect(),
     };
