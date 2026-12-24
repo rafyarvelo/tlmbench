@@ -19,7 +19,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 
 **Rules and checks** work as in the app (see [Rules and checks](08-rules-and-checks.md)): **Rules & checks** in the rail, the set editor with its preview, **Mark when…** and **Add check…** in a channel's menu, violations and rule events marked on the charts and the overview, the **Checks** view and check tiles, and **Run on folder…** with its Report. The page runs the app's own check code, so a set gives the same verdicts, counts and times here as in the app and in `tlmbench check`.
 
-<!-- shot: browser-checks — Browser-only mode with Rules & checks open: a flight that fails its battery check, the violations marked on its charts. -->
+![Browser-only mode with Rules & checks open: a flight that fails its battery check, the violations marked on its charts.](../images/manual/browser-checks.png)
 
 - **Your sets are kept in this browser**, and **Reset app…** forgets them. The **⋯** of Rules & checks has **Import sets…** and **Export a set ▸**: each set is a `.toml` file, the same as in a folder's `.tlmbench/checks/`, so a set made here can go to a folder, to the app or to `tlmbench check --sets-from`.
 - **An open folder's sets** run on its files, read-only. Edit one and your copy is kept in this browser under the same name and wins; delete your copy and the folder's is back. A set file that doesn't read is left out without a message (the app names it in Settings, and `tlmbench validate` does too).
@@ -36,7 +36,7 @@ A folder's `.tlmbench/` is read too, read-only: its event categories, widgets an
 
 **Run on folder…** in Rules & checks runs sets on every recording in the folder, as in the app: up to three files at a time, fewer when they are big. It carries on at full speed while you use another tab. A file it only reads for the report isn't kept in the browser's storage. Each set's last report is, apart from your settings, so it is there after a reload; **Reset app…** forgets it with **Things the app remembers**. If the browser has no room for it, the page says so and the report lasts until the tab closes. **Results as CSV…** saves as a download.
 
-<!-- shot: browser-report — The Report in a browser tab: a verdict for each flight and group. -->
+![The Report in a browser tab: a verdict for each flight and group.](../images/manual/browser-report.png)
 
 ## What the browser builds don't do
 

@@ -37,5 +37,7 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [reset-app.png](reset-app.png) | [14-settings.md](../../manual/14-settings.md) |
 | [shortcuts-menu.png](shortcuts-menu.png) | [15-keyboard-and-mouse.md](../../manual/15-keyboard-and-mouse.md) |
 | [cli-check.png](cli-check.png) | [16-command-line.md](../../manual/16-command-line.md) |
+| [browser-checks.png](browser-checks.png) | [18-browser-only.md](../../manual/18-browser-only.md) |
 | [browser-folder.png](browser-folder.png) | [18-browser-only.md](../../manual/18-browser-only.md) |
+| [browser-report.png](browser-report.png) | [18-browser-only.md](../../manual/18-browser-only.md) |
 | [overview/fits-together.svg](overview/fits-together.svg), [overview/which-way-in.svg](overview/which-way-in.svg), [overview/live-recording.svg](overview/live-recording.svg) | [00-how-it-fits-together.md](../../manual/00-how-it-fits-together.md) (drawn by hand, not by `shots.js`) |
