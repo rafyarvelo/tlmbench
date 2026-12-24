@@ -1,8 +1,9 @@
 """What `Recording.show()` stands on: a page (an HTML export in a temporary folder) served to this computer's browser.
 
 One server a process, started by the first `show()`, on 127.0.0.1 and a port the system picks. Each page has a path nobody
-can guess, and only the files its export wrote are answered: other users of the computer, and web pages open in the
-browser, can't read a recording from it. The page asks for all its data as it opens and then needs the server only to be
+can guess, and only the files its export wrote are answered, so web pages open in the browser can't read a recording from
+it. Nor can other users of the computer: Linux shows every user the address a browser was started with, so there the
+server also checks that a connection is this user's. The page asks for all its data as it opens and then needs the server only to be
 reloaded, so a script that ends right after `show()` waits for that and no longer.
 """
 
@@ -16,7 +17,9 @@ import html
 import os
 import secrets
 import shutil
+import socket
 import socketserver
+import struct
 import sys
 import threading
 import time
@@ -35,6 +38,9 @@ TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
     ".wasm": "application/wasm", ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8",
 }
+
+# Linux's lists of the computer's connections, with the user each belongs to: a browser may come by either
+CONNECTIONS = (("/proc/net/tcp", socket.AF_INET, ""), ("/proc/net/tcp6", socket.AF_INET6, "::ffff:"))
 
 _lock = threading.Condition()
 _views: dict[str, "View"] = {}
@@ -147,6 +153,33 @@ def _remove(folder: str) -> None:
         _folders.discard(folder)
 
 
+def _from_this_user(conn: socket.socket) -> bool:
+    """Whether the program at the other end of `conn` runs as this user. On Linux `webbrowser`
+    hands the browser the address as an argument, which any user can read from the process list. macOS doesn't, and
+    Windows doesn't show it, so True is the answer there. So it is in WSL, one person's machine, where the Windows browser
+    comes through a program of root's."""
+    if not sys.platform.startswith("linux") or os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    ends = (conn.getpeername(), conn.getsockname())  # as the other end has them: its own address first
+    listed = False
+    for path, family, prefix in CONNECTIONS:
+        # an address is 32-bit words as the processor holds them, in hexadecimal, then the port
+        want = [
+            "".join(f"{w:08X}" for (w,) in struct.iter_unpack("=I", socket.inet_pton(family, prefix + ip))) + f":{port:04X}"
+            for ip, port in ends
+        ]
+        try:
+            with open(path) as f:
+                for row in map(str.split, f):
+                    if row[1:3] == want:
+                        return int(row[7]) == os.getuid()
+            listed = True
+        except OSError:  # no IPv6 here, or no /proc
+            pass
+    # a system that keeps no such list is left with the address nobody can guess
+    return not listed
+
+
 class _Server(socketserver.ThreadingTCPServer):
     daemon_threads = True
     request_queue_size = 64
@@ -163,6 +196,8 @@ class _Page(BaseHTTPRequestHandler):
     timeout = 30
 
     def do_GET(self) -> None:
+        if not _from_this_user(self.connection):
+            return self.send_error(403, "Only the user who started this page can open it")
         # "/<the view's token>/<file>"
         token, name = (self.path.partition("?")[0].split("/", 2) + ["", ""])[1:3]
         view = _views.get(token)

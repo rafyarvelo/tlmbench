@@ -135,6 +135,59 @@ def test_only_the_exports_files_answer(rec: tlmbench.Recording, csv: Path):
     assert status(view.url, f"/{token}/export.json", "POST") == 501
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only Linux shows a browser's address to other users")
+def test_another_user_who_learns_the_address_gets_nothing(rec: tlmbench.Recording, monkeypatch, tmp_path: Path):
+    """`webbrowser` starts the browser with the address as an argument, which any user can read from the process list."""
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+    view = rec.show()
+    path = view.url.removeprefix("http://" + view.url.split("/")[2]) + "export.json"
+    assert status(view.url, path) == 200
+    if os.getuid() == 0:  # a real other user, where the test may become one
+        ask = "import sys, urllib.request as u\ntry: print(u.urlopen(sys.argv[1]).status)\nexcept u.HTTPError as e: print(e.code, e.read())"
+        r = subprocess.run([sys.executable, "-I", "-c", ask, view.url + "export.json"], user=65534, group=65534, extra_groups=[], capture_output=True, text=True, timeout=20)
+        if r.returncode == 0:  # (it can't when Python itself is in a folder of root's)
+            assert r.stdout.startswith("403 ") and "rpm" not in r.stdout
+    monkeypatch.setattr(os, "getuid", lambda me=os.getuid(): me + 1)
+    core = path.replace("export.json", "tlmbench_web.wasm")
+    assert [status(view.url, p) for p in (core, "/", "/wrong/")] == [403, 403, 403]
+    assert "tlmbench_web.wasm" in view._left  # what is refused doesn't count as loaded
+    # WSL: the Windows browser's connections come through root's relay
+    monkeypatch.setenv("WSL_DISTRO_NAME", "Ubuntu")
+    assert status(view.url, path) == 200
+    monkeypatch.delenv("WSL_DISTRO_NAME")
+    # a system without the lists has the address alone; one whose lists don't have the connection refuses it
+    monkeypatch.setattr(_show, "CONNECTIONS", [("/no/such/list", *_show.CONNECTIONS[0][1:])])
+    assert status(view.url, path) == 200
+    empty = tmp_path / "tcp"
+    empty.write_text("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n")
+    monkeypatch.setattr(_show, "CONNECTIONS", [(str(empty), *_show.CONNECTIONS[0][1:])])
+    assert status(view.url, path) == 403
+
+
+@pytest.mark.skipif(sys.byteorder != "little", reason="the rows here are a little-endian computer's")
+def test_a_connection_is_found_in_either_list(monkeypatch, tmp_path: Path):
+    """A browser's IPv6 socket reaches 127.0.0.1 too, and is in the other list; a row that is only close isn't it."""
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("WSL_DISTRO_NAME", raising=False)
+    monkeypatch.setattr(os, "getuid", lambda: 1000, raising=False)
+
+    class Conn:
+        getpeername = staticmethod(lambda: ("127.0.0.1", 50000))
+        getsockname = staticmethod(lambda: ("127.0.0.1", 8080))
+
+    end = "00000000:00000000 00:00000000 00000000"
+    four, six = tmp_path / "tcp", tmp_path / "tcp6"
+    monkeypatch.setattr(_show, "CONNECTIONS", [(str(p), *c[1:]) for p, c in zip((four, six), _show.CONNECTIONS)])
+    # the server's own end, and another port's: neither is the browser
+    four.write_text(f"  sl  head\n   0: 0100007F:1F90 0100007F:C350 01 {end}  1000 0 1\n   1: 0100007F:C351 0100007F:1F90 01 {end}  1000 0 2\n")
+    mapped = "0000000000000000FFFF00000100007F"
+    for uid, ours in ((1000, True), (1001, False), (0, False)):
+        six.write_text(f"  sl  head\n   0: {mapped}:C350 {mapped}:1F90 01 {end}  {uid} 0 3\n")
+        assert _show._from_this_user(Conn) is ours
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert _show._from_this_user(Conn)
+
+
 def test_each_view_has_its_own_page_and_close_ends_one(rec: tlmbench.Recording, tmp_path: Path):
     a, b = rec.show(["rpm"]), rec.show(["temp"])
     assert a.url != b.url and a.url.split("/")[2] == b.url.split("/")[2]
