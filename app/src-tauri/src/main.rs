@@ -4870,6 +4870,13 @@ mod tests {
         let open = [Some(Arc::new(o.unwrap()))];
         let w = write_check_report(&store, &[entry("bad.csv")], &open, &[], &opts, &out, &|_, _| ()).unwrap();
         assert_eq!((w.charts, w.pages), (0, 1));
+
+        // a file whose results can't be kept (here their folder is a file) is listed with the reason, not left out
+        let store = Store::new(Some(&dir.path().join("cache-2")));
+        tlmbench_store::checks::Sets::new(store.root()).save(&set, None).unwrap();
+        std::fs::write(store.root().join("checks-results"), "").unwrap();
+        let w = write_check_report(&store, &[entry("bad.csv")], &[None], &[], &opts, &out, &|_, _| ()).unwrap();
+        assert_eq!((w.charts, w.pages), (0, 1));
     }
 
     #[test]

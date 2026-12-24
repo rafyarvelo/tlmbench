@@ -119,29 +119,7 @@ impl Font {
 
     /// The glyphs an accented glyph is made of.
     fn parts(&self, glyph: u16) -> Vec<u16> {
-        let (b, mut out) = (self.outline(glyph), Vec::new());
-        if i16_at(b, 0).is_none_or(|contours| contours >= 0) {
-            return out;
-        }
-        let mut at = 10;
-        while let (Some(flags), Some(part)) = (u16_at(b, at), u16_at(b, at + 2)) {
-            out.push(part);
-            // the arguments are bytes or words, then a scale: one, two or four numbers
-            at += 4 + if flags & 1 != 0 { 4 } else { 2 };
-            at += if flags & 0x08 != 0 {
-                2
-            } else if flags & 0x40 != 0 {
-                4
-            } else if flags & 0x80 != 0 {
-                8
-            } else {
-                0
-            };
-            if flags & 0x20 == 0 {
-                break;
-            }
-        }
-        out
+        made_of(self.outline(glyph))
     }
 
     /// A TrueType file with the outlines of `used` only (and what they are made of). Glyph numbers stay as they are.
@@ -226,6 +204,33 @@ fn sfnt(tables: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
     out
 }
 
+/// The glyphs a composite outline is made of (none for one with its own contours).
+fn made_of(b: &[u8]) -> Vec<u16> {
+    let mut out = Vec::new();
+    if i16_at(b, 0).is_none_or(|contours| contours >= 0) {
+        return out;
+    }
+    let mut at = 10;
+    while let (Some(flags), Some(part)) = (u16_at(b, at), u16_at(b, at + 2)) {
+        out.push(part);
+        // the arguments are bytes or words, then a scale: one, two or four numbers
+        at += 4 + if flags & 1 != 0 { 4 } else { 2 };
+        at += if flags & 0x08 != 0 {
+            2
+        } else if flags & 0x40 != 0 {
+            4
+        } else if flags & 0x80 != 0 {
+            8
+        } else {
+            0
+        };
+        if flags & 0x20 == 0 {
+            break;
+        }
+    }
+    out
+}
+
 /// The Unicode map (format 4: the characters up to U+FFFF).
 fn read_cmap(t: &[u8]) -> Option<BTreeMap<u32, u16>> {
     let sub = (0..u16_at(t, 2)? as usize)
@@ -302,5 +307,57 @@ mod tests {
         // a glyph not used has no outline
         let z = f.glyph('A') as usize;
         assert_eq!(u32_at(loca, 4 * z), u32_at(loca, 4 * z + 4));
+    }
+
+    #[test]
+    fn the_parts_of_a_glyph_are_found_past_every_kind_of_placement() {
+        let words = |w: &[u16]| w.iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<u8>>();
+        let more = 0x20;
+        // minus one contour and a box, then per part its flags, its glyph, its offsets (one word as bytes, two as
+        // words) and a scale of one, two or four numbers
+        let b = words(&[
+            0xffff,
+            0,
+            0,
+            0,
+            0, //
+            more | 0x08,
+            11,
+            0,
+            9, //
+            more | 0x40 | 1,
+            12,
+            0,
+            0,
+            9,
+            9, //
+            more | 0x80,
+            13,
+            0,
+            9,
+            9,
+            9,
+            9, //
+            0,
+            14,
+            0, //
+            0,
+            99,
+            0, // past the last part
+        ]);
+        assert_eq!(made_of(&b), [11, 12, 13, 14]);
+        // an outline of its own, and one cut short
+        assert!(made_of(&words(&[2, 0, 0, 0, 0, 0, 7])).is_empty() && made_of(&[]).is_empty());
+        let f = Face::Regular.font();
+        assert!(f.outline(u16::MAX).is_empty() && f.advance(u16::MAX) == 0);
+    }
+
+    #[test]
+    fn a_character_map_reads_ranges_with_their_own_glyph_list() {
+        let words = |w: &[u16]| w.iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<u8>>();
+        // one table (Unicode) at byte 12: format 4, two segments: A to C through a list that has no B, and the end mark
+        let t = words(&[0, 1, 0, 3, 0, 12, 4, 0, 0, 4, 0, 0, 0, 67, 0xffff, 0, 65, 0xffff, 0, 1, 4, 0, 5, 0, 6]);
+        assert_eq!(read_cmap(&t), Some(BTreeMap::from([(65, 5), (67, 6)])));
+        assert_eq!(read_cmap(&words(&[0, 1, 1, 0, 0, 12, 4])), None);
     }
 }

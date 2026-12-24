@@ -347,6 +347,7 @@ mod tests {
         assert_eq!(of("armed"), []);
         // no number to hold anything to, or no one line to hold to it
         assert_eq!(of("a < b"), []);
+        assert_eq!(of("abs(-2) < 3"), []);
         assert_eq!(of("-(mean(temp)) > 3"), []);
         assert!(matches!(&of("gap(alt) < 200ms")[..], [Compared { limits, .. }] if limits == &[0.2]));
         // a dropout check's quantity is the gap itself

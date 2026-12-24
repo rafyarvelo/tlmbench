@@ -392,3 +392,82 @@ fn a_report_that_cannot_be_written_leaves_nothing_and_says_where() {
     let e = write(&files, &mut |_| Err("it is gone".into()), &options(), &out, &mut |_, _| {}).unwrap_err().to_string();
     assert!(e.contains("good.csv") && e.contains("it is gone") && !out.exists(), "{e}");
 }
+
+#[test]
+fn a_check_with_nothing_to_draw_says_so_and_one_on_labels_draws_its_channels() {
+    let dir = tempfile::tempdir().unwrap();
+    let t: String =
+        (0..200).map(|i| format!("{:.1},{},{}\n", i as f64 / 10.0, ["Idle", "Climb"][i / 100], i % 9)).collect();
+    let f = dir.path().join("a.csv");
+    fs::write(&f, format!("time,mode,a\n{t}")).unwrap();
+    let s = set(
+        "S",
+        &[
+            row("Sums add up", "Any", "1 + 1 < 1", ""),
+            // the label's meaning comes from the folder's settings, so the value isn't computed again: its channels are
+            row("Low in climb", "Any", "a * (mode == 'Climb') < 5", ""),
+        ]
+        .concat(),
+    );
+    let out = dir.path().join("r.pdf");
+    let w = report(&dir.path().join("cache"), &[f], &[s], &options(), &out);
+    let all: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
+    assert!(all.contains("Nothing to draw: it reads no channel of this recording."), "{all}");
+    assert!(all.contains("\na\n") && all.contains("\nmode\n") && !all.contains("limit 5"), "{all}");
+    assert_eq!(w.charts, 2);
+}
+
+#[test]
+fn a_packet_file_is_named_with_its_type_and_an_empty_file_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let decoders = dir.path().join(".tlmbench/decoders");
+    fs::create_dir_all(&decoders).unwrap();
+    fs::write(
+        decoders.join("bench.toml"),
+        "schema = 1\nname = \"Bench\"\nfiles = [\"*.pkt\"]\nendian = \"little\"\n[packets]\nsync = \"A55A\"\nheader_size = 5\n\
+         length = { offset = 2, type = \"u16\" }\nid = { offset = 4, type = \"u8\" }\n[[packet_types]]\nid = 1\nname = \"env\"\nrecord_size = 6\n\
+         time = { source = \"field\", field = \"t_ms\", unit = \"ms\", channel = false }\n\
+         fields = [{ name = \"t_ms\", type = \"u32\", offset = 5 }, { name = \"temp\", type = \"i16\", offset = 9 }]\n",
+    )
+    .unwrap();
+    let mut b = Vec::new();
+    for i in 0..50u32 {
+        b.extend([0xa5, 0x5a, 6, 0, 1]);
+        b.extend((i * 100).to_le_bytes());
+        b.extend((20 + i as i16).to_le_bytes());
+    }
+    let pkt = dir.path().join("run.pkt");
+    fs::write(&pkt, b).unwrap();
+    let empty = dir.path().join("empty.csv");
+    fs::write(&empty, "time,temp\n").unwrap();
+    let s = set("S", &row("Cool", "Temps", "temp < 60", ""));
+    let out = dir.path().join("r.pdf");
+    report(&dir.path().join("cache"), &[pkt, empty], &[s], &options(), &out);
+    let all: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
+    for want in ["run.pkt · env", "empty.csv", "no samples", "limit 60"] {
+        assert!(all.contains(want), "{want:?}:\n{all}");
+    }
+}
+
+#[test]
+fn files_whose_folders_have_different_sets_of_one_name_share_a_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [flight(dir.path(), "a/one.csv", false), flight(dir.path(), "b/two.csv", false)];
+    let store = Store::new(Some(&dir.path().join("cache")));
+    let ran = [("Power", "battery_v > 12"), ("Current", "current_a < 5")].map(|(group, expect)| {
+        let k = usize::from(group == "Current");
+        let s = set("Limits", &row(group, group, expect, ""));
+        let r = store.run_checks(&store.open(&files[k], None).unwrap(), &s, &[]).unwrap();
+        [(s, r)]
+    });
+    let res = [0, 1].map(|k| FileResult { path: &files[k], error: None, sets: &ran[k], not_for: &[] });
+    let out = dir.path().join("r.pdf");
+    let mut open =
+        |k: usize| Ok(Source { opened: Arc::new(store.open(&files[k], None).unwrap()), recipes: Vec::new() });
+    write(&res, &mut open, &options(), &out, &mut |_, _| {}).unwrap();
+    let first = text(&pages(&fs::read(&out).unwrap())[0]);
+    // a column for each group of either, empty for the file whose set lacks it
+    let head = &first[first.find("Results by file").unwrap()..];
+    assert!(head.contains("Power\n") && head.contains("Current\n"), "{first}");
+    assert!(first.contains("2 of 2 checks passed"), "{first}");
+}

@@ -1036,6 +1036,7 @@ mod tests {
         assert_eq!(t(10.8, 13.2, 4.0), ["11", "12", "13"]);
         assert_eq!(t(-0.12, 0.31, 4.0), ["0.0", "0.2"]);
         assert_eq!(t(0.0, 4.0e6, 2.0), ["0e0", "2e6", "4e6"]);
+        assert!(t(1.0, 1.0, 4.0).is_empty(), "no range, no ticks (and no endless loop)");
         let s = NS_PER_S;
         let t = |a: i64, b: i64, n| time_ticks((a, b), n, false).into_iter().map(|t| t.1).collect::<Vec<_>>();
         assert_eq!(t(0, 20 * s, 4.0), ["0 s", "5 s", "10 s", "15 s", "20 s"]);
