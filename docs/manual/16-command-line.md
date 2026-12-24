@@ -137,9 +137,13 @@ Runs check sets (and the rules in them) on recordings, or on the recordings in f
 | `--set <name>` | The set to run, by name (repeat). Found in `--sets-from`, else the nearest `.tlmbench/checks` above the first path, else the app's own sets |
 | `--sets-from <file or folder>` | A set file (TOML) or a folder of them. Repeat |
 | `--sets-from-profile` | Also run the sets each file's import profile (CSV, HDF5 or MAT) names, so CI and the app agree |
-| `--report <kinds>` | Reports to write into `--out`: `junit` (`junit.xml`), `csv` (`results.csv`), `json` (`results.json`), `html` (`report.html`). Comma-separated or repeated. Needs `--out` |
+| `--report <kinds>` | Reports to write into `--out`: `junit` (`junit.xml`), `csv` (`results.csv`), `json` (`results.json`), `html` (`report.html`, as `--html`), `pdf` (`report.pdf`, as `--pdf`). Comma-separated or repeated. Needs `--out` |
 | `--out <dir>` | Where the reports go (created if missing) |
 | `--views` | With `--report html`: write a Light HTML export of each failing file into `<out>/views/` and link each failing cell to its first violation. The sets must be found by name in a `.tlmbench/checks` folder |
+| `--pdf <file>` | Write the report as a PDF to this file: the result with a line to sign, every check, and a chart of each failing one ([what it holds](08-rules-and-checks.md#a-report-to-print-or-share)). Files are named from the folder given, or as you typed them. With `--watch`, use `--report pdf --out` |
+| `--html <file>` | The same report as one HTML file. With `--watch`, use `--report html --out` |
+| `--paper <size>` | The PDF's page: `letter` (the default) or `a4` |
+| `--charts <which>` | The checks the report charts: `failing` (and warning, the default), `all` that ran, or `none` |
 | `--jobs <n>` | Files checked at once (1) |
 | `--fail-on <fail or warn>` | `warn` counts a warning as a failure (default `fail`) |
 | `--allow-cant-run` | A check that can't run (a channel is missing) doesn't fail the build |
@@ -151,6 +155,7 @@ Exit code: 0 all pass, 1 a check failed (a warning too with `--fail-on warn`), 2
 
 ```sh
 tlmbench check runs/ --set "Flight acceptance" --report junit,html --out reports/
+tlmbench check runs/ --set "Flight acceptance" --pdf report.pdf
 ```
 
 ### `tlmbench validate [dir] [--sample <file>]`
@@ -192,7 +197,7 @@ Records a live source into a new session folder until it ends or `--seconds` pas
 
 Lists the plugins found in your plugins folder and the `--config` folders, with tier, version and whether they loaded. `--json` prints JSON.
 
-`tlmbench plugins --check <plugin.wasm> [file]` tries one plugin instead: what it says about itself and, with a file, what it decodes (schema, samples, time range) or why it can't. For writing a plugin.
+`tlmbench plugins --check <plugin.wasm> [file]` tries one plugin instead: what it says about itself, the files and settings it asks for and, with a file, what it decodes (schema, samples, time range) or why it can't. For writing a plugin. The settings and files chosen in the app count here too: both read `settings.toml` in the plugins folder (`--plugins <dir>` uses that folder's). Settings shared in the folder's `.tlmbench/`, or in a `--config` folder, win over them.
 
 ## Environment
 

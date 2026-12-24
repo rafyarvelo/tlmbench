@@ -26,6 +26,7 @@ use tlmbench_core::{Column, Recording, RecordingInfo, TimeIndex, Timestamp, Trac
 
 use crate::bytes::{self, Bytes};
 use crate::cache::{self, CachedRecording, MANIFEST_VERSION, Manifest, ManifestChannel, Source};
+use crate::companion::{self, Choice, Lent, Needs, Places};
 use crate::descriptor::{DType, Descriptor, Endian, Field, Part, params_json};
 use crate::error::{Result, format_err, io_err};
 use crate::packets_core::{decompress, frame, packets_of};
@@ -56,7 +57,16 @@ pub trait PayloadSession: Send {
 
 pub trait PayloadPlugin: Send + Sync + std::fmt::Debug {
     fn info(&self) -> &PluginInfo;
-    fn session(&self) -> std::result::Result<Box<dyn PayloadSession>, String>;
+    /// The files and settings it asks for besides the packets, as [`crate::plugin::DecoderPlugin::needs`].
+    fn needs(&self) -> &Needs {
+        &companion::NOTHING
+    }
+    fn choice(&self) -> &Choice {
+        &companion::UNCHOSEN
+    }
+    /// An instance for one file, with what [`companion::lend`] found for it (the companion file its descriptor names
+    /// among it).
+    fn session(&self, lent: &Lent) -> std::result::Result<Box<dyn PayloadSession>, String>;
 }
 
 static PAYLOADS: RwLock<Vec<Arc<dyn PayloadPlugin>>> = RwLock::new(Vec::new());
@@ -80,6 +90,12 @@ fn named(path: &Path, what: &str, name: &str) -> Result<Arc<dyn PayloadPlugin>> 
     })
 }
 
+/// What `plugin` is lent to decode `path` as `desc` lays it out.
+fn lend(path: &Path, desc: &Descriptor, plugin: &dyn PayloadPlugin, places: &Places) -> Result<Lent> {
+    companion::lend(&plugin.info().name, plugin.needs(), plugin.choice(), desc.companion.as_deref(), places, Some(path))
+        .map_err(|e| format_err(path, format!("{}: {e}", plugin.info().name)))
+}
+
 /// Packets handed over at once: at most this many, or about this many payload bytes.
 const BATCH_PACKETS: usize = 4096;
 const BATCH_BYTES: usize = 16 << 20;
@@ -88,16 +104,25 @@ const BATCH_RECORDS: usize = 65_536;
 
 /// Opens packet type `part` of `path`, which a payload plugin decodes (`desc` is the type's own descriptor, see
 /// [`Descriptor::parts`]), decoding it into the cache under `root` first if it isn't there.
-pub fn open_type(path: &Path, desc: &Descriptor, part: &Part, format: &str, root: &Path) -> Result<CachedRecording> {
+pub fn open_type(
+    path: &Path,
+    desc: &Descriptor,
+    part: &Part,
+    format: &str,
+    root: &Path,
+    places: &Places,
+) -> Result<CachedRecording> {
     let (name, params) = part.plugin.clone().expect("a type a plugin decodes");
     let plugin = named(path, &format!("packet type \"{}\"", part.name), &name)?;
     let info = plugin.info().clone();
+    let lent = lend(path, desc, plugin.as_ref(), places)?;
     let source = Source::open(path)?;
     let fp = source.fingerprint()?;
     let mut key = blake3::Hasher::new();
     key.update(fp.as_bytes());
     key.update(desc.to_toml().as_bytes());
     key.update(format!("\npart {}\0{}\0{}\0{params}", part.id, info.name, info.version).as_bytes());
+    key.update(lent.key().as_bytes());
     let dir = root.join("payload").join(&key.finalize().to_hex()[..32]);
     let (manifest, bad) = match cache::read_manifest(&dir) {
         Some(m) => {
@@ -107,7 +132,7 @@ pub fn open_type(path: &Path, desc: &Descriptor, part: &Part, format: &str, root
         None => {
             let mut bad = 0;
             let m = cache::build_entry(&dir, |tmp| {
-                let mut session = PacketSession::start(path, desc, part, plugin.as_ref(), &params)?;
+                let mut session = PacketSession::start(path, desc, part, plugin.as_ref(), &params, &lent)?;
                 let m = crate::plugin::build_from(path, &source, &info.name, &mut session, tmp)?;
                 bad = session.bad;
                 std::fs::write(tmp.join("bad"), bad.to_string()).map_err(io_err(tmp))?;
@@ -117,10 +142,11 @@ pub fn open_type(path: &Path, desc: &Descriptor, part: &Part, format: &str, root
         }
     };
     cache::mark_opened(&dir, &fp);
-    let mut rec = cache::load(path, &dir, manifest, format)?;
+    let mut rec = cache::load(path, &dir, manifest, format)?.keyed_by(&dir);
     let i = rec.info_mut();
     i.part = Some(part.name.clone());
     i.notes.push(format!("Decoded by the plugin \"{}\" {}", info.name, info.version));
+    i.notes.extend(lent.notes());
     if bad > 0 {
         i.notes.push(format!("{bad} damaged packets skipped (length, checksum or compression)"));
     }
@@ -143,14 +169,21 @@ struct PacketSession {
 }
 
 impl PacketSession {
-    fn start(path: &Path, desc: &Descriptor, part: &Part, plugin: &dyn PayloadPlugin, params: &str) -> Result<Self> {
+    fn start(
+        path: &Path,
+        desc: &Descriptor,
+        part: &Part,
+        plugin: &dyn PayloadPlugin,
+        params: &str,
+        lent: &Lent,
+    ) -> Result<Self> {
         let who = |msg: String| format_err(path, format!("{}: {msg}", plugin.info().name));
         let data = bytes::map(path)?;
         let p = packets_of(desc).clone();
         let sync = p.sync_bytes().map_err(|e| format_err(path, e.to_string()))?;
         let big = desc.endian == Endian::Big;
         let framing = frame(&data, desc.header_size as usize, &p, 0, Some(part), &sync, big);
-        let mut session = plugin.session().map_err(who)?;
+        let mut session = plugin.session(lent).map_err(who)?;
         let schema = session.packet_schema(&part.name, params).map_err(who)?;
         Ok(Self {
             packets: framing.packets.iter().map(|f| (f.offset, f.stored)).collect(),
@@ -213,13 +246,21 @@ pub(crate) fn decode_fields<R: Recording + RecordBytes>(
     base: &R,
     desc: &Descriptor,
     root: &Path,
+    places: &Places,
 ) -> Result<CachedRecording> {
     let path = base.info().path.clone();
     let fields: Vec<&Field> = desc.plugin_fields().collect();
-    let mut plugins = Vec::new();
+    let (mut plugins, mut lents) = (Vec::new(), Vec::new());
     for f in &fields {
         let name = f.plugin.as_deref().expect("a plugin field");
-        plugins.push(named(&path, &format!("field \"{}\"", f.name), name)?);
+        let p = named(&path, &format!("field \"{}\"", f.name), name)?;
+        // looked for once a plugin, however many fields it decodes
+        let same = plugins.iter().position(|q: &Arc<dyn PayloadPlugin>| q.info().name == p.info().name);
+        lents.push(match same {
+            Some(i) => Lent::clone(&lents[i]),
+            None => lend(&path, desc, p.as_ref(), places)?,
+        });
+        plugins.push(p);
     }
     let source = Source::open(&path)?;
     let fp = source.fingerprint()?;
@@ -227,16 +268,23 @@ pub(crate) fn decode_fields<R: Recording + RecordBytes>(
     key.update(fp.as_bytes());
     key.update(desc.to_toml().as_bytes());
     key.update(format!("\npart {:?}", base.info().part).as_bytes());
-    for p in &plugins {
-        key.update(format!("\0{}\0{}", p.info().name, p.info().version).as_bytes());
+    for (p, lent) in plugins.iter().zip(&lents) {
+        key.update(format!("\0{}\0{}{}", p.info().name, p.info().version, lent.key()).as_bytes());
     }
     let dir = root.join("payload").join(&key.finalize().to_hex()[..32]);
     let manifest = match cache::read_manifest(&dir) {
         Some(m) => m,
-        None => cache::build_entry(&dir, |tmp| write_fields(base, &fields, &plugins, &source, tmp))?,
+        None => cache::build_entry(&dir, |tmp| write_fields(base, &fields, &plugins, &source, &lents, tmp))?,
     };
     cache::mark_opened(&dir, &fp);
-    cache::load(&path, &dir, manifest, &base.info().format)
+    let mut rec = cache::load(&path, &dir, manifest, &base.info().format)?.keyed_by(&dir);
+    let notes = &mut rec.info_mut().notes;
+    for n in lents.iter().flat_map(Lent::notes) {
+        if !notes.contains(&n) {
+            notes.push(n);
+        }
+    }
+    Ok(rec)
 }
 
 fn write_fields<R: Recording + RecordBytes>(
@@ -244,6 +292,7 @@ fn write_fields<R: Recording + RecordBytes>(
     fields: &[&Field],
     plugins: &[Arc<dyn PayloadPlugin>],
     source: &Source,
+    lents: &[Lent],
     tmp: &Path,
 ) -> Result<Manifest> {
     let path = &base.info().path;
@@ -253,8 +302,8 @@ fn write_fields<R: Recording + RecordBytes>(
         Ok(std::io::BufWriter::new(std::fs::File::create(tmp.join(name)).map_err(io_err(tmp))?))
     };
     let mut sessions = Vec::new();
-    for p in plugins {
-        sessions.push(p.session().map_err(|e| format_err(path, format!("{}: {e}", p.info().name)))?);
+    for (p, lent) in plugins.iter().zip(lents) {
+        sessions.push(p.session(lent).map_err(|e| format_err(path, format!("{}: {e}", p.info().name)))?);
     }
     let names: Vec<String> = (0..fields.len()).map(|k| format!("c{k}.{}", fields[k].dtype.name())).collect();
     let mut outs = names.iter().map(|n| create(n)).collect::<Result<Vec<_>>>()?;
@@ -330,6 +379,7 @@ impl WithPluginFields {
         let mut info = base.info().clone();
         let n = info.channels.len();
         info.channels.extend(Recording::info(&extra).channels.iter().cloned());
+        info.notes.extend(Recording::info(&extra).notes.iter().cloned());
         Self { base, extra, info, n }
     }
 

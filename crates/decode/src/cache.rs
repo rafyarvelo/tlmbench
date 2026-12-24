@@ -252,11 +252,21 @@ pub struct CachedRecording {
     time_index: std::sync::OnceLock<TimeIndex>,
     /// An even rate from the first time, for a recording with no time column.
     rate: Option<ManifestRate>,
+    /// A plugin's decode: its cache entry's key, which holds everything the values depend on besides the file (the
+    /// plugin and its version, the descriptor, the companion file). Empty for the other formats.
+    entry: String,
     /// Stands for the other files the values came from, if any, in the keys of what is made from them.
     outside: Vec<u8>,
 }
 
 impl CachedRecording {
+    /// Makes the entry's key (`dir`'s name) part of [`Channels::layout_id`], so the pyramid and all else computed from
+    /// the values are kept per decode: a plugin's new version gave its first one's pyramid back (Dec 23).
+    pub(crate) fn keyed_by(mut self, dir: &Path) -> Self {
+        self.entry = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self
+    }
+
     /// What it says about itself (a payload plugin's packet type names its part).
     pub(crate) fn info_mut(&mut self) -> &mut RecordingInfo {
         &mut self.info
@@ -700,6 +710,7 @@ pub(crate) fn load(path: &Path, dir: &Path, m: Manifest, format: &str) -> Result
         skipped_rows: m.skipped_rows,
         time_index: Default::default(),
         rate: m.rate,
+        entry: String::new(),
         outside,
     })
 }
@@ -751,8 +762,9 @@ impl Channels for CachedRecording {
     }
 
     fn layout_id(&self) -> Vec<u8> {
-        let format = format!("{}\n{MANIFEST_VERSION}\n", self.info.format.to_lowercase());
-        [format.as_bytes(), &self.outside].concat()
+        // both: what a plugin's decode depends on besides the file, and the other files that HDF5 values came from
+        let entry = format!("{}\n{MANIFEST_VERSION}\n{}", self.info.format.to_lowercase(), self.entry);
+        [entry.as_bytes(), &self.outside].concat()
     }
 }
 

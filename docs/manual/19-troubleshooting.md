@@ -33,6 +33,7 @@ A note also says when rows were left out because their time is missing or doesn'
 
 - *ran past its time limit*: a decoder gets 30 seconds of CPU for a call, an alignment plugin 2 seconds. Check the plugin for a loop.
 - *needed more memory than it may use*: a decoder may use up to 1 GiB, an alignment plugin 256 MiB.
+- *it needs the companion file "…"*: the plugin reads a second file that isn't beside the recording. Put it there, or choose it under the plugin in **Settings › Plugins**.
 - *failed: …*: the plugin itself reported an error; the first line of it is shown.
 
 A plugin that a folder shares doesn't load until you trust the folder (**Trust this folder's plugins**). A native plugin stays off until you turn on its **On** switch. In a browser tab only WASM plugins run. The `tlmbench plugins --check plugin.wasm file` command tries one plugin and says what it decodes or why not.

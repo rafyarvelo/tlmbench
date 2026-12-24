@@ -55,13 +55,15 @@ scale = 0.001           # value = raw * scale + value_offset (`offset` above is 
 Also: `bits = { shift = 4, width = 3 }` on a field takes a run of bits; `sequence = "seq"` names an integer field counting
 frames (a live source counts the lost ones); `[packets]` frames records in packets (`sync`, `header_size`, a length field,
 `checksum`, `compression`), and `[[packet_types]]` give each type its own layout; `plugin = "name"` hands a field or a
-packet type to a payload plugin; `events = ["mode"]` names fields whose changes are events; a field's `category`
+packet type to a payload plugin; `companion = "telemetry.def"` names a file those plugins read
+([Companion files and settings](decoder-plugins.md#companion-files-and-settings)); `events = ["mode"]` names fields whose changes are events; a field's `category`
 groups it in the channel list. [`.tlmbench/` configuration files](../reference/config.md)
 has every key (unknown keys are rejected).
 A folder's `.tlmbench/decoders/` holds the descriptors it shares; the ones you save yourself stay with the app.
 
 The same descriptor decodes the live stream from the logger, which is recorded raw, the bytes as received (Dec 1): a
-session keeps a copy of it (`header_size = 0`, a stream has no file header) naming its recording. Over UDP the datagrams
+session keeps a copy of it (`header_size = 0`, a stream has no file header) naming its recording, and of the companion
+file it names. Over UDP the datagrams
 are recorded back to back, exactly as received, and read as one byte stream, so **a sender should put whole records in
 each datagram**: one that ends part-way through a record shifts every record after it. Over TCP or a serial port each
 connection is a file of its own, and a record cut short at its end is left out by the reader.
@@ -86,7 +88,8 @@ Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), nev
   (`progress.json`), and `manifest.json` is written last. The cache is held to its limits (`limits.json`, below): the
   least recently opened entries go first, and entries in use are kept.
 - `derived/<key>/`, `events/<fingerprint>.json`: derived channels and the events you added.
-- `packets/`, `plugin/`, `payload/`: a packet file's index, and what a decoder or payload plugin decoded.
+- `packets/`, `plugin/`, `payload/`: a packet file's index, and what a decoder or payload plugin decoded. A plugin's
+  key also joins the contents of each companion file it was lent and its settings, so a changed one decodes again.
 - `live/`: a live view's decoded records (a scratch `.tlm` per source), dropped with the view; the recording itself is
   the raw file in the session folder (where Settings records live sessions, or `$TLMBENCH_RECORDINGS`), never in the cache.
 - `use/`: a lock file per source in use, so a trim never removes what a process has open.
@@ -112,13 +115,14 @@ is a worked example, and [`.tlmbench/` configuration files](../reference/config.
 | `recipes/*.toml` | derived-channel recipes |
 | `views/*.tlmview.json` | shared layouts |
 | `widgets/<id>/` | a widget: `widget.toml` (manifest) and its SVG or `widget.js` (code; runs only after the trust prompt) |
-| `decoders/*.toml` | format descriptors |
+| `decoders/*.toml` | format descriptors; a companion file one names may lie beside it, in its own format |
 | `profiles/*.toml` | import profiles: `schema`, `header` (a CSV's column names, or an HDF5 or MAT file's array names) and `[profile]` (the time, the rate, each column's name, unit, kind and category, and the check sets, recipes, layout, panes, event columns and prefix its files open with); every key is in [the reference](../reference/config.md) |
 | `icons/*.svg` | icons that categories and widgets name |
 | `events/*.toml` | events added to a file, by file |
 | `timemaps/*.toml` | how a pair of files lines up: the method, its channels (`channel`, and `in_target` when the other file names it otherwise) and the knots |
 | `alignment.toml` | `schema = 1`; how a new pair of the folder's files lines up: `method` (`starts`, `clock`, `timesrc`, `xcorr`, `events`, `plugin`) and what it needs (`channel`, `in_target`, `plugin`, `params`) |
 | `channels.toml` | `schema = 1`; by channel name, `[channels.<name>]`: `unit`, `decimals`, `labels` (stored value as text = label), `alarm_low`, `warn_low`, `warn_high`, `alarm_high`, `color` (palette slot 1–8 or `"#rrggbb"`), `width` (1 thin, 2 thick, 3 heavy), `dash`, `step`. Unknown keys are refused. The folder's unit, decimals, labels and limits win over a person's own; their colour and line win over the folder's. The CLI's `check` and derived channels and Python read its labels and limits |
+| `plugin-settings/<plugin>.toml` | `schema = 1`, `plugin` (its name) and `[settings]`: a plugin's settings by key, as text, a number or `true` and `false`; values only, never a chosen file. They win over a person's own unless they set the folder's aside. Unknown keys and a plugin's personal settings are left out, with a note |
 | `plugins/*.wasm` | sandboxed plugins (never native ones) |
 
 `tlmbench validate` lints a `.tlmbench/` folder.

@@ -14,8 +14,8 @@ The latest release gets security fixes.
 ## What TelemetryBench defends against
 
 What a stranger can hand you is treated as hostile: recordings and descriptor files (the decoders are fuzzed), a
-folder's shared `.tlmbench/` (layouts, checks, widgets, icons, plugins), WASM plugins (a sandbox: no files, network,
-environment or clock; a time and memory limit per call), and HTML exports, which escape every name and label and pass
+folder's shared `.tlmbench/` (layouts, checks, widgets, icons, plugins), WASM plugins (a sandbox: no network,
+environment or clock, no files but the ones the app lends; a time and memory limit per call), and HTML exports, which escape every name and label and pass
 user SVG through a sanitiser. Shared code widgets and shared plugins wait until you trust their folder. Native plugins
 are ordinary code with your rights: they load only from your own plugins folder, and only once you turn each one on.
 

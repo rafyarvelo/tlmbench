@@ -9,7 +9,8 @@
 //! - Packet files: a descriptor with `[packets]` frames records in packets, compressed or not; a packet index is
 //!   built once in the cache and packets are decompressed on demand (see [`packets`]).
 //!
-//! - Plugins: a format nothing above claims can be decoded by a plugin (see [`plugin`]), into the same cache.
+//! - Plugins: a format nothing above claims can be decoded by a plugin (see [`plugin`]), into the same cache. A file
+//!   that says how the format is laid out can go with the recording (see [`companion`]).
 //!
 //! Nothing here writes next to the data: the only writes are cache files under the cache root.
 
@@ -17,6 +18,7 @@ pub mod arrays;
 mod backwards;
 mod bytes;
 pub mod cache;
+pub mod companion;
 mod confine;
 pub mod csv;
 pub mod descriptor;
@@ -30,6 +32,7 @@ mod parquet_core;
 mod parquet_pages;
 pub mod payload;
 pub mod plugin;
+pub mod plugin_settings;
 pub mod preview;
 pub mod profile;
 pub mod reader;
@@ -84,6 +87,16 @@ fn boxed<C: Channels + 'static>(c: C, opts: &OpenOptions) -> Box<dyn Recording> 
     }
 }
 
+/// Whether `path` is a binary file nothing here claims, so the descriptor form is the way to open it. One that a plugin
+/// or a descriptor claims isn't, even when it fails to open: the reason (a missing companion file, say) is what helps.
+pub fn needs_descriptor(path: &Path, cache_root: &Path) -> bool {
+    let head = read_head(path, 4096).unwrap_or_default();
+    !head.is_empty()
+        && preview::looks_binary(&head)
+        && descriptor::discover(path, cache_root).is_none()
+        && plugin::find(path, &head).is_none()
+}
+
 /// Opens a recording, choosing the decoder from the options and the file's first bytes. A packet file with several
 /// packet types needs `opts.part` to say which (or use [`open_all`]).
 pub fn open(path: &Path, opts: &OpenOptions) -> Result<Box<dyn Recording>> {
@@ -109,6 +122,7 @@ pub fn open_all(path: &Path, opts: &OpenOptions) -> Result<Vec<Box<dyn Recording
             let root = cache::cache_root(opts.cache_dir.as_deref());
             let name = d.name.clone().unwrap_or_else(|| "packets".into());
             let mut parts = d.parts();
+            let places = companion::Places::of(path, Some(desc), &root);
             if let Some(want) = &opts.part {
                 parts.retain(|(_, q)| q.as_ref().is_some_and(|q| &q.name == want));
                 if parts.is_empty() {
@@ -125,13 +139,13 @@ pub fn open_all(path: &Path, opts: &OpenOptions) -> Result<Vec<Box<dyn Recording
                 .map(|(d, q)| {
                     // a type a payload plugin decodes goes into the cache, as a plugin file does
                     if let Some(q) = q.as_ref().filter(|q| q.plugin.is_some()) {
-                        return Ok(boxed(payload::open_type(path, &d, q, &name, &root)?, opts));
+                        return Ok(boxed(payload::open_type(path, &d, q, &name, &root, &places)?, opts));
                     }
                     let fields = d.has_plugin_fields().then(|| d.clone());
                     let f = packets::PacketFile::open(path, d, q, &name, &root)?;
                     match fields {
                         Some(d) => {
-                            let extra = payload::decode_fields(&f, &d, &root)?;
+                            let extra = payload::decode_fields(&f, &d, &root, &places)?;
                             Ok(Box::new(payload::WithPluginFields::new(boxed(f, opts), extra)) as Box<dyn Recording>)
                         }
                         None => Ok(boxed(f, opts)),
@@ -142,7 +156,8 @@ pub fn open_all(path: &Path, opts: &OpenOptions) -> Result<Vec<Box<dyn Recording
         let f = fixed::FixedWidth::open_with_descriptor(path, desc)?;
         if d.has_plugin_fields() {
             let root = cache::cache_root(opts.cache_dir.as_deref());
-            let extra = payload::decode_fields(&f, &d, &root)?;
+            let places = companion::Places::of(path, Some(desc), &root);
+            let extra = payload::decode_fields(&f, &d, &root, &places)?;
             return Ok(vec![Box::new(payload::WithPluginFields::new(boxed(f, opts), extra))]);
         }
         return Ok(vec![boxed(f, opts)]);

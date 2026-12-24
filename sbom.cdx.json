@@ -11270,6 +11270,24 @@
   },
   {
    "type": "library",
+   "bom-ref": "pkg:npm/%40ibm/plex-sans@2.0.0",
+   "name": "IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans)",
+   "version": "2.0.0",
+   "purl": "pkg:npm/%40ibm/plex-sans@2.0.0",
+   "licenses": [
+    {
+     "expression": "OFL-1.1"
+    }
+   ],
+   "externalReferences": [
+    {
+     "type": "vcs",
+     "url": "https://github.com/IBM/plex"
+    }
+   ]
+  },
+  {
+   "type": "library",
    "bom-ref": "pkg:github/ibm/plex",
    "name": "IBM Plex Sans and IBM Plex Mono (fonts)",
    "version": "Google Fonts subsets",

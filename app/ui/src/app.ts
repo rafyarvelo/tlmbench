@@ -80,7 +80,7 @@ import { SvgContext, svg } from './svgctx';
 import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
-import { pluginsState, readPlugins } from './plugins.svelte';
+import { choicesChanged, pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
 import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
@@ -3554,6 +3554,7 @@ function ownConfig(): Record<string, unknown> {
     recordings,
     alignment: settings.alignRules[settings.folder] ?? null,
     channels: sharedChannels(),
+    plugin_settings: pluginSettingsToShare(),
   };
 }
 
@@ -3561,8 +3562,8 @@ function ownConfig(): Record<string, unknown> {
  * read besides yours, and its categories and widgets are used where yours don't say otherwise. */
 async function configUse(): Promise<void> {
   try {
-    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
-    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {} });
+    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared>; plugin_settings?: Record<string, Record<string, string>> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
+    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {}, pluginSettings: r.from.plugin_settings ?? {} });
     // the folder's labels and limits, for expressions and checks
     void labelsChanged();
     cfg.widgets = r.from.widgets.map((w) => widgetFrom(w, r.dir ?? ''));
@@ -3627,11 +3628,13 @@ async function shareScan(): Promise<void> {
 async function shareApply(): Promise<void> {
   const keys = (p: string) => shareDlg.rows.filter((r) => shareDlg.pick[rowKey(r)] === p).map(rowKey);
   const [mine, theirs] = [keys('share'), keys('use')];
+  const pluginRows = (p: string) => shareDlg.rows.filter((r) => r.kind === 'plugin-settings' && shareDlg.pick[rowKey(r)] === p).map((r) => r.name);
   Object.assign(shareDlg, { busy: true, error: '', done: '' });
   try {
     const parts: string[] = [];
     if (mine.length) {
       const written = await invoke<string[]>('config_share', { folder: settings.folder, own: ownConfig(), keys: mine });
+      await useFolders(pluginRows('share'));
       parts.push(written.length ? `Wrote ${written.length} file${written.length === 1 ? '' : 's'} to .tlmbench/` : 'The folder already had what you picked');
       if (shareDlg.git && shareDlg.ignore && written.length) {
         const added = await invoke<string[]>('config_gitignore', { folder: settings.folder, lines: recordingPatterns() });
@@ -3641,6 +3644,7 @@ async function shareApply(): Promise<void> {
     if (theirs.length) {
       const got = await invoke<{ from: { categories: Record<string, unknown>[]; widgets: Record<string, unknown>[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; views: { file: string; view: Workspace }[]; taken: string[] }>('config_pull', { folder: settings.folder, own: ownConfig(), keys: theirs });
       await takePulled(got);
+      await useFolders(pluginRows('use'));
       parts.push(`took ${theirs.length} from the folder`);
     }
     shareDlg.done = parts.join('; ') + '.';
@@ -3808,6 +3812,11 @@ let watching = '';
 // a plugin built again, added or removed in a plugins folder: the core read them again (hot reload); Settings follows
 void listen('plugins-changed', () => {
   void readPlugins().then(() => note('Plugins changed on disk: read them again.'));
+});
+
+// another window's Settings chose something for a plugin
+void listen<{ from: string }>('plugin-choices', (e) => {
+  if (e.payload.from !== WINDOW) choicesChanged();
 });
 
 void listen<{ path: string }>('folder-changed', (e) => {
@@ -4880,6 +4889,46 @@ async function checkFolderCsv(): Promise<void> {
     note(`Wrote ${nameOf(path)}.`);
   } catch (e) {
     note(`Couldn't write the results: ${e}`);
+  }
+}
+
+/** Save report…: the results and charts as one PDF or HTML file, where the person chooses. The core runs the checks, or
+ *  reads their kept results, and writes the file as `tlmbench check --pdf` and `--html` do. */
+async function saveCheckReport(of: 'folder' | 'tab'): Promise<void> {
+  if (ui.task) return;
+  let entries: { path: string; file?: number; sets: string[] }[];
+  let base: string;
+  let unreached = 0;
+  if (of === 'folder') {
+    // the files of the run shown; a stopped run's report says how many it never got to, as its grid says "not run"
+    entries = folderRun.files.filter((p) => folderRun.rows[p]).map((path) => ({ path, sets: [...folderRun.sets] }));
+    unreached = folderRun.files.length - entries.length;
+    base = nameOf(ui.folder?.path ?? '');
+  } else {
+    const f = state.file;
+    if (!f) return;
+    const ms = severalOf(f) ?? [{ id: f.id, path: f.info.path }];
+    entries = ms.map((m) => ({ path: m.path, file: m.id, sets: setsFor(m.path, layoutNow()).map((s) => s.name) })).filter((e) => e.sets.length);
+    base = nameOf(f.info.path).replace(/\.[^.]+$/, '');
+  }
+  if (!entries.length) return void note('No set runs on this file: there is nothing to report.');
+  const { format, charts, paper } = settings.exportReport;
+  const out = await saveDialog({ defaultPath: `${base || 'checks'}-check-report.${format}`, filters: [{ name: format.toUpperCase(), extensions: [format] }] });
+  if (typeof out !== 'string') return;
+  ui.task = { label: 'Writing the report', done: 0, total: 1 };
+  const stop = await listen<{ done: number; total: number }>('check-report-progress', (e) => ui.task && Object.assign(ui.task, e.payload));
+  try {
+    await syncExprEnv();
+    // files are named from the folder that is open
+    const options = { format, charts, paper, root: ui.folder?.path ?? null, unreached };
+    const w = await invoke<{ pages: number }>('save_check_report', { entries, adjust: adjustList(), options, out });
+    note(`Wrote ${nameOf(out)}${format === 'pdf' ? `: ${w.pages} page${w.pages === 1 ? '' : 's'}` : ''}.`, () => void invoke('reveal_path', { path: out }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
+    ui.noteOk = true;
+  } catch (e) {
+    note(`Couldn't write the report: ${e}`);
+  } finally {
+    stop();
+    ui.task = null;
   }
 }
 
@@ -7192,6 +7241,7 @@ Object.assign(actions, {
   checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
   checkFolderStop,
   checkFolderCsv: () => void checkFolderCsv(),
+  saveCheckReport: (of: 'folder' | 'tab') => void saveCheckReport(of),
   checkOpenCell,
   redraw: () => scheduleDraw(),
   hoverAt: (t: bigint | null) => {
@@ -7305,6 +7355,7 @@ Object.assign(actions, {
   },
   deriveRemove: (ch: number, from: 'file' | 'all') => void deriveRemove(ch, from),
   shareOpen: () => void shareOpen(),
+  mirrorConfig,
   shareClose: () => {
     shareDlg.open = false;
   },

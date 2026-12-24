@@ -14,7 +14,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -122,8 +122,10 @@ impl Files {
         if let Some(o) = self.bases.lock().unwrap().get(&id) {
             return Ok(o.clone());
         }
-        // a tab of several files: events and checks are kept against its primary
-        if let Some(g) = self.groups.lock().unwrap().get(&id).cloned() {
+        // a tab of several files: events and checks are kept against its primary (looked up with the groups let go: a
+        // live primary asks for them again)
+        let group = self.groups.lock().unwrap().get(&id).cloned();
+        if let Some(g) = group {
             return self.base(g.file_ids()[0]);
         }
         // a live source's events are kept against the recording itself, not its derived channels' join
@@ -1154,7 +1156,145 @@ async fn checks_run_path(
     .map_err(|e| e.to_string())?
 }
 
-/// Writes text to a file the person chose in a save dialog (a report, a CSV).
+/// One file of a printable report: an open one by its id (`file`), else by its path, with the sets to run on it.
+#[derive(Deserialize)]
+struct ReportFile {
+    path: String,
+    #[serde(default)]
+    file: Option<u32>,
+    sets: Vec<String>,
+}
+
+/// How it is written: the choices of its menu, the open folder, and how many files a stopped run never got to.
+#[derive(Deserialize)]
+struct ReportOptions {
+    format: String,
+    charts: String,
+    paper: String,
+    root: Option<String>,
+    #[serde(default)]
+    unreached: usize,
+}
+
+/// Save report…: the check results of files and their charts as one PDF or HTML file, written by the core as
+/// `tlmbench check --pdf` and `--html` write it, with the top bar's progress. `root`: the open folder, which the files are
+/// named from.
+#[tauri::command]
+async fn save_check_report<R: tauri::Runtime>(
+    entries: Vec<ReportFile>,
+    adjust: Option<Vec<AdjustIn>>,
+    options: ReportOptions,
+    out: String,
+    files: State<'_, Files>,
+    app: AppHandle<R>,
+) -> Result<tlmbench_export::check_report::Written, String> {
+    use tlmbench_export::check_report::{Charts, Format, Options, Paper, now};
+    let store = files.store.clone();
+    // the open files as they are: with their import settings, and a packet file's type
+    let open: Vec<Option<Arc<StoreOpened>>> =
+        entries.iter().map(|e| e.file.map(|id| files.base(id)).transpose()).collect::<Result<_, _>>()?;
+    let opts = Options {
+        format: if options.format == "html" { Format::Html } else { Format::Pdf },
+        charts: match options.charts.as_str() {
+            "all" => Charts::All,
+            "none" => Charts::None,
+            _ => Charts::Failing,
+        },
+        paper: if options.paper == "a4" { Paper::A4 } else { Paper::Letter },
+        made: now(),
+        by: format!("TelemetryBench {}", env!("CARGO_PKG_VERSION")),
+        root: options.root.map(PathBuf::from),
+        unreached: options.unreached,
+        gone: Vec::new(),
+    };
+    spawn_blocking(move || {
+        write_check_report(&store, &entries, &open, &adjusts(adjust), &opts, Path::new(&out), &|done, total| {
+            let _ = app.emit("check-report-progress", serde_json::json!({ "done": done, "total": total }));
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Runs the checks of `entries` (or reads their kept results, so a report opened again from its last run, which keeps
+/// only the verdicts, prints whole) and writes the report. `open`: each entry's recording when it is open in a tab.
+/// Files are done one at a time: once for the checks, once for the charts.
+fn write_check_report(
+    store: &Store,
+    entries: &[ReportFile],
+    open: &[Option<Arc<StoreOpened>>],
+    adjust: &[(String, tlmbench_store::Adjust)],
+    opts: &tlmbench_export::check_report::Options,
+    out: &Path,
+    progress: &dyn Fn(usize, usize),
+) -> Result<tlmbench_export::check_report::Written, String> {
+    use tlmbench_export::check_report::{self as report, FileResult, Source};
+    use tlmbench_store::checks::{CheckSet, SetResult};
+    struct Ran {
+        path: PathBuf,
+        error: Option<String>,
+        sets: Vec<(CheckSet, SetResult)>,
+        not_for: Vec<String>,
+    }
+    let library = tlmbench_store::checks::Sets::new(store.root());
+    let recipes = tlmbench_store::Library::new(store.root()).list();
+    let total = 2 * entries.len();
+    // a set renamed or deleted since the run can't be run again: the report says which
+    let mut opts = opts.clone();
+    for n in entries.iter().flat_map(|e| &e.sets) {
+        if !opts.gone.contains(n) && library.get(n).is_none() {
+            opts.gone.push(n.clone());
+        }
+    }
+    let recording = |k: usize| -> Result<Arc<StoreOpened>, String> {
+        if let Some(o) = &open[k] {
+            return Ok(o.clone());
+        }
+        let path = Path::new(&entries[k].path);
+        let store = store.clone().with_profile(saved_profile(store.root(), path)).with_adjust(adjust.to_vec());
+        store.open_part(path, None, None).map(Arc::new).map_err(|e| e.to_string())
+    };
+    let mut ran = Vec::with_capacity(entries.len());
+    for (k, e) in entries.iter().enumerate() {
+        progress(k, total);
+        let path = open[k].as_ref().map_or_else(|| PathBuf::from(&e.path), |o| o.recording().info().path.clone());
+        let mut r = Ran { path, error: None, sets: Vec::new(), not_for: Vec::new() };
+        let (mine, other): (Vec<_>, Vec<_>) =
+            e.sets.iter().filter_map(|n| library.get(n)).partition(|s| s.is_for(&r.path));
+        r.not_for = other.into_iter().map(|s| s.name).collect();
+        // a file no set is for is listed, never read
+        if !mine.is_empty() {
+            match recording(k) {
+                Err(why) => r.error = Some(why),
+                Ok(o) => {
+                    for set in mine {
+                        match store.run_checks(&o, &set, &recipes) {
+                            Ok(res) if !set.counts(&res) => r.not_for.push(set.name),
+                            Ok(res) => r.sets.push((set, res)),
+                            Err(why) => r.error = Some(why.to_string()),
+                        }
+                    }
+                }
+            }
+        }
+        ran.push(r);
+    }
+    let results: Vec<FileResult<'_>> = ran
+        .iter()
+        .map(|r| FileResult {
+            path: &r.path,
+            error: r.error.as_deref(),
+            sets: &r.sets,
+            not_for: &r.not_for,
+            view: None,
+        })
+        .collect();
+    let mut source = |k: usize| Ok(Source { opened: recording(k)?, recipes: recipes.clone() });
+    report::write(&results, &mut source, &opts, out, &mut |done, _| progress(entries.len() + done, total))
+        .map_err(|e| e.to_string())
+}
+
+/// Writes text to a file the person chose in a save dialog (a CSV).
 #[tauri::command]
 fn write_text_file(path: String, text: String) -> Result<(), String> {
     std::fs::write(&path, text).map_err(|e| format!("{path}: {e}"))
@@ -1572,6 +1712,15 @@ async fn live_connect<R: tauri::Runtime>(
     let entries = spawn_blocking(move || -> Result<Vec<LiveEntry>, String> {
         let endpoint: tlmbench_live::Endpoint = args.endpoint.parse()?;
         let plugin = args.plugin.filter(|p| !p.is_empty()).map(|p| decoder_plugin(&p)).transpose()?;
+        // what a plugin asks for: beside the descriptor, then in the open folder and its shared decoders
+        let beside = args.descriptor.as_deref().map(Path::new).and_then(Path::parent).map(Path::to_path_buf);
+        let folders = tlmbench_store::config::overlay()
+            .into_iter()
+            .flat_map(|d| [d.parent().map(Path::to_path_buf), Some(d.join("decoders"))])
+            .flatten();
+        let places =
+            tlmbench_decode::companion::Places::in_dirs(beside.into_iter().chain(folders).collect(), store.root())
+                .sharing(tlmbench_store::config::overlay());
         let desc = match args.descriptor.filter(|d| !d.is_empty() && plugin.is_none()) {
             Some(p) => {
                 let text = std::fs::read_to_string(&p).map_err(|e| format!("{p}: {e}"))?;
@@ -1603,6 +1752,7 @@ async fn live_connect<R: tauri::Runtime>(
                 raw_ext: args.ext.filter(|e| !e.trim().is_empty()),
                 // a raw stream's decoded records go to the cache's live folders, swept after a crash (D-store-11)
                 decoded_root: Some(store.root().join("live")),
+                places,
                 ..Default::default()
             };
             let sources = match plugin {
@@ -3926,15 +4076,7 @@ async fn folder_sniff(paths: Vec<String>) -> Result<Vec<Option<bool>>, String> {
 #[tauri::command]
 async fn needs_descriptor(path: String, files: State<'_, Files>) -> Result<bool, String> {
     let root = files.store.root().to_owned();
-    spawn_blocking(move || {
-        let p = Path::new(&path);
-        let head = tlmbench_decode::read_head(p, 4096).unwrap_or_default();
-        !head.is_empty()
-            && tlmbench_decode::preview::looks_binary(&head)
-            && tlmbench_decode::descriptor::discover(p, &root).is_none()
-    })
-    .await
-    .map_err(|e| e.to_string())
+    spawn_blocking(move || tlmbench_decode::needs_descriptor(Path::new(&path), &root)).await.map_err(|e| e.to_string())
 }
 
 /// A descriptor that could decode a file, and whether its `files` patterns name this one.
@@ -4264,6 +4406,33 @@ async fn plugins_scan<R: tauri::Runtime>(
     .map_err(|e| e.to_string())
 }
 
+/// Settings › Plugins: keeps what was chosen for a plugin's files and settings (`key`, its `choice_key`) in your
+/// plugins folder and reads the plugins again. Files opened from then on use it, and the other windows hear of it
+/// (`plugin-choices`), so what they change next starts from it.
+#[tauri::command]
+async fn plugin_choose<R: tauri::Runtime>(
+    key: String,
+    choice: tlmbench_decode::companion::Choice,
+    window: tauri::Window<R>,
+    app: AppHandle<R>,
+) -> Result<Vec<tlmbench_plugin::Found>, String> {
+    spawn_blocking(move || {
+        let files = app.state::<Files>();
+        let own = plugins::own_dir(&app).ok_or("The app has no data folder")?;
+        let found = files.plugins.list();
+        let p = found.iter().find(|f| !f.needs.is_empty() && f.choice_key == key).ok_or("That plugin isn't loaded")?;
+        for (k, v) in &choice.settings {
+            let f = p.needs.settings.iter().find(|f| &f.key == k).ok_or("The plugin has no such setting")?;
+            f.kind.check(v)?;
+        }
+        let list = files.plugins.choose(own, &key, choice)?;
+        let _ = app.emit("plugin-choices", serde_json::json!({ "from": window.label() }));
+        Ok(list)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Settings › Plugins › Open folder: the file manager shows your plugins folder (made if it isn't there).
 #[tauri::command]
 async fn plugins_reveal<R: tauri::Runtime>(app: AppHandle<R>) -> Result<(), String> {
@@ -4415,6 +4584,7 @@ macro_rules! commands {
             check_set_delete,
             checks_run,
             checks_run_path,
+            save_check_report,
             write_text_file,
             check_preview,
             events_list,
@@ -4495,6 +4665,7 @@ macro_rules! commands {
             gate_manifest,
             plugins_list,
             plugins_scan,
+            plugin_choose,
             plugins_reveal,
             daemon::browser_access,
             menu::menu_set,
@@ -4719,6 +4890,64 @@ mod tests {
         let paths = [deep.join("raw07.dat"), txt, deep.join("gone.bin")].map(|p| p.display().to_string());
         let got = tauri::async_runtime::block_on(folder_sniff(paths.to_vec())).unwrap();
         assert_eq!(got, [Some(true), Some(false), None]);
+    }
+
+    #[test]
+    fn a_report_of_files_by_path_and_of_an_open_one_runs_their_sets_and_writes_the_pdf() {
+        use tlmbench_export::check_report::{Charts, Format, Options, Paper};
+        let dir = tempfile::tempdir().unwrap();
+        let (data, cache) = (dir.path().join("flights"), dir.path().join("cache"));
+        std::fs::create_dir_all(&data).unwrap();
+        let mut t = String::from("time,battery_v\n");
+        for i in 0..200 {
+            t += &format!("{:.1},{}\n", i as f64 / 10.0, if (50..100).contains(&i) { 11.0 } else { 13.0 });
+        }
+        let path = |n: &str| data.join(n).display().to_string();
+        std::fs::write(path("bad.csv"), &t).unwrap();
+        std::fs::write(path("good.csv"), t.replace(",11\n", ",13\n")).unwrap();
+        std::fs::write(path("notes.csv"), "a,b\n1,2\n").unwrap();
+        let store = Store::new(Some(&cache));
+        let set = tlmbench_store::checks::from_toml(
+            "schema = 1\nname = \"Limits\"\nfiles = [\"bad.csv\", \"good.csv\", \"gone.csv\"]\n\n[[check]]\nname = \"Battery\"\ngroup = \"Power\"\nexpect = \"battery_v > 12\"\n",
+        )
+        .unwrap();
+        tlmbench_store::checks::Sets::new(store.root()).save(&set, None).unwrap();
+        let opts = Options {
+            format: Format::Pdf,
+            paper: Paper::Letter,
+            charts: Charts::Failing,
+            made: 0,
+            by: "test".into(),
+            root: None,
+            unreached: 0,
+            gone: Vec::new(),
+        };
+        let entry = |n: &str| ReportFile { path: path(n), file: None, sets: vec!["Limits".into()] };
+        let seen = Mutex::new(Vec::new());
+        let progress = |done, total| seen.lock().unwrap().push((done, total));
+
+        // a folder's: one fails and is charted, one isn't there, one isn't for the set
+        let out = dir.path().join("folder.pdf");
+        let entries = ["bad.csv", "good.csv", "gone.csv", "notes.csv"].map(entry);
+        let w = write_check_report(&store, &entries, &[None, None, None, None], &[], &opts, &out, &progress).unwrap();
+        assert_eq!(w.charts, 1);
+        assert!(std::fs::read(&out).unwrap().starts_with(b"%PDF-1.7"));
+        let seen = seen.into_inner().unwrap();
+        assert!(seen.first() == Some(&(0, 8)) && seen.last() == Some(&(8, 8)) && seen.is_sorted(), "{seen:?}");
+
+        // an open file is read as it is open: here with the voltage doubled, so nothing fails
+        let doubled = tlmbench_store::Adjust { scale: 2.0, ..Default::default() };
+        let o = store.clone().with_adjust(vec![("battery_v".into(), doubled)]).open(Path::new(&path("bad.csv")), None);
+        let open = [Some(Arc::new(o.unwrap()))];
+        let w = write_check_report(&store, &[entry("bad.csv")], &open, &[], &opts, &out, &|_, _| ()).unwrap();
+        assert_eq!((w.charts, w.pages), (0, 1));
+
+        // a file whose results can't be kept (here their folder is a file) is listed with the reason, not left out
+        let store = Store::new(Some(&dir.path().join("cache-2")));
+        tlmbench_store::checks::Sets::new(store.root()).save(&set, None).unwrap();
+        std::fs::write(store.root().join("checks-results"), "").unwrap();
+        let w = write_check_report(&store, &[entry("bad.csv")], &[None], &[], &opts, &out, &|_, _| ()).unwrap();
+        assert_eq!((w.charts, w.pages), (0, 1));
     }
 
     #[test]

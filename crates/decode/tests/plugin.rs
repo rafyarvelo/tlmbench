@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::plugin::*;
 use tlmbench_decode::{OpenOptions, open};
@@ -45,7 +46,7 @@ impl DecoderPlugin for Counting {
     fn sniff(&self, head: &[u8], _name: &str) -> bool {
         head.starts_with(b"CNT1")
     }
-    fn open(&self, _path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+    fn open(&self, _path: &Path, _lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
         Ok(Box::new(Session {
             schema: PluginSchema {
                 channels: vec![PluginChannel { name: "v".into(), unit: Some("V".into()), dtype: DType::F32 }],
@@ -58,7 +59,7 @@ impl DecoderPlugin for Counting {
     }
 }
 
-fn plugin(bad_time: bool) -> Arc<dyn DecoderPlugin> {
+fn plugin(bad_time: bool) -> Arc<Counting> {
     Arc::new(Counting {
         info: PluginInfo {
             name: "counting".into(),
@@ -113,5 +114,24 @@ fn a_file_no_plugin_claims_stays_unknown_and_time_going_backwards_is_flagged_not
     assert_eq!(rec.info().t_last, Some(9_000_000));
     let notes = rec.info().notes.join(" ");
     assert!(notes.contains("Time goes backwards in 1 row (first at data row 6"), "{notes}");
+    set_plugins(vec![]);
+}
+
+#[test]
+fn a_new_version_of_a_plugin_is_another_layout() {
+    let _g = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("run.cnt");
+    std::fs::write(&file, b"CNT1 whatever").unwrap();
+    let opts = OpenOptions { cache_dir: Some(dir.path().join("cache")), ..Default::default() };
+    let layout = |version: &str| {
+        let mut p = plugin(false);
+        Arc::get_mut(&mut p).unwrap().info.version = version.into();
+        set_plugins(vec![p]);
+        open(&file, &opts).unwrap().layout_id()
+    };
+    // what the pyramid, derived channels and checks are kept by: the new version's values had the old one's summaries
+    assert_ne!(layout("1.0.0"), layout("1.1.0"));
+    assert_eq!(layout("1.0.0"), layout("1.0.0"));
     set_plugins(vec![]);
 }
