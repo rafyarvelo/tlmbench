@@ -876,6 +876,27 @@ impl Around {
     }
 }
 
+/// The last [`SIDE`] spacings, in no order, and how many there were in all.
+#[derive(Clone, Copy, Debug, Default)]
+struct Before {
+    d: [f64; SIDE],
+    n: usize,
+}
+
+impl Before {
+    #[inline]
+    fn push(&mut self, d: f64) {
+        self.d[self.n % SIDE] = d;
+        self.n += 1;
+    }
+
+    fn around(&self, run: usize) -> Around {
+        let mut d = [0.0; 2 * SIDE];
+        d[..SIDE].copy_from_slice(&self.d);
+        Around { run, d, n: self.n.min(SIDE), after: 0 }
+    }
+}
+
 /// How far apart the values a check reads are: usually, and around each run of bad ones, since a recording can change its
 /// rate. It isn't the recording's own spacing: a channel can have a value in one row of a hundred. Every sample of every
 /// check passes here, a billion in a long recording, so values side by side in a recording with a rate, whose spacing is
@@ -898,8 +919,7 @@ struct Spacing {
     close: usize,
     /// The other spacings, by size (sixteen steps to a doubling): how many, and their sum.
     slow: BTreeMap<i32, (usize, f64)>,
-    /// The last [`SIDE`] spacings, the newest last (`before.1` of them).
-    before: ([f64; SIDE], usize),
+    before: Before,
     /// The run the last value belongs to, if it was a bad one: nothing after it is known yet.
     held: Option<usize>,
     /// Runs whose last value has fewer than [`SIDE`] spacings after it, and the median around the others' (0: unknown).
@@ -929,13 +949,30 @@ impl Spacing {
         if self.beside && self.held.is_some() == hit && self.open.is_empty() {
             return;
         }
+        self.next(s, i, n, hit);
+    }
+
+    fn next(&mut self, s: &Series, i: usize, n: usize, hit: bool) {
+        // the same, by its time: the most of a recording with a time column
+        if let (Grid::Stamps(t), Some(last), false) = (&s.grid, self.last, self.left)
+            && self.held.is_some() == hit
+            && self.open.is_empty()
+        {
+            let d = t[i] - last;
+            if d > 0.0 && d <= SLOW_SECS {
+                (self.last, self.from) = (Some(t[i]), n);
+                (self.looked, self.close) = (self.looked + 1, self.close + 1);
+                self.before.push(d);
+                return;
+            }
+        }
         self.look(s, i, n, hit);
     }
 
     fn look(&mut self, s: &Series, i: usize, n: usize, hit: bool) {
         let t = s.time(i);
         for _ in 0..(n - 1 - self.from).min(SIDE) {
-            Self::push(&mut self.before, self.side);
+            self.before.push(self.side);
         }
         self.from = n;
         let last = self.last.replace(t);
@@ -951,7 +988,7 @@ impl Spacing {
                 for w in std::mem::take(&mut self.open) {
                     self.done(&w);
                 }
-                self.before.1 = 0;
+                self.before = Before::default();
                 0.0
             } else {
                 let d = last.map_or(0.0, |last| t - last);
@@ -979,7 +1016,7 @@ impl Spacing {
                 let w = self.open.remove(0);
                 self.done(&w);
             }
-            Self::push(&mut self.before, d);
+            self.before.push(d);
         }
         if let Grid::Rate { hz, .. } = s.grid
             && hz * SLOW_SECS >= 1.0
@@ -988,25 +1025,14 @@ impl Spacing {
         }
     }
 
-    fn push(before: &mut ([f64; SIDE], usize), d: f64) {
-        if before.1 == SIDE {
-            before.0.rotate_left(1);
-            before.1 -= 1;
-        }
-        before.0[before.1] = d;
-        before.1 += 1;
-    }
-
     /// The last value was `run`'s last so far: the spacings to come say how far apart the values around it are.
     fn wait(&mut self, run: usize) {
-        self.open.retain(|w| w.run != run);
-        self.open.push(Self::at(run, &self.before));
-    }
-
-    fn at(run: usize, before: &([f64; SIDE], usize)) -> Around {
-        let mut d = [0.0; 2 * SIDE];
-        d[..SIDE].copy_from_slice(&before.0);
-        Around { run, d, n: before.1, after: 0 }
+        // (only the newest run can go on past a last value that was taken for its last)
+        let w = self.before.around(run);
+        match self.open.last_mut().filter(|w| w.run == run) {
+            Some(last) => *last = w,
+            None => self.open.push(w),
+        }
     }
 
     fn done(&mut self, w: &Around) {
@@ -1049,9 +1075,9 @@ impl Spacing {
         if self.held == Some(run) {
             let mut before = self.before;
             for _ in 0..(n - self.from).min(SIDE) {
-                Self::push(&mut before, self.side);
+                before.push(self.side);
             }
-            return Self::at(run, &before).median();
+            return before.around(run).median();
         }
         match self.open.iter().find(|w| w.run == run) {
             Some(w) => w.median(),
