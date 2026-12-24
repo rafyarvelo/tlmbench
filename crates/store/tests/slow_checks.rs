@@ -311,8 +311,19 @@ impl Lots {
 fn whole_swept_and_live_runs_agree_on_any_data() {
     let mut lots = Lots(7);
     for dt in [0.01, 0.2, 0.22, 0.3, 1.0, 17.0] {
-        for i in 0..8 {
-            let r = lots.rec(400, dt, i % 2 == 0, if i % 4 == 1 { 20.0 } else { 5000.0 }, 0.1);
+        for i in 0..10 {
+            let mut r = lots.rec(400, dt, i % 2 == 0, if i % 4 == 1 { 20.0 } else { 5000.0 }, 0.1);
+            // a recording that changes its rate, now and then
+            if i > 5 {
+                let (mut at, mut slower) = (0.0, 1.0);
+                for t in &mut r.t {
+                    if lots.next() < 0.02 {
+                        slower = [1.0, 10.0, 100.0][(lots.next() * 3.0) as usize];
+                    }
+                    at += dt * slower;
+                    *t = at;
+                }
+            }
             for grace in [0.0, 3.0 * dt] {
                 for k in [
                     check("temp < 80", grace),
@@ -535,6 +546,85 @@ fn a_long_gap_does_not_widen_a_when() {
     let o = run(&r, &Check { settle: 0.5, ..k });
     assert_eq!(o.count, 1);
     assert!(near(spans(&o)[0].0, 9.8) && near(o.scope_secs.unwrap(), 1.0), "{o:?}");
+}
+
+#[test]
+fn a_when_never_reaches_past_the_rows_beside_it() {
+    // ten seconds at 100 values a second, then 400 at one a second: the mean spacing is 0.29 s
+    let t = paced(&[(1000, 0.01), (400, 1.0)]);
+    let within = |t: f64, (a, b): (f64, f64)| t > a - 1e-6 && t < b + 1e-6;
+    let on = |t: f64| f64::from(within(t, (3.0, 5.0)));
+    let one = |bad: f64, settle| {
+        let r = rec(t.clone(), &[("on", &on), ("temp", &|t| if near(t, bad) { 90.0 } else { 20.0 })]);
+        run(&r, &Check { when: Some("on > 0".into()), settle, ..check("temp < 80", 0.0) })
+    };
+    for (bad, settle, verdict) in [
+        // just outside it on both sides, and its own first and last rows
+        (5.1, 0.0, Verdict::Pass),
+        (5.01, 0.0, Verdict::Pass),
+        (2.99, 0.0, Verdict::Pass),
+        (2.9, 0.0, Verdict::Pass),
+        (3.0, 0.0, Verdict::Fail),
+        (5.0, 0.0, Verdict::Fail),
+        // half a second to settle: the row half a second in counts, the one before it doesn't
+        (3.49, 0.5, Verdict::Pass),
+        (3.4, 0.5, Verdict::Pass),
+        (3.5, 0.5, Verdict::Fail),
+        (5.01, 0.5, Verdict::Pass),
+    ] {
+        let o = one(bad, settle);
+        assert_eq!(o.verdict, verdict, "bad at {bad}, settle {settle}: {o:?}");
+        assert!((o.scope_secs.unwrap() - (2.01 - settle)).abs() < 1e-6, "{o:?}");
+    }
+    // it never settles: no value is in it, however long the mean spacing
+    let o = one(4.99, 2.1);
+    assert_eq!((o.verdict, o.message.as_str()), (Verdict::Na, "its When never held"));
+    // it starts and ends where the rate changes
+    for (a, b) in [(8.0, 10.0), (10.0, 20.0), (9.0, 15.0)] {
+        for bad in [a, b, a - 0.01, b + if b < 10.0 { 0.01 } else { 1.0 }] {
+            let on = move |t: f64| f64::from(within(t, (a, b)));
+            let r = rec(t.clone(), &[("on", &on), ("temp", &|t| if near(t, bad) { 90.0 } else { 20.0 })]);
+            let o = run(&r, &Check { when: Some("on > 0".into()), ..check("temp < 80", 0.0) });
+            let want = if within(bad, (a, b)) { Verdict::Fail } else { Verdict::Pass };
+            assert_eq!(o.verdict, want, "on from {a} to {b}, bad at {bad}");
+        }
+    }
+    // settled where the recording slows down: a row the settle time leaves out stays out
+    let on = |t: f64| f64::from(t > 9.0 - 1e-6);
+    let r = rec(t.clone(), &[("on", &on), ("temp", &|t| if near(t, 9.95) { 90.0 } else { 20.0 })]);
+    let k = Check { when: Some("on > 0".into()), settle: 1.05, ..check("temp < 80", 0.0) };
+    assert_eq!(run(&r, &k).verdict, Verdict::Pass);
+    let o = run(&r, &Check { expect: "temp < 0".into(), ..k });
+    assert!(spans(&o)[0].0 == 11.0, "{o:?}");
+}
+
+/// Where no row is closer than half a sample, a When's scope is what it was up to 1.0.1, to the last digit.
+#[test]
+fn a_when_at_a_steady_rate_keeps_its_scope() {
+    let mut lots = Lots(31);
+    for (dt, even) in [(0.01, true), (0.1, false), (1.0, true), (3.0, false)] {
+        for settle in [0.0, 0.4 * dt, dt, 2.3 * dt, 7.0 * dt] {
+            let r = lots.rec(500, dt, even, 3.0, 0.1);
+            // (times that wander come closer than a sample, never than half of one)
+            if r.t.windows(2).any(|w| w[1] - w[0] <= r.step().unwrap() / 2.0) {
+                continue;
+            }
+            let half = r.step().unwrap() / 2.0;
+            let mut secs = 0.0;
+            let on = &r.ch["on"];
+            let mut i = 0;
+            while i < on.len() {
+                let j = i + on[i..].iter().take_while(|v| **v == on[i]).count();
+                let (x, y) = (r.t[i] + settle - half, r.t[j - 1] + half);
+                if on[i] > 0.0 && y > x {
+                    secs += y - x;
+                }
+                i = j;
+            }
+            let o = run(&r, &Check { when: Some("on > 0".into()), settle, ..check("temp < 80", 0.0) });
+            assert_eq!(o.scope_secs, Some(secs).filter(|s| *s > 0.0), "{dt} s, settle {settle}");
+        }
+    }
 }
 
 #[test]

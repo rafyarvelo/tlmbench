@@ -42,6 +42,10 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   (kqueue or inotify would shorten the window a truncation loses); live checks re-read the whole recording every 2 s (the
   changed tail would do for rules and sample checks).
 - **Checks:** `tlmbench check` streams each row on one thread (rows could run in parallel).
+- **Checks on bursts and short dropouts** (review of the check fixes, Dec 24, 2026): a file with bursts of three or more
+  values once a second has one violation for each burst, so a longer grace lets them pass, as in 1.0.1; whether the time
+  between bursts is missing data is the owner's to say. In a recording that is mostly slow, two bad values on either
+  side of a short dropout in its fast part can join, since the usual spacing is long (rare).
 - **Derived channels:** replay for rolling windows by time; two passes of a one-number recipe in one read.
 - **Plugins:** compile once into the app cache (`Engine::precompile_component`) instead of at each scan; reload a plugin
   when its file changes; WASI's secure random still comes from the OS.

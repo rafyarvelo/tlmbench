@@ -600,31 +600,14 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
     // the scope: runs where When holds, after the settle time
     let mut scope: Vec<(f64, f64)> = Vec::new();
     if let Some(w) = &when {
-        let (mut start, mut last): (Option<f64>, f64) = (None, 0.0);
-        let mut close = |start: &mut Option<f64>, last: f64| {
-            if let Some(a) = start.take() {
-                let (a, b) = (a + k.settle - dt / 2.0, last + dt / 2.0);
-                if b > a {
-                    scope.push((a, b));
-                }
-            }
-        };
-        let got = stream(w, env, &mut |s| {
-            for i in 0..s.len() {
-                if truthy(s.v[i]) {
-                    start.get_or_insert(s.time(i));
-                    last = s.time(i);
-                } else {
-                    close(&mut start, last);
-                }
-            }
-        });
+        let mut held = Held::default();
+        let got = stream(w, env, &mut |s| held.rows(s, k.settle, dt, |span| scope.push(span)));
         match got {
             Err(m) => return bail(out, Verdict::Err, &format!("When: {m}")),
             Ok(Got::Number(x)) if !truthy(x) => return bail(out, Verdict::Na, "When is never true"),
             Ok(Got::Number(_)) => {}
             Ok(Got::Series) => {
-                close(&mut start, last);
+                scope.extend(held.open.and_then(|h| h.span(None, k.settle, dt)));
                 if scope.is_empty() {
                     return bail(out, Verdict::Na, "its When never held");
                 }
@@ -798,6 +781,73 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
     out
 }
 
+/// The rows of a When, one after another: the run where it holds now, and the time of the row before.
+#[derive(Clone, Copy, Debug, Default)]
+struct Held {
+    open: Option<Holds>,
+    before: Option<f64>,
+}
+
+/// A run of rows where a When holds: its first and last so far, and where its scope starts, once a row is in it (the
+/// settle time has passed).
+#[derive(Clone, Copy, Debug)]
+struct Holds {
+    first: f64,
+    last: f64,
+    from: Option<f64>,
+}
+
+/// How far a scope reaches past a row of it: half a sample (`dt`), or half the way to the row beside it where that is
+/// closer than that, as in the fast part of a recording that changes its rate. The scope never holds that row.
+fn reach(dt: f64, beside: Option<f64>) -> f64 {
+    beside.filter(|d| *d <= dt / 2.0).unwrap_or(dt) / 2.0
+}
+
+impl Held {
+    /// Looks at the rows of `s`, and hands on each span of the scope that ends in them.
+    fn rows(&mut self, s: &Series, settle: f64, dt: f64, mut span: impl FnMut((f64, f64))) {
+        for i in 0..s.len() {
+            if truthy(s.v[i]) {
+                let t = s.time(i);
+                match &mut self.open {
+                    Some(h) => {
+                        if h.from.is_none() {
+                            h.from = Holds::start(h.first, Some(h.last), t, settle, dt);
+                        }
+                        h.last = t;
+                    }
+                    None => {
+                        let before = if i > 0 { Some(s.time(i - 1)) } else { self.before };
+                        self.open = Some(Holds { first: t, last: t, from: Holds::start(t, before, t, settle, dt) });
+                    }
+                }
+            } else if let Some(x) = self.open.take().and_then(|h| h.span(Some(s.time(i)), settle, dt)) {
+                span(x);
+            }
+        }
+        if !s.is_empty() {
+            self.before = Some(s.time(s.len() - 1));
+        }
+    }
+}
+
+impl Holds {
+    /// Where the scope starts if the row at `t` is its first: `settle` after `first`, less what it reaches. None while the
+    /// row is before that. The row `before` it isn't in the scope.
+    fn start(first: f64, before: Option<f64>, t: f64, settle: f64, dt: f64) -> Option<f64> {
+        let x = first + settle - reach(dt, before.map(|b| t - b));
+        (x <= t).then(|| before.filter(|b| x <= *b).map_or(x, |b| (b + t) / 2.0))
+    }
+
+    /// The scope of the run, ended by the row at `next` (None: by the recording's end), if there is any.
+    fn span(&self, next: Option<f64>, settle: f64, dt: f64) -> Option<(f64, f64)> {
+        // a scope between two rows holds no value, but it was a scope
+        let x = self.from.or(Some(self.first + settle - dt / 2.0).filter(|x| *x > self.last))?;
+        let y = self.last + reach(dt, next.map(|n| n - self.last));
+        (y > x).then_some((x, y))
+    }
+}
+
 /// A check that follows a live recording (S5.3-06): each call looks only at the samples that arrived since the last
 /// one, with the warm-up a rolling window or a filter needs before them (filters run forward, as live derived channels
 /// do), and keeps what it found so far: When's scope, the violations and each one's worst value. For element-wise and
@@ -811,11 +861,11 @@ pub struct LiveCheck {
     plan: Option<LivePlan>,
     /// Samples looked at.
     done: usize,
-    /// When's closed scope (seconds from the start) and the run that is still open: its first and last true samples.
+    /// When's closed scope (seconds from the start) and where its rows stand.
     scope: Vec<(f64, f64)>,
     /// The closed scope's length in seconds (summed as it grows: the outcome doesn't add up every span each call).
     scope_secs: f64,
-    open: Option<(f64, f64)>,
+    held: Held,
     in_scope: usize,
     runs: Vec<Run>,
     cur: Option<Run>,
@@ -1217,12 +1267,12 @@ impl LiveCheck {
     /// Looks at samples `done..n`; false when they can't be looked at alone this time, and then nothing it kept
     /// changes.
     fn step(&mut self, env: &dyn Env, k: &Check, n: usize) -> std::result::Result<bool, String> {
-        let (spans, secs, open) = (self.scope.len(), self.scope_secs, self.open);
+        let (spans, secs, held) = (self.scope.len(), self.scope_secs, self.held);
         let got = self.step_new(env, k, n);
         if !matches!(got, Ok(true)) {
             self.scope.truncate(spans);
             self.scope_secs = secs;
-            self.open = open;
+            self.held = held;
         }
         got
     }
@@ -1238,25 +1288,15 @@ impl LiveCheck {
         let mark = k.kind == Kind::Rule;
         // When first: the scope of the new samples is then known
         let scope = &mut self.scope;
-        let mut open = self.open;
         if let Some(w) = &plan.when {
             let Some(s) = live_range(w, env, a..n, plan.causal)? else { return Ok(false) };
-            for i in 0..s.len() {
-                let t = s.time(i);
-                if truthy(s.v[i]) {
-                    open = Some((open.map_or(t, |o| o.0), t));
-                } else if let Some((first, last)) = open.take() {
-                    let (x, y) = (first + k.settle - dt / 2.0, last + dt / 2.0);
-                    if y > x {
-                        scope.push((x, y));
-                        self.scope_secs += y - x;
-                    }
-                }
-            }
+            self.held.rows(&s, k.settle, dt, |(x, y)| {
+                scope.push((x, y));
+                self.scope_secs += y - x;
+            });
         }
-        self.open = open;
         // the mask: the scope, and the run of When that is still open (taken off again below)
-        let opened = open.map(|(first, _)| (first + k.settle - dt / 2.0, f64::INFINITY));
+        let opened = self.held.open.and_then(|h| h.from).map(|x| (x, f64::INFINITY));
         scope.extend(opened);
         let got = self.mask_step(env, k, n, a, mark);
         if opened.is_some() {
@@ -1361,7 +1401,7 @@ impl LiveCheck {
             out.message = msg.into();
             out
         };
-        let open = self.open.map(|(first, last)| last + dt / 2.0 - (first + k.settle - dt / 2.0)).filter(|s| *s > 0.0);
+        let open = self.held.open.and_then(|h| h.span(None, k.settle, dt)).map(|(x, y)| y - x);
         if plan.when.is_some() {
             if self.scope.is_empty() && open.is_none() {
                 return na(out, "its When never held");

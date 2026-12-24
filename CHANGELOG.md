@@ -25,6 +25,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   second could last 0.3 seconds. Some checks that failed on such files will pass, and the lengths they show are shorter.
   Results kept from before are worked out again. Recordings without long gaps keep their results.
 
+- A check's **When** no longer reaches past the samples beside it where a recording changes its rate. It reached half
+  the average time between samples, which in the fast part is many samples, so values outside **When** were checked too,
+  and the preview, a file and live data could give different answers. Recordings with a steady rate keep their results.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;
