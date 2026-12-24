@@ -19,7 +19,7 @@ environment or clock; a time and memory limit per call), and HTML exports, which
 user SVG through a sanitiser. Shared code widgets and shared plugins wait until you trust their folder. Native plugins
 are ordinary code with your rights: they load only from your own plugins folder, and only once you turn each one on.
 
-HDF5 files (`.h5`, `.hdf5`, and MATLAB v7.3 `.mat`) are read by the HDF5 C library (version 2.2.0). The app and the
+HDF5 files (`.h5`, `.hdf5`, and MATLAB v7.3 `.mat`) are read by the HDF5 C library (version 2.3.0). The app and the
 command line run it in a process of its own, one per file: a file that crashes the library fails to open and nothing
 else happens. On Linux and macOS that process has no network, can start no program, and can write only its own cache
 entry. On Linux it can read only the file's folder; on macOS nothing else in people's folders (`/Users`) or on other

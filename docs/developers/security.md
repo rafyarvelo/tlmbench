@@ -31,7 +31,7 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   problem); `alignment.toml`'s method is one of six names; profiles and value labels reach the page only as escaped
   text.
 - **HDF5 files are read in a process of their own** (`crates/decode/src/reader.rs`; MAT v7.3 is HDF5 too): the HDF5 C
-  library (2.2.0) has a history of memory safety bugs. The app and the command line start their own executable again as
+  library (2.3.0) has a history of memory safety bugs. The app and the command line start their own executable again as
   the reader, for each file they list for the import dialog or decode; it fills one cache entry and exits. A crash, an
   endless loop or running out of memory fails that file, with a message, and nothing else. Before it opens the file the
   reader gives up what it doesn't need (`confine.rs` has the table by system): on Linux and macOS the network, starting
