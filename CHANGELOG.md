@@ -2,6 +2,12 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+- Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
+  spectrum. The difference didn't fit in 64 bits, so the row count was wrong.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

@@ -958,7 +958,9 @@ fn print_info(info: &RecordingInfo, gaps: Option<&GapsJson>, derived: &[tlmbench
         (Some(a), Some(b)) if info.time == TimeSource::Index => {
             format!("rows {}–{}", a / 1_000_000_000, b / 1_000_000_000)
         }
-        (Some(a), Some(b)) => format!("{} → {} ({})", format_time(a), format_time(b), format_duration(b - a)),
+        (Some(a), Some(b)) => {
+            format!("{} → {} ({})", format_time(a), format_time(b), format_duration(b.saturating_sub(a)))
+        }
         _ => "no samples".into(),
     };
     let source = match &info.time {

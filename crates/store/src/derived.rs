@@ -17,7 +17,7 @@ use std::{
 use rayon::prelude::*;
 use tlmbench_core::chunks::{Held, chunk_of};
 use tlmbench_core::timemap::TimeMap;
-use tlmbench_core::{Recording, TimeSource};
+use tlmbench_core::{Recording, TimeSource, nanos_between};
 #[cfg(feature = "native")]
 use tlmbench_decode::cache::{DerivedChannel, DerivedSpec, DerivedTime};
 #[cfg(feature = "native")]
@@ -285,7 +285,7 @@ impl Env for RecEnv<'_> {
         Some(match (&info.time, info.t_first, info.t_last) {
             (TimeSource::Rate { hz }, ..) => *hz,
             (TimeSource::Column { .. }, Some(a), Some(b)) if b > a && info.samples > 1 => {
-                (info.samples - 1) as f64 / ((b - a) as f64 / 1e9)
+                (info.samples - 1) as f64 / (nanos_between(a, b) / 1e9)
             }
             _ => 1.0,
         })
@@ -545,12 +545,13 @@ impl Opened {
         let info = rec.info();
         let (first, last) = (info.t_first?, info.t_last?);
         let rate = RecEnv::new(rec).hz()?;
-        let available = ((t1 - t0) as f64 / 1e9 * rate).floor();
+        let span = nanos_between(t0, t1);
+        let available = (span / 1e9 * rate).floor();
         let n = tlmbench_expr::fft::points(
             if available.is_finite() && available > 0.0 { available as usize } else { 0 },
             max_points,
         )?;
-        let start = t0 as f64 + ((t1 - t0) as f64 - n as f64 / rate * 1e9) / 2.0;
+        let start = t0 as f64 + (span - n as f64 / rate * 1e9) / 2.0;
         let idx: Vec<Option<usize>> = (0..n)
             .map(|i| {
                 let t = (start + i as f64 / rate * 1e9).round() as tlmbench_core::Timestamp;

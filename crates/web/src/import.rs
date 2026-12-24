@@ -13,7 +13,7 @@ use crate::descriptor::{DType, Descriptor, Endian, TimeSpec, counter_range};
 use crate::profile::{ImportProfile, RateChoice};
 use crate::strided::{CounterTimes, FieldTimes, decode, wrap_positions};
 use crate::{Reply, ops};
-use tlmbench_core::Times;
+use tlmbench_core::{Times, nanos_between};
 
 /// Reads whatever the bytes are into file `k`: a tlmbench reference file by its magic, else a CSV.
 /// `profile`: the import dialog's choices for a CSV or MAT file (as the app's `OpenOptions::profile`).
@@ -73,7 +73,7 @@ fn resample_mem(t: &[i64], cols: &mut [Vec<f64>], hz: f64) -> Result<(i64, usize
     let (Some(&t0), Some(&t1)) = (t.first(), t.last()) else {
         return Err("can't resample: the file has no rows".into());
     };
-    let n = ((t1 - t0) as f64 * hz / 1e9).floor() as usize + 1;
+    let n = (nanos_between(t0, t1) * hz / 1e9).floor() as usize + 1;
     if n > (1 << 28) {
         return Err(format!("resampling at {hz} Hz would make {n} rows"));
     }
@@ -89,7 +89,7 @@ fn resample_mem(t: &[i64], cols: &mut [Vec<f64>], hz: f64) -> Result<(i64, usize
             out.push(if t[j] == tk {
                 y[j]
             } else if j + 1 < t.len() && t[j] < tk {
-                let f = (tk - t[j]) as f64 / (t[j + 1] - t[j]) as f64;
+                let f = nanos_between(t[j], tk) / nanos_between(t[j], t[j + 1]);
                 y[j] + (y[j + 1] - y[j]) * f
             } else {
                 f64::NAN
@@ -906,6 +906,16 @@ offset = 6
         // and with no profile, what it was
         import_file(&mut st, 3, "run.csv", csv, None).unwrap();
         assert_eq!(st.files[3].as_ref().unwrap().info.channels.len(), 4);
+    }
+
+    /// As the app's (`crates/decode/src/cache.rs`): times over 292 years apart don't fit in 64 bits as a difference.
+    #[test]
+    fn a_resample_of_times_too_far_apart_to_subtract() {
+        let profile = ImportProfile { rate: RateChoice::Resample { hz: 1e-6 }, ..Default::default() };
+        let mut st = State::default();
+        import_file(&mut st, 0, "wide.csv", b"time,v\n-9000000000,0\n9000000000,18\n", Some(&profile)).unwrap();
+        let d = st.files[0].as_ref().unwrap();
+        assert_eq!((d.len, d.cols[1].raw.get(9_000)), (18_001, Some(9.0)));
     }
 
     #[test]

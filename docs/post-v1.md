@@ -48,9 +48,6 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 - **Several files:** two tabs aligning the same pair differently overwrite one pair's saved time map (the last wins); an XY
   plot across files needs interpolation.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
-- **Damaged times over 292 years apart:** resampling a CSV on import (`crates/decode/src/cache.rs`, `crates/web/src/import.rs`)
-  and the spectrum (`crates/store/src/derived.rs`, `crates/web/src/ops.rs`) subtract the first time from the last
-  unguarded, so such a file gives a wrong row count there. Opening it as recorded is guarded (Dec 22).
 - **Copy as CSV** stops at 100,000 rows (owner, Nov 8); a bigger copy would be an export.
 - **The folder run's lockstep test** (`crates/store/src/checks.rs`, `mod lockstep`) allows a worker the window plus
   the longest stride plus a step back (142 samples, owner Dec 20: keep 142), measured where the gate is entered. A

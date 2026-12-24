@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use tlmbench_core::chunks::CHUNK_SAMPLES;
 use tlmbench_core::{
     ChannelInfo, ChannelOp, Channels, Indexed, RateTimes, RecordingInfo, TimeIndex, TimeSource, Times, TimesOp,
+    nanos_between,
 };
 
 use crate::bytes::{self, Bytes, read_exact_at};
@@ -310,7 +311,7 @@ pub(crate) fn resample(mut m: Manifest, hz: f64, dir: &Path, path: &Path) -> Res
     if m.time.is_none() {
         return Err(format_err(path, "can't resample: the file has no time column"));
     }
-    let n = ((t1 - t0) as f64 * hz / 1e9).floor() as usize + 1;
+    let n = (nanos_between(t0, t1) * hz / 1e9).floor() as usize + 1;
     if n > (1usize << 34) {
         return Err(format_err(path, format!("resampling at {hz} Hz would make {n} rows")));
     }
@@ -332,7 +333,7 @@ pub(crate) fn resample(mut m: Manifest, hz: f64, dir: &Path, path: &Path) -> Res
             let v = if t[j] == tk {
                 y[j]
             } else if j + 1 < t.len() && t[j] < tk {
-                let f = (tk - t[j]) as f64 / (t[j + 1] - t[j]) as f64;
+                let f = nanos_between(t[j], tk) / nanos_between(t[j], t[j + 1]);
                 y[j] + (y[j + 1] - y[j]) * f // NaN on either side stays NaN
             } else {
                 f64::NAN
@@ -892,6 +893,22 @@ mod tests {
         assert!(damaged > 0, "a 3-row f64 column to damage");
         let err = open_csv(&plain, &root).unwrap_err().to_string();
         assert!(err.contains("wrong size (delete the cache to rebuild)"), "{err}");
+    }
+
+    /// Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference: the grid still spans them, and
+    /// a value between two of them is still linear.
+    #[test]
+    fn a_resample_of_times_too_far_apart_to_subtract() {
+        use crate::profile::*;
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("wide.csv");
+        fs::write(&src, "time,v\n-9000000000,0\n9000000000,18\n").unwrap();
+        let p = ImportProfile { rate: RateChoice::Resample { hz: 1e-6 }, ..Default::default() };
+        let r = open_csv_with(&src, &tmp.path().join("cache"), Some(&p)).unwrap();
+        assert_eq!(r.info().samples, 18_001);
+        assert_eq!(r.info().t_last, Some(9_000_000_000_000_000_000));
+        let (scale, offset) = r.scale_offset(1);
+        assert_eq!(r.read(1, 9_000, 9_001).to_f64(scale, offset), [9.0]);
     }
 
     #[test]
