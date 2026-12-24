@@ -2,7 +2,8 @@
      its rows scroll. Off until turned on in the table's Summary menu, and kept with the pane. Min, max, mean and std of
      the file or the view come at once from the core's summaries (its `stats`). Percentiles, and everything over the rows
      a filter keeps, need every sample: `table_summary` reads a column at a time, the ones on screen, each blank until it
-     is there. A click on a number offers Check this…. -->
+     is there. A click on a number offers Check this…. In a table too short for every line, the rows come first: the lines
+     that fit show, and the wheel or ▲ ▼ steps through the rest. -->
 <script module lang="ts">
   /** Tokens of the reads, apart from other windows' and from the table queries' (Table.svelte's start under 2^29). */
   let nextToken = 2 ** 30 + Math.floor(Math.random() * 2 ** 29);
@@ -18,7 +19,7 @@
   import { live } from '../live.svelte';
   import { play } from '../play.svelte';
   import { fmtMeasure, note, stack, valueMap } from '../stack.svelte';
-  import { type ColNumbers, shownStats, statOf, sumCheck, type SumStat } from '../tablesum';
+  import { type ColNumbers, lineAfter, shownStats, statOf, SUM_LINE, sumCheck, type SumStat } from '../tablesum';
   import { actions, ui } from '../ui.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
 
@@ -32,6 +33,7 @@
     filtered,
     query,
     viewW,
+    fit,
     height = $bindable(0),
   }: {
     i: number;
@@ -46,11 +48,30 @@
     query: number | null;
     /** The width of the table in view, px (the progress line's). */
     viewW: number;
+    /** How many lines there is room for. */
+    fit: number;
     height?: number;
   } = $props();
 
   const pane = $derived(stack.panes[i]);
   const show = $derived(shownStats(pane?.sum));
+  /** The lines on screen: from `first`, as many as fit. */
+  let from = $state(0);
+  const first = $derived(lineAfter(from, 0, show.length, fit));
+  const lines = $derived(show.slice(first, first + fit));
+  const below = $derived(show.length - fit - first);
+  const step = (by: number) => (from = lineAfter(first, by, show.length, fit));
+  let turned = 0;
+  /** The wheel over the summary steps through its lines; at the last one it scrolls the rows, as anywhere else. */
+  function wheel(e: WheelEvent) {
+    if (show.length <= fit || e.ctrlKey || e.metaKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    if (e.deltaY < 0 ? !first : !below) return void (turned = 0);
+    e.preventDefault();
+    turned += e.deltaMode ? e.deltaY * SUM_LINE : e.deltaY;
+    const by = Math.trunc(turned / SUM_LINE);
+    turned -= by * SUM_LINE;
+    if (by) step(by);
+  }
   const percents = $derived(show.flatMap((s) => (s.p != null ? [s.p] : [])));
   const over = $derived(filtered ? 'rows' : pane?.sum?.over === 'file' ? 'file' : 'view');
   const file = $derived(ui.view.file);
@@ -215,10 +236,10 @@
   }
 </script>
 
-{#if show.length}
-  <div class="tsum" data-sum={over} role="rowgroup" aria-label="Summary of {COVERS[over]}" bind:offsetHeight={height}>
+{#if lines.length}
+  <div class="tsum" onwheel={wheel} data-sum={over} role="rowgroup" aria-label="Summary of {COVERS[over]}" bind:offsetHeight={height}>
     {#if progress != null}<i class="tsprog" data-sumprog={Math.round(progress * 100)} style="width: {Math.round(progress * viewW)}px"></i>{/if}
-    {#each show as s, r (s.id)}
+    {#each lines as s, r (r)}
       <div class="tsr" role="row" data-sumrow={s.id}>
         {#each drawn as { col, w }, c (col.id)}
           {#if c === 2 && padL > 0}<span class="tpad" style="width: {padL}px" aria-hidden="true"></span>{/if}
@@ -226,7 +247,9 @@
             <span class="tsl pin" role="rowheader" style="width: {w}px; left: {leftOf(col.id)}px" data-tip="The {s.word} of each column over {COVERS[over]}">{s.label}</span>
           {:else if col.id === 't'}
             <span class="tsl pin" role="gridcell" style="width: {w}px; left: {leftOf(col.id)}px"
-              >{#if r === 0}<span class="tsover" data-sumover role="status">{progress != null ? `Reading… ${Math.round(progress * 100)}%` : OVER[over]}</span>{/if}</span
+              >{#if r === 0}<span class="tsover" data-sumover role="status">{progress != null ? `Reading… ${Math.round(progress * 100)}%` : OVER[over]}</span>{#if show.length > fit}<span class="tsstep"
+                    ><button data-sumstep="-1" disabled={!first} aria-label="Statistics above" data-tip={first ? `${first} more above` : 'The first statistic'} onclick={() => step(-1)}>▲</button><button data-sumstep="1" disabled={!below} aria-label="Statistics below" data-tip={below ? `${below} more below. A taller table shows them all.` : 'The last statistic'} onclick={() => step(1)}>▼</button></span
+                  >{/if}{/if}</span
             >
           {:else if col.ch == null}
             <span role="gridcell" style="width: {w}px"></span>
@@ -301,6 +324,28 @@
     padding: 0;
     background: none;
     border: 0;
+  }
+  .tsstep {
+    display: flex;
+    flex: none;
+    margin-left: auto;
+  }
+  .tsstep button {
+    padding: 0 4px;
+    font: 11px var(--font-ui);
+    color: var(--fg-muted);
+    cursor: pointer;
+    background: none;
+    border: 0;
+    border-radius: 4px;
+  }
+  .tsstep button:hover:not(:disabled) {
+    color: var(--fg);
+    background: var(--raised);
+  }
+  .tsstep button:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   .tsover {
     overflow: hidden;

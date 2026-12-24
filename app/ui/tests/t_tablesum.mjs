@@ -15,7 +15,7 @@ const is = (label, got, want) => check(label, JSON.stringify(got) === JSON.strin
 
 const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 try {
-  const { shownStats, sumOf, toggleStat, statOf, justPast, sumCheck } = await server.ssrLoadModule('/src/tablesum.ts');
+  const { shownStats, sumOf, toggleStat, statOf, justPast, sumCheck, sumHeight, linesThatFit, lineAfter } = await server.ssrLoadModule('/src/tablesum.ts');
   const { parsePick, buildPick } = await server.ssrLoadModule('/src/checkexpr.ts');
   const { toWorkspace, fromWorkspace } = await server.ssrLoadModule('/src/workspaces.ts');
   const ids = (sum) => shownStats(sum).map((s) => s.id);
@@ -37,6 +37,17 @@ try {
   const ws = toWorkspace('L', [{ channels: [0, 1], mode: 'table', sum: { over: 'file', show: ['max', 'p95'] } }, { channels: [1], mode: 'table' }], names);
   is('the layout file holds it with its pane', ws.panes.map((p) => p.sum ?? null), [{ over: 'file', show: ['max', 'p95'] }, null]);
   is('and gives it back', fromWorkspace(JSON.parse(JSON.stringify(ws)), names).panes.map((p) => p.sum ?? null), [{ over: 'file', show: ['max', 'p95'] }, null]);
+
+  // ---- room for the rows (26 px each, three of them first) ----
+  is('what lines take', [sumHeight(0), sumHeight(4), sumHeight(6)], [0, 89, 133]);
+  is('six lines and three rows need 211 px', [linesThatFit(6, 78 + sumHeight(6), 26), linesThatFit(6, 78 + sumHeight(6) - 1, 26)], [6, 5]);
+  is('one line, then none: the rows come first', [linesThatFit(6, 78 + sumHeight(1), 26), linesThatFit(6, 78 + sumHeight(1) - 1, 26), linesThatFit(6, 20, 26), linesThatFit(6, -40, 26)], [1, 0, 0, 0]);
+  is('no more lines than there are', linesThatFit(4, 2000, 26), 4);
+  for (let room = 0; room < 400; room++) {
+    const n = linesThatFit(7, room, 26);
+    if (n && room - sumHeight(n) < 78) check(`three rows left at ${room} px`, false, n);
+  }
+  is('steps stop at the ends', [lineAfter(0, 1, 6, 2), lineAfter(4, 1, 6, 2), lineAfter(1, -3, 6, 2), lineAfter(3, 0, 6, 6)], [1, 4, 0, 0]);
 
   // ---- a column's numbers ----
   const n = { count: 100, min: -3.14159, minT: '1', max: 81.234, maxT: '2', mean: 20.5, std: 2, p: { 0.5: 19.25, 0.95: null } };

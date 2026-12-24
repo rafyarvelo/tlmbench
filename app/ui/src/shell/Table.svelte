@@ -26,7 +26,7 @@
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeRows, type Rows } from '../wire';
-  import { shownStats, SUM_STATS, type TableSum, toggleStat } from '../tablesum';
+  import { linesThatFit, shownStats, SUM_STATS, sumHeight, type TableSum, toggleStat } from '../tablesum';
   import Menu, { type MenuItem } from './Menu.svelte';
   import TableSummary from './TableSummary.svelte';
 
@@ -365,6 +365,9 @@
   const lo = $derived(Math.max(0, Math.floor(scrollTop / ROW_H)));
   /** The summary's height at the table's bottom (0 without one): the rows behind it aren't in view. */
   let sumH = $state(0);
+  const sumLines = $derived(shownStats(pane?.sum).length);
+  /** How many of its lines there is room for: in a table made short the rows come first. */
+  const sumFit = $derived(linesThatFit(sumLines, viewH - HEAD_H, ROW_H));
   const hi = $derived(Math.min(count, Math.ceil((scrollTop + viewH - sumH) / ROW_H) + 1));
   /** Times show to the sample interval of the rows read. */
   const step = $derived(cache?.step ?? 1e6);
@@ -789,7 +792,7 @@
   /** The Summary menu: on or off, what it is over, and which statistics. A choice turns it on. */
   const setSum = (sum: TableSum | undefined) => setTable(i, { sum });
   const sumItems = $derived<MenuItem[]>([
-    { label: 'Summary under the table', checked: !!pane?.sum, keep: true, run: () => setSum(pane?.sum ? undefined : {}), data: { ts: 'on' } },
+    { label: 'Summary under the table', note: sumLines && !sumFit ? 'no room: make the table taller' : undefined, checked: !!pane?.sum, keep: true, run: () => setSum(pane?.sum ? undefined : {}), data: { ts: 'on' } },
     { sep: true },
     ...(good.length
       ? [{ heading: 'Over the rows the filter keeps' }]
@@ -910,10 +913,12 @@
   let grip: null | { y: number; h: number; sign: number } = null;
   let dragH = $state<number | null>(null);
   /** A height not dragged makes room for the summary, so it takes no rows away. */
-  const h = $derived(dragH ?? (height != null && pane?.tableH == null ? height + sumH : height));
+  const h = $derived(dragH ?? (height != null && pane?.tableH == null ? height + sumHeight(sumLines) : height));
+  /** A table pane's own height (PaneStack's `.ptable`) with the summary's lines. */
+  const grown = $derived(sumLines ? `height: calc(max(240px, var(--ph) + 96px) + ${sumHeight(sumLines)}px)` : '');
 </script>
 
-<div class="ptable" data-table={i} bind:this={box} style={alone ? (h != null ? `flex: none; height: ${h}px` : '') : h != null ? `flex: 0 1 ${h}px; min-height: 90px` : ''}>
+<div class="ptable" data-table={i} bind:this={box} style={alone ? (h != null ? `flex: none; height: ${h}px` : grown) : h != null ? `flex: 0 1 ${h}px; min-height: 90px` : ''}>
   <div class="tbar">
     <span class="tstat" role="status" data-tstat data-tip={anyHeld ? "Other files' values are held between their samples, dimmed when unchanged" : undefined}
       >{#if running}Sorting and filtering… {Math.round(running.done * 100)}%{:else if q && querying}{count.toLocaleString()} of {q.total.toLocaleString()} rows in view{:else}{count.toLocaleString()} {count === 1 ? 'row' : 'rows'} in view{/if}{#if channels.length && !running}{` · one per ${ui.channels[channels[0]]?.name} sample (${rateWords(1e9 / step)})`}{/if}{#if anyHeld && !running}{' · '}other files' values are held between their samples, dimmed when unchanged{/if}</span
@@ -937,7 +942,7 @@
       </span>
     {/if}
     <span class="spacer"></span>
-    <button class="tbtn" data-summary aria-haspopup="menu" data-tip="Min, max, mean and percentiles of each column, under the table" onclick={(e) => popAt('sum', e)}>Summary</button>
+    <button class="tbtn" data-summary aria-haspopup="menu" data-tip={sumLines && !sumFit ? 'Make the table taller to see its summary' : 'Min, max, mean and percentiles of each column, under the table'} onclick={(e) => popAt('sum', e)}>Summary</button>
     <button class="tbtn" data-autofit aria-haspopup="menu" data-tip="Fit column widths to their contents or headers" onclick={(e) => popAt('autofit', e)}>Autofit</button>
     <button class="tbtn" data-cols aria-haspopup="dialog" data-tip="Choose which columns this table shows. Hidden columns stay in the pane (and its chart); they just leave the table." onclick={(e) => popAt('cols', e)}>Columns{hidden.size ? ` · ${all.filter((c) => hidden.has(c)).length} hidden` : ''}</button>
     <button class="tbtn" data-go="A" disabled={ui.view.A == null} data-tip="Scroll the table to cursor A" onclick={() => goTo('A')}>Go to A</button>
@@ -1095,8 +1100,8 @@
             </div>
           {/each}
         </div>
-        {#if pane?.sum}
-          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} filtered={good.length > 0} query={running ? null : (q?.token ?? null)} {viewW} bind:height={sumH} />
+        {#if sumFit}
+          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} fit={sumFit} filtered={good.length > 0} query={running ? null : (q?.token ?? null)} {viewW} bind:height={sumH} />
         {/if}
       </div>
     </div>

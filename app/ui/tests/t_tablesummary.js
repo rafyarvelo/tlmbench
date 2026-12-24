@@ -77,6 +77,79 @@ run('tablesummary', async ({ p, check, text, until, settingsLS, wait, fake }) =>
   check('read once a column', (await fake(() => window.__tlmFake.summaries.length)) === 4, await fake(() => window.__tlmFake.summaries.map((s) => [s.channel, s.percentiles])));
   await p.keyboard.press('Escape');
 
+  // ---- room for the rows ----
+  /** The rows wholly in sight between the header and the summary (or the table's bottom), and the summary's lines. */
+  const sight = () => p.evaluate(() => {
+    const t = document.querySelector('[data-table]');
+    const box = t.querySelector('[role="grid"]').parentElement;
+    const r = box.getBoundingClientRect();
+    const top = t.querySelector('.thead').getBoundingClientRect().bottom;
+    const s = t.querySelector('[data-sum]')?.getBoundingClientRect();
+    const end = s ? s.top : r.top + box.clientHeight;
+    const lines = [...t.querySelectorAll('[data-sumrow]')];
+    return {
+      h: Math.round(t.getBoundingClientRect().height),
+      rows: [...t.querySelectorAll('[data-row]')].filter((e) => { const b = e.getBoundingClientRect(); return b.top >= top - 1 && b.bottom <= end + 1; }).length,
+      lines: lines.map((e) => e.dataset.sumrow),
+      whole: lines.every((e) => e.getBoundingClientRect().bottom <= r.top + box.clientHeight + 1),
+      top: box.scrollTop,
+    };
+  });
+  await p.evaluate(() => (document.querySelector('[data-table] [role="grid"]').parentElement.scrollTop = 0));
+  await until(() => !!document.querySelector('[data-table] [data-row="0"]'));
+  const six = await sight();
+  check('six lines in a table of the default height: all shown, and at least three rows', six.lines.join() === 'min,max,mean,std,median,p95' && six.whole && six.rows >= 3, six);
+  check('with nothing to step through', !(await p.$(`${T} [data-sumstep]`)));
+  const grip = `${T} [aria-label="Table height"]`;
+  const shorter = async () => { const was = (await sight()).h; await p.focus(grip); await p.keyboard.press('ArrowUp'); await until((h) => Math.round(document.querySelector('[data-table]').getBoundingClientRect().height) < h, was); await wait(80); return sight(); };
+  let at = six;
+  for (let k = 0; k < 20 && at.lines.length === 6; k++) at = await shorter();
+  check('made shorter, some lines give way to the rows', at.lines.length > 0 && at.lines.length < 6 && at.lines[0] === 'min' && at.whole && at.rows >= 3, at);
+  const shown = at.lines.length;
+  check('▲ ▼ say so: nothing above, some below', (await p.isDisabled(`${T} [data-sumstep="-1"]`)) && new RegExp(`^${6 - shown} more below`).test((await p.getAttribute(`${T} [data-sumstep="1"]`, 'data-tip')) ?? ''), await p.getAttribute(`${T} [data-sumstep="1"]`, 'data-tip'));
+  await p.click(`${T} [data-sumstep="1"]`);
+  check('▼ steps a line down', await until(() => document.querySelector('[data-table] [data-sumrow]')?.dataset.sumrow === 'max'), (await sight()).lines);
+  check('the lines on screen keep their number, the scope and their values', (await sight()).lines.length === shown && (await text(`${T} [data-sumover]`)) === 'Whole file' && (await near('max:0', all.max)), await sight());
+  await p.click(`${T} [data-sumstep="-1"]`);
+  await until(() => document.querySelector('[data-table] [data-sumrow]')?.dataset.sumrow === 'min');
+  await p.hover(`${T} [data-sumcell="min:0"]`);
+  await p.mouse.wheel(0, 22 * 6);
+  check('the wheel steps to the last line', await until(() => [...document.querySelectorAll('[data-table] [data-sumrow]')].at(-1)?.dataset.sumrow === 'p95'), (await sight()).lines);
+  check('and the rows stay where they are', (await sight()).top === 0 && (await p.isDisabled(`${T} [data-sumstep="1"]`)), await sight());
+  await p.mouse.wheel(0, -22 * 6);
+  check('and back to the first', await until(() => document.querySelector('[data-table] [data-sumrow]')?.dataset.sumrow === 'min'), (await sight()).lines);
+  const seen = [];
+  for (let k = 0; k < 20 && at.lines.length; k++) seen.push((at = await shorter()));
+  check('at every height a summary leaves three rows whole', seen.every((s) => !s.lines.length || (s.rows >= 3 && s.whole)), seen);
+  check('a very short table shows rows and no summary', !at.lines.length && at.rows >= 1, at);
+  check('and the Summary button says why', /taller/.test((await p.getAttribute(`${T} [data-summary]`, 'data-tip')) ?? ''), await p.getAttribute(`${T} [data-summary]`, 'data-tip'));
+  for (let k = 0; k < 20 && at.h > 92; k++) at = await shorter();
+  check('down to the shortest', at.h <= 92 && !at.lines.length, at);
+  await openMenu();
+  check('its menu too, still ticked', (await p.getAttribute('[data-ts="on"]', 'aria-checked')) === 'true' && /no room/.test((await text('[data-ts="on"]')) ?? ''), await text('[data-ts="on"]'));
+  await p.keyboard.press('Escape');
+  await p.dblclick(grip);
+  check('back at the default height, all six again', await until(() => document.querySelectorAll('[data-table] [data-sumrow]').length === 6), await sight());
+  check('with their numbers', (await near('p95:0', all.p95, 8000)) && (await near('max:0', all.max)), [await cell('p95:0'), await cell('max:0')]);
+
+  // a chart with its table: the summary's lines are extra height there too
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1], mode: 'both' }]));
+  await until(() => !!document.querySelector('[data-table] [data-row="0"]'));
+  const bare = await sight();
+  await openMenu();
+  for (const k of ['median', 'on', 'on', 'median', 'p95']) await p.click(`[data-ts="${k}"]`);
+  await p.keyboard.press('Escape');
+  await until(() => document.querySelectorAll('[data-table] [data-sumrow]').length === 6);
+  await wait(100);
+  const both = await sight();
+  check('under a chart: six lines, and no row fewer', both.lines.length === 6 && both.whole && both.rows >= 3 && both.rows >= bare.rows, [bare, both]);
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1], mode: 'table' }]));
+  await until(() => !!document.querySelector('[data-table] [data-row="0"]'));
+  await openMenu();
+  for (const k of ['on', 'file', 'median', 'p95']) await p.click(`[data-ts="${k}"]`);
+  await p.keyboard.press('Escape');
+  await near('p95:0', all.p95, 8000);
+
   // ---- a click on a number ----
   await p.click(`${T} [data-sumcell="max:0"] button`);
   check('its menu names it', /max/i.test((await text('.summenu')) ?? ''), await text('.summenu'));
@@ -85,6 +158,18 @@ run('tablesummary', async ({ p, check, text, until, settingsLS, wait, fake }) =>
   await p.click(`${T} [data-sumcell="mean:0"] button`);
   check('a mean has no place to go to', !(await p.$('[data-sm="cursor"]')) && !!(await p.$('[data-sm="copy"]')));
   await p.keyboard.press('Escape');
+
+  // Copy: the whole number, not the rounded one in the cell
+  const setClip = (ok) => p.evaluate((ok) => { window.__copied = null; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { if (!ok) throw new Error('no'); window.__copied = t; } }, configurable: true }); }, ok);
+  await setClip(true);
+  await p.click(`${T} [data-sumcell="max:0"] button`);
+  await p.click('[data-sm="copy"]');
+  check('Copy the number copies all of it', (await until(() => window.__copied)) === String(all.max), [await p.evaluate(() => window.__copied), all.max]);
+  check('and says so', await until(() => /^Copied -?\d/.test(document.querySelector('#wsNote')?.textContent.trim() ?? '')), await text('#wsNote'));
+  await setClip(false);
+  await p.click(`${T} [data-sumcell="max:0"] button`);
+  await p.click('[data-sm="copy"]');
+  check('or that the clipboard was not there', await until(() => /clipboard was not available/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));
 
   // ---- Check this… ----
   const form = () => p.evaluate(() => { const r = document.querySelector('#recDlg .ckrow.focus'); return r && { set: document.querySelector('#recDlg [data-sname]')?.value, name: r.querySelector('[data-kf="name"]')?.value, kind: r.querySelector('[data-kf="kind"]')?.value, fields: [...r.querySelectorAll('input, select, textarea')].map((e) => e.value) }; });
@@ -128,6 +213,16 @@ run('tablesummary', async ({ p, check, text, until, settingsLS, wait, fake }) =>
   await p.fill(`${T} [data-filter="c1"]`, '> 1.5');
   const next = of(0, (i) => v(1, i) > 1.5, 10 * RATE, 20 * RATE);
   check('a new filter stops the read and starts its own', (await near('mean:0', next.mean, 8000)) && (await fake(() => window.__tlmFake.cancelled.size > 0)), [await cell('mean:0'), next.mean]);
+  // a condition on the time can't go into a check: the app says so
+  await p.fill(`${T} [data-filter="t"]`, '> 12');
+  await until(() => document.querySelector('[data-table] [data-sum]')?.dataset.sum === 'rows');
+  await near('max:0', of(0, (i) => v(1, i) > 1.5 && i / RATE > 12, 10 * RATE, 20 * RATE).max, 8000);
+  await p.click(`${T} [data-sumcell="max:0"] button`);
+  await p.click('[data-sm="check"]');
+  check('Check this… says what of the filter it left out', await until(() => /no check form/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));
+  await until(() => !!document.querySelector('#recDlg .ckrow.focus'));
+  await p.keyboard.press('Escape');
+  await until(() => !document.querySelector('#recDlg'));
   await p.click(`${T} [data-clear]`);
   check('clearing it, the whole file again', (await until(() => document.querySelector('[data-table] [data-sum]').dataset.sum === 'file')) && (await near('max:0', all.max)), await cell('max:0'));
 
@@ -140,6 +235,15 @@ run('tablesummary', async ({ p, check, text, until, settingsLS, wait, fake }) =>
   await openMenu();
   await p.click('[data-ts="on"]');
   check('off again: the lines go, and so does the choice', (await until(() => !document.querySelector('[data-table] [data-sum]'))) && (await wait(500), (await saved()) == null), await saved());
+  await p.keyboard.press('Escape');
+
+  // ---- the Event column has nothing to sum up ----
+  await fake(([f, t]) => (window.__tlmFake.events[f] = [{ id: 'a', name: 'Climb', start: t, duration: '5000000000', category: 'mode', source: 'user', channels: [] }]), [F, String(T0)]);
+  await p.evaluate(() => window.__tlmApp.loadEvents());
+  await until(() => !!document.querySelector('[data-table] .tth[data-col="e"]'));
+  await openMenu();
+  await p.click('[data-ts="on"]');
+  check('the summary leaves the Event column empty, and in line', await until(() => { const r = document.querySelector('[data-table] [data-sumrow="max"]'); const h = document.querySelector('[data-table] .tth[data-col="e"]'); const c = r?.lastElementChild; return !!c && c.textContent.trim() === '' && Math.abs(c.getBoundingClientRect().left - h.getBoundingClientRect().left) <= 1; }), await text(`${T} [data-sumrow="max"]`));
   await p.keyboard.press('Escape');
 
   // ---- a column that holds names ----

@@ -44,6 +44,15 @@ export function toggleStat(sum: TableSum, id: SumStat): TableSum {
   return next.length === FIRST.length && FIRST.every((x) => next.includes(x)) ? rest : { ...rest, show: SUM_STATS.map((s) => s.id).filter((x) => next.includes(x)) };
 }
 
+/** A summary line's height, px (a line above the first is 1 more). */
+export const SUM_LINE = 22;
+/** The height that `lines` summary lines take, px. */
+export const sumHeight = (lines: number) => (lines ? lines * SUM_LINE + 1 : 0);
+/** How many of `lines` summary lines fit under a table's rows with `room` px for both: three rows of `row` px come first. */
+export const linesThatFit = (lines: number, room: number, row: number) => Math.max(0, Math.min(lines, Math.floor((room - 3 * row - 1) / SUM_LINE)));
+/** The first line shown after `by` steps from `first`, with `fit` of `lines` on screen. */
+export const lineAfter = (first: number, by: number, lines: number, fit: number) => Math.max(0, Math.min(lines - fit, first + by));
+
 /** What the core answers for a column. */
 export interface ColNumbers {
   count: number;

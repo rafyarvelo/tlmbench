@@ -86,7 +86,7 @@ Switch a pane to **Table** (or **Chart and table**) from its view button, or use
 
 **Clear sort and filters** removes them all. Sorting and filtering a large file shows progress.
 
-**Summary.** Press **Summary** in the table's bar and tick **Summary under the table** for a line per statistic below the rows, with a number for each column. It stays in view while the rows scroll. In the same menu:
+**Summary.** Press **Summary** in the table's bar and tick **Summary under the table** for a line per statistic below the rows, with a number for each column. It stays in view while the rows scroll, and the table grows to make room for it. In a table you made shorter, the rows come first: at least three stay in view, the summary shows the lines that fit, and ▲ ▼ or the wheel steps through the rest. With no room for even one line, the summary hides until the table is taller. In the same menu:
 
 - **In view** or **Whole file** says which rows it covers. While a filter is on, it covers the rows the filter keeps.
 - **Show** picks the statistics: **Min**, **Max**, **Mean** and **Std** to begin with, and **Median**, **p95** and **p99** (95 and 99 of every 100 samples are at or below them).
