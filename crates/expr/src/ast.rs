@@ -88,6 +88,16 @@ impl Expr {
         }
     }
 
+    /// Whether it has a call that `f(function, arguments)` answers for.
+    pub fn calls(&self, f: &dyn Fn(&str, usize) -> bool) -> bool {
+        match self {
+            Expr::Un { a, .. } => a.calls(f),
+            Expr::Bin { a, b, .. } => a.calls(f) || b.calls(f),
+            Expr::Call { f: name, args, .. } => f(name, args.len()) || args.iter().any(|a| a.calls(f)),
+            _ => false,
+        }
+    }
+
     /// The channel names the expression reads, in order of first use.
     pub fn names(&self) -> Vec<&str> {
         fn walk<'a>(e: &'a Expr, out: &mut Vec<&'a str>) {

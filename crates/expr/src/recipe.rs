@@ -67,7 +67,11 @@ impl Resolved {
     /// category and decimals.
     pub fn key(&self) -> String {
         let r = &self.recipe;
-        let text = format!("{:?}\n{}\n{:?}\n{:?}\n{:?}", self.expr, r.name, r.unit, r.category, r.decimals);
+        let mut text = format!("{:?}\n{}\n{:?}\n{:?}\n{:?}", self.expr, r.name, r.unit, r.category, r.decimals);
+        // up to 1.0.1 `median(x)` was the moving median: a channel kept from then holds other values
+        if self.expr.calls(&|f, args| f == "median" && args == 1) {
+            text.push_str("\nmedian of the whole channel");
+        }
         blake3::hash(text.as_bytes()).to_hex()[..32].to_owned()
     }
 }

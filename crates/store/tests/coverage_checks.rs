@@ -370,6 +370,32 @@ fn the_library_of_sets_keeps_files_by_name_and_lists_the_ones_that_do_not_read()
     assert_eq!(sets.list().len(), 2);
 }
 
+/// Up to 1.0.1 `median(x)` in a check was the moving median, so a result kept then can say the opposite of today's.
+#[test]
+fn a_result_kept_by_1_0_1_is_not_used() {
+    let d = tempfile::tempdir().unwrap();
+    let cache = d.path().join("cache");
+    let store = Store::new(Some(&cache));
+    let o = store.open(&csv(d.path()), None).unwrap();
+    let s = set("S", vec![check("median", "median(temp) < 1000")]);
+    let first = store.run_checks(&o, &s, &[]).unwrap();
+    assert_eq!(first.outcomes[0].verdict, Verdict::Pass);
+    // where 1.0.1 kept it, saying that it fails
+    let mut h = blake3::Hasher::new();
+    h.update(o.fingerprint().as_bytes());
+    h.update(&o.recording().layout_id());
+    h.update(s.version().as_bytes());
+    h.update(b"results v2");
+    let kept = cache.join("checks-results").join(format!("{}.json", &h.finalize().to_hex()[..32]));
+    assert!(!kept.exists());
+    let mut old = first.clone();
+    old.outcomes[0].verdict = Verdict::Fail;
+    std::fs::remove_dir_all(cache.join("checks-results")).unwrap();
+    std::fs::create_dir_all(cache.join("checks-results")).unwrap();
+    std::fs::write(&kept, serde_json::to_string(&old).unwrap()).unwrap();
+    assert_eq!(store.run_checks(&o, &s, &[]).unwrap(), first);
+}
+
 #[test]
 fn results_are_cached_by_what_they_depend_on_and_live_runs_are_not() {
     let d = tempfile::tempdir().unwrap();

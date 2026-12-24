@@ -1482,8 +1482,9 @@ impl Store {
         h.update(base.fingerprint().as_bytes());
         h.update(&rec.layout_id());
         h.update(set.version().as_bytes());
-        // what a result holds: v2 keeps a failed summary's place (`at`)
-        h.update(b"results v2");
+        // what a result holds: v2 keeps a failed summary's place (`at`); in v3 `median(x)` is the whole channel's, where
+        // it was the moving median up to 1.0.1
+        h.update(b"results v3");
         let uses_env = set.checks.iter().any(|k| {
             let t = format!("{}{}", k.expect, k.when.as_deref().unwrap_or(""));
             t.contains('\'')

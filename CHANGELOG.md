@@ -12,7 +12,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ### Analysis
 - `median(x)`, `p95(x)`, `p99(x)` and any other percentile (`p5(x)`, `p99.9(x)`) are one number over the whole file, for
   checks and derived channels. **Changed:** `median(x)` without a window was a moving median over 20 samples; write
-  `median(x, 20)` for that.
+  `median(x, 20)` for that. Check results kept by 1.0.1 are worked out again, as are its derived channels that use it.
 
 ### Fixed
 - Two windows that sorted or filtered tables at the same time could show each other's rows.
