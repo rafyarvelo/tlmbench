@@ -2778,8 +2778,12 @@ function scheduleSessionSave(): void {
  *  one in front. */
 function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
   const active = front?.report ? null : (front?.path ?? null);
-  const files = [...new Set(kept.filter((t) => !t.report).map((t) => t.path))];
+  // the files with a tab of their own, in tab order, then those only layout tabs show
+  const own = new Set(kept.filter((t) => !t.report && !t.ws).map((t) => t.path));
+  const behind = [...new Set(kept.filter((t) => t.ws && !own.has(t.path)).map((t) => t.path))];
+  const files = [...own, ...behind];
   const session: Session = { files, active: active && files.includes(active) ? active : null };
+  if (behind.length) session.behind = behind;
   const reports = kept.flatMap((t, at) => (t.report ? [{ set: t.report, at }] : []));
   if (reports.length) session.reports = reports;
   if (front?.report) session.activeReport = front.report;
@@ -2926,7 +2930,12 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
   sessionBusy = true;
   let told: (() => void) | null = null;
   try {
-    const { files = [], active = null, ws, activeWs, views, events: evf, reports, activeReport } = s ?? {};
+    const { files = [], active = null, behind = [], ws, activeWs, views, events: evf, reports, activeReport } = s ?? {};
+    const before = new Set(tabs.list.map((t) => t.key));
+    /** Layout and report tabs this brought back, and where each was among the session's tabs. */
+    const placed = new Map<number, number>();
+    /** Tabs of files that only layout tabs showed: opened for them, and closed once they are in. */
+    const spare: number[] = [];
     const at = (path: string) => {
       const v = views?.[path];
       if (state.file?.info.path === path && evf?.[path]) {
@@ -2941,6 +2950,8 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       scheduleDraw();
       void refreshMeasure();
     };
+    // tabs of several files need the recipes that read their other files, before their panes look for those channels
+    if (s?.groups) await refreshRecipes().catch(() => {});
     // a file found gone in a tab of several isn't tried again (its own tab, a layout on it, the tab in front): that would put a plainer note over the one naming it
     const missing = new Set<string>();
     for (const f of files) {
@@ -2954,6 +2965,7 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
         if (rest.length) (told = () => note(`${nameOf(f)} isn't where it was, so its tab of ${rest.length + 1} files didn't open.`, () => void openTogether(rest), rest.length === 1 ? `Open ${nameOf(rest[0])}` : 'Open the rest together'))();
         continue;
       }
+      if (fresh && behind.includes(f)) spare.push(tabs.active);
       const gone: string[] = [];
       await addingFiles(async () => {
         for (const m of group) {
@@ -2979,31 +2991,42 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       if (gone.length) (told = () => note(`${gone.join(', ')} ${gone.length === 1 ? "isn't" : "aren't"} where ${gone.length === 1 ? 'it was' : 'they were'}: the tab opened with the other files.`))();
       at(f);
     }
-    if (ws?.some((w) => w.shared)) await loadShared().catch(() => {});
+    if (ws?.some((w) => w.shared || !findWs(w.name))) await loadShared().catch(() => {});
     for (const w of ws ?? []) {
       if (missing.has(w.path)) continue;
       await openPath(w.path);
       if (state.file?.info.path !== w.path) continue;
-      if (w.shared) await openShared(w.shared);
-      else await openWs(w.name, true);
-      // back where it was among the tabs
-      const k = tabs.list.findIndex((t) => t.ws === w.name && t.shared === w.shared);
-      if (k >= 0 && k !== w.at) tabs.list.splice(w.at, 0, ...tabs.list.splice(k, 1));
+      // on the file it was open on: the same layout may be open on another too. It shows on the files that are there (no slot
+      // picker: a file that is gone was named already, and the layout keeps every channel for when it is back)
+      const open = tabs.list.find((t) => t.ws === w.name && t.shared === w.shared && t.path === w.path);
+      const layout = w.shared ? ui.shared.find((v) => v.file === w.shared)?.ws : (findWs(w.name) ?? ui.shared.find((v) => v.ws?.name === w.name)?.ws);
+      if (open) await showTab(open.key);
+      else if (layout) await openLayout(layout, w.shared, true);
+      const t = frontTab();
+      if (t?.ws && !before.has(t.key)) placed.set(t.key, w.at);
+    }
+    for (const key of spare) {
+      const t = tabs.list.find((x) => x.key === key);
+      // a layout deleted meanwhile leaves its file a tab of its own
+      if (t && tabs.list.some((x) => x.ws && x.path === t.path)) await closeTab(key);
     }
     for (const r of reports ?? []) {
       // the sets that still exist (a report's key is its sets, one per line)
       const sets = reportSets(r.set).filter((n) => checks.sets.some((x) => x.name === n));
       if (!sets.length) continue;
       const key = addReportTab(reportKey(sets));
-      const k = tabs.list.findIndex((t) => t.key === key);
-      if (k >= 0 && k !== r.at) tabs.list.splice(r.at, 0, ...tabs.list.splice(k, 1));
+      if (!before.has(key)) placed.set(key, r.at);
     }
-    const wsFront = !front && activeWs ? tabs.list.find((t) => t.ws === activeWs) : null;
+    // each back where it was among the session's tabs, which follow those there already
+    const moved = [...placed].sort((a, b) => a[1] - b[1]).map(([key, at]) => [tabs.list.splice(tabs.list.findIndex((t) => t.key === key), 1)[0], at] as const);
+    for (const [t, at] of moved) tabs.list.splice(before.size + at, 0, t);
+    const wsFront = !front && activeWs ? (tabs.list.find((t) => t.ws === activeWs && t.path === active) ?? tabs.list.find((t) => t.ws === activeWs)) : null;
     const repFront = !front && activeReport ? tabs.list.find((t) => t.report === reportKey(reportSets(activeReport).filter((n) => checks.sets.some((x) => x.name === n)))) : null;
     if (wsFront) await showTab(wsFront.key);
     else if (repFront) await showTab(repFront.key);
     else if (front) await openPath(front);
     else if (active && !missing.has(active)) await openPath(active);
+    await lateRecipes();
   } finally {
     sessionBusy = false;
   }
@@ -3195,13 +3218,11 @@ function dropWs(name: string): void {
 }
 
 /** Opens layout `name` in a tab of its own on the file in front (or brings its tab forward). */
-/** Opens layout `name` in a tab; `restoring`, a session's, on the files it has (no slot picker: a file that is gone was
- *  named already, and the layout keeps every channel for when it is back). */
-async function openWs(name: string, restoring = false): Promise<void> {
+async function openWs(name: string): Promise<void> {
   const open = tabs.list.find((t) => t.ws === name && !t.shared);
   if (open) return showTab(open.key);
   const ws = findWs(name);
-  if (ws) await openLayout(ws, undefined, restoring);
+  if (ws) await openLayout(ws);
 }
 
 /** The layout the slot picker is asking files for. */
@@ -3600,6 +3621,8 @@ async function configUse(): Promise<void> {
     cfg.widgets = r.from.widgets.map((w) => widgetFrom(w, r.dir ?? ''));
     cfg.icons = r.from.icons ?? [];
     await Promise.all([refreshRecipes(), loadCheckSets()]);
+    // tabs that came back before the library was read; those still coming back get theirs at the end
+    if (!sessionBusy) await lateRecipes();
     if (state.file) void loadEvents();
     // plugins the folder shares wait for your OK (Settings › Plugins)
     await readPlugins();
@@ -5496,10 +5519,19 @@ async function addingFiles(add: () => Promise<void>): Promise<void> {
  *  once its files are in, the group applies them (owner, Dec 3: a reopened tab of two files lost its derived channels). */
 async function groupRecipes(): Promise<void> {
   const f = state.file;
-  const prim = f?.members?.[0];
-  if (!f || !prim || f.members!.length < 2) return;
-  const lacks = wantedRecipes(prim.path, prim.derived).some((n) => !prim.derived.some((d) => d.name === n));
-  if (lacks) await reapply(f);
+  if (f && lacksRecipes(f)) await reapply(f);
+}
+
+/** Every tab's recipes that read its other files, once the library has them: the folder's own recipes may be read after its
+ *  tabs came back. */
+async function lateRecipes(): Promise<void> {
+  for (const f of new Set(tabs.list.flatMap((t) => fileOf(t.key) ?? []))) if (lacksRecipes(f)) await reapply(f);
+}
+
+/** Whether file 1 of a tab of several lacks a recipe it should have. */
+function lacksRecipes(f: OpenFile): boolean {
+  const prim = f.members?.[0];
+  return !!prim && f.members!.length > 1 && wantedRecipes(prim.path, prim.derived).some((n) => !prim.derived.some((d) => d.name === n));
 }
 
 /** Whether recipe `name` reads another file of a tab (`"speed·2"`): opened alone, a file doesn't say it can't have it. */

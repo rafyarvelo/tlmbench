@@ -81,6 +81,14 @@ run(
     await p.click('#recipesDlg [data-recipe="LonStep"] [data-tofile]');
     check('Add to this file puts it on the file in front', await until((b) => [...document.querySelectorAll('#explorer .row.chan[data-derived] .nm')].some((x) => x.textContent === 'LonStep'), B, 5000) && (await settingsLS()).fileRecipes?.[B]?.includes('LonStep'), [await rows(), (await settingsLS()).fileRecipes]);
 
+    // a folder whose configuration takes a while to read: the tab is back before the recipe library is
+    await p.evaluate(() => localStorage.setItem('fake.late', '1'));
+    await p.reload();
+    await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'Review'), null, 10000);
+    await p.click('#wsTabs .wstab .nm:text-is("Review")');
+    check('a recipe reading both files applies once the folder is read', await until(() => [...document.querySelectorAll('#explorer .row.chan[data-derived] .nm')].some((x) => x.textContent.includes('Offset')), null, 10000), await rows());
+    await p.evaluate(() => localStorage.removeItem('fake.late'));
+
     // file 2 gone: the tab says so by name and opens with file 1
     await p.evaluate((b) => localStorage.setItem('fake.gone', b), B);
     await p.reload();
@@ -104,7 +112,11 @@ run(
       const gone = localStorage.getItem('fake.gone');
       if (gone) delete fake.files[gone];
       const keep = () => localStorage.setItem(key, JSON.stringify(fake.recipes));
-      setInterval(keep, 50);
+      if (localStorage.getItem('fake.late')) {
+        const all = fake.recipes;
+        fake.recipes = [];
+        fake.slowIf = (cmd) => (cmd === 'config_use' ? (setTimeout(() => (fake.recipes = all), 1500), 1600) : 0);
+      } else setInterval(keep, 50);
     },
   },
 );

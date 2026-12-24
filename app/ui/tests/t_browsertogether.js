@@ -78,7 +78,7 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
   check('a reload brings back the tab with its files', await until(() => document.querySelectorAll('#explorer .row.slot').length === 3), [await tabs(), await slots()]);
   await align(2);
   check('lined up as they were', await until(() => document.querySelector('[data-falign="2"]')?.value === 'xcorr'), await text('.align[data-align="2"]'));
-  check('and the derived channel over both', await until(() => [...document.querySelectorAll('#explorer .row.chan .nm')].some((x) => x.textContent === 'gap')));
+  check('and the derived channel over both', await until(() => [...document.querySelectorAll('#explorer .row.chan .nm')].some((x) => x.textContent === 'gap')), await p.$$eval('#explorer .row.chan .nm', (r) => r.map((x) => x.textContent)));
 
   // ---------- slots ----------
   await p.click('#explorer .row.slot[data-slot="2"]', { button: 'right' });

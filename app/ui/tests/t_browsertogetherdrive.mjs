@@ -29,7 +29,7 @@ const wave = (t) => Math.sin(t * 3.1) + Math.cos(t * 7.7) + 0.3 * Math.sin(t * 2
 const csv = (n, at, more = '') => `t,sig,tow\n${Array.from({ length: n }, (_, i) => `${i / 100},${wave(at + i / 100)},${100 + at + i / 100}`).join('\n')}\n${more}`;
 const files = { 'a.csv': csv(1200, 0), 'day 2': { 'b.csv': csv(900, 0.4) } };
 const kept = 'schema = 1\nprimary = "day 2/b.csv"\nfile = "a.csv"\nmethod = "manual"\nseconds = 1.5\nlocked = true\nknots = [[0, 1500000001]]\n';
-const folder = new Dir('runs', { ...files, '.tlmbench': { timemaps: { 'b--a.toml': kept, 'bad.toml': 'schema = 9' } } });
+const folder = new Dir('runs', { ...files, '.tlmbench': { timemaps: { 'b--a.toml': kept, 'bad.toml': 'schema = 9' }, recipes: { 'loud.toml': 'schema = 1\n\n[[recipe]]\nname = "loud"\nexpr = "sig * 10"\nautomatic = false\n' } } });
 const p = await boot({ folder });
 const { path } = await p.openFolder();
 const [A, B] = ['local://runs/a.csv', 'local://runs/day 2/b.csv'];
@@ -74,6 +74,7 @@ const find = (primary, file, f = path) => p.invoke('timemap_find', { folder: f, 
 check('a pair nobody aligned has nothing', (await find(a.id, b.id)) === null);
 const shared = await find(b.id, a.id);
 check("the folder's alignment is found by the files' names in it, to the nanosecond", shared?.method === 'manual' && shared.locked && shared.knots[0][1] === '1500000001', shared);
+check('what its file leaves out is empty, as the app reads it', JSON.stringify(['pairs', 'channel', 'in_target', 'plugin', 'params'].map((k) => shared[k])) === '[[],"","","",""]', shared);
 const map = { folder: path, primary: a.id, file: b.id, method: 'timesrc', seconds: 0, channel: 'tow', inTarget: '', plugin: '', params: '', locked: true, knots: [['0', '400000003']], pairs: [] };
 await p.invoke('timemap_save', { map });
 await p.invoke('timemap_save', { map: { ...map, primary: b.id, file: a.id, locked: false } });
@@ -83,6 +84,13 @@ check('saved again, a pair is kept once', JSON.parse(p.store.get('tlmbench.timem
 const [renamed] = p.add({ 'renamed.csv': files['a.csv'] });
 check('a copy under another name is the same file', (await find((await p.open(renamed)).id, b.id, ''))?.channel === 'tow');
 check('nothing was written to the folder', folder.all.get('.tlmbench').all.get('timemaps').all.size === 2 && folder.all.size === 3);
+// tabs that come back open their files while the folder is still being read, as a reload does (a slow folder here)
+const dirOf = folder.getDirectoryHandle.bind(folder);
+folder.getDirectoryHandle = async (...x) => (await new Promise((r) => setTimeout(r, 400)), dirOf(...x));
+await p.invoke('config_use', { folder: null });
+const [, early, lib] = await Promise.all([p.invoke('list_folder', { path }), p.open(A, { recipes: ['loud'] }), p.invoke('recipes_list')]);
+check("a file that opens while the folder is read has the folder's recipe", early.derived.map((d) => d.name).join() === 'loud' && !early.skipped.length, early.skipped);
+check('...and the list waits for it too', lib.map((r) => r.name).sort().join() === 'gap,loud', lib);
 await p.idle();
 
 // ---------- a reload ----------

@@ -139,6 +139,8 @@ export interface ImageOpts {
 export interface Session {
   files: string[];
   active: string | null;
+  /** Those of `files` with no tab of their own: only layout tabs (`ws`) show them. */
+  behind?: string[];
   ws?: { path: string; name: string; at: number; shared?: string }[];
   activeWs?: string;
   /** Report tabs (S5.3-15): the set each reports, where it was among the tabs; the one in front. */

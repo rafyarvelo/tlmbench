@@ -96,9 +96,12 @@ export interface SavedMap {
 type Pair = { primary: string; file: string };
 type KeptMap = SavedMap & Pair & { primary_id: string; file_id: string };
 
+/** One of a folder's files: it leaves out what is empty. */
+export type SharedMap = Pair & Pick<SavedMap, 'method' | 'seconds' | 'locked' | 'knots'> & Partial<Pick<SavedMap, 'channel' | 'in_target' | 'plugin' | 'params' | 'pairs'>>;
+
 /** The open folder's `.tlmbench/timemaps/`, by the two files' names in it. */
-let sharedMaps: (SavedMap & Pair)[] = [];
-export const setSharedMaps = (l: (SavedMap & Pair)[]): void => void (sharedMaps = l);
+let sharedMaps: SharedMap[] = [];
+export const setSharedMaps = (l: SharedMap[]): void => void (sharedMaps = l);
 
 /** Keeps how `file` lines up with `primary` (the app's timemap_save). */
 export function saveMap(m: Record<string, unknown>, primary: Known, file: Known): void {
@@ -133,7 +136,7 @@ export function findMap(folder: string, primary: Known, file: Known): SavedMap |
   const own = read<KeptMap>(MAPS);
   const m = own.find((x) => x.primary_id === primary.id && x.file_id === file.id) ?? own.find(named) ?? sharedMaps.find(named);
   if (!m) return null;
-  const { method, seconds, channel, in_target, plugin, params, locked, knots, pairs } = m;
+  const { method, seconds, channel = '', in_target = '', plugin = '', params = '', locked, knots, pairs = [] } = m;
   return { method, seconds, channel, in_target, plugin, params, locked, knots, pairs };
 }
 

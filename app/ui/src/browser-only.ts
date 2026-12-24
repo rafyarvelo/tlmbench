@@ -16,7 +16,7 @@
 import { browserChecks, farCore, forgetSets } from './browser-checks';
 import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir, readViews } from './browser-folder';
 import type { CheckSet } from './checks.svelte';
-import { eventsOf, findMap, forgetEvents, forgetMaps, identityOf, keepEvents, type Known, ownEvents, recordingName, type SavedMap, saveMap, setSharedEvents, setSharedMaps } from './browser-kept';
+import { eventsOf, findMap, forgetEvents, forgetMaps, identityOf, keepEvents, type Known, ownEvents, recordingName, saveMap, setSharedEvents, setSharedMaps, type SharedMap } from './browser-kept';
 import * as plugins from './browser-plugins';
 import { forgetReports, keepReport, readReport } from './browser-reports';
 import type { TlmEvent } from './events.svelte';
@@ -323,7 +323,7 @@ interface Shared {
   decoders: Kept[];
   recipes: Recipe[];
   checks: CheckSet[];
-  timemaps: (SavedMap & { primary: string; file: string })[];
+  timemaps: SharedMap[];
   events: { recording: string; events: TlmEvent[] }[];
 }
 
@@ -367,9 +367,15 @@ export async function installBrowserOnly(): Promise<void> {
     return core('apply', { file, adjust, library: allRecipes(), recipes, exclude, env: exprEnv, ...tab });
   }
 
-  /** Opens a file from the page: from the private storage when it was read before, else parsed (and then kept). */
-  /** Reads a folder's `.tlmbench/` (null: it has none) and keeps its descriptors for finding files' readers. */
-  async function readShared(folder: string): Promise<Shared | null> {
+  /** The folder's `.tlmbench/` while it is being read: tabs that come back meanwhile wait for its recipes. */
+  let reading: Promise<unknown> = Promise.resolve();
+  /** Reads a folder's `.tlmbench/` (null: it has none) and keeps what it shares. */
+  function readShared(folder: string): Promise<Shared | null> {
+    const r = readSharedNow(folder);
+    reading = r.catch(() => {});
+    return r;
+  }
+  async function readSharedNow(folder: string): Promise<Shared | null> {
     const files = folder.startsWith('local-folder://') ? await readConfig(folder).catch(() => null) : null;
     const c = files ? (core('config_of', { files }) as Shared) : null;
     sharedDescriptors = c?.decoders ?? [];
@@ -634,6 +640,7 @@ export async function installBrowserOnly(): Promise<void> {
       const ch = a.progress as { id?: number } | string | undefined;
       const id = typeof ch === 'string' ? Number(ch.replace('__CHANNEL__:', '')) : ch?.id;
       const o = (await openLocal(String(a.path), id != null ? (callbacks.get(id) ?? null) : null, typeof a.part === 'string' ? a.part : null)) as { id: number };
+      await reading;
       // with the adjustments and recipes it should have (owner, Dec 14: derived channels and missing values in v1)
       const r = shape(o.id, (a.adjust as unknown[]) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []) as { info: { channels: { name: string }[] } };
       const profile = profileOf.get(o.id) ?? null;
@@ -649,7 +656,7 @@ export async function installBrowserOnly(): Promise<void> {
       return null;
     },
     // the recipe library, kept in this browser, with the open folder's; the core checks each as the app does
-    recipes_list: () => allRecipes(),
+    recipes_list: async () => (await reading, allRecipes()),
     recipe_save: (a) => {
       const r = core('recipe_check', { recipe: a.recipe }) as Recipe;
       const was = typeof a.replacing === 'string' ? a.replacing : null;
