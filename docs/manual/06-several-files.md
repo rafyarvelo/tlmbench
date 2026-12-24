@@ -101,9 +101,7 @@ The **File stats** tab has a row for each file and the statistics of the channel
 
 The files are read as soon as the tab opens, three at a time, and rows fill in as they come. **Stop** starts no more files and keeps the ones read; **Read the other N** goes on. What was read is kept while the app is open, so coming back to the tab or showing another number is immediate. A new channel or a file whose size changed is read then. When you change import settings, a recipe, a channel's scale, or a limit that a derived channel uses, the numbers it touches are read again by themselves. **Read again** reads every file. Your other tabs are not touched.
 
-<!-- The picture is made on a machine with a browser: node app/ui/tests/shots.js docs/images/manual --manual file-stats
 ![The File stats tab: a row per flight, three channels with Min, Max and Mean, and the flight whose temperature stands out marked.](../images/manual/file-stats.png)
--->
 
 **Choose what it shows.**
 

@@ -21,6 +21,7 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [derive-dialog.png](derive-dialog.png) | [05-channels.md](../../manual/05-channels.md) |
 | [slots.png](slots.png) | [06-several-files.md](../../manual/06-several-files.md) |
 | [alignment-section.png](alignment-section.png) | [06-several-files.md](../../manual/06-several-files.md) |
+| [file-stats.png](file-stats.png) | [06-several-files.md](../../manual/06-several-files.md) |
 | [events-panel.png](events-panel.png) | [07-events.md](../../manual/07-events.md) |
 | [check-editor.png](check-editor.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
 | [report-tab.png](report-tab.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
