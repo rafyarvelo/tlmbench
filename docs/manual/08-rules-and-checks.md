@@ -21,7 +21,7 @@ Both can have:
 
 A check's result is one of **Pass**, **Fail**, **Warn**, **Not applicable** (its **When** never held), **Can't run** (a channel it needs is missing), **Error** or **Off**. A check with a channel missing says "can't run" rather than failing.
 
-**Summary checks** compare one number over the file with a limit: `max(esc_temp_1) < 80`, `pct(gps_sats >= 10) >= 95`, `duration(failsafe) < 5`, `occurrences(brownout) == 0`. Its row shows the value ("max 16.2 (limit 20)").
+**Summary checks** compare one number over the file with a limit: `max(esc_temp_1) < 80`, `p95(esc_temp_1) < 70`, `pct(gps_sats >= 10) >= 95`, `duration(failsafe) < 5`, `occurrences(brownout) == 0`. Its row shows the value ("max 16.2 (limit 20)").
 
 ## The expression language for checks
 
@@ -34,7 +34,7 @@ Checks use the same language as derived channels (chapter 5), plus these helpers
 - `first_time(cond)` and `last_time(cond)`: when it first and last held, in seconds from the start: `first_time(armed) < 30` (armed within 30 s), `last_time(present(gps_alt)) - first_time(present(gps_alt)) > 600` (GPS altitude spans 10 min).
 - `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`: dropouts, in every file format: the longest time between samples with a value, how many gaps are longer than that, and the percentage of samples present (chapter 5, Dropouts). For example `longest_gap(gps_alt) < 0.5`; with a **When**, only dropouts inside it count.
 - `past_warn(channel)` and `past_alarm(channel)`: 1 where the channel is at or beyond its warn or alarm limits (chapter 5, Warn and alarm limits). A check or rule that uses them runs again when you change the limits.
-- `max(x)`, `min(x)`, `mean(x)` and the other one-number functions.
+- `max(x)`, `min(x)`, `mean(x)`, `median(x)`, percentiles such as `p95(x)`, and the other one-number functions.
 
 Combine conditions with `&&`, `||` and `!`. Value labels go in single quotes: `flight_mode == 'Mission'`. Channels at different rates are lined up by holding the last value.
 
@@ -55,11 +55,13 @@ For one rule, the panel's **Rule** button is quicker: it opens your **Event rule
 5. Read the grey line at the end of the row: it previews the result on the open file, for example "fails · 3× · 6.58 min · worst 7995 rpm · first at 00:25:47".
 6. Press **Save**.
 
+From a table, **Check this…** on a number of its summary opens this editor with the check filled in (chapter 4, Tables).
+
 ![The set editor: a check in Lists mode, a check in ƒ mode (its toggle reads Lists), and a rule.](../images/manual/check-editor.png)
 
 **Lists or ƒ.** **Expect** and **When** can each be written two ways, and both save the same expression:
 
-- **Lists**: choose "every sample of", "the max of", "the min of", "the mean of" or "the magnitude of", then a channel, a comparison and a value. A channel with value labels offers **is** and **is not** with a list of its labels; **outside** takes two numbers; **past its warn limits** and **past its alarm limits** follow the channel's limits.
+- **Lists**: choose "every sample of", "the max of", "the min of", "the mean of", "the median of", "the 95th percentile of", "the 99th percentile of", "the standard deviation of" or "the magnitude of", then a channel, a comparison and a value. A channel with value labels offers **is** and **is not** with a list of its labels; **outside** takes two numbers; **past its warn limits** and **past its alarm limits** follow the channel's limits.
 - **ƒ**: type an expression. Suggestions complete channel names, functions and value labels, and a mistake is flagged as you type. **Lists** comes back when the expression is simple enough.
 
 Other controls in the editor:

@@ -4,9 +4,11 @@ import { filterExpr, quoted } from './filterrule';
 
 export type SumStat = 'min' | 'max' | 'mean' | 'std' | 'median' | 'p95' | 'p99';
 
-/** A table's summary as its pane keeps it: over the whole file (else the rows in view), and the statistics shown. */
+/** A table's summary as its pane keeps it. */
 export interface TableSum {
+  /** `"file"` for the whole file; the rows in view when left out. A filter's rows, while one is on. */
   over?: 'file';
+  /** The statistics shown, a line each: `min`, `max`, `mean` and `std` when left out. */
   show?: SumStat[];
 }
 

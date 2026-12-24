@@ -351,6 +351,7 @@ The main window is a channel browser on the left and a stack of plot panes shari
 - **Rows**: one per sample of the pane's fastest channel; slower channels hold their last sample, dimmed where unchanged, and gaps are flagged.
 - **Paging**: Rust reads rows in whole chunks (about 64k rows), cached with the charts' chunks, and the table asks for the rows in its scroll window (`{pane, t0, t1, offset, limit}` → binary columns), so a view of millions of rows scrolls without loading them all.
 - **Sort and filter**: run in Rust over every row in the view (multi-column sort, filters like `> 1.5`, `1..2`, `blank`, joined with and/or); the result is a row-id list the table pages through.
+- **Summary** (after 1.0.1): lines under the table, off until turned on in its Summary menu and kept with the pane (`sum` in a layout). Min, max, mean and std over the rows in view (the default) or the whole file come from the pyramid; median, p95 and p99, and every number over a filter's rows, come from a full read of each column on screen, blank with a progress line until ready. Columns of names show no numbers. A number's Check this… opens a summary check with a limit just past it, at the decimals shown, and the filter as its When; std allows for `std(x)` being the sample estimate.
 - **Link to charts**: clicking a row places cursor A (Shift: B), double-click centres the charts on it, and the rows on screen show as a shaded band on the charts.
 - **Grid**: TanStack Table with virtualized rows, resizable and pinned columns, sticky headers and copy of a selection as CSV. The Columns list scrolls the table to a column when you click its name (showing it first if hidden), and Autofit's first item fits the columns in view to the rows on screen.
 
@@ -837,8 +838,10 @@ Derived channels are computed from a file's channels by an expression and ship i
 | Math | abs sqrt ln log10 exp pow min max clamp round floor ceil sign sin cos tan atan2 deg rad | Element by element; inputs at different rates resample to the fastest, holding the slower |
 | Sample to sample | delta prev(x, n) pct\_change rate cumsum integral running\_max running\_min | Gaps are skipped: prev() of Monday is Friday |
 | Rolling | sma ema rolling\_std rolling\_min rolling\_max rolling\_sum | Window in samples (20) or time (30d, 5s) |
-| One number | mean std min max first last count sum pct duration occurrences | Plotted as a flat line; Explorer shows the value |
-| Filters | movavg lowpass highpass bandpass median | Cutoffs in Hz or as a window; zero-phase on recorded files, causal on live data. A spectrum (FFT) pane view shows any channel over the current time view |
+| One number | mean std min max median(x) p95 p99 pNN first last count sum pct duration occurrences | Plotted as a flat line; Explorer shows the value |
+| Filters | movavg lowpass highpass bandpass median(x, n) | Cutoffs in Hz or as a window; zero-phase on recorded files, causal on live data. A spectrum (FFT) pane view shows any channel over the current time view |
+
+**Percentiles** (after 1.0.1). `pNN(x)`, from `p0` to `p100` with decimals, and `median(x)` are exact over the whole channel, or over a check's When. The value at place (n − 1) × NN / 100 of the sorted samples, in proportion between the two around it: NumPy's default, and the rolling median's own rule for an even count. Missing values don't count. Memory stays bounded: up to 4M values are kept (32 MB); past that a first read counts values by range and a second keeps only the range the answer is in. `median(x)` with no window was the moving median over 20 samples until 1.0.1.
 
 **Recipes.** A recipe is a name, an expression, a unit, a category and decimals, kept in one library in the app cache. It applies to a file when it is marked "Any file with these channels", when the file's import profile picks it, or when it was added to that file, and only if every channel it needs exists. Recipes can use other recipes.
 

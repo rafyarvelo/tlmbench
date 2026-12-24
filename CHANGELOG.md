@@ -2,6 +2,21 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Tables
+- **A summary under a table**: Min, Max, Mean and Std of each column over the rows in view, the whole file, or the rows a
+  filter keeps, with Median, p95 and p99 when you tick them. **Summary** in the table's bar turns it on; it is kept with the layout.
+- **Check this…** on a number of the summary fills in a check with a limit just past it.
+
+### Analysis
+- `median(x)`, `p95(x)`, `p99(x)` and any other percentile (`p5(x)`, `p99.9(x)`) are one number over the whole file, for
+  checks and derived channels. **Changed:** `median(x)` without a window was a moving median over 20 samples; write
+  `median(x, 20)` for that.
+
+### Fixed
+- Two windows that sorted or filtered tables at the same time could show each other's rows.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

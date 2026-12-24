@@ -257,7 +257,7 @@ class Page:
 # ---- reading TypeScript (layouts are read by the UI, not the core) -------------------------------------------------
 
 UI = "app/ui/src"
-TS_FILES = [f"{UI}/workspaces.ts", f"{UI}/stack.svelte.ts"]
+TS_FILES = [f"{UI}/workspaces.ts", f"{UI}/stack.svelte.ts", f"{UI}/tablesum.ts"]
 TS_SCALARS = {"string": "text", "number": "number", "boolean": "`true` or `false`"}
 
 
@@ -537,7 +537,7 @@ def layouts(p: Page) -> list[str]:
     """The `views/*.tlmview.json` section, from the UI's own types (`app/ui/src/workspaces.ts`), so it can't drift."""
     ts = Ts()
     heads = [("Workspace", None), ("WsPane", "`panes`"), ("AxisSettings", "`axis`"), ("WidgetCfg", "`widgets`"),
-             ("TileStat", "`tileStat`"), ("CheckTile", "`checkTiles`"), ("SavedAlign", "`files[].align`")]
+             ("TileStat", "`tileStat`"), ("CheckTile", "`checkTiles`"), ("TableSum", "`sum`"), ("SavedAlign", "`files[].align`")]
     for name, head in heads[1:]:
         slug = re.sub(r"[^a-z0-9 _-]", "", head.lower()).replace(" ", "-")
         n = sum(1 for _, a in p.anchors.values() if re.fullmatch(rf"{re.escape(slug)}(-\d+)?", a))

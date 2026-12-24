@@ -35,8 +35,7 @@ export interface WsPane {
   tfilt?: { scope?: 'file'; apply?: boolean };
   /** Channels (by name) whose columns the table leaves out. */
   hide?: string[];
-  /** The summary under the table: `over` `"file"` for the whole file (else the rows in view), and the statistics it shows
-   *  (`min`, `max`, `mean`, `std`, `median`, `p95`, `p99`; the first four when left out). */
+  /** The summary under the table (none when left out). */
   sum?: TableSum;
   /** Gauges: widget choices by channel name. */
   widgets?: Record<string, WidgetCfg>;

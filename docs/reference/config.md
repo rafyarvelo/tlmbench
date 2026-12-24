@@ -635,6 +635,7 @@ generated from `app/ui/src/workspaces.ts`.
 | `filters` | object of text by name | — | Table filters by column, named as `widths` does: the text typed (`> 1.5`, `1..2`, `blank`, joined with `and` / `or`). |
 | `tfilt` | object: `scope` (`"file"`, optional), `apply` (`true` or `false`, optional) | — | Where the table's filter looks: `scope` `"file"` for every row (else the rows in view); `apply` leaves the rows it filters out of this file's charts, statistics and values. |
 | `hide` | list of text | — | Channels (by name) whose columns the table leaves out. |
+| `sum` | [`sum`](#sum) | — | The summary under the table (none when left out). |
 | `widgets` | object of [`widgets`](#widgets) by name | — | Gauges: widget choices by channel name. |
 | `x` | text | — | XY: the X channel by name (the pane's first channel when left out). |
 | `xyEqual` | `true` or `false` | — | XY: the axes keep equal scale (on for a longitude/latitude pair). |
@@ -682,6 +683,13 @@ generated from `app/ui/src/workspaces.ts`.
 | `set` | text | required | The check's set, by name. |
 | `check` | text | required | The check, by name. |
 | `snap` | object: `verdict` (text), `key` (text), `count` (number), `secs` (number), `first` ([text, text]) | — | The result as an HTML export took it; the app ignores it and shows the live result. |
+
+### `sum`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `over` | `"file"` | — | `"file"` for the whole file; the rows in view when left out. A filter's rows, while one is on. |
+| `show` | list of `"min"`, `"max"`, `"mean"`, `"std"`, `"median"`, `"p95"` or `"p99"` | — | The statistics shown, a line each: `min`, `max`, `mean` and `std` when left out. |
 
 ### `files[].align`
 

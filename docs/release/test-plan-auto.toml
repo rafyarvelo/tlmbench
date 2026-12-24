@@ -41,6 +41,7 @@
 "3.8" = { tests = ["t_exselbar", "t_channels"] }
 "3.9" = { tests = ["t_tabmasks"] }
 "3.10" = { tests = ["t_measuredec"] }
+"3.11" = { tests = ["t_tablesummary", "t_tablesum"] }
 "4.1" = { tests = ["t_dnd", "t_edgedrop", "t_dropoutline", "t_zones"], person = "drags with a real mouse in the window" }
 "4.2" = { tests = ["t_rowkeep", "t_chips"], person = "drags with a real mouse in the window" }
 "4.3" = { tests = ["t_panes", "t_undo", "t_rowkeep"] }

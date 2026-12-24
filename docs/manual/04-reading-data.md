@@ -86,6 +86,21 @@ Switch a pane to **Table** (or **Chart and table**) from its view button, or use
 
 **Clear sort and filters** removes them all. Sorting and filtering a large file shows progress.
 
+**Summary.** Press **Summary** in the table's bar and tick **Summary under the table** for a line per statistic below the rows, with a number for each column. It stays in view while the rows scroll. In the same menu:
+
+- **In view** or **Whole file** says which rows it covers. While a filter is on, it covers the rows the filter keeps.
+- **Show** picks the statistics: **Min**, **Max**, **Mean** and **Std** to begin with, and **Median**, **p95** and **p99** (95 and 99 of every 100 samples are at or below them).
+
+Min, Max, Mean and Std show at once. The median and percentiles, and every number over a filter's rows, need each sample to be read: the cells stay blank and the summary says "Reading… 40%" until they are in. The numbers are exact and use each sample as it was recorded, so missing values don't count. A column of names, such as a flight mode, shows –. The choice is kept with the table in its layout.
+
+Point at a min or max for its time. Click any number for its menu:
+
+- **Check this…** turns the number into a check: a max of 81.23 becomes `max(temp) < 81.24`, a limit just past today's number, so the check passes now and fails when a recording goes beyond it. The set editor opens on it, in the set named for the channel, to change the limit before you save. With a filter on, the filter goes into the check's **When** (a filter on the time or on blanks can't; the app says so). The check covers the whole file, whatever the summary covers.
+- **Put cursor A there** (a min or a max) and **Copy the number**.
+
+<!-- The picture is taken on a machine with a browser: node app/ui/tests/shots.js docs/images/manual --manual table-summary, then take this line's comment marks away.
+![A table's summary over the whole file, with the menu of a column's maximum open.](../images/manual/table-summary.png) -->
+
 **Rows and cursors.** Point at a row and press **A** or **B** to put a cursor at its time (a click on a row places nothing, as in other panes). Right-click a row for **Set cursor A here**, **Set cursor B here**, **Clear cursors**, **Copy the rows as CSV** (⌘C / Ctrl+C), and **Centre the charts on this row**. **Go to A** and **Go to B** scroll the table to a cursor.
 
 A locked view can still sort and filter tables unless you turned that off in Settings.

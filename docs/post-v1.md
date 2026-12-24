@@ -77,13 +77,10 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 
 ## Limits (owner, Nov 27, from the rc.3 test plan 5.2)
 
-- **Whole-column stats and checks from a table (owner, Dec 3).** Today a summary check (`max(x) < 80`, `pct(cond) >= 95`)
-  covers a whole channel, and the Stats panel gives one channel's exact stats at a time. Wanted:
-  - a **summary row** under a table, off until turned on in the table's menu and kept per table. Min, max, mean and std
-    for the whole file or the visible range come at once from the pyramid; over the rows a filter keeps they come on
-    demand (a full read), with blanks and a progress line until each is ready;
-  - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
-  - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
+- **More from a table's summary (Dec 23, while building it).** The summary row, the one-number percentiles and Check
+  this… are built (the manual's chapters 4 and 5). Left: median and percentiles in the Stats pane and panel, which would
+  read the file as the summary does; Check this… there too; a percentile of your own in the summary (`p99.9`; a check
+  takes any).
 
 ## Security and accessibility (Dec 11)
 
