@@ -44,7 +44,7 @@ Select several files and the bar offers **Open** (a tab each), **Open together**
 The tab strip sits at the top. Every open thing is a tab:
 
 - A **file tab** (file icon) shows one file, or several on one timeline, with the panes it opened with.
-- A **layout tab** (layout icon) is a saved layout applied to a file. It reads the layout's name, then the file's ("compare · flight-2.csv"); point at it for the file's path.
+- A **layout tab** (layout icon) is a saved layout applied to a file. It reads the layout's name, then the file's ("compare · flight-2.csv"), also when you add files to it; point at it for the file's path.
 - A **live tab** has a dot while it is streaming.
 
 Click a tab to bring it forward, middle-click or click its **×** to close it, drag it to reorder. Ctrl+PageUp and Ctrl+PageDown switch tabs; add Shift to move the tab. Drag a tab out of the window to move it to a new window. When tabs do not fit, ‹ › scroll the strip.

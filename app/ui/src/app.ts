@@ -5374,7 +5374,8 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
     t.path = f.info.path;
     // a packet file's types in one tab: the tab is the file's, its tooltip lists the types (S4.3-08)
     const oneFile = order.every((m) => m.part && m.path === order[0].path);
-    if (!t.compare) t.name = order.length > 1 ? (oneFile ? nameOf(order[0].path) : groupTabName(order.map((m) => m.path))) : tabName(f.info.path, f.info.part);
+    // (a layout's tab keeps the layout's name)
+    if (!t.compare && !t.ws) t.name = order.length > 1 ? (oneFile ? nameOf(order[0].path) : groupTabName(order.map((m) => m.path))) : tabName(f.info.path, f.info.part);
     t.tip = order.length > 1 ? order.map((m) => (m.part ? m.name || m.path : m.path)).join('\n') : undefined;
   }
   if (state.file === f) {

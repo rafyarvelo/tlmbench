@@ -28,6 +28,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   range was known kept other ones.
 - A table marks the sample nearest a cursor, the one the Cursors panel reads. It marked the one before it.
 - With Reconnect on and nothing listening at a TCP address, the live tab opens at once. It took about 3 seconds.
+- A layout's tab keeps the layout's name when a file is added to it or closed. It took the files' names.
 - Alignment: with Event matching, Event name lists the events both files have. It listed their channels.
 - Share: import profiles of files that start with the same columns are told apart, and one with a name goes by it.
 - Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
