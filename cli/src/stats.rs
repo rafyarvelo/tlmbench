@@ -1,7 +1,7 @@
 //! `tlmbench stats`: every file's statistics side by side, a row per file, with the numbers that stand out from the
 //! other files named (the app's File stats tab, from the same rows).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -82,13 +82,15 @@ pub fn run(args: Args) -> Result<(), Fail> {
     }
     let store = store(&args.common);
     let rows = read(&files, &args, &store)?;
-    let has = |p: &String| rows.iter().flatten().flat_map(|r| &r.channels).any(|c| glob(p, &c.name));
+    let all: HashSet<&str> = rows.iter().flatten().flat_map(|r| &r.channels).map(|c| c.name.as_str()).collect();
+    let has = |p: &String| all.iter().any(|c| glob(p, c));
     if let Some(p) = args.channels.iter().find(|p| !has(p)).filter(|_| rows.iter().any(|r| r.is_ok())) {
         return Err(Fail(3, format!("no channel matches {p:?} in any file")));
     }
     let stats: Vec<Stat> = if args.stats.is_empty() { Stat::ALL.to_vec() } else { args.stats.clone() };
     let (channels, mixed) = columns(&rows);
-    let odd = odd(&rows, &channels, &mixed, &stats);
+    let nums = by_name(&rows);
+    let odd = odd(&rows, &nums, &channels, &mixed, &stats);
     for (c, units) in &mixed {
         eprintln!(
             "tlmbench: {c} is in {} in different files; those in {} aren't compared",
@@ -97,7 +99,7 @@ pub fn run(args: Args) -> Result<(), Fail> {
         );
     }
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
-    let text = if args.json { json(&rows, &odd) } else { csv(&rows, &odd, &channels, &stats) };
+    let text = if args.json { json(&rows, &odd) } else { csv(&rows, &nums, &odd, &channels, &stats) };
     out.write_all(text.as_bytes()).and_then(|()| out.flush()).map_err(|e| Fail(2, e.to_string()))?;
     if rows.iter().any(|r| r.is_err()) { Err(Fail(2, String::new())) } else { Ok(()) }
 }
@@ -173,9 +175,10 @@ type Units = Vec<(String, Vec<String>)>;
 /// Every channel with numbers in some file, in the order met, and the ones whose unit differs between files.
 fn columns(rows: &[Row]) -> (Vec<String>, Units) {
     let mut names: Vec<String> = Vec::new();
+    let mut met: HashSet<&str> = HashSet::new();
     let mut units: HashMap<&str, Vec<(&str, usize)>> = HashMap::new();
     for s in rows.iter().flatten().flat_map(|r| &r.stats) {
-        if !names.contains(&s.channel) {
+        if met.insert(&s.channel) {
             names.push(s.channel.clone());
         }
         // a file that gives none is taken to have the others'
@@ -197,8 +200,15 @@ fn columns(rows: &[Row]) -> (Vec<String>, Units) {
     (names, mixed)
 }
 
+/// Each row's numbers by channel: a name looked up in a list, for every file and channel, takes the square of the channels.
+type Numbers<'a> = Vec<HashMap<&'a str, &'a ChannelNumbers>>;
+
+fn by_name(rows: &[Row]) -> Numbers<'_> {
+    rows.iter().map(|r| r.iter().flat_map(|r| &r.stats).map(|s| (s.channel.as_str(), s)).collect()).collect()
+}
+
 /// The numbers of each row that stand out from the other rows'. A file with another unit than most isn't compared.
-fn odd(rows: &[Row], channels: &[String], mixed: &Units, stats: &[Stat]) -> Vec<Vec<Odd>> {
+fn odd(rows: &[Row], nums: &Numbers, channels: &[String], mixed: &Units, stats: &[Stat]) -> Vec<Vec<Odd>> {
     let mut out: Vec<Vec<Odd>> = vec![Vec::new(); rows.len()];
     let mut column = |name: String, values: Vec<Option<f64>>| {
         for (row, s) in out.iter_mut().zip(stand_out(&values)) {
@@ -211,12 +221,13 @@ fn odd(rows: &[Row], channels: &[String], mixed: &Units, stats: &[Stat]) -> Vec<
         "duration".into(),
         rows.iter().map(|r| r.as_ref().ok().filter(|r| r.timed).map(|r| r.duration as f64)).collect(),
     );
+    let units: HashMap<&str, &str> = mixed.iter().map(|(n, u)| (n.as_str(), u[0].as_str())).collect();
     for c in channels {
-        let unit = mixed.iter().find(|(n, _)| n == c).map(|(_, u)| u[0].as_str());
-        let found: Vec<Option<&ChannelNumbers>> = rows
+        let unit = units.get(c.as_str()).copied();
+        let found: Vec<Option<&ChannelNumbers>> = nums
             .iter()
-            .map(|r| {
-                let n = r.as_ref().ok()?.stats.iter().find(|s| &s.channel == c)?;
+            .map(|n| {
+                let n = *n.get(c.as_str())?;
                 unit.is_none_or(|u| n.unit.as_deref().is_none_or(|x| x == u)).then_some(n)
             })
             .collect();
@@ -233,12 +244,12 @@ fn label(r: &FileStats) -> String {
     r.part.as_ref().map_or_else(|| p.to_string(), |t| format!("{p} · {t}"))
 }
 
-fn csv(rows: &[Row], odd: &[Vec<Odd>], channels: &[String], stats: &[Stat]) -> String {
+fn csv(rows: &[Row], nums: &Numbers, odd: &[Vec<Odd>], channels: &[String], stats: &[Stat]) -> String {
     let mut head: Vec<String> = ["file", "start_ns", "duration_s", "samples"].map(String::from).to_vec();
     head.extend(channels.iter().flat_map(|c| stats.iter().map(move |s| csv_field(&format!("{c} {}", s.name())))));
     head.extend(["stands_out".into(), "error".into()]);
     let mut out = head.join(",") + "\n";
-    for (r, odd) in rows.iter().zip(odd) {
+    for ((r, nums), odd) in rows.iter().zip(nums).zip(odd) {
         let mut v: Vec<String> = Vec::with_capacity(head.len());
         match r {
             Ok(r) => {
@@ -249,7 +260,7 @@ fn csv(rows: &[Row], odd: &[Vec<Odd>], channels: &[String], stats: &[Stat]) -> S
                 v.push(timed((r.duration as f64 / 1e9).to_string()));
                 v.push(r.samples.to_string());
                 for c in channels {
-                    let n = r.stats.iter().find(|s| &s.channel == c);
+                    let n = nums.get(c.as_str());
                     v.extend(stats.iter().map(|s| n.and_then(|n| s.of(n)).map_or(String::new(), |x| x.to_string())));
                 }
                 v.push(csv_field(&odd.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join("; ")));
@@ -280,4 +291,65 @@ fn json(rows: &[Row], odd: &[Vec<Odd>]) -> String {
         out += &format!("{v}\n");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tlmbench_store::filestats::FileChannel;
+
+    /// Files of thousands of channels: each was looked up by searching a list, for every file and number, so twice the
+    /// channels took four times as long (review, Dec 24). It takes 2 s in a debug build now; the limit leaves room for a
+    /// slow machine, not for the square.
+    #[test]
+    fn thousands_of_channels_dont_take_the_square_of_them() {
+        const CHANNELS: usize = 6000;
+        let row = |f: usize| -> Row {
+            let names: Vec<String> = (0..CHANNELS).map(|c| format!("board.sensor.channel_{c}")).collect();
+            let peak = |c: usize| (c + f) as f64 / 1000.0 + if f == 9 && c == CHANNELS - 1 { 500.0 } else { 0.0 };
+            let stats = names.iter().enumerate().map(|(c, n)| ChannelNumbers {
+                channel: n.clone(),
+                // every other channel of one file in another unit
+                unit: Some(if f == 3 && c % 2 == 0 { "K" } else { "C" }.into()),
+                count: 10,
+                min: Some(0.0),
+                min_t: Some("0".into()),
+                max: Some(peak(c)),
+                max_t: Some("1".into()),
+                mean: Some(0.5),
+                std: Some(0.1),
+                missing: 0,
+            });
+            Ok(FileStats {
+                path: format!("run-{f:02}.tlm").into(),
+                part: None,
+                samples: 10,
+                t_first: Some("0".into()),
+                t_last: Some("9".into()),
+                timed: true,
+                duration: 9,
+                time: None,
+                stats: stats.collect(),
+                channels: names
+                    .into_iter()
+                    .map(|name| FileChannel { name, unit: None, text: false, derived: false })
+                    .collect(),
+            })
+        };
+        let rows: Vec<Row> = (0..30).map(row).collect();
+        let started = std::time::Instant::now();
+        let (channels, mixed) = columns(&rows);
+        let nums = by_name(&rows);
+        let odd = odd(&rows, &nums, &channels, &mixed, &[Stat::Max]);
+        let text = csv(&rows, &nums, &odd, &channels, &[Stat::Max]);
+        let took = started.elapsed();
+        assert_eq!((channels.len(), mixed.len()), (CHANNELS, CHANNELS / 2));
+        let named: Vec<(usize, &str)> =
+            odd.iter().enumerate().flat_map(|(k, o)| o.iter().map(move |(n, _)| (k, n.as_str()))).collect();
+        assert_eq!(named, [(9, "board.sensor.channel_5999 max")]);
+        let last: Vec<&str> = text.lines().nth(10).unwrap().split(',').collect();
+        assert_eq!(last.len(), CHANNELS + 6);
+        assert_eq!((last[4], last[CHANNELS + 3]), ("0.009", "506.008"));
+        assert!(took.as_secs() < 15, "{took:?}");
+    }
 }

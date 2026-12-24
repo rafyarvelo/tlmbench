@@ -2,6 +2,7 @@
 //! the whole file, for the channels asked for. A file is opened, summarised (its pyramid, kept in the cache as on any
 //! open) and closed again, so a run over hundreds of files holds one at a time per worker.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Serialize, Serializer};
@@ -123,7 +124,9 @@ impl Store {
 
     fn row(&self, o: &Opened, ask: &Ask, stop: &(dyn Fn() -> bool + Sync)) -> Result<Option<FileStats>> {
         let info = o.recording().info();
-        let own = |n: &str| info.channels.iter().position(|c| c.name == n);
+        // by name, not a search for each: a file can have thousands of channels
+        let places = places(info.channels.iter().map(|c| c.name.as_str()));
+        let own = |n: &str| places.get(n).copied();
         // a channel of the file wins a name, as everywhere
         let (applies, _) = recipe::resolve(ask.recipes, &|n| own(n).is_some());
         let derived: Vec<&Recipe> = applies.iter().map(|r| &r.recipe).filter(|r| own(&r.name).is_none()).collect();
@@ -170,8 +173,8 @@ impl Store {
                 stats.extend(more);
             }
         }
-        let at = |n: &str| wanted.iter().position(|w| w == n);
-        stats.sort_by_key(|s| at(&s.channel));
+        let at = self::places(wanted.iter().map(String::as_str));
+        stats.sort_by_key(|s| at.get(s.channel.as_str()).copied());
         Ok(Some(FileStats {
             path: info.path.clone(),
             part: info.part.clone(),
@@ -185,6 +188,15 @@ impl Store {
             stats,
         }))
     }
+}
+
+/// Where each name is in `names`; the first place of one that is there twice.
+fn places<'a>(names: impl Iterator<Item = &'a str>) -> HashMap<&'a str, usize> {
+    let mut at = HashMap::new();
+    for (k, n) in names.enumerate() {
+        at.entry(n).or_insert(k);
+    }
+    at
 }
 
 /// `names` and the recipes they use, in the library's order.
