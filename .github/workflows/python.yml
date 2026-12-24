@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: grep -E '^[A-Z_]+=' ci/versions.env >> "$GITHUB_ENV"
       - name: Build the wheel
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           maturin-version: "1.16.0"
           working-directory: python
@@ -90,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build the sdist
-        uses: PyO3/maturin-action@v1
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1
         with:
           maturin-version: "1.16.0"
           working-directory: python
@@ -121,7 +121,7 @@ jobs:
           name: sdist
           path: dist
       - run: ls -l dist && [ "$(ls dist | wc -l)" -eq 4 ] # three wheels and the sdist, nothing else
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           # a rerun after an upload that stopped halfway goes on with the files PyPI doesn't have yet
           skip-existing: true

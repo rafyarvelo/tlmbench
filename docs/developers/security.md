@@ -49,6 +49,10 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
 - **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file, the
   plugin templates' too since the app ships them, `npm audit --omit=dev`, and `npm audit` of the build tools for critical
   ones) on each push and weekly; a vulnerability fails it.
+- **The build**: workflows get a read-only token unless a job says otherwise, PyPI takes uploads from `release.yml`'s own
+  job with no stored token, and every action that isn't GitHub's own is pinned to a commit (the version is the comment
+  beside it), since a tag can be moved and these run where the wheels are published and the signing secrets are read. To
+  update one, take the commit of its new release and run the workflow by hand before a tag.
 
 ## Risks that stand (accepted for v1)
 

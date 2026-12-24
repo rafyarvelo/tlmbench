@@ -85,7 +85,7 @@ jobs:
           cache-dependency-path: app/ui/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: app/ui
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: just@${{ env.JUST_VERSION }},tauri-cli@${{ env.TAURI_CLI_VERSION }}
       - name: The viewer (the CLI and the app embed it)
@@ -311,7 +311,7 @@ jobs:
           cache-dependency-path: app/ui/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: app/ui
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: just@${{ env.JUST_VERSION }}
       - run: just viewer
@@ -354,9 +354,9 @@ jobs:
             tar xzf archives/tlmbench-$v-linux-${a%%:*}.tar.gz -C "$RUNNER_TEMP"
             cp "$RUNNER_TEMP/tlmbench-$v-linux-${a%%:*}/tlmbench" cli/dist/${a#*:}/
           done
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         if: github.ref_type == 'tag'
         with:
           registry: ghcr.io
@@ -371,7 +371,7 @@ jobs:
           echo "tags=$t" >> "$GITHUB_OUTPUT"
           echo "one=${t%%,*}" >> "$GITHUB_OUTPUT"
       - name: Build and check it answers
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: cli
           file: cli/Dockerfile
@@ -379,7 +379,7 @@ jobs:
           load: true
           tags: ${{ steps.tags.outputs.one }}
       - run: docker run --rm "${{ steps.tags.outputs.one }}" --version | grep -q "${{ needs.version.outputs.version }}"
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         if: github.ref_type == 'tag'
         with:
           context: cli
@@ -404,7 +404,7 @@ jobs:
           cache-dependency-path: app/ui/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: app/ui
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: just@${{ env.JUST_VERSION }}
       - run: just viewer
@@ -450,7 +450,7 @@ jobs:
           name: sdist
           path: dist
       - run: ls -l dist && [ "$(ls dist | wc -l)" -eq 4 ] # three wheels and the sdist, nothing else
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           # a rerun after an upload that stopped halfway goes on with the files PyPI doesn't have yet
           skip-existing: true

@@ -11,7 +11,9 @@ a build-provenance attestation tying it to that workflow run. [Checking a downlo
 shows how to verify both.
 
 Third-party libraries built into the app are listed with their licences in
-[`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md). They're compiled from source into our files.
+[`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md). They're compiled from source into our files, with two
+exceptions it names: Microsoft's WebView2 loader in the Windows app, and Ubuntu's own builds of WebKitGTK, GTK and what
+they need in the Linux AppImage.
 
 ## Team roles
 
