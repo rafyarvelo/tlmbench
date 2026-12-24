@@ -613,6 +613,71 @@ mod tests {
         assert_eq!(others, b"[]".to_vec(), "the closed client let go of its hold");
     }
 
+    /// A table's summary: a column over a span of its samples, or over the rows a filter keeps, in one file and in a tab
+    /// of two, where the second file's column is held at the first's rows.
+    #[test]
+    fn a_table_summary_covers_a_span_or_the_rows_kept() {
+        use serde_json::{Value, json};
+        let dir = tempfile::tempdir().unwrap();
+        let (server, _app, _clients) = start(None);
+        let mut c = connect(&server, "token=tok").unwrap();
+        c.read().unwrap();
+        let mut n = 0;
+        let mut send = |cmd: &str, args: Value| {
+            n += 1;
+            let (kind, body) = ask(&mut c, n, cmd, args);
+            (kind != 2).then(|| serde_json::from_slice::<Value>(&body).unwrap()).ok_or(String::from_utf8(body).unwrap())
+        };
+        // 10 s at 100 Hz: x counts the rows; the second file has a value every second, 0 to 9, times ten
+        let write = |name: &str, rows: usize, line: &dyn Fn(usize) -> String| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, format!("time,x\n{}", (0..rows).map(line).collect::<String>())).unwrap();
+            json!({ "path": path.to_string_lossy(), "progress": "__CHANNEL__:7" })
+        };
+        let a = send("open", write("a.csv", 1000, &|i| format!("{},{i}\n", i as f64 / 100.0))).unwrap();
+        let b = send("open", write("b.csv", 10, &|i| format!("{i},{}\n", i * 10))).unwrap();
+        let names =
+            |o: &Value| o["info"]["channels"].as_array().unwrap().iter().map(|c| c["name"].clone()).collect::<Vec<_>>();
+        let (cols, x) = (names(&a).len(), names(&a).iter().position(|n| n == "x").unwrap());
+        let ns = |s: f64| ((s * 1e9) as i64).to_string();
+        let summary = |file: &Value, channel: usize, query: Value| json!({ "file": file, "channel": channel, "span": { "t0": ns(1.0), "t1": ns(2.0) }, "query": query, "percentiles": [0.5, 0.9], "token": 50 });
+        // rows 100 to 199
+        let s = send("table_summary", summary(&a["id"], x, Value::Null)).unwrap();
+        assert_eq!(
+            (&s["count"], &s["min"], &s["max"], &s["mean"]),
+            (&json!(100), &json!(100.0), &json!(199.0), &json!(149.5))
+        );
+        assert_eq!((&s["minT"], &s["maxT"]), (&json!(ns(1.0)), &json!(ns(1.99))));
+        assert_eq!(s["percentiles"][0], 149.5);
+        assert!((s["percentiles"][1].as_f64().unwrap() - 189.1).abs() < 1e-9);
+        // the rows a filter keeps, in another order and of the whole file
+        let query = |file: &Value, token: u32| {
+            let filters = json!([{ "col": format!("c{x}"), "expr": ">= 950" }]);
+            let sort = json!([{ "col": format!("c{x}"), "desc": true }]);
+            json!({ "file": file, "span": { "t0": "0", "t1": ns(10.0) }, "filters": filters, "sort": sort, "token": token, "dropToken": null })
+        };
+        assert_eq!(send("table_query", query(&a["id"], 1)).unwrap()["matched"], 50);
+        let s = send("table_summary", summary(&a["id"], x, json!(1))).unwrap();
+        assert_eq!((&s["count"], &s["min"], &s["minT"]), (&json!(50), &json!(950.0), &json!(ns(9.5))));
+        assert_eq!(s["percentiles"][0], 974.5);
+        // both files in one tab: b's own samples in the span, or its held value at each row kept
+        let members = json!([{ "file": a["id"], "knots": [] }, { "file": b["id"], "knots": [] }]);
+        let g = send("group_set", json!({ "group": null, "members": members, "progress": "__CHANNEL__:8" })).unwrap();
+        let s = send("table_summary", summary(&g["id"], cols + x, Value::Null)).unwrap();
+        assert_eq!((&s["count"], &s["max"], &s["maxT"]), (&json!(1), &json!(10.0), &json!(ns(1.0))));
+        send("table_query", query(&g["id"], 2)).unwrap();
+        let s = send("table_summary", summary(&g["id"], cols + x, json!(2))).unwrap();
+        assert_eq!(
+            (&s["count"], &s["min"], &s["minT"], &s["percentiles"][0]),
+            (&json!(50), &json!(90.0), &json!(ns(9.5)), &json!(90.0))
+        );
+        // what isn't there says so
+        let refused = send("table_summary", summary(&a["id"], x, json!(9))).unwrap_err();
+        assert!(refused.contains("that query is gone"), "{refused}");
+        let refused = send("table_summary", summary(&a["id"], 99, Value::Null)).unwrap_err();
+        assert!(refused.contains("no column 99"), "{refused}");
+    }
+
     #[test]
     fn the_page_is_served_from_its_folder_and_nothing_else() {
         let dir = tempfile::tempdir().unwrap();

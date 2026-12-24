@@ -25,6 +25,7 @@ use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tlmbench_core::gaps::DEFAULT_FACTOR;
 use tlmbench_core::m4::{self, Trace};
+use tlmbench_core::summary;
 use tlmbench_core::table::{self, Col, Filter, SortKey};
 use tlmbench_core::timemap::TimeMap;
 use tlmbench_core::{RecordingInfo, Viewport, wire};
@@ -2192,6 +2193,21 @@ struct RowQuery {
     ids: Vec<u32>,
     /// The filter's matches as runs of time `(first, last)` ns, those closer than 0.25 s joined; empty without a filter.
     hits: Vec<(i64, i64)>,
+    /// The rows as bits, once a summary of them was asked for.
+    kept: std::sync::OnceLock<summary::Kept>,
+}
+
+impl RowQuery {
+    fn new(first: usize, ids: Vec<u32>, hits: Vec<(i64, i64)>) -> Self {
+        Self { first, ids, hits, kept: Default::default() }
+    }
+
+    /// The rows it lists, for a summary.
+    fn rows(&self) -> summary::Rows<'_> {
+        let count = self.ids.iter().max().map_or(0, |&i| i as usize + 1);
+        let kept = self.kept.get_or_init(|| summary::Kept::new(count, &self.ids));
+        summary::Rows { first: self.first, count, kept: Some(kept) }
+    }
 }
 
 /// One column of a table query: `t` (the time) or `c<channel>`.
@@ -2274,17 +2290,8 @@ async fn table_query<R: tauri::Runtime>(
     if let Some(d) = drop_token {
         files.queries.lock().unwrap().remove(&d);
     }
-    let flag = stop.clone();
     let got = spawn_blocking(move || {
-        let last = Mutex::new(Instant::now() - Duration::from_secs(1));
-        let report = move |done: f64| {
-            let mut last = last.lock().unwrap();
-            if done >= 1.0 || last.elapsed() > Duration::from_millis(100) {
-                *last = Instant::now();
-                let _ = app.emit("table-progress", serde_json::json!({ "token": token, "done": done }));
-            }
-            !flag.load(Ordering::Relaxed)
-        };
+        let report = progress_events(app, token, stop);
         let total = o.recording().lower_bound(t1).saturating_sub(o.recording().lower_bound(t0)) as u64;
         let filtered = !fs.is_empty();
         let got = match &g {
@@ -2304,9 +2311,85 @@ async fn table_query<R: tauri::Runtime>(
         Some((total, first, rows, hits)) => {
             let matched = rows.ids.len() as u64;
             let n = hits.len() as u64;
-            files.queries.lock().unwrap().insert(token, Arc::new(RowQuery { first, ids: rows.ids, hits }));
+            files.queries.lock().unwrap().insert(token, Arc::new(RowQuery::new(first, rows.ids, hits)));
             Ok(QueryDone { matched, total, done: true, hits: n })
         }
+    }
+}
+
+/// A column over the rows its table lists: exact statistics, and the percentiles asked for in their order (null where
+/// there is no value).
+#[derive(Serialize)]
+struct TableSummary {
+    #[serde(flatten)]
+    stats: ChannelStats,
+    percentiles: Vec<Option<f64>>,
+}
+
+/// Column `channel` over the rows of query `query` (another file's column held at each row), or, without one, over its
+/// samples in `[t0, t1)`, read from the samples: for the rows a filter keeps, and for percentiles (fractions: 0.95), which
+/// the pyramid can't answer. No tab's mask applies: a table lists every row. Progress goes out as `table_query`'s does, by
+/// `token`; `table_cancel` stops it, and the answer is then null.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn table_summary<R: tauri::Runtime>(
+    file: u32,
+    channel: u32,
+    span: Span,
+    query: Option<u32>,
+    percentiles: Vec<f64>,
+    token: u32,
+    app: AppHandle<R>,
+    files: State<'_, Files>,
+) -> Result<Option<TableSummary>, String> {
+    let o = files.get(file)?;
+    let g = files.group(file);
+    let span = (parse_time(&span.t0)?, parse_time(&span.t1)?);
+    let c = channel as usize;
+    own_col(&o, g.as_deref(), Col::Channel(c))?;
+    let q = match query {
+        Some(t) => Some(files.queries.lock().unwrap().get(&t).cloned().ok_or("that query is gone")?),
+        None => None,
+    };
+    let stop = Arc::new(AtomicBool::new(false));
+    files.cancels.lock().unwrap().insert(token, stop.clone());
+    let got = spawn_blocking(move || {
+        let report = progress_events(app, token, stop);
+        let s = match (&g, &q) {
+            (Some(g), Some(q)) => g.column_summary(c, q.rows(), &percentiles, &report),
+            (None, Some(q)) => o.column_summary(c, q.rows(), &percentiles, None, &report),
+            (Some(g), None) => g.span_summary(c, span, &percentiles, &report),
+            (None, None) => o.column_summary(c, o.rows_in(span), &percentiles, None, &report),
+        }?;
+        // rows are the primary's samples; a span's are the channel's own file's
+        let slot = g.as_ref().map(|g| &g.slots()[if q.is_some() { 0 } else { g.route(c).map_or(0, |(si, _)| si) }]);
+        let time = |i: usize| match slot {
+            Some(slot) => slot.map().apply(slot.opened.recording().time_at(i)).to_string(),
+            None => o.recording().time_at(i).to_string(),
+        };
+        let percentiles = s.percentiles.iter().map(|&v| (!v.is_nan()).then_some(v)).collect();
+        Some(TableSummary { stats: ChannelStats::new(channel, s.stats, time), percentiles })
+    })
+    .await
+    .map_err(|e| e.to_string());
+    files.cancels.lock().unwrap().remove(&token);
+    got
+}
+
+/// A progress callback for a table's work: `table-progress` events `{ token, done }`, ten a second at most, until `stop`.
+fn progress_events<R: tauri::Runtime>(
+    app: AppHandle<R>,
+    token: u32,
+    stop: Arc<AtomicBool>,
+) -> impl Fn(f64) -> bool + Sync {
+    let last = Mutex::new(Instant::now() - Duration::from_secs(1));
+    move |done: f64| {
+        let mut last = last.lock().unwrap();
+        if done >= 1.0 || last.elapsed() > Duration::from_millis(100) {
+            *last = Instant::now();
+            let _ = app.emit("table-progress", serde_json::json!({ "token": token, "done": done }));
+        }
+        !stop.load(Ordering::Relaxed)
     }
 }
 
@@ -2616,6 +2699,23 @@ struct ChannelStats {
     std: Option<f64>,
 }
 
+impl ChannelStats {
+    /// `time` gives a sample's time, in ns as text.
+    fn new(channel: u32, s: tlmbench_core::pyramid::Stats, time: impl Fn(usize) -> String) -> Self {
+        let num = |v: f64| (!v.is_nan()).then_some(v);
+        ChannelStats {
+            channel,
+            count: s.count,
+            min: s.min.map(|m| m.0),
+            min_t: s.min.map(|m| time(m.1)),
+            max: s.max.map(|m| m.0),
+            max_t: s.max.map(|m| time(m.1)),
+            mean: num(s.mean),
+            std: num(s.std),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Span {
     t0: String,
@@ -2787,7 +2887,6 @@ async fn stats<R: tauri::Runtime>(
     let mask = tab_mask(&o, window.label(), tab);
     let (t0, t1) = (parse_time(&span.t0)?, parse_time(&span.t1)?);
     spawn_blocking(move || {
-        let num = |v: f64| (!v.is_nan()).then_some(v);
         let n = g.as_ref().map_or_else(|| o.recording().info().channels.len(), |g| g.info().channels.len());
         let channels: Vec<u32> = channels.into_iter().filter(|&c| (c as usize) < n).collect();
         let chans: Vec<usize> = channels.iter().map(|&c| c as usize).collect();
@@ -2800,24 +2899,12 @@ async fn stats<R: tauri::Runtime>(
                 .iter()
                 .zip(all)
                 .map(|(&c, s)| {
-                    let at = |m: Option<(f64, usize)>| {
-                        m.map(|(_, i)| {
-                            match g.as_ref().and_then(|g| g.route(c as usize).map(|(si, _)| &g.slots()[si])) {
-                                Some(slot) => slot.map().apply(slot.opened.recording().time_at(i)).to_string(),
-                                None => o.recording().time_at(i).to_string(),
-                            }
-                        })
-                    };
-                    ChannelStats {
-                        channel: c,
-                        count: s.count,
-                        min: s.min.map(|m| m.0),
-                        min_t: at(s.min),
-                        max: s.max.map(|m| m.0),
-                        max_t: at(s.max),
-                        mean: num(s.mean),
-                        std: num(s.std),
-                    }
+                    ChannelStats::new(c, s, |i| {
+                        match g.as_ref().and_then(|g| g.route(c as usize).map(|(si, _)| &g.slots()[si])) {
+                            Some(slot) => slot.map().apply(slot.opened.recording().time_at(i)).to_string(),
+                            None => o.recording().time_at(i).to_string(),
+                        }
+                    })
                 })
                 .collect(),
         )
@@ -4455,6 +4542,7 @@ macro_rules! commands {
             stats,
             rows,
             table_query,
+            table_summary,
             table_cancel,
             table_hit,
             table_marks,
@@ -4776,7 +4864,7 @@ mod tests {
         let opts = tlmbench_decode::OpenOptions { cache_dir: Some(dir.path().join("cache")), ..Default::default() };
         let rec = tlmbench_decode::open(&path, &opts).unwrap();
         // rows 2..8 of the file, ids as offsets from 2: (b descending) then the ones 3, 4, 5 are consecutive
-        let q = RowQuery { first: 2, ids: vec![5, 0, 1, 2, 3], hits: Vec::new() };
+        let q = RowQuery::new(2, vec![5, 0, 1, 2, 3], Vec::new());
         let out = encode_query_rows(rec.as_ref(), None, &[2], &q, 1, 10); // channel 0 is the time column
         let u32_at = |o: usize| u32::from_le_bytes(out[o..o + 4].try_into().unwrap());
         let u64_at = |o: usize| u64::from_le_bytes(out[o..o + 8].try_into().unwrap());

@@ -256,6 +256,7 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
         "spectrum" => spectrum(st, a),
         "rows" => rows(st, a),
         "table_query" => crate::table::query(st, a),
+        "table_summary" => crate::table::summary(st, a),
         "table_hit" => crate::table::hit(st, a),
         "table_marks" => crate::table::marks(st, a),
         "table_mask" => crate::table::mask(st, a),
@@ -584,13 +585,19 @@ fn stats_of(d: &Ds, c: usize, lo: usize, hi: usize, mask: Option<&Mask>) -> Opti
     }
 }
 
+/// A channel's statistics as the page reads them; `time` gives a sample's time on the tab's timeline.
+pub(crate) fn stats_json(channel: u32, s: &Stats, time: impl Fn(usize) -> i64) -> Value {
+    let num = |v: f64| (!v.is_nan()).then_some(v);
+    let at = |m: Option<(f64, usize)>| m.map(|(_, i)| time(i).to_string());
+    json!({ "channel": channel, "count": s.count, "min": s.min.map(|m| m.0), "minT": at(s.min), "max": s.max.map(|m| m.0), "maxT": at(s.max), "mean": num(s.mean), "std": num(s.std) })
+}
+
 fn stats(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
     let tab = tab_of(a);
     let channels: Vec<u32> = arg(a, "channels")?;
     let span: Value = arg(a, "span")?;
     let (t0, t1) = (time(span["t0"].as_str().unwrap_or(""))?, time(span["t1"].as_str().unwrap_or(""))?);
-    let num = |v: f64| (!v.is_nan()).then_some(v);
     let mut out = Vec::new();
     for &c in &channels {
         let Some((si, local)) = route(&sl, c as usize) else { continue };
@@ -605,8 +612,7 @@ fn stats(st: &State, a: &Value) -> Result<Reply, String> {
         }
         // exact stats need raw samples at the span's ragged edges: a channel without them is left out
         let Some(s) = stats_of(d, local, lo, hi, slot_mask(&sl, si, tab).as_deref()) else { continue };
-        let at = |mm: Option<(f64, usize)>| mm.map(|(_, i)| m.apply(d.time_at(i)).to_string());
-        out.push(json!({ "channel": c, "count": s.count, "min": s.min.map(|m| m.0), "minT": at(s.min), "max": s.max.map(|m| m.0), "maxT": at(s.max), "mean": num(s.mean), "std": num(s.std) }));
+        out.push(stats_json(c, &s, |i| m.apply(d.time_at(i))));
     }
     Ok(Reply::Json(Value::Array(out)))
 }
