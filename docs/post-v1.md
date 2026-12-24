@@ -124,8 +124,5 @@ are for v1, each with the audit's recommendation; none was answered either way.
   Recommendation: keep, it shows where Fit is.
 - **The viewer's provenance text is cut with an ellipsis at 1440 px**; the whole text is in the pill's tooltip.
   Recommendation: keep; the version is the part that matters least.
-- **On a Report tab, the Rules & checks panel says "Open a recording to run checks on it."** though a report is open
-  (from the Nov 24 docs pass, `docs-findings.md`). Unclear, not broken: no file is in front. Recommendation: say that
-  the report's checks run from the files' tabs, or Run on folder.
 - **Real browsers other than Chromium** for browser-only mode and exports: folders need `showDirectoryPicker` (Chromium
   only); plugins need module Workers and `FileReaderSync`. The browser test plan covers Chromium.

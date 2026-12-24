@@ -161,11 +161,9 @@
 <svelte:window onkeydown={esc} />
 
 {#snippet fileBody(cpath: string, ckey: string, pre: string)}
-  {@const applied = setsFor(cpath, layout)}
+  {@const results = checks.runs[ckey] ?? {}}
   {@const applied = setsFor(cpath, layout).filter((s) => !notForFile(s, results[s.name]))}
   {@const idle = checks.sets.filter((s) => !applied.includes(s))}
-  {@const idle = checks.sets.filter((s) => !applied.includes(s))}
-  {@const results = checks.runs[ckey] ?? {}}
   {#if checks.running && !Object.keys(results).length}<p class="cknote" data-cprog>Checking…</p>{/if}
   {#each applied as s (s.name)}
     {@const r = results[s.name]}
@@ -251,7 +249,9 @@
         <button class="tbtn" data-cnewrule onclick={() => actions.checkEditor(null, -1, true)}>{@html ICON.plus}Rule</button>
         <button class="tbtn" data-cfolder disabled={!ui.folder} data-tip="Run a set on every recording in a folder" onclick={() => actions.openReport()}>Run on folder…</button>
       </div>
-      {#if !ui.path}
+      {#if ui.report}
+        <p class="cknote" data-creport>The report has its own results. Open a file from it to see its checks here.</p>
+      {:else if !ui.path}
         <p class="cknote">Open a recording to run checks on it.</p>
       {:else if !checks.sets.length}
         <div class="cknote" data-cempty>
