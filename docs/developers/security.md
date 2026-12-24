@@ -22,23 +22,53 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Test:
   `daemon` `the_page_is_served_from_its_folder_only`.
 - **WASM plugins** (`crates/plugin/src/wasm.rs`, wasmtime; browser-only mode: `browser-plugin-worker.ts`, jco): a CPU
-  deadline per call, a memory cap, no files but the one lent through `source`, no network, environment or arguments,
+  deadline per call, a memory cap, no files but the recording lent through `source` and the ones it asked for through
+  `files`, no network, environment or arguments,
   standing clocks. Every chunk, payload batch and field is checked against its schema before a byte reaches the cache
   (`decode/src/plugin.rs`, `decode/src/payload.rs`, `live/src/packets.rs`). A folder's shared plugins are listed, not
   compiled, until the folder is trusted. Native plugins are ordinary code: only from the person's own folder, each
   turned on by name.
+- **Companion files** (`crates/decode/src/companion.rs`): a folder's descriptor or plugin can name a file, so the name is
+  a plain file name (no separators, `:`, control characters or leading dot), looked for only in the recording's folder,
+  the descriptor's, the folder's `.tlmbench/decoders/` and the person's own; a link leading out of a shared folder isn't
+  followed, only regular files are read, at most 64 MB and once for an open (a descriptor's fields and types share the
+  copy, so many fields don't use up the memory), and the plugin gets bytes and a name, never a path. A folder's
+  plugin never gets the settings or files chosen for the person's own plugin of the same name, and a `settings.toml` in
+  a folder is ignored. The plugin has no way out of the sandbox for what it reads but the channels it returns. Tests:
+  `companion.rs`, `crates/plugin/tests/asking.rs`.
+- **A folder's plugin settings** (`crates/decode/src/plugin_settings.rs`, `companion.rs`): values only, checked against
+  the kinds the plugin declares, so they ask for no trust; they reach a sandboxed plugin and nothing else, and the
+  recording's notes say what came from the folder. A setting its plugin calls personal (a name, a path) is never
+  written by Share and never taken from a folder; a chosen file's path is never written either. A link leading out of
+  the folder isn't followed, and at most 1 MB of a file is read. Settings aren't for secrets: they are plain text in
+  `settings.toml`, and the guide tells plugin authors so. Share shows the values before it writes them. Tests: `companion.rs`, `asking.rs`, `t_plugins`, `t_companion`.
 - **A folder's configuration**: colours must be `#rrggbb` or a palette slot 1 to 8 (anything else makes the file a
   problem); `alignment.toml`'s method is one of six names; profiles and value labels reach the page only as escaped
   text.
-- **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader included.
+- **HDF5 files are read in a process of their own** (`crates/decode/src/reader.rs`; MAT v7.3 is HDF5 too): the HDF5 C
+  library (2.3.0) has a history of memory safety bugs. The app and the command line start their own executable again as
+  the reader, for each file they list for the import dialog or decode; it fills one cache entry and exits. A crash, an
+  endless loop or running out of memory fails that file, with a message, and nothing else. Before it opens the file the
+  reader gives up what it doesn't need (`confine.rs` has the table by system): on Linux and macOS the network, starting
+  programs and writing anywhere but its cache entry; on Linux reading anywhere but the file's folder (HDF5 files link to
+  each other there), on macOS reading elsewhere under `/Users` and `/Volumes` (`/etc`, `/tmp` and `/Library` stay
+  readable); on every system its processor time is bounded. The library takes a file it may not open for a missing one
+  and fills in zeros, or takes another of the same name beside the recording, so `sources.rs` tries every file that an
+  array or a link names first, and takes the first place that has a file in it, or none. On Windows it can start no
+  program, and the network and the person's files stay in reach. Its answer is checked against the files it wrote
+  before the entry is kept. Filter plugins that HDF5 would load from a system folder are off. Tests:
+  `cli/tests/hdf5_reader.rs`, `crates/decode` `an_answer_that_doesnt_match_the_files_is_refused`.
+- **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader and the HDF5
+  path included.
 - **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file,
   `npm audit --omit=dev`) on each push and weekly; a vulnerability fails it.
 
 ## Risks that stand (accepted for v1)
 
-- **HDF5 files are parsed by the HDF5 C library (2.2.0) in the app's own process**, which has a history of memory
-  safety bugs. A file is read only when the person opens or imports it, never to list a folder, and `SECURITY.md` says
-  so. Reading HDF5 in a separate process is in `docs/post-v1.md`.
+- **The Python package reads HDF5 in the script's own process**, as h5py does: a library shouldn't start processes its
+  caller didn't ask for, and `sys.executable` isn't always a Python that has the package. `SECURITY.md` says so.
+- **The HDF5 reader's limits are what each system offers**: a Linux kernel without Landlock (before 5.13) leaves files
+  readable, and a limit that can't be set is not a reason to refuse a file.
 - **A plugin's result can cost the host more memory than the plugin's cap**: wasmtime copies a returned list before the
   checks see it, so a plugin at its 1 GiB cap can make one call cost about 3 GiB once. It ends with the call. Capping it
   needs a lifting limit wasmtime doesn't have; the plugin is one the person installed or trusted.

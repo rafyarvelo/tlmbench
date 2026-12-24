@@ -16,6 +16,7 @@ use std::{
 #[cfg(feature = "native")]
 use rayon::prelude::*;
 use tlmbench_core::chunks::{Held, chunk_of};
+use tlmbench_core::gaps;
 use tlmbench_core::timemap::TimeMap;
 use tlmbench_core::{Recording, TimeSource, nanos_between};
 #[cfg(feature = "native")]
@@ -79,6 +80,10 @@ pub struct RecEnv<'a> {
     fetched: std::sync::Mutex<Range<usize>>,
     /// Blocks decoded for every channel read so far (see [`RecEnv::held`]).
     blocks: std::sync::Mutex<Blocks>,
+    /// The recording as it was opened, which may hold its gap index already.
+    opened: Option<&'a Opened>,
+    /// See [`Env::step`]: every row of a check set asks.
+    step: std::sync::OnceLock<f64>,
 }
 
 /// The last few blocks of chunks decoded, each for the channels read by then, and those channels.
@@ -120,7 +125,14 @@ impl<'a> RecEnv<'a> {
             foreign: HashMap::new(),
             fetched: Default::default(),
             blocks: Default::default(),
+            opened: None,
+            step: Default::default(),
         }
+    }
+
+    /// The environment of an opened recording: its gap index is used if it has one, rather than made again.
+    pub fn of(opened: &'a Opened) -> Self {
+        Self { opened: Some(opened), ..Self::new(opened.recording()) }
     }
 
     /// Channels of the tab's other files, to be named in expressions. Each is held at its last sample (or
@@ -291,6 +303,23 @@ impl Env for RecEnv<'_> {
         })
     }
 
+    fn step(&self) -> Option<f64> {
+        Some(*self.step.get_or_init(|| {
+            let info = self.rec.info();
+            let without = match (&info.time, info.t_first, info.t_last) {
+                (TimeSource::Column { .. }, Some(a), Some(b))
+                    if gaps::may_stretch(info.samples, b - a, |x, y| self.rec.read_times(x, y)) =>
+                {
+                    let of = |g: &gaps::GapIndex| g.step_without_gaps(info.samples, b - a);
+                    let known = self.opened.and_then(|o| o.with_gaps(of));
+                    known.unwrap_or_else(|| of(&self.rec.gap_index()))
+                }
+                _ => None,
+            };
+            without.unwrap_or_else(|| 1.0 / self.hz().filter(|h| *h > 0.0).unwrap_or(1.0))
+        }))
+    }
+
     fn label(&self, channel: &str, text: &str) -> Option<f64> {
         self.labels.get(&(channel.to_string(), text.to_string())).copied()
     }
@@ -344,6 +373,7 @@ impl Store {
         for f in foreign {
             h.update(f.name.as_bytes());
             h.update(f.opened.fingerprint().as_bytes());
+            h.update(&f.opened.recording().layout_id());
             h.update(&(f.channel as u64).to_le_bytes());
             for &(a, b) in &f.map.knots {
                 h.update(&a.to_le_bytes());

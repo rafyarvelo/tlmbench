@@ -1,0 +1,21 @@
+# bench.msg, whose messages are described by a file of their own: this descriptor frames the packets, the payload plugin
+# payload-messages puts split messages back together and reads them as bench.msgdef says. See
+# docs/developers/decoder-plugins.md, "Companion files and settings".
+schema = 1
+name = "Bench messages"
+files = ["*.msg"]
+endian = "little"
+companion = "*.msgdef"   # beside the recording, else beside this file; whichever version is there
+
+[packets]
+sync = "D5C8"
+header_size = 8
+length = { offset = 2, type = "u16" }
+id = { offset = 4, type = "u8" }
+checksum = "crc16-ccitt"
+
+[[packet_types]]
+id = 1
+name = "messages"
+plugin = "messages"
+params = { show = "ENGINE,GPS" }   # of the thousands the definition names

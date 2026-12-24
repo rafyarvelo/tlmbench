@@ -632,6 +632,7 @@ texts it ships. Written by `tools/third_party.py`.
 | oxc-minify (npm) | 0.151.0 | MIT |
 | svelte (npm) | 5.57.2 | MIT |
 | vite (npm) | 8.3.5 | MIT |
+| IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans) | 2.0.0 | OFL-1.1 |
 | IBM Plex Sans and IBM Plex Mono (fonts) | Google Fonts subsets | OFL-1.1 |
 
 ## Licence texts
@@ -10014,7 +10015,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### IBM Plex Sans and IBM Plex Mono (fonts)
+### IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans), IBM Plex Sans and IBM Plex Mono (fonts)
 
 ```
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"

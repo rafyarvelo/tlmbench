@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::plugin_settings::{self, PluginSettings};
+
 pub const SCHEMA: u32 = 1;
 
 /// A folder to read: files by their path inside it (`/`-separated, `widgets/dial/widget.toml`).
@@ -198,6 +200,8 @@ pub struct FromFolder {
     pub alignment: Option<AlignRule>,
     /// The folder's channel entries, by channel name.
     pub channels: BTreeMap<String, ChannelEntry>,
+    /// The settings it shares for plugins, by the plugin's name.
+    pub plugin_settings: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -319,6 +323,11 @@ pub fn from_tree(t: &dyn Tree) -> FromFolder {
         && channels_ok(&f.channels).is_ok()
     {
         out.channels = f.channels;
+    }
+    for name in t.files(plugin_settings::DIR, ".toml") {
+        if let Some(Ok(f)) = t.text(&join(plugin_settings::DIR, &name)).map(|text| PluginSettings::parse(&text)) {
+            out.plugin_settings.entry(f.plugin).or_insert(f.settings);
+        }
     }
     for d in t.dirs("widgets") {
         if let Ok(mut w) = read_widget(t, &join("widgets", &d)) {

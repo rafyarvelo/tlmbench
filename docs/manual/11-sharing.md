@@ -20,6 +20,7 @@ Everything you define in TelemetryBench (layouts, rule and check sets, recipes, 
 | `timemaps/<name>.toml` | How two files line up | TOML |
 | `alignment.toml` | How a new pair of the folder's files lines up: a method and its channels | TOML |
 | `channels.toml` | Units, decimals, value labels, limits, colours and line styles, by channel name | TOML |
+| `plugin-settings/<plugin>.toml` | The settings a plugin asks for, by plugin | TOML |
 | `plugins/` | WASM and native plugins the folder shares | binary |
 
 Every key each file may hold, with its type and default, is in [`.tlmbench/` configuration files](../reference/config.md). You can write the files by hand, or have a coding agent write them and check them with `tlmbench validate`: [Working with an agent](../developers/agents.md) has prompts to copy.
@@ -34,7 +35,7 @@ The `examples/recordings/.tlmbench/` folder in the repository shows each kind of
 
 Open the folder in Explorer, then choose **Share…**: in the Explorer's folder menu, as **Share with this folder…** in the toolbar's **Export** menu, or in **Settings** under **Shared configuration**. It is greyed until a folder is open.
 
-The dialog lists everything you have, grouped by kind: **Layouts**, **Events you added**, **Rules & check sets**, **Event categories**, **Recipes**, **Import profiles**, **Decoders**, **Widgets**, **Icons**, **Time maps (alignment)**, **Alignment of new files** and **Channel units, limits and looks**. Each row says how it stands against the folder:
+The dialog lists everything you have, grouped by kind: **Layouts**, **Events you added**, **Rules & check sets**, **Event categories**, **Recipes**, **Import profiles**, **Decoders**, **Widgets**, **Icons**, **Time maps (alignment)**, **Alignment of new files**, **Channel units, limits and looks** and **Plugin settings**. Each row says how it stands against the folder:
 
 | Status | Meaning | Default choice |
 | --- | --- | --- |
@@ -92,3 +93,16 @@ A folder's `channels.toml` says what its channels mean and how they look, by cha
 
 Share writes the file from what you see: the folder's meaning (or yours, where you chose yours) and your looks over the folder's, for the channels the folder lists and those of open files you set something for. It works from a read-only folder too: the folder's entries apply, and Share offers **Export file…**. The command line's `check` and derived channels and the Python package read the same labels and limits.
 
+## Settings a folder shares for a plugin
+
+A plugin can ask for settings of its own, such as a gain or which bus to read ([Settings](14-settings.md#plugins)). When they belong to the data, share them so everyone who opens the folder reads its recordings the same way: under the plugin in **Settings › Plugins**, choose **Share with this folder…**, or open **Share…** and find it under **Plugin settings**. The row shows the values it will write. It writes them to `.tlmbench/plugin-settings/`, one small file per plugin.
+
+![The Share dialog with a plugin's settings among the rows, and the values it will write.](../images/manual/share-plugin-settings.png)
+
+- **The folder's values win** over yours for recordings in that folder. Settings shows them greyed with *From the folder's .tlmbench/*. **Use mine instead** applies yours in this folder; **Use the folder's** goes back.
+- **Only values are shared.** A file you chose for the plugin stays yours, and so does any setting the plugin calls personal, such as an operator's name or a path: it is never written to a folder, nor taken from one. Look at the values in the row before you share them.
+- **They count when a recording opens next.** A changed value decodes the recording again; the recording's notes say what came from the folder.
+- **They ask for no trust**, as they are values and run nothing. A value the plugin can't take stops the recording from opening and says which file holds it.
+- **A read-only folder** works too: its values apply, and **Use mine instead** is kept on your computer. To share, use **Export…**, as above.
+
+The command line, Python and browser-only mode read them as well (a browser tab can't share).

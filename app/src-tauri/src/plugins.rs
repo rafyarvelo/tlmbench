@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use notify::{RecursiveMode, Watcher};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
+use tlmbench_decode::companion::Choice;
 use tlmbench_plugin::Found;
 
 #[derive(Default)]
@@ -19,6 +20,8 @@ pub struct State {
     native_on: Mutex<Vec<String>>,
     /// The shared plugins folders (`.tlmbench/plugins`, by path) the person trusts.
     trusted: Mutex<Vec<String>>,
+    /// Held while a choice is written and the plugins are read with it.
+    choosing: Mutex<()>,
     /// What watches the plugins folders, and the folders it watches.
     watcher: Mutex<Option<(notify::RecommendedWatcher, Vec<PathBuf>)>>,
 }
@@ -96,6 +99,14 @@ impl State {
 
     pub fn native_on(&self) -> Vec<String> {
         self.native_on.lock().unwrap().clone()
+    }
+
+    /// Keeps `choice` for the plugin under `key` and reads the plugins again with it; one at a time, so the list is
+    /// always as the last change left it.
+    pub fn choose(&self, own: PathBuf, key: &str, choice: Choice) -> Result<Vec<Found>, String> {
+        let _one = self.choosing.lock().unwrap_or_else(|e| e.into_inner());
+        tlmbench_plugin::choices::write(&own, key, choice)?;
+        Ok(self.scan(Some(own)))
     }
 
     /// Reads the folders again and loads what is allowed. Compiling WASM takes a moment: run this off the UI thread.

@@ -50,6 +50,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use tlmbench_core::datetime::format_utc;
+use tlmbench_decode::companion::{self, Companion, Places};
 use tlmbench_decode::descriptor::{DType, Descriptor, Endian, TimeSpec};
 use tlmbench_decode::reference;
 
@@ -151,6 +152,9 @@ pub struct Options {
     /// Where a raw stream's decoded records are kept while it is live (the app cache's `live/`); None: the system's
     /// temporary folder.
     pub decoded_root: Option<PathBuf>,
+    /// Where the files are that the plugins decoding a raw stream ask for (the companion file their descriptor names
+    /// among them): there is no recording yet to look beside. The session keeps copies with the recording.
+    pub places: Places,
 }
 
 impl Default for Options {
@@ -162,6 +166,7 @@ impl Default for Options {
             reconnect: false,
             raw_ext: None,
             decoded_root: None,
+            places: Places::default(),
         }
     }
 }
@@ -273,6 +278,9 @@ pub struct Source {
     raw: Option<Arc<raw::Raw>>,
     /// Where a raw stream's decoded records are, kept while anyone holds it.
     scratch: Option<Arc<raw::Scratch>>,
+    /// The companion file a packet stream's descriptor names, as its plugins were given it: it goes with the
+    /// descriptor's copy.
+    companion: Option<Companion>,
 }
 
 impl Source {
@@ -332,7 +340,7 @@ impl Source {
                 return undo(e);
             }
             if let Some(dir) = base.parent()
-                && let Err(e) = raw::write_decoder(dir, &d, &name)
+                && let Err(e) = raw::write_decoder(dir, &d, &name, None)
             {
                 return undo(e);
             }
@@ -356,6 +364,7 @@ impl Source {
                 writer: Some(writer),
                 raw: None,
                 scratch: Some(scratch),
+                companion: None,
             };
             let cap = opts.ring_bytes.unwrap_or_else(|| default_ring(&d));
             let end = (producer, ring_bytes, counters.clone(), parts, rs);
@@ -448,6 +457,7 @@ impl Source {
             writer: Some(writer),
             raw: None,
             scratch: Some(scratch),
+            companion: None,
         })
     }
 
@@ -469,7 +479,15 @@ impl Source {
                 "packets come live from a socket or a serial port: open a packet file as a file".into(),
             ));
         }
-        let plans = packets::plans(d).map_err(invalid)?;
+        let mut kept = packets::Kept::default();
+        let plans = packets::plans(d, &opts.places, &mut kept).map_err(invalid)?;
+        // beside the recording, for when it is opened as a file
+        if let Some(dir) = raw_file.parent() {
+            for (plugin, needs, lent) in &kept.plugins {
+                raw::keep_files(dir, needs, lent, d.companion.is_some())?;
+                raw::keep_settings(dir, plugin, lent)?;
+            }
+        }
         let layouts: Vec<(Option<String>, Descriptor)> =
             plans.iter().map(|p| (p.name.clone(), p.record.clone())).collect();
         let demux = packets::Demux::new(d, plans).map_err(invalid)?;
@@ -521,6 +539,7 @@ impl Source {
                 writer: Some(writer),
                 raw: None,
                 scratch: Some(scratch.clone()),
+                companion: kept.companion.clone(),
             });
         }
         let all: Vec<Arc<Counters>> = ends.iter().map(|e| e.2.clone()).collect();
@@ -555,6 +574,13 @@ impl Source {
                 "a plugin decodes a live stream from a socket or a serial port: open a file of its kind as a file",
             ));
         }
+        let lent = companion::lend(&plugin.info().name, plugin.needs(), plugin.choice(), None, &opts.places, None)
+            .map_err(|e| io::Error::new(ErrorKind::InvalidInput, format!("{}: {e}", plugin.info().name)))?;
+        // beside the recording, for when it is opened as a file
+        if let Some(dir) = raw_file.parent() {
+            raw::keep_files(dir, plugin.needs(), &lent, false)?;
+            raw::keep_settings(dir, &plugin.info().name, &lent)?;
+        }
         let file = OpenOptions::new().write(true).create_new(true).open(raw_file)?;
         let ring_bytes = raw::DECODED_RING;
         let (producer, consumer) = rtrb::RingBuffer::<u8>::new(ring_bytes);
@@ -585,6 +611,7 @@ impl Source {
             writer: Some(writer),
             raw: None,
             scratch: Some(scratch.clone()),
+            companion: None,
         };
         let cap = opts.ring_bytes.unwrap_or(raw::RAW_RING);
         let end = (producer, ring_bytes, counters.clone(), parts, 1);
@@ -593,7 +620,7 @@ impl Source {
             raw_file,
             file,
             cap,
-            raw::Decoding::Plugin(plugin),
+            raw::Decoding::Plugin(plugin, lent),
             vec![end],
             vec![counters],
             stop,
@@ -1022,7 +1049,7 @@ impl Tee {
         let path = self.base.with_file_name(&name);
         self.file = Some(OpenOptions::new().write(true).create_new(true).open(&path)?);
         if let Some(dir) = path.parent() {
-            raw::write_decoder(dir, d, &name)?;
+            raw::write_decoder(dir, d, &name, None)?;
         }
         raw.push(path);
         Ok(())
@@ -1508,7 +1535,7 @@ impl Session {
         let scratch = raw::Scratch::create(opts.decoded_root.as_deref())?;
         let sources = Source::start_packets(endpoint.clone(), d, &self.dir.join(&file), &scratch, opts)?;
         self.next += 1;
-        raw::write_decoder(&self.dir, d, &file)?;
+        raw::write_decoder(&self.dir, d, &file, sources.first().and_then(|s| s.companion.as_ref()))?;
         for s in &sources {
             let name = s.part().map(str::to_owned).or_else(|| d.name.clone());
             self.sources.push(SourceEntry {
@@ -1614,6 +1641,7 @@ mod tests_support {
             files: Vec::new(),
             packet_types: Vec::new(),
             events: Vec::new(),
+            companion: None,
             packets: None,
             schema: SCHEMA,
             name: Some("test".into()),

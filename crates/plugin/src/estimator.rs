@@ -40,7 +40,7 @@ impl WasmEstimator {
         let component = wasm::load(path)?;
         let mut linker = wasm::linker().map_err(|e| e.to_string())?;
         Estimator::add_to_linker::<Host, HasSelf<Host>>(&mut linker, |h| h).map_err(|e| e.to_string())?;
-        let mut s = wasm::store(limits, None);
+        let mut s = wasm::store(limits, None, &Default::default());
         wasm::arm(&mut s, limits);
         let e = Estimator::instantiate(&mut s, &component, &linker).map_err(|e| wasm::describe_error(e, "starting"))?;
         let about = e.call_describe(&mut s).map_err(|e| wasm::describe_error(e, "describe"))?;
@@ -60,7 +60,7 @@ impl WasmEstimator {
     }
 
     fn fresh(&self) -> Result<(wasmtime::Store<Host>, Estimator), String> {
-        let mut s = wasm::store(self.limits, None);
+        let mut s = wasm::store(self.limits, None, &Default::default());
         wasm::arm(&mut s, self.limits);
         let e = Estimator::instantiate(&mut s, &self.component, &self.linker)
             .map_err(|e| wasm::describe_error(e, "starting"))?;

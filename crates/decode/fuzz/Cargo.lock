@@ -1308,6 +1308,7 @@ dependencies = [
  "dirs",
  "flate2",
  "hdf5-metno",
+ "hdf5-metno-sys",
  "lexical-core",
  "libc",
  "lz4_flex",
@@ -1322,6 +1323,7 @@ dependencies = [
  "thiserror",
  "tlmbench-core",
  "toml",
+ "windows-sys",
  "zstd",
 ]
 
@@ -1329,6 +1331,7 @@ dependencies = [
 name = "tlmbench-decode-fuzz"
 version = "0.0.0"
 dependencies = [
+ "hdf5-metno",
  "libfuzzer-sys",
  "tempfile",
  "tlmbench-core",

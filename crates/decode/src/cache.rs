@@ -90,8 +90,7 @@ impl Source {
     pub(crate) fn open(path: &Path) -> Result<Self> {
         let file = File::open(path).map_err(io_err(path))?;
         let meta = file.metadata().map_err(io_err(path))?;
-        let mtime_ns = meta.modified().ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
-        Ok(Self { path: path.to_owned(), file, len: meta.len(), mtime_ns })
+        Ok(Self { path: path.to_owned(), file, len: meta.len(), mtime_ns: modified_ns(&meta) })
     }
 
     /// Up to `len` bytes from `at` (fewer at the end of the file).
@@ -161,6 +160,58 @@ pub(crate) struct Manifest {
     /// Why columns were left out, for those that say (a text column with too many different texts).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) notes: Vec<String>,
+    /// The other files it was made from (HDF5). None: an entry of 1.0.1, which didn't look (or another format's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) outside: Option<Outside>,
+    /// Another one each time an entry that can be replaced is made (see [`open_with_outside`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) mark: Option<String>,
+}
+
+/// The other files that an entry's values came from: every place looked in for one, and what was there. The entry's name
+/// says what the recording itself held, not these, so it is made again when one of them is another now.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Outside {
+    /// The recording's folder: a copy of the recording beside other files has the same name in the cache.
+    folder: String,
+    /// The size and the modification time (ns since 1970) of each; none where there was no file.
+    files: std::collections::BTreeMap<String, Option<(u64, u64)>>,
+}
+
+impl Outside {
+    pub(crate) fn of(recording: &Path) -> Self {
+        let whole = std::path::absolute(recording).unwrap_or_else(|_| recording.to_owned());
+        let folder = whole.parent().unwrap_or(&whole);
+        let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+        Self { folder: folder.to_string_lossy().into_owned(), files: Default::default() }
+    }
+
+    /// Notes what is at `place` now: to be called before it is read, so that a change meanwhile counts as one.
+    pub(crate) fn look(&mut self, place: &Path) {
+        let whole = std::path::absolute(place).unwrap_or_else(|_| place.to_owned());
+        self.files.entry(whole.to_string_lossy().into_owned()).or_insert_with(|| at(&whole));
+    }
+
+    /// Whether every place still has what it had, for the recording at `path`.
+    fn holds(&self, path: &Path) -> bool {
+        self.files.is_empty()
+            || (self.folder == Self::of(path).folder && self.files.iter().all(|(p, was)| at(Path::new(p)) == *was))
+    }
+
+    /// Only whole paths, as [`Outside::look`] writes them.
+    pub(crate) fn is_whole(&self) -> bool {
+        self.files.keys().all(|p| Path::new(p).is_absolute())
+    }
+}
+
+/// The size and the modification time of the file at `p`, if there is one.
+fn at(p: &Path) -> Option<(u64, u64)> {
+    let m = fs::metadata(p).ok()?;
+    Some((m.len(), modified_ns(&m) as u64))
+}
+
+fn modified_ns(m: &fs::Metadata) -> u128 {
+    m.modified().ok().and_then(|m| m.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos())
 }
 
 pub(crate) use crate::backwards::{Backwards, clamp_backwards};
@@ -202,9 +253,21 @@ pub struct CachedRecording {
     time_index: std::sync::OnceLock<TimeIndex>,
     /// An even rate from the first time, for a recording with no time column.
     rate: Option<ManifestRate>,
+    /// A plugin's decode: its cache entry's key, which holds everything the values depend on besides the file (the
+    /// plugin and its version, the descriptor, the companion file). Empty for the other formats.
+    entry: String,
+    /// Stands for the other files the values came from, if any, in the keys of what is made from them.
+    outside: Vec<u8>,
 }
 
 impl CachedRecording {
+    /// Makes the entry's key (`dir`'s name) part of [`Channels::layout_id`], so the pyramid and all else computed from
+    /// the values are kept per decode: a plugin's new version gave its first one's pyramid back (Dec 23).
+    pub(crate) fn keyed_by(mut self, dir: &Path) -> Self {
+        self.entry = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        self
+    }
+
     /// What it says about itself (a payload plugin's packet type names its part).
     pub(crate) fn info_mut(&mut self) -> &mut RecordingInfo {
         &mut self.info
@@ -253,6 +316,49 @@ pub(crate) fn unique_suffix() -> String {
 /// Builds a cache entry: `write` fills a temporary folder beside `dir` and returns the manifest, which is written
 /// last; the folder is then renamed into place, so a failed or interrupted build leaves nothing.
 pub(crate) fn build_entry(dir: &Path, write: impl FnOnce(&Path) -> Result<Manifest>) -> Result<Manifest> {
+    replace_entry(dir, |_| true, write)
+}
+
+/// How often to begin again when others keep replacing the same entry. Once is rare: it takes two copies of a recording
+/// beside different files, opened at the same moment.
+const TRIES: usize = 20;
+
+/// Opens the recording at `path` through its entry `dir`, whose values may come from other files too: made again when
+/// one of them has changed, and when it is one that 1.0.1 made, which could hold zeros for a file it couldn't read.
+pub(crate) fn open_with_outside(
+    path: &Path,
+    dir: &Path,
+    format: &str,
+    write: impl Fn(&Path) -> Result<Manifest>,
+) -> Result<CachedRecording> {
+    let good = |m: &Manifest| m.mark.is_some() && m.outside.as_ref().is_some_and(|o| o.holds(path));
+    for _ in 0..TRIES {
+        let manifest = match read_manifest(dir).filter(good) {
+            Some(m) => m,
+            None => replace_entry(dir, good, |tmp| Ok(Manifest { mark: Some(new_mark()), ..write(tmp)? }))?,
+        };
+        let mark = manifest.mark.clone();
+        let opened = load(path, dir, manifest, format);
+        // the files just opened are this manifest's only if the entry is still the one it was read from
+        if read_manifest(dir).is_some_and(|now| now.mark == mark) {
+            return opened;
+        }
+    }
+    Err(format_err(path, "its cache entry kept changing while it was being opened. Open the file again."))
+}
+
+/// A mark that no other entry has.
+fn new_mark() -> String {
+    let now = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    format!("{now:x}-{}", unique_suffix())
+}
+
+/// [`build_entry`], in place of an entry that isn't `good` any more. A program that has the old one open keeps it.
+fn replace_entry(
+    dir: &Path,
+    good: impl Fn(&Manifest) -> bool,
+    write: impl FnOnce(&Path) -> Result<Manifest>,
+) -> Result<Manifest> {
     let parent = dir.parent().expect("cache dirs have a parent");
     fs::create_dir_all(parent).map_err(io_err(parent))?;
     let tmp =
@@ -268,12 +374,25 @@ pub(crate) fn build_entry(dir: &Path, write: impl FnOnce(&Path) -> Result<Manife
     };
     let json = serde_json::to_vec_pretty(&manifest).expect("manifests serialize");
     fs::write(tmp.join("manifest.json"), json).map_err(io_err(&tmp))?;
-    if fs::rename(&tmp, dir).is_err() {
+    for _ in 0..TRIES {
+        if fs::rename(&tmp, dir).is_ok() {
+            return Ok(manifest);
+        }
         // another process built it first: use theirs
-        let _ = fs::remove_dir_all(&tmp);
-        return read_manifest(dir).ok_or_else(|| format_err(dir, "cache entry could not be written"));
+        if let Some(theirs) = read_manifest(dir).filter(&good) {
+            let _ = fs::remove_dir_all(&tmp);
+            return Ok(theirs);
+        }
+        // out of date: moved aside in one step, so that nobody finds half of it
+        let old = tmp.with_extension(format!("old-{}", unique_suffix()));
+        if fs::rename(dir, &old).is_ok() {
+            let _ = fs::remove_dir_all(&old);
+        }
     }
-    Ok(manifest)
+    let _ = fs::remove_dir_all(&tmp);
+    // Windows moves no folder with an open file in it
+    let why = "this cache entry is out of date and in use. Close the recording where it is open, and open it again.";
+    Err(format_err(dir, why))
 }
 
 fn build(source: &Source, tmp: &Path, profile: Option<&ImportProfile>) -> Result<Manifest> {
@@ -531,6 +650,8 @@ fn write_columns(
         rate: schema.index_rate.map(|hz| ManifestRate { t0: 0, hz }),
         backwards,
         notes,
+        outside: None,
+        mark: None,
     }))
 }
 
@@ -548,6 +669,9 @@ pub(crate) fn load(path: &Path, dir: &Path, m: Manifest, format: &str) -> Result
         .iter()
         .map(|c| Ok((map_checked(&c.file, c.dtype.size() as usize)?, c.dtype)))
         .collect::<Result<Vec<_>>>()?;
+    let outside = m.outside.as_ref().filter(|o| !o.files.is_empty()).map_or_else(Vec::new, |o| {
+        blake3::hash(&serde_json::to_vec(o).expect("strings and numbers serialize")).as_bytes().to_vec()
+    });
     let (t_first, t_last) = match (&m.time, m.rate) {
         (Some(_), _) => (m.t_first, m.t_last),
         (None, Some(r)) if m.rows > 0 => (Some(r.t0), Some(RateTimes::from_rate(r.t0, r.hz, m.rows).at(m.rows - 1))),
@@ -587,6 +711,8 @@ pub(crate) fn load(path: &Path, dir: &Path, m: Manifest, format: &str) -> Result
         skipped_rows: m.skipped_rows,
         time_index: Default::default(),
         rate: m.rate,
+        entry: String::new(),
+        outside,
     })
 }
 
@@ -637,7 +763,9 @@ impl Channels for CachedRecording {
     }
 
     fn layout_id(&self) -> Vec<u8> {
-        format!("{}\n{MANIFEST_VERSION}\n", self.info.format.to_lowercase()).into_bytes()
+        // both: what a plugin's decode depends on besides the file, and the other files that HDF5 values came from
+        let entry = format!("{}\n{MANIFEST_VERSION}\n{}", self.info.format.to_lowercase(), self.entry);
+        [entry.as_bytes(), &self.outside].concat()
     }
 }
 
@@ -645,6 +773,30 @@ impl Channels for CachedRecording {
 mod tests {
     use super::*;
     use tlmbench_core::{Recording, Viewport};
+
+    /// Two processes that open the same file at once both build its entry: the second to finish uses the first's, unless
+    /// that one is out of date, which it replaces.
+    #[test]
+    fn an_entry_built_meanwhile_is_used_if_it_is_good() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("csv/key");
+        let made = |rows: usize| -> Manifest {
+            serde_json::from_value(serde_json::json!({
+                "version": MANIFEST_VERSION, "source_size": 0, "rows": rows, "skipped_rows": 0, "channels": [],
+                "skipped_columns": [],
+            }))
+            .unwrap()
+        };
+        let race = |good: fn(&Manifest) -> bool| {
+            let m = replace_entry(&dir, good, |_| {
+                build_entry(&dir, |_| Ok(made(1)))?;
+                Ok(made(2))
+            });
+            (m.unwrap().rows, read_manifest(&dir).unwrap().rows, fs::read_dir(tmp.path().join("csv")).unwrap().count())
+        };
+        assert_eq!(race(|_| true), (1, 1, 1));
+        assert_eq!(race(|m| m.rows > 1), (2, 2, 1));
+    }
 
     #[test]
     fn builds_once_then_reuses() {
@@ -1023,6 +1175,8 @@ pub fn open_derived(
                 },
                 backwards: Default::default(),
                 notes: Vec::new(),
+                outside: None,
+                mark: None,
             })
         })?,
     };

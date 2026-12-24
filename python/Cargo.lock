@@ -2090,6 +2090,7 @@ dependencies = [
  "dirs",
  "flate2",
  "hdf5-metno",
+ "hdf5-metno-sys",
  "lexical-core",
  "libc",
  "lz4_flex",
@@ -2104,6 +2105,7 @@ dependencies = [
  "thiserror",
  "tlmbench-core",
  "toml",
+ "windows-sys",
  "zstd",
 ]
 
@@ -2115,6 +2117,7 @@ dependencies = [
  "arrow-ipc",
  "arrow-schema",
  "blake3",
+ "flate2",
  "hdf5-metno",
  "ndarray",
  "parquet",
@@ -2123,6 +2126,8 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tlmbench-core",
+ "tlmbench-expr",
+ "tlmbench-store",
 ]
 
 [[package]]
@@ -2145,6 +2150,7 @@ dependencies = [
  "tlmbench-core",
  "tlmbench-decode",
  "tlmbench-store",
+ "toml",
  "wasmtime",
  "wasmtime-wasi",
 ]
