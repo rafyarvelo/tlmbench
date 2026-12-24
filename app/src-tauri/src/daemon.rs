@@ -228,9 +228,15 @@ pub fn serve<R: Runtime>(
         None => new_token()?,
     };
     // events reach every client (the windows of the app take them from the runtime itself)
-    for name in
-        ["settings-changed", "view-linked", "table-progress", "html-export-progress", "folder-changed", "menu-action"]
-    {
+    for name in [
+        "settings-changed",
+        "view-linked",
+        "table-progress",
+        "html-export-progress",
+        "check-report-progress",
+        "folder-changed",
+        "menu-action",
+    ] {
         let clients = clients.clone();
         app.listen_any(name, move |e| {
             clients.broadcast(&frame(5, 0, format!("{{\"event\":\"{name}\",\"payload\":{}}}", e.payload()).as_bytes()));
@@ -611,6 +617,48 @@ mod tests {
         assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&view));
         let (_, others) = ask(&mut b, 5, "holders", serde_json::json!({ "file": id }));
         assert_eq!(others, b"[]".to_vec(), "the closed client let go of its hold");
+    }
+
+    #[test]
+    fn report_as_pdf_writes_the_file_chosen_and_tells_its_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let (server, _app, _clients) = start(None);
+        let mut c = connect(&server, "token=tok").unwrap();
+        c.read().unwrap();
+        c.get_ref().set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let out = dir.path().join("report.pdf");
+        // a set that is gone since the report was made: its file is listed as not checked
+        let args = |out: &std::path::Path, paper: &str, charts: &str| {
+            serde_json::json!({
+                "entries": [{ "path": dir.path().join("a.csv"), "sets": ["no such set"] }],
+                "adjust": null, "charts": charts, "paper": paper, "out": out,
+            })
+        };
+        for (id, paper, charts, width) in
+            [(1, "a4", "all", "595.28"), (2, "letter", "none", "612"), (3, "letter", "failing", "612")]
+        {
+            let ask = serde_json::json!({ "id": id, "cmd": "check_report_pdf", "args": args(&out, paper, charts) });
+            c.send(Message::text(ask.to_string())).unwrap();
+            // its progress is told as events, which don't wait for the reply nor it for them
+            let (mut reply, mut told) = (None, false);
+            while reply.is_none() || !told {
+                if let Message::Binary(b) = c.read().unwrap() {
+                    let body = String::from_utf8(b[5..].to_vec()).unwrap();
+                    match b[0] {
+                        5 => told |= body.contains("check-report-progress") && body.contains("\"total\":2"),
+                        kind => reply = Some((kind, body)),
+                    }
+                }
+            }
+            let (kind, body) = reply.unwrap();
+            assert!(kind == 0 && body.contains("\"pages\":1"), "{body}");
+            let pdf = String::from_utf8_lossy(&std::fs::read(&out).unwrap()).into_owned();
+            assert!(pdf.starts_with("%PDF-1.7") && pdf.contains(&format!("/MediaBox[0 0 {width} ")), "{paper}");
+        }
+        // a folder that isn't there: the reason, and nothing written
+        let (kind, why) = ask(&mut c, 4, "check_report_pdf", args(&dir.path().join("no/r.pdf"), "letter", "none"));
+        let why = String::from_utf8(why).unwrap();
+        assert!(kind == 2 && why.contains("r.pdf"), "{why}");
     }
 
     #[test]
