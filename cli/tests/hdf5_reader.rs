@@ -122,6 +122,25 @@ fn a_file_the_library_refuses_says_why() {
     }
 }
 
+/// Damage inside an array's data, in a file whose structure is whole: the open fails with the library's reason, instead of
+/// showing other values.
+#[test]
+fn damaged_values_are_an_error_not_other_values() {
+    let b = Bench::new();
+    let path = b.data("hurt.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    f.new_dataset_builder().deflate(6).with_data(&[3.0f64; 1000]).chunk(1000).create("v").unwrap();
+    f.close().unwrap();
+    let mut bytes = std::fs::read(&path).unwrap();
+    // zlib's two-byte header at level 6, then the data
+    let at = bytes.windows(2).rposition(|w| w == [0x78, 0x9C]).expect("the compressed values");
+    bytes[at + 2..at + 8].fill(0xFF);
+    std::fs::write(&path, bytes).unwrap();
+    let o = b.run(&["info"], &[&path], &[]);
+    assert!(text(&o.stderr).contains("hurt.h5: HDF5: H5Dread()"), "{}{}", text(&o.stdout), text(&o.stderr));
+    assert!(b.entries().is_empty(), "{:?}", b.entries());
+}
+
 /// An array compressed in a way the library doesn't have (SZIP, Blosc, LZF…) names itself and says what to do; the library
 /// doesn't go looking for native code to read it with.
 #[test]
