@@ -760,7 +760,7 @@ mod tests {
         // nowhere but your own folder to look: that one place is named
         let own = Places::in_dirs(Vec::new(), &d.join("cache"));
         let e = lend("p", &NOTHING, &UNCHOSEN, Some("t.def"), &own, None).unwrap_err();
-        assert!(e.ends_with(&format!("isn't in {}", d.join("cache/decoders").display())), "{e}");
+        assert!(e.ends_with(&format!("isn't in {}", d.join("cache").join("decoders").display())), "{e}");
     }
 
     /// A folder's shared settings: they win over yours, are in the key by value alone, and are noted; a personal one, one
