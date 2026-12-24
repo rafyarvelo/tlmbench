@@ -5523,10 +5523,11 @@ function saveTimemapsSoon(f: OpenFile): void {
       if (m.align.auto && !m.align.locked) continue;
       const map = { folder: settings.folder, primary: ms[0].id, file: m.id, method: m.align.method, seconds: m.align.seconds, channel: m.align.channel ?? '', inTarget: m.align.inTarget ?? '', plugin: m.align.plugin ?? '', params: m.align.params ?? '', locked: m.align.locked, knots: m.knots, pairs: m.align.pairs };
       void invoke('timemap_save', { map }).catch((e) => {
-        // a browser tab with no room left says it, once
-        if (!ui.browserOnly || mapUnsaid) return;
+        // a browser tab with no room left says it, once (a file closed meanwhile says nothing)
+        const why = String(e).replace(/^Error:\s*/, '');
+        if (!ui.browserOnly || mapUnsaid || !/storage .* is full/.test(why)) return;
         mapUnsaid = true;
-        note(String(e).replace(/^Error:\s*/, ''));
+        note(why);
       });
     }
   }, 600);

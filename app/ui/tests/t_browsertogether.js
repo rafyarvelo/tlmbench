@@ -90,6 +90,9 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
   await p.click('#tmClose');
   await until(() => !document.querySelectorAll('#wsTabs .wstab').length);
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
+  // past the moment how the closed files line up would have been kept
+  await p.waitForTimeout(900);
+  check('a tab closed just after a change says nothing', !/open/.test((await text('#wsNote')) ?? ''), await text('#wsNote'));
   await pick('run-1.csv', 'run-2.csv');
   await p.click('[data-fsel="compare"]');
   check('Compare opens both, named "vs", a pane per channel they share', (await slotCount(2)) && (await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'run-1 vs run-2')), await tabs());
