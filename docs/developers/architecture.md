@@ -119,7 +119,9 @@ entry point (no wasm-bindgen). The same UI is built twice more with Vite:
 - **Browser-only mode** (`app/browser/dist`) is a static site: open files in a tab, with the browser's folder picker where
   it has one; Parquet's reader is a second WASM module fetched only when needed. HDF5 and MAT v7.3 files, live sources,
   sharing, exports and native plugins need the app; several recordings in one tab come later. Rules and checks run in a
-  Worker with a core of its own (`browser-checks.ts`), given only the channels a set reads.
+  Worker with a core of its own (`browser-checks.ts`), given only the channels a set reads. A folder's
+  reports are files in the page's private storage (`browser-reports.ts`), not settings as in the app: `localStorage` has
+  little room.
 
 `just viewer` builds both, and the one-file viewer; the CLI and the app embed the viewer packs (`app/viewer/viewer.pack`
 and `single.pack`, through `tlmbench-export`), so build them first.

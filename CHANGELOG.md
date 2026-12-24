@@ -9,7 +9,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   set editor and its preview, **Mark when…** and **Add check…**, marks on charts and tables, the Checks view and check
   tiles. A big file is checked while the page keeps drawing. Sets are kept in the browser and go in and out as `.toml` files.
 - A folder's recipes and check sets are used in a tab, and **Run on folder…** gives its Report: pass rates, trends and the
-  results as CSV.
+  results as CSV. A set's last report is there after a reload.
+- Settings a browser has no room to keep are said once, where they were lost without a word.
 
 ## 1.0.1
 

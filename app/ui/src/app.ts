@@ -26,7 +26,7 @@ import { groupChannels, overrideKey } from './groups';
 import Menu, { type MenuItem } from './shell/Menu.svelte';
 import { bindTips, flash } from './tips';
 import { COMMANDS, matches, menuLabel } from './commands';
-import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelDisplay, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
+import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelDisplay, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, onUnsaved, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
@@ -4850,6 +4850,21 @@ function checkFolderStop(): void {
   if (root) for (const set of folderRun.sets) saveFolderReport(set, root.path);
 }
 
+/** A browser tab's reports, by set: the ones made or read in this visit (null: none was kept). Its private storage keeps them
+ *  (browser-reports.ts), as the settings a tab saves have little room. */
+type KeptReport = (typeof settings.folderReports)[string];
+const tabReports = new Map<string, KeptReport | null>();
+const keptReport = (set: string): KeptReport | null | undefined => (ui.browserOnly ? tabReports.get(set) : settings.folderReports[set]);
+
+/** Reads what a tab kept of the sets it hasn't read yet, then shows `sets` again if they still are the report. */
+async function readTabReports(unread: string[], sets: string[]): Promise<void> {
+  for (const set of unread) {
+    const r = await invoke<KeptReport | null>('report_read', { set });
+    if (!tabReports.has(set)) tabReports.set(set, r);
+  }
+  if (folderRun.ran === reportKey(sets)) checkFolderLoad(sets);
+}
+
 /** A folder run's results are kept with each set (settings, this computer) so the Report can be opened again without
  *  running every file (S5.3-15), with any other sets kept for the folder. Only what the grid, the report and the CSV
  *  read is kept. */
@@ -4866,19 +4881,24 @@ function saveFolderReport(set: string, folder: string): void {
         }
       : { error: r.error ?? 'error' };
   }
-  setSetting('folderReports', { ...settings.folderReports, [set]: { folder, at: folderRun.at, files: [...folderRun.files], rows, ...(folderRun.stopped ? { stopped: true } : {}) } });
+  const report: KeptReport = { folder, at: folderRun.at, files: [...folderRun.files], rows, ...(folderRun.stopped ? { stopped: true } : {}) };
+  if (!ui.browserOnly) return setSetting('folderReports', { ...settings.folderReports, [set]: report });
+  tabReports.set(set, report);
+  void invoke<boolean>('report_keep', { set, report }).then((kept) => kept || note(`This browser couldn't keep the report of ${set}: it lasts until the tab closes. Results as CSV… saves it.`));
 }
 
 /** Opens what was kept of each of `sets` when it was last run on this folder, side by side: its grid and Report, as
  *  they were. A set never run here has empty cells until Run. */
 function checkFolderLoad(sets: string[]): void {
   if (folderRun.busy) return;
+  const unread = ui.browserOnly ? sets.filter((s) => !tabReports.has(s)) : [];
+  if (unread.length) void readTabReports(unread, sets);
   const files: string[] = [];
   const rows: typeof folderRun.rows = {};
   let at = 0;
   let stopped = false;
   for (const set of sets) {
-    const r = settings.folderReports[set];
+    const r = keptReport(set);
     if (!r || r.folder !== ui.folder?.path) continue;
     at = Math.max(at, r.at);
     stopped ||= !!r.stopped;
@@ -6192,6 +6212,8 @@ async function htmlGo(): Promise<void> {
 async function resetApp(what: string[]): Promise<void> {
   const has = (k: string) => what.includes(k);
   const kinds = ['profiles', 'recipes', 'checks', 'events', 'alignments'].filter(has);
+  // what a tab keeps apart from its settings
+  if (ui.browserOnly && has('remembered')) (tabReports.clear(), kinds.push('reports'));
   try {
     if (kinds.length) await invoke('reset_app', { kinds });
     if (has('cache')) await invoke('cache_clear');
@@ -7500,6 +7522,7 @@ function cacheLimits(trim: boolean): void {
 }
 cacheLimits(false);
 
+if (ui.browserOnly) onUnsaved(() => note('This browser didn’t keep your settings: its storage for this page is full or turned off. Changes last until the tab closes.'));
 onSetting((key) => {
   if (key === 'cacheCapGb' || key === 'cacheKeepNewest') return cacheLimits(true);
   if (key === 'eventCats' || key === 'customWidgets' || key === 'workspaces') mirrorConfig();
@@ -7705,6 +7728,8 @@ export const gateApi = {
   eventList: () => JSON.parse(JSON.stringify(events.list)),
   /** The check results by file key, as the panels read them. */
   checkRuns: () => JSON.parse(JSON.stringify(checks.runs)),
+  /** What is kept of a set's last folder run. */
+  folderReport: (set: string) => JSON.parse(JSON.stringify(keptReport(set) ?? null)),
   /** What a drop or the Explorer's Open does: files the user chose. */
   openPaths: (paths: string[]) => openWithImport(paths),
   view: () => ({ t0: String(state.t0), t1: String(state.t1), back: state.history.length }),

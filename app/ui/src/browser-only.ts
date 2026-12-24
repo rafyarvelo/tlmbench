@@ -15,6 +15,7 @@ import { browserChecks, farCore, forgetSets } from './browser-checks';
 import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir } from './browser-folder';
 import type { CheckSet } from './checks.svelte';
 import * as plugins from './browser-plugins';
+import { forgetReports, keepReport, readReport } from './browser-reports';
 import { isParquet, parquetDump } from './parquet-wasm';
 import { type Commands, installInternals, loadCore, nextTask, stubs, TABLE_COMMANDS } from './wasmcore';
 import { capMemory } from './wasmcap';
@@ -647,6 +648,8 @@ export async function installBrowserOnly(): Promise<void> {
     events_list: () => [],
     // rules and checks, your sets kept in this browser and the folder's read with it
     ...checks.commands,
+    report_keep: (a) => keepReport(String(a.set), a.report),
+    report_read: (a) => readReport(String(a.set)),
     list_folder: async (a) => {
       // the folder's own descriptors first, so the files they name list as openable (the app reads them with the listing)
       await readShared(String(a.path).split('/').slice(0, 3).join('/'));
@@ -669,6 +672,7 @@ export async function installBrowserOnly(): Promise<void> {
       if ((a.kinds as string[]).includes('profiles')) localStorage.removeItem(PROFILES);
       if ((a.kinds as string[]).includes('recipes')) localStorage.removeItem(RECIPES);
       if ((a.kinds as string[]).includes('checks')) forgetSets();
+      if ((a.kinds as string[]).includes('reports')) await forgetReports();
       return null;
     },
     profile_delete: async (a) => {
