@@ -11,20 +11,6 @@ const files = {
   [A]: {},
   [B]: { channels: ['lat', 'lon', 'accel_x'], units: ['deg', 'deg', 'g'], samples: 20000, rate: 100 },
 };
-// what one plugin asks for: two files (one found by name, one only ever chosen) and a setting of each kind
-const ASKS = {
-  files: [
-    { id: 'companion', name: '*.def', label: 'Message definition', required: true },
-    { id: 'table', name: '', label: 'Calibration table', required: true },
-  ],
-  settings: [
-    { key: 'scale', label: 'Scale', help: 'Multiplies every value', kind: 'number', default: '1' },
-    { key: 'hold', label: 'Hold values', help: null, kind: 'toggle', default: 'true' },
-    { key: 'unit', label: 'Unit', help: null, kind: 'choice', choices: ['V', 'mV'], default: 'V' },
-    { key: 'label', label: 'Label', help: null, kind: 'text', default: '' },
-  ],
-};
-
 run(
   'plugins',
   async ({ p, check, text, visible, fake, until, settingsLS }) => {
@@ -78,6 +64,65 @@ run(
     check("a choice the core can't keep says why", await until(() => /not saved/.test(document.querySelector('[data-plugasknote]')?.textContent ?? '')), await text(ask));
     await fake(() => (window.__tlmFake.chooseFails = null));
 
+    // two changes made before the first is kept both count
+    await fake(() => {
+      const set = (key, fn) => fn(document.querySelector(`[data-plugask="my_payload.wasm"] [data-plugset="${key}"] :is(input, select)`));
+      set('hold', (e) => e.click());
+      set('scale', (e) => ((e.value = '7'), e.dispatchEvent(new Event('change', { bubbles: true }))));
+    });
+    check('two quick changes both count', await until(() => ((s) => s.hold === 'false' && s.scale === '7')(window.__tlmFake.choices.at(-1).choice.settings)), await chosen());
+
+    // sharing them with a folder (owner, Dec 23)
+    check('with no folder open there is nothing to share them with', !(await p.$('[data-plugfoldersets]')));
+    await p.fill(`${ask} [data-plugset="label"] input`, 'my rig');
+    await p.press(`${ask} [data-plugset="label"] input`, 'Tab');
+    await until(() => window.__tlmFake.choices.at(-1).choice.settings.label === 'my rig');
+    const openFolder = async (from) => {
+      await fake(([d, from]) => ((window.__tlmFake.pickFolder = d), (window.__tlmFake.cfgFrom = { categories: [], widgets: [], ...from })), [DIR, from]);
+      const n = await fake(() => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'use').length);
+      await p.click('[data-rail="explorer"]');
+      await p.click('#exFolder');
+      if (await p.$('.exmenu [data-ex="refresh"]')) await p.click('.exmenu [data-ex="refresh"]');
+      await until((n) => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'use').length > n, n);
+      await p.click('[data-rail="settings"]');
+      await until((a) => !!document.querySelector(a), ask);
+    };
+    const own = () => fake(() => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'scan' || c.cmd === 'share').at(-1)?.own.plugin_settings);
+    await openFolder({});
+    await fake(() => (window.__tlmFake.cfgRows = [{ kind: 'plugin-settings', key: 'plugin-settings/demo-payload.toml', name: 'demo-payload', state: 'new', detail: 'hold false, scale 7, unit mV' }]));
+    await p.click(`${ask} [data-plugshare]`);
+    check('Share with this folder… opens Share, with the values it would write', await until(() => /hold false, scale 7, unit mV/.test(document.querySelector('[data-share-row="plugin-settings:plugin-settings/demo-payload.toml"]')?.textContent ?? '')), await text('#shareDlg'));
+    check('it offers every setting as it is now, and never a personal one', JSON.stringify(await own()) === '{"demo-payload":{"scale":"7","hold":"false","unit":"mV"}}', await own());
+    check('nothing is shared until picked', await p.$eval('[data-share-row^="plugin-settings"] select', (s) => s.value) === '');
+    await p.selectOption('[data-share-row^="plugin-settings"] select', 'share');
+    await p.click('#shareGo');
+    check('and then it is', await until(() => window.__tlmFake.cfgCalls.some((c) => c.cmd === 'share' && c.keys.join() === 'plugin-settings:plugin-settings/demo-payload.toml')));
+    await p.keyboard.press('Escape');
+
+    await openFolder({ plugin_settings: { 'demo-payload': { scale: '40', label: 'theirs' }, gone: { x: '1' } } });
+    const off = (k) => p.$eval(`${ask} [data-plugset="${k}"] :is(input, select)`, (e) => [e.disabled, e.type === 'checkbox' ? String(e.checked) : e.value].join());
+    check("a folder's value shows greyed, as the folder's; what it doesn't set stays yours", (await until((a) => document.querySelector(`${a} [data-plugset="scale"] input`)?.disabled, ask)) && (await off('scale')) === 'true,40' && (await off('unit')) === 'false,mV' && /From the folder/.test(await text(`${ask} [data-plugset="scale"]`)), await off('scale'));
+    check('a personal setting is never taken from a folder', (await off('label')) === 'false,my rig', await off('label'));
+    await p.click(`${ask} [data-plugmine]`);
+    check('Use mine instead brings yours back, for this folder alone', (await until((a) => document.querySelector(`${a} [data-plugset="scale"] input`)?.disabled === false, ask)) && (await off('scale')) === 'false,7' && (await chosen()).choice.mine.join() === `${DIR}/.tlmbench` && (await chosen()).choice.settings.scale === '7', await chosen());
+    await p.click(`${ask} [data-plugtheirs]`);
+    check("Use the folder's goes back", (await until((a) => document.querySelector(`${a} [data-plugset="scale"] input`)?.disabled, ask)) && (await chosen()).choice.mine.length === 0, await chosen());
+    // sharing yours over the folder's: yours over its, other plugins' as they are, and yours set aside no more
+    await p.click(`${ask} [data-plugmine]`);
+    await until(() => window.__tlmFake.choices.at(-1).choice.mine.length === 1);
+    await fake(() => (window.__tlmFake.cfgRows = [{ kind: 'plugin-settings', key: 'plugin-settings/demo-payload.toml', name: 'demo-payload', state: 'changed', detail: 'scale 7' }]));
+    await p.click(`${ask} [data-plugshare]`);
+    await until(() => !!document.querySelector('[data-share-row^="plugin-settings"] select'));
+    check("another plugin's settings in the folder are offered as they are", JSON.stringify((await own()).gone) === '{"x":"1"}' && (await own())['demo-payload'].scale === '7', await own());
+    await p.selectOption('[data-share-row^="plugin-settings"] select', 'share');
+    await p.click('#shareGo');
+    check("once shared, the folder's (now yours) count again", await until(() => window.__tlmFake.choices.at(-1).choice.mine.length === 0), await chosen());
+    await p.keyboard.press('Escape');
+    await fake(() => (window.__tlmFake.chooseFails = 'settings.toml: read-only'));
+    await p.click(`${ask} [data-plugmine]`);
+    check("setting a folder's aside that can't be kept says why", await until(() => /read-only/.test(document.querySelector('[data-plugasknote]')?.textContent ?? '')));
+    await fake(() => (window.__tlmFake.chooseFails = null));
+
     // turning a native plugin on
     await p.check('[data-pluginon="libfast.dylib"]');
     check('turning it on rescans with it on', await until(() => window.__tlmFake.nativeOn?.join() === 'libfast.dylib'), await calls('nativeOn'));
@@ -128,6 +173,19 @@ run(
     files,
     launch: null,
     setup: (fake) => {
+      // what one plugin asks for: two files (one found by name, one only ever chosen) and a setting of each kind
+      const ASKS = {
+        files: [
+          { id: 'companion', name: '*.def', label: 'Message definition', required: true },
+          { id: 'table', name: '', label: 'Calibration table', required: true },
+        ],
+        settings: [
+          { key: 'scale', label: 'Scale', help: 'Multiplies every value', kind: 'number', default: '1' },
+          { key: 'hold', label: 'Hold values', help: null, kind: 'toggle', default: 'true' },
+          { key: 'unit', label: 'Unit', help: null, kind: 'choice', choices: ['V', 'mV'], default: 'V' },
+          { key: 'label', label: 'Label', help: null, kind: 'text', default: '', personal: true },
+        ],
+      };
       fake.pluginFiles = [
         { file: 'my_decoder.wasm', path: '/plugins/my_decoder.wasm', tier: 'wasm', kind: 'decoder', name: 'demo', version: '0.1.0', description: 'The template\'s made-up DEMO format', shared: false, status: { state: 'loaded' } },
         { file: 'my_estimator.wasm', path: '/plugins/my_estimator.wasm', tier: 'wasm', kind: 'estimator', name: 'peak', version: '0.1.0', description: 'Lines files up on the moment a channel peaks', shared: false, status: { state: 'loaded' } },

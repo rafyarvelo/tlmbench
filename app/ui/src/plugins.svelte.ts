@@ -1,5 +1,7 @@
 // Plugins as the core last read them: Settings lists them, and the Alignment section offers the estimators.
 import { invoke } from './busy.svelte';
+import { cfg } from './share.svelte';
+import { actions } from './ui.svelte';
 
 /** A file a plugin asks for besides the recording, and a field it asks for in Settings (crates/decode/src/companion.rs). */
 export interface PluginFile {
@@ -16,6 +18,8 @@ export interface PluginField {
   kind: 'text' | 'number' | 'toggle' | 'choice';
   choices?: string[];
   default: string;
+  /** Each person's own: never shared with a folder, nor taken from one. */
+  personal?: boolean;
 }
 export interface PluginNeeds {
   files: PluginFile[];
@@ -25,6 +29,8 @@ export interface PluginNeeds {
 export interface PluginChoice {
   settings?: Record<string, string>;
   files?: Record<string, string>;
+  /** The folders (their `.tlmbench/`) whose shared settings you set aside for yours. */
+  mine?: string[];
 }
 
 export interface PluginRow {
@@ -58,10 +64,60 @@ export async function scanPlugins(nativeOn?: string[], trusted?: string[]): Prom
   pluginsState.list = await invoke<PluginRow[]>('plugins_scan', { nativeOn: nativeOn ?? null, trusted: trusted ?? null }).catch(() => pluginsState.list);
 }
 
-/** Keeps what is chosen for a plugin's files and settings; the core reads the plugins again with it. */
-export async function choosePlugin(p: PluginRow, choice: PluginChoice): Promise<void> {
-  pluginsState.list = await invoke<PluginRow[]>('plugin_choose', { key: p.choice_key, choice });
+let choosing: Promise<void> = Promise.resolve();
+/** Changes what is chosen for the plugin at `path`; the core keeps it and reads the plugins again. Changes take turns,
+ *  each on what the one before left, so two made quickly both count. */
+export function choosePlugin(path: string, change: (was: PluginChoice) => PluginChoice): Promise<void> {
+  const mine = choosing.then(async () => {
+    const p = pluginsState.list.find((x) => x.path === path);
+    if (!p) throw new Error('That plugin isn’t loaded');
+    pluginsState.list = await invoke<PluginRow[]>('plugin_choose', { key: p.choice_key, choice: change(p.choice ?? {}) });
+    actions.mirrorConfig();
+  });
+  choosing = mine.catch(() => {});
+  return mine;
 }
+
+// ---------- the settings a folder shares (`.tlmbench/plugin-settings/`) ----------
+
+const shareable = (p: PluginRow): PluginField[] => (p.needs?.settings ?? []).filter((s) => !s.personal);
+/** What the open folder shares of the settings `p` asks for. */
+export const folderHas = (p: PluginRow): Record<string, string> => {
+  const f = Object.hasOwn(cfg.pluginSettings, p.name) ? cfg.pluginSettings[p.name] : {};
+  return Object.fromEntries(shareable(p).filter((s) => Object.hasOwn(f, s.key)).map((s) => [s.key, f[s.key]]));
+};
+/** You set the open folder's aside ("Use mine instead"). */
+export const mineInFolder = (p: PluginRow): boolean => !!cfg.dir && !!p.choice?.mine?.includes(cfg.dir);
+/** The values that come from the open folder: they win until you set them aside. */
+export const fromFolder = (p: PluginRow): Record<string, string> => (mineInFolder(p) ? {} : folderHas(p));
+/** Whether you set anything of `p`'s that a folder may hold. */
+export const canShare = (p: PluginRow): boolean => shareable(p).some((s) => p.choice?.settings?.[s.key] != null);
+
+/** What Share offers the folder, by plugin. Where the folder's are in use they stay as they are, with what you set that
+ *  it lacks; for the plugins you set one of, or set the folder's aside for, every setting that isn't personal as it is. */
+export function pluginSettingsToShare(): Record<string, Record<string, string>> {
+  const out: Record<string, Record<string, string>> = { ...cfg.pluginSettings };
+  const seen = new Set<string>();
+  for (const p of pluginsState.list) {
+    if (p.status.state !== 'loaded' || seen.has(p.name)) continue;
+    seen.add(p.name);
+    const yours = p.choice?.settings ?? {};
+    if (Object.hasOwn(cfg.pluginSettings, p.name) && !mineInFolder(p)) {
+      const more = shareable(p).filter((s) => yours[s.key] != null && !Object.hasOwn(cfg.pluginSettings[p.name], s.key));
+      out[p.name] = { ...cfg.pluginSettings[p.name], ...Object.fromEntries(more.map((s) => [s.key, yours[s.key]])) };
+    } else if (mineInFolder(p) || canShare(p)) {
+      out[p.name] = Object.fromEntries(shareable(p).map((s) => [s.key, yours[s.key] ?? s.default]));
+    }
+  }
+  return out;
+}
+
+/** Once a folder has your settings, or you took its: nothing of that folder's is set aside any more. */
+export async function useFolders(names: string[]): Promise<void> {
+  for (const p of pluginsState.list.filter((p) => names.includes(p.name) && mineInFolder(p))) await setMineInFolder(p, false);
+}
+export const setMineInFolder = (p: PluginRow, mine: boolean): Promise<void> =>
+  choosePlugin(p.path, (c) => ({ ...c, mine: [...(c.mine ?? []).filter((d) => d !== cfg.dir), ...(mine && cfg.dir ? [cfg.dir] : [])] }));
 
 /** The alignment estimators that are loaded. */
 export const estimators = (): PluginRow[] => pluginsState.list.filter((p) => p.kind === 'estimator' && p.status.state === 'loaded');

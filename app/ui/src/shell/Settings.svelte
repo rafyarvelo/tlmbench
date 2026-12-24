@@ -13,7 +13,7 @@
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { actions, ui } from '../ui.svelte';
   import { cfg } from '../share.svelte';
-  import { choosePlugin, type PluginChoice, type PluginField, type PluginRow, pluginsState, readPlugins, scanPlugins } from '../plugins.svelte';
+  import { canShare, choosePlugin, folderHas, fromFolder, mineInFolder, type PluginField, type PluginRow, pluginsState, readPlugins, scanPlugins, setMineInFolder } from '../plugins.svelte';
   import { limitText } from '../display.svelte';
 
   interface Row {
@@ -152,18 +152,26 @@
   let askNote = $state({ path: '', text: '', bad: false });
   const fileName = (path: string) => path.split(/[/\\]/).at(-1) ?? path;
   async function chooseFor(p: PluginRow, patch: { settings?: Record<string, string>; files?: Record<string, string | null> }): Promise<void> {
-    const files = Object.fromEntries(Object.entries({ ...p.choice?.files, ...patch.files }).filter((e): e is [string, string] => e[1] != null));
-    const settings = { ...p.choice?.settings, ...patch.settings };
-    // a value set back to the plugin's own default isn't kept: a new version's default then counts
-    for (const f of p.needs?.settings ?? []) if (settings[f.key] === f.default) delete settings[f.key];
-    const choice: PluginChoice = { settings, files };
     try {
-      await choosePlugin(p, choice);
+      await choosePlugin(p.path, (was) => {
+        const files = Object.fromEntries(Object.entries({ ...was.files, ...patch.files }).filter((e): e is [string, string] => e[1] != null));
+        const settings = { ...was.settings, ...patch.settings };
+        // a value set back to the plugin's own default isn't kept: a new version's default then counts
+        for (const f of p.needs?.settings ?? []) if (settings[f.key] === f.default) delete settings[f.key];
+        return { ...was, settings, files };
+      });
       askNote = { path: p.path, text: 'Used by files you open from now on.', bad: false };
     } catch (e) {
       askNote = { path: p.path, text: String(e).replace(/^Error: /, ''), bad: true };
       await readPlugins();
     }
+  }
+  /** "Use mine instead" and "Use the folder's", for the settings the open folder shares. */
+  async function setAside(p: PluginRow, mine: boolean): Promise<void> {
+    await setMineInFolder(p, mine).then(
+      () => (askNote = { path: p.path, text: 'Used by files you open from now on.', bad: false }),
+      (e) => (askNote = { path: p.path, text: String(e).replace(/^Error: /, ''), bad: true }),
+    );
   }
   async function pickFor(p: PluginRow, id: string, label: string): Promise<void> {
     const path = await openDialog({ title: label, multiple: false }).catch(() => null);
@@ -390,18 +398,28 @@
             </div>
           {/each}
           {#each p.needs.settings as s (s.key)}
-            {@const v = p.choice?.settings?.[s.key] ?? s.default}
+            {@const theirs = fromFolder(p)[s.key]}
+            {@const v = theirs ?? p.choice?.settings?.[s.key] ?? s.default}
             <div class="urow" data-plugset={s.key}>
-              <span>{s.label}{#if s.help}<br /><small class="muted">{s.help}</small>{/if}</span>
+              <span data-tip={s.personal ? 'Yours alone: never shared with a folder' : undefined}>{s.label}{#if s.help}<br /><small class="muted">{s.help}</small>{/if}{#if theirs != null}<br /><small class="muted" data-plugfrom>From the folder's .tlmbench/</small>{/if}</span>
               {#if s.kind === 'toggle'}
-                <label class="catchart"><input type="checkbox" aria-label={s.label} checked={v === 'true'} onchange={(e) => void chooseFor(p, { settings: { [s.key]: String(e.currentTarget.checked) } })} />On</label>
+                <label class="catchart"><input type="checkbox" aria-label={s.label} disabled={theirs != null} checked={v === 'true'} onchange={(e) => void chooseFor(p, { settings: { [s.key]: String(e.currentTarget.checked) } })} />On</label>
               {:else if s.kind === 'choice'}
-                <select class="sel" aria-label={s.label} value={v} onchange={(e) => void chooseFor(p, { settings: { [s.key]: e.currentTarget.value } })}>{#each s.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select>
+                <select class="sel" aria-label={s.label} disabled={theirs != null} value={v} onchange={(e) => void chooseFor(p, { settings: { [s.key]: e.currentTarget.value } })}>{#each s.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select>
               {:else}
-                <input class="sel plugval" aria-label={s.label} inputmode={s.kind === 'number' ? 'decimal' : undefined} value={v} placeholder={s.default} spellcheck="false" autocomplete="off" onchange={(e) => void typedFor(p, s, e.currentTarget)} />
+                <input class="sel plugval" aria-label={s.label} disabled={theirs != null} inputmode={s.kind === 'number' ? 'decimal' : undefined} value={v} placeholder={s.default} spellcheck="false" autocomplete="off" onchange={(e) => void typedFor(p, s, e.currentTarget)} />
               {/if}
             </div>
           {/each}
+          {#if Object.keys(folderHas(p)).length || (canShare(p) && settings.folder && !ui.browserOnly)}
+            <div class="plugfolder" data-plugfoldersets>
+              {#if Object.keys(folderHas(p)).length}
+                {#if mineInFolder(p)}<small class="muted">Yours are used in this folder.</small><button class="linkbtn" data-plugtheirs onclick={() => void setAside(p, false)}>Use the folder's</button>
+                {:else}<button class="linkbtn" data-plugmine onclick={() => void setAside(p, true)}>Use mine instead</button>{/if}
+              {/if}
+              {#if (mineInFolder(p) || canShare(p)) && !Object.keys(fromFolder(p)).length && settings.folder && !ui.browserOnly}<button class="linkbtn" data-plugshare onclick={() => void actions.shareOpen()}>Share with this folder…</button>{/if}
+            </div>
+          {/if}
           {#if askNote.path === p.path && askNote.text}<small class="plugnote" class:bad={askNote.bad} data-plugasknote role="status">{askNote.text}</small>{/if}
         </div>
       {/if}
@@ -576,6 +594,13 @@
   }
   .plugval {
     width: 110px;
+  }
+  .plugfolder {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 2px 0;
   }
   .plugpath {
     color: var(--fg);
