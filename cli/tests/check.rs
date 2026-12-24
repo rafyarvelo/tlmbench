@@ -393,3 +393,35 @@ fn a_set_runs_only_on_the_files_it_is_for() {
         .join("\n");
     assert!(s.contains("not for this file: Flights") && !s.to_lowercase().contains("error"), "{t}");
 }
+
+#[test]
+fn pdf_writes_the_printable_report_and_keeps_the_exit_code() {
+    let (data, cache, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let f = folder(data.path());
+    let (pdf, dir) = (out.path().join("report.pdf"), out.path().join("reports"));
+    let (folder, pdf_arg, dir_arg) = (f.to_str().unwrap(), pdf.to_str().unwrap(), dir.to_str().unwrap());
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--allow-cant-run", "--pdf", pdf_arg]);
+    assert_eq!(code(&o), 1, "{}", text(&o));
+    let made = std::fs::read(&pdf).unwrap();
+    assert!(made.starts_with(b"%PDF-1.7") && made.ends_with(b"%%EOF\n"));
+    // two files with a bookmark each, on Letter
+    let raw = String::from_utf8_lossy(&made).into_owned();
+    assert!(raw.contains("/Type/Outlines/Count 2") && raw.contains("/MediaBox[0 0 612 792]"));
+
+    // the same with the other reports, in their folder, on A4; without charts it is smaller
+    let o = run(
+        cache.path(),
+        &[folder, "--set", "Acceptance", "--report", "json,pdf", "--out", dir_arg, "--paper", "a4", "--charts", "none"],
+    );
+    assert_eq!(code(&o), 2, "{}", text(&o));
+    assert!(dir.join("results.json").is_file());
+    let small = std::fs::read(dir.join("report.pdf")).unwrap();
+    assert!(String::from_utf8_lossy(&small).contains("/MediaBox[0 0 595.28 841.89]"));
+    assert!(small.len() < made.len());
+
+    // a folder that isn't there says so, and --watch names the option that works with it
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--pdf", out.path().join("no/r.pdf").to_str().unwrap()]);
+    assert!(code(&o) == 2 && text(&o).contains("r.pdf"), "{}", text(&o));
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--watch", "--pdf", pdf_arg]);
+    assert!(code(&o) == 3 && text(&o).contains("--report pdf --out"), "{}", text(&o));
+}
