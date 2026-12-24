@@ -115,7 +115,7 @@ Under the panes (or above them) is the overview: the whole recording as a min/ma
 From left to right:
 
 1. The tabs and **+**, then your pinned layouts and recipes, if any (right-click a pin to unpin).
-2. The **time range** in view, its span, and the time under the pointer. Click the range to choose how times read (chapter 4).
+2. The **time range** in view, its span (on a window at least 1,300 px wide), and the time under the pointer. Click the range to choose how times read (chapter 4).
 3. **Mouse mode**: **Box zoom** (B), **Pan** (P), **Cursors** (C).
 4. **Clear cursors** (Esc), **Back** (⌥← / Alt+←), **Fit** (F), **Play back** (Space), **Event markers** (E), **Lock** (L).
 5. On a window at least 1,200 px wide, **Charts / Tables / Both** set every pane's view at once. Values, gauges, spectrum, checks and XY panes stay as they are, and a note says so. At 1,300 px, **Remove every channel** and **Remove every pane** appear too.

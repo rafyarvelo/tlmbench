@@ -4,6 +4,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+### Changed
+- On a window under 1,300 px wide the top bar leaves out how much time is visible, so tab names have more room.
+
 ### Fixed
 - Gauges: a layout that names a widget that isn't here (another folder's, or a deleted one) shows the channel's automatic
   widget. The card was empty.

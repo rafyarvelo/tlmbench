@@ -66,7 +66,8 @@
   /** The bar's width: under 900 px Clear, Back, Fit, Play and Lock move into ⋯. */
   let barW = $state(1200);
   const narrow = $derived(barW < 900);
-  /** a wide bar shows Remove every channel and Remove every pane as icons (the ⋯ menu keeps them otherwise) */
+  /** a wide bar shows Remove every channel and Remove every pane as icons (the ⋯ menu keeps them otherwise), and how much
+   *  time is visible in words; a narrower one gives that room to the tabs' names */
   const wide = $derived(barW >= 1300);
   /** The menu on the time range: how times read. */
   let timeMenu = $state<HTMLElement | null>(null);
@@ -292,7 +293,7 @@
   {/if}
   <div class="rangebar">
     <button class="num rangebtn" id="rangeTxt" aria-haspopup="menu" aria-expanded={!!timeMenu} data-tip="Time format: click to change how times read" onclick={(e) => (timeMenu = timeMenu ? null : (e.currentTarget as HTMLElement))}>{ui.range}</button>
-    <span class="muted" id="spanTxt">{ui.span}</span>
+    {#if wide}<span class="muted" id="spanTxt">{ui.span}</span>{/if}
     <span class="num muted" id="hoverTxt">{ui.pointer}</span>
   </div>
   <div class="seg" role="group" aria-label="Mouse mode">
