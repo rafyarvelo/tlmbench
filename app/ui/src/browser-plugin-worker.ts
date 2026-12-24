@@ -94,7 +94,7 @@ interface Decoder {
   start(): { channels: { name: string; unit?: string; dtype: string }[]; timed: boolean };
   next(max: number): { rows: number; time: BigInt64Array | bigint[]; columns: Uint8Array[] } | undefined;
   /** Only the `asking-` worlds have it. */
-  needs?(): { files: PluginNeeds['files']; settings: { key: string; label: string; help?: string; kind: { tag: PluginField['kind']; val?: string[] }; default: string }[] };
+  needs?(): { files: PluginNeeds['files']; settings: { key: string; label: string; help?: string; kind: { tag: PluginField['kind']; val?: string[] }; default: string; personal: boolean }[] };
 }
 
 /** A payload plugin's exports (the WIT's `payload` world, as jco names them). */
@@ -291,7 +291,7 @@ self.onmessage = async (e: MessageEvent<PluginJob>) => {
       const n = p.needs?.();
       const needs = n && {
         files: n.files.map((f) => ({ id: f.id, name: f.name, label: f.label, required: f.required })),
-        settings: n.settings.map((s) => ({ key: s.key, label: s.label, help: s.help ?? null, kind: s.kind.tag, ...(s.kind.tag === 'choice' ? { choices: [...(s.kind.val ?? [])] } : {}), default: s.default })),
+        settings: n.settings.map((s) => ({ key: s.key, label: s.label, help: s.help ?? null, kind: s.kind.tag, ...(s.kind.tag === 'choice' ? { choices: [...(s.kind.val ?? [])] } : {}), default: s.default, personal: s.personal })),
       };
       return post({ kind: 'about', about: { ...p.describe(), ...(needs ? { needs } : {}) } });
     }

@@ -52,6 +52,7 @@ const NEEDS = {
     { key: 'gain', label: 'Gain', help: null, kind: 'number', default: '1' },
     { key: 'hold', label: 'Hold', help: null, kind: 'toggle', default: 'true' },
     { key: 'unit', label: 'Unit', help: null, kind: 'choice', choices: ['V', 'mV'], default: 'V' },
+    { key: 'who', label: 'Who', help: null, kind: 'text', default: 'me', personal: true },
   ],
 };
 // a plugin's "bytes" are its name: `asking`, `plain` (asks for nothing) or `strict` (needs a file only ever chosen)
@@ -74,8 +75,8 @@ globalThis.Worker = class {
 const plugins = await import('../src/browser-plugins.ts');
 const folders = await import('../src/browser-folder.ts');
 const text = (b) => new TextDecoder().decode(b);
-const nowhere = async () => null;
-const beside = (name, body) => async () => new File([body], name);
+const nowhere = { beside: async () => null };
+const beside = (name, body) => ({ beside: async () => new File([body], name) });
 
 for (const n of Object.keys(abouts)) await plugins.addPlugin(new File([n], `${n}.wasm`));
 const rec = new File(['x'], 'run.ask');
@@ -91,13 +92,13 @@ check('one that asks for nothing has none of them', !('needs' in (await row('pla
 check('a required file that is nowhere is named, with what to do', /asking: it needs the companion file "\*\.def": open the folder.*Settings › Plugins/.test(await fails(() => plugins.ready(asking, null, nowhere))), await fails(() => plugins.ready(asking, null, nowhere)));
 const first = await plugins.ready(asking, null, beside('v1.def', 'one'));
 check('a file beside the recording is lent under its id, an optional one with no file is left out', first.lent.files.length === 1 && first.lent.files[0].id === 'companion' && first.lent.files[0].name === 'v1.def' && text(first.lent.files[0].bytes) === 'one');
-check("settings start at the plugin's defaults", JSON.stringify(first.lent.settings) === '{"gain":"1","hold":"true","unit":"V"}', first.lent.settings);
+check("settings start at the plugin's defaults", JSON.stringify(first.lent.settings) === '{"gain":"1","hold":"true","unit":"V","who":"me"}', first.lent.settings);
 const seen = [];
-await plugins.ready(asking, 'telemetry.def', async (n) => (seen.push(n), new File(['d'], n)));
+await plugins.ready(asking, 'telemetry.def', { beside: async (n) => (seen.push(n), new File(['d'], n)) });
 check('the name a descriptor gives stands for the plugin\'s own companion', seen.join() === 'telemetry.def', seen);
 await plugins.decode(first, rec);
 check('the plugin is handed what was lent', jobs.at(-1).op === 'decode' && text(jobs.at(-1).lent.files[0].bytes) === 'one');
-const huge = async () => ({ name: 'big.def', size: (64 << 20) + 1 });
+const huge = { beside: async () => ({ name: 'big.def', size: (64 << 20) + 1 }) };
 check('a file over 64 MB is refused by name', /big\.def is over 64 MB/.test(await fails(() => plugins.ready(asking, null, huge))));
 
 // ---------- what makes a decode another one ----------
@@ -125,6 +126,17 @@ for (const [k, v] of [['gain', 'loud'], ['gain', ' '], ['hold', 'yes'], ['unit',
   const e = await fails(() => plugins.ready(asking, null, nowhere));
   check(`${k} can't be "${v}"`, e.includes(`can't be "${v}" (Settings › Plugins)`), e);
 }
+await choose('asking', { settings: { gain: '3' }, files: {} });
+const tlm = 'local-folder://runs/.tlmbench';
+const shares = (v) => ({ ...beside('v1.def', 'one'), dir: tlm, settings: { asking: v, other: { hold: 'false' } } });
+const theirsNow = await plugins.ready(asking, null, shares({ gain: '9', who: 'them', gone: '1' }));
+check("a folder's shared value comes before yours; a personal one, and one the plugin hasn't, never count", JSON.stringify(theirsNow.lent.settings) === '{"gain":"9","hold":"true","unit":"V","who":"me"}', theirsNow.lent.settings);
+check('the value alone makes the decode: the same one set by you is the same', (await choose('asking', { settings: { gain: '9' } }), await plugins.ready(asking, null, beside('v1.def', 'one'))).key === theirsNow.key);
+check("a folder's value that doesn't fit says where it is", /its setting Unit can't be "kV" \(the folder's \.tlmbench\/plugin-settings\/\)/.test(await fails(() => plugins.ready(asking, null, shares({ unit: 'kV' })))));
+await choose('asking', { settings: { gain: '3' }, mine: [tlm] });
+check('set aside, yours count in that folder', (await plugins.ready(asking, null, shares({ gain: '9' }))).lent.settings.gain === '3' && (await row('asking'))[0].choice.mine[0] === tlm);
+await choose('asking', { mine: [tlm] });
+check('a folder set aside is kept with nothing else chosen', JSON.parse(local.get('tlmbench.pluginChoices')).asking.mine.length === 1);
 await choose('asking', { settings: {}, files: {} });
 check('nothing chosen leaves nothing kept', local.get('tlmbench.pluginChoices') === '{}' && [...store.get('tlmbench-plugins').keys()].every((n) => !n.startsWith('file-')), local.get('tlmbench.pluginChoices'));
 const strict = await plugins.claim(new File(['x'], 'a.str'), []);

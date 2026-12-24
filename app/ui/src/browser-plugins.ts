@@ -134,22 +134,29 @@ export async function choose(key: string, choice: PluginChoice, fileOf: (path: s
     } else if (was[id] === path) now[id] = path;
   }
   for (const id of Object.keys(was)) if (!(id in now)) await (await dir()).removeEntry(await chosenName(key, id)).catch(() => {});
-  const all = { ...choices(), [key]: { settings: choice.settings ?? {}, files: now } };
-  if (!Object.keys(all[key].settings!).length && !Object.keys(now).length) delete all[key];
+  const mine = choice.mine ?? [];
+  const all = { ...choices(), [key]: { settings: choice.settings ?? {}, files: now, ...(mine.length ? { mine } : {}) } };
+  if (!Object.keys(all[key].settings!).length && !Object.keys(now).length && !mine.length) delete all[key];
   localStorage.setItem(CHOICES, JSON.stringify(all));
 }
 
-function checkValue(f: PluginField, v: string): void {
+function checkValue(f: PluginField, v: string, where: string): void {
   const ok = f.kind === 'number' ? v.trim() !== '' && Number.isFinite(Number(v)) : f.kind === 'toggle' ? v === 'true' || v === 'false' : f.kind === 'choice' ? !!f.choices?.includes(v) : true;
-  if (!ok) throw new Error(`its setting ${f.label} can't be "${v}" (Settings › Plugins)`);
+  if (!ok) throw new Error(`its setting ${f.label} can't be "${v}" (${where})`);
 }
 
 /** Finds a file by its name or pattern beside the recording and in the folder's `.tlmbench/decoders/`. */
 export type Beside = (name: string) => Promise<File | null>;
+/** What there is around a recording: its files, and the settings its folder's `.tlmbench/` (`dir`) shares, by plugin. */
+export interface Around {
+  beside: Beside;
+  dir?: string;
+  settings?: Record<string, Record<string, string>>;
+}
 
 /** What a plugin is lent for one recording: its files (the folder's first, then the one chosen in Settings) and settings.
  *  `named` is the companion file a descriptor names. */
-async function lend(p: WasmPlugin, named: string | null, beside: Beside): Promise<Lent> {
+async function lend(p: WasmPlugin, named: string | null, { beside, dir: tlm, settings: theirs }: Around): Promise<Lent> {
   const needs = p.about.needs ?? { files: [], settings: [] };
   const key = choiceKey(p.about.name, p.folder);
   const chosen = choices()[key] ?? {};
@@ -167,8 +174,11 @@ async function lend(p: WasmPlugin, named: string | null, beside: Beside): Promis
     else if (w.required) throw new Error(`${p.about.name}: it needs ${w.name ? `the companion file "${w.name}": open the folder that holds it beside the recording, or choose it` : `a file you choose: ${w.label}`} in Settings › Plugins`);
   }
   for (const s of needs.settings) {
-    const v = chosen.settings?.[s.key] ?? s.default;
-    checkValue(s, v);
+    // the folder's come first, as in the app, unless you set them aside; never a personal one
+    const f = theirs?.[p.about.name];
+    const shared = !s.personal && f && Object.hasOwn(f, s.key) && !chosen.mine?.includes(tlm ?? '') ? f[s.key] : undefined;
+    const v = shared ?? chosen.settings?.[s.key] ?? s.default;
+    checkValue(s, v, shared != null ? "the folder's .tlmbench/plugin-settings/" : 'Settings › Plugins');
     out.settings[s.key] = v;
   }
   return out;
@@ -187,16 +197,16 @@ export interface Ready {
   lent: Lent;
   key: string;
 }
-export async function ready(p: WasmPlugin, named: string | null, beside: Beside): Promise<Ready> {
-  const lent = await lend(p, named, beside);
+export async function ready(p: WasmPlugin, named: string | null, around: Around): Promise<Ready> {
+  const lent = await lend(p, named, around);
   return { plugin: p, lent, key: await lentKey(lent) };
 }
 
 /** A descriptor's payload plugin by its name (yours, or the open folder's once trusted), ready for one recording. */
-export async function payloadReady(name: string, named: string | null, trusted: string[], beside: Beside): Promise<Ready> {
+export async function payloadReady(name: string, named: string | null, trusted: string[], around: Around): Promise<Ready> {
   const p = (await runnable(trusted)).find((x) => x.about.name === name);
   if (!p) throw new Error(`its descriptor names the payload plugin "${name}": add it in Settings › Plugins`);
-  return ready(p, named, beside);
+  return ready(p, named, around);
 }
 
 // ---------- the open folder's .tlmbench/plugins/ ----------

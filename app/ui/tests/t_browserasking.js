@@ -50,6 +50,13 @@ try {
       await w.write(typeof data === 'string' ? data : new Uint8Array(data));
       await w.close();
     };
+    window.__putIn = async (dirs, name, text) => {
+      let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('runs', { create: true });
+      for (const d of dirs) dir = await dir.getDirectoryHandle(d, { create: true });
+      const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
+      await w.write(text);
+      await w.close();
+    };
     window.showDirectoryPicker = async () => {
       await window.__put('run.ask', rec);
       return (await navigator.storage.getDirectory()).getDirectoryHandle('runs', { create: true });
@@ -140,6 +147,18 @@ try {
   check('Settings shows both', await until((a) => document.querySelector(`${a} [data-plugset="gain"] input`)?.value === '3' && /offset\.bin/.test(document.querySelector(`${a} [data-plugfile="table"]`)?.textContent ?? ''), ask, 60000), await p.$eval('#pluginSet', (e) => e.textContent));
   await p.click(`${ask} [data-plugclear="table"]`);
   check('Clear forgets the file', await until((a) => !/offset\.bin/.test(document.querySelector(`${a} [data-plugfile="table"]`)?.textContent ?? ''), ask));
+  // what the folder shares for the plugin comes before yours, until you set it aside
+  await p.evaluate(() => window.__putIn(['.tlmbench', 'plugin-settings'], 'asking.toml', 'schema = 1\nplugin = "asking"\nsettings = { gain = 5 }\n'));
+  await again();
+  got = await reads(200);
+  check("a folder's shared setting comes before yours (20 × 2 × 5)", got === 200, [got, await note()]);
+  await p.click('[data-rail="settings"]');
+  check('Settings shows it greyed, with no Share in a tab', await until((a) => document.querySelector(`${a} [data-plugset="gain"] input:disabled`)?.value === '5' && !document.querySelector(`${a} [data-plugshare]`), ask, 60000), await p.$eval('#pluginSet', (e) => e.textContent));
+  await p.click(`${ask} [data-plugmine]`);
+  await until((a) => document.querySelector(`${a} [data-plugset="gain"] input:not(:disabled)`)?.value === '3', ask);
+  await again();
+  got = await reads(120);
+  check('Use mine instead brings yours back, and is kept after a reload (20 × 2 × 3)', got === 120, [got, await note()]);
   check('no page errors', errs.length === 0, errs);
 } catch (e) {
   bad++;

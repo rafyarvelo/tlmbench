@@ -173,6 +173,8 @@ function keptDescriptors(): Kept[] {
 
 /** The open folder's `.tlmbench/decoders/`, read with it (shared: the form edits a copy, never the folder's file). */
 let sharedDescriptors: Kept[] = [];
+/** The open folder, and the plugin settings its `.tlmbench/` shares. */
+let sharedIn: { name: string; dir: string; settings: Record<string, Record<string, string>> } = { name: '', dir: '', settings: {} };
 /** Every descriptor the page knows, best first: the folder's, then this browser's (as the app looks: the folder's, then its cache). */
 const allDescriptors = (): (Kept & { shared: boolean })[] => [...sharedDescriptors.map((k) => ({ ...k, shared: true })), ...keptDescriptors().map((k) => ({ ...k, shared: false }))];
 
@@ -320,6 +322,7 @@ export async function installBrowserOnly(): Promise<void> {
     const files = folder.startsWith('local-folder://') ? await readConfig(folder).catch(() => null) : null;
     const c = files ? (core('config_of', { files }) as { from: unknown; decoders: Kept[] }) : null;
     sharedDescriptors = c?.decoders ?? [];
+    sharedIn = { name: folder.slice('local-folder://'.length).split('/')[0], dir: `${folder}/.tlmbench`, settings: (c?.from as { plugin_settings?: Record<string, Record<string, string>> } | undefined)?.plugin_settings ?? {} };
     // and its plugins/ (they run once you trust the folder, as in the app)
     const found = files ? await readPluginsDir(folder) : { wasm: [], native: [] };
     await plugins.setShared(folder, found.wasm, found.native);
@@ -392,11 +395,11 @@ export async function installBrowserOnly(): Promise<void> {
     const described = claim ? { descriptor: claim.descriptor, part } : undefined;
     // what its plugins ask for (a companion file, their settings), found before the page's storage is asked: a changed one
     // is another decode
-    const beside = (name: string) => companionFor(path, name, nameMatches);
-    const decoder = plugin ? await plugins.ready(plugin, null, beside) : null;
+    const around = { beside: (name: string) => companionFor(path, name, nameMatches), ...(path.startsWith(`${LOCAL_PREFIX}${sharedIn.name}/`) ? { dir: sharedIn.dir, settings: sharedIn.settings } : {}) };
+    const decoder = plugin ? await plugins.ready(plugin, null, around) : null;
     const payloads = new Map<string, plugins.Ready>();
     if (claim)
-      for (const n of payloadsOf(claim.descriptor, part)) payloads.set(n, await plugins.payloadReady(n, (claim.descriptor.companion as string | undefined) ?? null, trustedFolders(), beside));
+      for (const n of payloadsOf(claim.descriptor, part)) payloads.set(n, await plugins.payloadReady(n, (claim.descriptor.companion as string | undefined) ?? null, trustedFolders(), around));
     const asked = [decoder, ...payloads.values()].map((r) => r?.key ?? '').join('');
     // the import dialog's choices for its header, when it has some (D-brow-12)
     const profile = !claim && !plugin ? await profileFor(path, f) : null;
