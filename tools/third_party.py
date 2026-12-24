@@ -39,11 +39,11 @@ VENDORED = {
     ("IBM Plex Sans and IBM Plex Mono (fonts)", "Google Fonts subsets"):
         ("OFL-1.1", "https://github.com/IBM/plex", "app/ui/src/fonts", ("OFL.txt",)),
     # the printable check report's, embedded in the PDFs it writes: the package's WOFF files as they are
-    ("IBM Plex Sans Regular and SemiBold (fonts)", "@ibm/plex-sans 2.0.0"):
+    ("IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans)", "2.0.0"):
         ("OFL-1.1", "https://github.com/IBM/plex", "crates/export/fonts", ("OFL.txt",)),
 }
 # each one's package URL in the bill of materials
-VENDORED_PURL = {"@ibm/plex-sans 2.0.0": "pkg:npm/%40ibm/plex-sans@2.0.0"}
+VENDORED_PURL = {("IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans)", "2.0.0"): "pkg:npm/%40ibm/plex-sans@2.0.0"}
 
 
 def texts(folder: Path, license_file: str = "", names: tuple = ()) -> list[tuple[str, str]]:
@@ -141,7 +141,7 @@ def sbom(rust: dict, js: dict) -> str:
 
     comps = [comp(f"pkg:cargo/{n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(rust.items())]
     comps += [comp(f"pkg:npm/{n.replace('@', '%40', 1) if n.startswith('@') else n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(js.items())]
-    comps += [comp(VENDORED_PURL.get(v, "pkg:github/ibm/plex"), n, v, l, r) for (n, v), (l, r, *_) in sorted(VENDORED.items())]
+    comps += [comp(VENDORED_PURL.get((n, v), "pkg:github/ibm/plex"), n, v, l, r) for (n, v), (l, r, *_) in sorted(VENDORED.items())]
     bom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",

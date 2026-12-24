@@ -11271,8 +11271,8 @@
   {
    "type": "library",
    "bom-ref": "pkg:npm/%40ibm/plex-sans@2.0.0",
-   "name": "IBM Plex Sans Regular and SemiBold (fonts)",
-   "version": "@ibm/plex-sans 2.0.0",
+   "name": "IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans)",
+   "version": "2.0.0",
    "purl": "pkg:npm/%40ibm/plex-sans@2.0.0",
    "licenses": [
     {
