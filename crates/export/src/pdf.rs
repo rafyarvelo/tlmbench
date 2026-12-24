@@ -393,3 +393,28 @@ impl File {
         out
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_with_a_gap_on_each_side_is_drawn_and_a_gap_breaks_the_line() {
+        let drawn = |points: &[(f64, f64)]| {
+            let mut d = Doc::new(100.0, 100.0);
+            d.add_page();
+            d.trace((0, 0, 0), 1.0, [0.0, 0.0, 100.0, 100.0], points);
+            let ops = &d.pages[0].ops;
+            ops.lines().filter(|l| l.ends_with(" m") || l.ends_with(" l")).map(str::to_owned).collect::<Vec<_>>()
+        };
+        let gap = (0.0, f64::NAN);
+        // a line of no length, which its round ends make a dot; several samples in one place are one too
+        assert_eq!(drawn(&[gap, (10.0, 20.0), gap]), ["10 80 m", "10 80 l"]);
+        assert_eq!(drawn(&[(10.0, 20.0), (10.0, 20.0), (10.0, 20.0)]), ["10 80 m", "10 80 l"]);
+        assert_eq!(
+            drawn(&[(1.0, 2.0), (3.0, 4.0), gap, (5.0, 6.0), (7.0, 8.0)]),
+            ["1 98 m", "3 96 l", "5 94 m", "7 92 l"]
+        );
+        assert!(drawn(&[gap, gap]).is_empty());
+    }
+}

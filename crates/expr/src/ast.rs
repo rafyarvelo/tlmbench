@@ -224,6 +224,8 @@ mod tests {
             ("max( x , 2.5 ) < 30d", "max(x, 2.5) < 30d"),
             ("\"Battery power\" / gps.alt", "\"Battery power\" / gps.alt"),
             ("mode == 'Mission'", "mode == 'Mission'"),
+            ("a%2 != 0 && b>=1 && c<=2", "a % 2 != 0 && b >= 1 && c <= 2"),
+            ("`5\" tube` > 1", "`5\" tube` > 1"),
         ] {
             let e = parse(src).unwrap();
             assert_eq!(e.to_string(), text);

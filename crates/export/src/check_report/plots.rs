@@ -345,6 +345,10 @@ mod tests {
         assert_eq!(of("pct(gps_sats >= 10) >= 95"), []);
         assert_eq!(of("mean(temp) < 40"), []);
         assert_eq!(of("armed"), []);
+        // no number to hold anything to, or no one line to hold to it
+        assert_eq!(of("a < b"), []);
+        assert_eq!(of("-(mean(temp)) > 3"), []);
+        assert!(matches!(&of("gap(alt) < 200ms")[..], [Compared { limits, .. }] if limits == &[0.2]));
         // a dropout check's quantity is the gap itself
         assert!(
             matches!(&of("longest_gap(alt) < 0.5")[..], [Compared { what: What::Quantity(e), .. }] if e.to_string() == "gap(alt)")

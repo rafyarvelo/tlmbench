@@ -1063,10 +1063,23 @@ mod tests {
         let day = 1_760_277_791 * s;
         assert_eq!(span_text(day, day + 90 * s), "2025-10-12 14:03:11 to 14:04:41 UTC (00:01:30)");
         assert_eq!(span_text(0, 60 * s), "0 s to 00:01:00");
+        assert_eq!(span_text(5 * s, 65 * s), "+5 s to +00:01:05 (00:01:00)");
         assert_eq!(moment(day + 100_000_000, day), "14:03:11.1");
         assert_eq!(moment(day + 86_400 * s, day), "2025-10-13 14:03:11");
         assert_eq!(moment(12 * s, 0), "+12 s");
         assert_eq!(thousands(1_234_567), "1,234,567");
+        let sizes = [12, 4_200, 2_500_000, 3_200_000_000].map(size_text);
+        assert_eq!(sizes, ["12 bytes", "4.2 KB", "2.5 MB", "3.20 GB"]);
         assert_eq!(pdf_date(day), "D:20251012140311Z");
+    }
+
+    #[test]
+    fn a_strip_with_nothing_to_show_still_has_a_scale() {
+        let empty = Strip { lines: Vec::new(), unit: None, limits: Vec::new(), labels: Vec::new() };
+        assert_eq!(range(&empty), (0.0, 1.0));
+        // a flat line isn't on an edge, whatever its size
+        let at = |v: f64| range(&Strip { lines: Vec::new(), unit: None, limits: vec![v], labels: Vec::new() });
+        assert_eq!((at(0.0), at(-200.0)), ((-0.5, 0.5), (-220.0, -180.0)));
+        assert_eq!(at(f64::INFINITY), (0.0, 1.0));
     }
 }

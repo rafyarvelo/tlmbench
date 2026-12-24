@@ -418,6 +418,11 @@ fn pdf_writes_the_printable_report_and_keeps_the_exit_code() {
     let small = std::fs::read(dir.join("report.pdf")).unwrap();
     assert!(String::from_utf8_lossy(&small).contains("/MediaBox[0 0 595.28 841.89]"));
     assert!(small.len() < made.len());
+    // with a chart of every check that ran, larger
+    let all = out.path().join("all.pdf");
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--pdf", all.to_str().unwrap(), "--charts", "all"]);
+    assert_eq!(code(&o), 2, "{}", text(&o));
+    assert!(std::fs::metadata(&all).unwrap().len() > made.len() as u64);
 
     // a folder that isn't there says so, and --watch names the option that works with it
     let o = run(cache.path(), &[folder, "--set", "Acceptance", "--pdf", out.path().join("no/r.pdf").to_str().unwrap()]);

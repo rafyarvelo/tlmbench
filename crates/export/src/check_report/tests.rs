@@ -39,6 +39,18 @@ fn options() -> Options {
 
 /// Runs `sets` on `files` and writes the report.
 fn report(cache: &Path, files: &[PathBuf], sets: &[CheckSet], opts: &Options, out: &Path) -> Written {
+    report_with(cache, files, sets, &[], opts, out)
+}
+
+/// The same, with sets asked for that aren't for the files.
+fn report_with(
+    cache: &Path,
+    files: &[PathBuf],
+    sets: &[CheckSet],
+    not_for: &[String],
+    opts: &Options,
+    out: &Path,
+) -> Written {
     let store = Store::new(Some(cache));
     let recipe = |name: &str, expr: &str, unit: &str| tlmbench_expr::Recipe {
         name: name.into(),
@@ -57,7 +69,7 @@ fn report(cache: &Path, files: &[PathBuf], sets: &[CheckSet], opts: &Options, ou
         })
         .collect();
     let files: Vec<FileResult<'_>> =
-        files.iter().zip(&results).map(|(path, sets)| FileResult { path, error: None, sets, not_for: &[] }).collect();
+        files.iter().zip(&results).map(|(path, sets)| FileResult { path, error: None, sets, not_for }).collect();
     let mut open =
         |k: usize| Ok(Source { opened: Arc::new(store.open(files[k].path, None).unwrap()), recipes: recipes.clone() });
     write(&files, &mut open, opts, out, &mut |_, _| {}).unwrap()
@@ -271,4 +283,112 @@ fn a_long_report_breaks_between_rows_and_repeats_the_table_head() {
             assert!((20.0..792.0).contains(&v[0]) && (40.0..612.0).contains(&v[1]), "{l}");
         }
     }
+}
+
+#[test]
+fn rules_text_channels_and_many_violations_in_a_file_without_times() {
+    let dir = tempfile::tempdir().unwrap();
+    // no time column; `spike` is over its limit at every other sample, `mode` is text
+    let mut t = String::from("mode,spike,a,b,c,d,empty\n");
+    for i in 0..600 {
+        let mode = ["Idle", "Climb", "Cruise"][i / 200];
+        t += &format!("{mode},{},{},1,1,1,\n", i % 2, i % 7);
+    }
+    let f = dir.path().join("bench.csv");
+    fs::write(&f, t).unwrap();
+    let s = set(
+        "Bench",
+        &[
+            row("No spikes", "Bench", "spike < 1", "missing = \"fail\""),
+            row("Small a", "Bench", "a < 3", "when = \"b > 0 && c > 0 && d > 0\""),
+            row("Negated", "Bench", "-a > -100", ""),
+            row("In climb", "Marks", "mode == 'Climb'", "kind = \"rule\"\nfirst_only = true"),
+            row("Never", "Marks", "a > 100", "kind = \"rule\""),
+        ]
+        .concat(),
+    );
+    let out = dir.path().join("r.pdf");
+    let opts = Options { charts: Charts::All, ..options() };
+    let w = report_with(&dir.path().join("cache"), &[f], &[s], &["Flights".to_owned()], &opts, &out);
+    let all: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
+    for want in [
+        "600 samples, no times",
+        "spike < 1 · missing values fail",
+        "mode == 'Climb' · first only",
+        "a < 3 when b > 0 && c > 0 && d > 0",
+        "Not for this file: Flights",
+        // only so many violations are kept, and the chart says so
+        "The first 200 of 300 are marked.",
+        // three strips fit; the fourth channel is named
+        "It also reads d.",
+        // a rule marks: it neither passes nor fails, and one that marked nothing says so
+        "Marks where mode == 'Climb'",
+        "\nnone\n",
+        "limit -100",
+    ] {
+        assert!(all.contains(want), "{want:?}:\n{all}");
+    }
+    // the text channel's axis is its texts, in the chart's own font size and place
+    assert!(all.contains("\nIdle\n") && all.contains("\nCruise\n"), "{all}");
+    assert_eq!(w.charts, 5);
+}
+
+#[test]
+fn a_folder_of_dated_files_says_its_whole_span_and_counts_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("week");
+    fs::create_dir_all(&root).unwrap();
+    let files = [("mon.csv", "2026-10-12", 3), ("tue.csv", "2026-10-13", 0)].map(|(name, day, shocks)| {
+        let mut t = String::from("time,accel\n");
+        for i in 0..60 {
+            let v = if i % 10 == 5 && i / 10 < shocks { 9 } else { 1 };
+            t += &format!("{day}T14:00:{i:02}Z,{v}\n");
+        }
+        let p = root.join(name);
+        fs::write(&p, t).unwrap();
+        p
+    });
+    let s = set(
+        "Shocks",
+        &[row("Shock", "Events", "accel > 5", "kind = \"rule\""), row("Sane", "Limits", "accel < 20", "")].concat(),
+    );
+    let out = dir.path().join("r.pdf");
+    let opts = Options { charts: Charts::None, ..options() };
+    report(&dir.path().join("cache"), &files, &[s], &opts, &out);
+    let first: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
+    for want in ["2026-10-12 14:00:00 to 2026-10-13 14:00:59 UTC", "3 events", "0 events", "Marks", "\nPassed\n"] {
+        assert!(first.contains(want), "{want:?}:\n{first}");
+    }
+    // a file's own times are clock times, without the day it says at its top
+    for want in ["2026-10-12 14:00:00 to 14:00:59 UTC", "first at 14:00:05\n"] {
+        assert!(first.contains(want), "{want:?}:\n{first}");
+    }
+}
+
+#[test]
+fn a_report_of_one_file_that_does_not_read_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = dir.path().join("broken.csv");
+    let files = [FileResult { path: &bad, error: Some("the header has no columns"), sets: &[], not_for: &[] }];
+    let out = dir.path().join("r.pdf");
+    let w = write(&files, &mut |_| panic!("it isn't opened"), &options(), &out, &mut |_, _| {}).unwrap();
+    let t = text(&pages(&fs::read(&out).unwrap())[0]);
+    assert!(t.contains("broken.csv") && t.contains("the header has no columns") && t.contains("Not complete"), "{t}");
+    assert_eq!((w.pages, w.charts), (1, 0));
+}
+
+#[test]
+fn a_report_that_cannot_be_written_leaves_nothing_and_says_where() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = flight(dir.path(), "good.csv", false);
+    let files = [FileResult { path: &f, error: None, sets: &[], not_for: &[] }];
+    let go = |out: &Path| write(&files, &mut |_| panic!(), &options(), out, &mut |_, _| {}).unwrap_err().to_string();
+    assert!(go(&dir.path().join("no/such/r.pdf")).contains("r.pdf"));
+    assert!(go(Path::new("/")).contains("not a file name"));
+    // a file that went between its checks and its charts is named
+    let ran = [(set("S", &row("Battery", "Power", "battery_v > 12", "")), SetResult::default())];
+    let files = [FileResult { sets: &ran, ..files[0] }];
+    let out = dir.path().join("r.pdf");
+    let e = write(&files, &mut |_| Err("it is gone".into()), &options(), &out, &mut |_, _| {}).unwrap_err().to_string();
+    assert!(e.contains("good.csv") && e.contains("it is gone") && !out.exists(), "{e}");
 }
