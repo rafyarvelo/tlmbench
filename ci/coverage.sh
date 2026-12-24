@@ -42,9 +42,10 @@ ui() {
   rm -rf "$out/ui-raw" "$out/ui"
   (cd app/ui && for c in vite.config.ts vite.viewer.config.ts vite.browser.config.ts; do npx vite build --config $c --sourcemap inline; done)
   TLM_JS_COVERAGE="$out/ui-raw" app/ui/tests/run.sh | tee "$out/ui-tests.txt" || true
-  # measuring slows the pages, and a test beside two others can run out of time: one that failed gets a second try alone
+  # measuring slows the pages: a test that failed gets a second try alone. Not t_viewerctl, which loads the viewer
+  # hundreds of times: measured, it runs out of time alone too (4 minutes unmeasured in CI)
   for t in $(sed -n 's/^FAIL \(t_[A-Za-z0-9_]*\).*/\1/p' "$out/ui-tests.txt"); do
-    TLM_JS_COVERAGE="$out/ui-raw" app/ui/tests/run.sh "$t" || failed+=("$t")
+    [[ $t != t_viewerctl ]] && TLM_JS_COVERAGE="$out/ui-raw" app/ui/tests/run.sh "$t" || failed+=("$t")
   done
   (cd "$tool" && npm init -y > /dev/null &&
     npm install --no-audit --no-fund --ignore-scripts "monocart-coverage-reports@$MONOCART_VERSION" "@bcoe/v8-coverage@$V8_COVERAGE_VERSION" > /dev/null &&

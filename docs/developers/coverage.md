@@ -26,9 +26,10 @@ disk. On the Mac add `CARGO_BUILD_JOBS=2` (four rustc at 2.8 GB each filled the 
 command while one runs.
 
 **The UI** takes about 25 minutes; never while cargo builds, or the harness fails at boot. The script builds the app, the
-viewer and browser-only mode with their source maps, runs the suite with `TLM_JS_COVERAGE`, runs each test that failed once
-more alone (measuring slows the pages, and beside two others `t_viewerctl` can run out of time), and builds them again
-without the maps.
+viewer and browser-only mode with their source maps, runs the suite with `TLM_JS_COVERAGE`, runs a test that failed once
+more alone (measuring slows the pages), and builds them again without the maps. On GitHub's machines `t_viewerctl`, which
+loads the viewer hundreds of times, runs out of time while it is measured, so the run names it as failed and `viewer.ts`
+reads a little low; CI's Linux job runs it unmeasured, and it passes.
 
 - `app/ui/tests/jscov.mjs` measures every page a test opens, in the browser of `lib.js` or in one of its own (until
   Dec 23 only `lib.js`'s, so `browser*.ts`, `wasmcore.ts`, `wasmcap.ts` and `viewer*.ts` had no figure).
@@ -55,7 +56,7 @@ without the maps.
 | Dec 11, `4997227` (measured again: rc.5–rc.7's new code had never been) | 87.2% (decode/hdf.rs 84.4%, arrays.rs 88.5%, profile.rs 99.5%; live/raw.rs 95.3%, replay.rs 96.0%; store/config.rs 95.8%, config_core.rs 88.9%) | |
 | Dec 12, the pass on that code (Sonnet; reviewed by Opus) | 87.95% (arrays.rs 99.85%, hdf.rs 93.6% before the MAT v7.3 fix, profile.rs 100%, raw.rs 97.7%, config.rs 98.7%, config_core.rs 94.4%). It found the import dialog refusing MAT v7.3 files (fixed with its test, Dec 12) | |
 | Dec 23, `cbfea8b` (1.0.1, measured again before the pass below; Linux, 800 tests) | 88.5% (expr 99.4%, store 98.4%, core 98.3%, decode 97.8%, export 97.7%, live 97.6%, cli 96.6%, tools/gen 95.8%, plugin 89.4%, app 31.3%) | |
-| Dec 23, the app's commands with the real core, and what was left in decode, plugin and gen (Linux, 874 tests) | 96.7% (app 88.6%, plugin 92.8%, decode 98.2%, store 98.6%, tools/gen 97.8%; the rest as above). It found three bugs, below | 93.6% (80.2%), with the tests that start their own browser for the first time: app.ts 94.9%, browser-only.ts 89.5%, viewer.ts 88.5% (GitHub, `a9a4e44`; two tests failed there) |
+| Dec 23, the app's commands with the real core, and what was left in decode, plugin and gen (Linux, 874 tests) | 96.7% (app 88.6%, plugin 92.8%, decode 98.2%, store 98.6%, tools/gen 97.8%; the rest as above). It found three bugs, below | 93.6% (80.2%), with the tests that start their own browser for the first time: app.ts 94.9%, browser-only.ts 89.5%, viewer.ts 88.5% (GitHub, `a9a4e44` and again `0a70ad3`) |
 
 ## What is measured
 
