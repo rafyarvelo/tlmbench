@@ -12,11 +12,13 @@ on:
       tests:
         description: "Only these tests, such as t_view t_checks (empty: all)"
         default: ""
+  push:
+    paths: [".github/workflows/ui-tests.yml"]
 
-run-name: UI tests of ${{ inputs.branch }}
+run-name: UI tests of ${{ inputs.branch || github.ref_name }}
 
 concurrency:
-  group: ui-tests-${{ inputs.branch }}
+  group: ui-tests-${{ inputs.branch || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -30,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ inputs.branch || github.ref_name }}
           persist-credentials: false
       - uses: docker/login-action@v4
         with:
