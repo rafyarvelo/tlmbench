@@ -10,6 +10,7 @@ use tlmbench_core::Viewport;
 use tlmbench_core::chunks::Held;
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{Pyramid, build_levels};
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::{DType, Descriptor};
 use tlmbench_decode::packets::encode_packet;
 use tlmbench_decode::payload::{PayloadPlugin, PayloadSession, set_payload_plugins};
@@ -81,7 +82,7 @@ impl PayloadPlugin for Mock {
     fn info(&self) -> &PluginInfo {
         &self.info
     }
-    fn session(&self) -> Result<Box<dyn PayloadSession>, String> {
+    fn session(&self, _lent: &Lent) -> Result<Box<dyn PayloadSession>, String> {
         if self.no_session {
             return Err("out of memory".into());
         }

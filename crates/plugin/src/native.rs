@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use libloading::{Library, Symbol};
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::plugin::{Chunk, DecoderPlugin, DecoderSession, PluginChannel, PluginInfo, PluginSchema, Tier};
 
@@ -159,7 +160,8 @@ impl DecoderPlugin for NativeDecoder {
         unsafe { f(head.as_ptr(), head.len(), Str::of(name)) != 0 }
     }
 
-    fn open(&self, path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+    /// A native plugin reads any file it wants itself: it asks for none here, and gets none.
+    fn open(&self, path: &Path, _lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
         let text = path.to_string_lossy();
         let open: Symbol<OpenFn> = unsafe { self.lib.get(b"tlm_open\0") }.map_err(|e| e.to_string())?;
         let mut schema = CSchema { channels: std::ptr::null(), n_channels: 0, timed: 0 };

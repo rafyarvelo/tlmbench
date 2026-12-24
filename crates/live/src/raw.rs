@@ -26,7 +26,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use tlmbench_decode::descriptor::{DType, Descriptor, Field, TimeSpec, TimeUnit};
+use tlmbench_decode::companion::{self, Companion, Lent, Needs};
+use tlmbench_decode::descriptor::{DType, Descriptor, Field, TimeSpec, TimeUnit, name_matches};
 use tlmbench_decode::plugin::{DecoderPlugin, DecoderSession, PluginInfo, PluginSchema};
 
 use crate::{
@@ -124,8 +125,10 @@ pub fn check_extension(ext: &str) -> Result<String, String> {
 
 /// Writes the session's copy of `d` for its raw file `file` (in `session`): `.tlmbench/decoders/<stem>.toml`, its
 /// `files` naming that file alone, so the recording reopens through it wherever the folder goes. A stream has no file
-/// header: fixed-width frames are recorded back to back from the first byte.
-pub fn write_decoder(session: &Path, d: &Descriptor, file: &str) -> io::Result<PathBuf> {
+/// header: fixed-width frames are recorded back to back from the first byte. The companion file its plugins were given
+/// goes beside the copy, as `<stem>.<name>`, and the copy names that one: the recording keeps the description it was
+/// made with, whatever happens to the original.
+pub fn write_decoder(session: &Path, d: &Descriptor, file: &str, companion: Option<&Companion>) -> io::Result<PathBuf> {
     let dir = session.join(".tlmbench").join("decoders");
     std::fs::create_dir_all(&dir)?;
     let mut d = d.clone();
@@ -134,9 +137,36 @@ pub fn write_decoder(session: &Path, d: &Descriptor, file: &str) -> io::Result<P
         d.header_size = 0;
     }
     let stem = file.rsplit_once('.').map_or(file, |(s, _)| s);
+    if let Some(c) = companion {
+        let name = format!("{stem}.{}", c.name());
+        std::fs::write(dir.join(&name), c.bytes())?;
+        d.companion = Some(name);
+    }
     let path = dir.join(format!("{stem}.toml"));
     std::fs::write(&path, d.to_toml())?;
     Ok(path)
+}
+
+/// Keeps the files a plugin was lent in `session`, beside the recording it decodes, where the plugin finds each again by
+/// the name it asks for: the recording keeps the description it was made with. The one a descriptor names (`named`) goes
+/// with the descriptor's copy instead ([`write_decoder`]), and a file only ever chosen in Settings stays chosen there. A
+/// session that holds another one by a name is refused: two recordings would share it.
+pub(crate) fn keep_files(session: &Path, needs: &Needs, lent: &Lent, named: bool) -> io::Result<()> {
+    let bad = |m: String| io::Error::new(io::ErrorKind::InvalidInput, m);
+    for need in needs.files.iter().filter(|n| !(named && n.id == companion::COMPANION)) {
+        let Some(c) = lent.file(&need.id).filter(|c| name_matches(&need.name, c.name())) else { continue };
+        match companion::in_folder(&need.name, session).map_err(bad)? {
+            Some(there) if there.same_as(c) => {}
+            Some(there) => {
+                return Err(bad(format!(
+                    "this session already holds another {}: connect in a new session to record with this one",
+                    there.name()
+                )));
+            }
+            None => std::fs::write(session.join(c.name()), c.bytes())?,
+        }
+    }
+    Ok(())
 }
 
 /// The extension a stream `plugin` decodes is recorded raw with, by default: its first `*.<ext>` file pattern's,
@@ -167,8 +197,8 @@ pub fn check_plugin_extension(plugin: &PluginInfo, ext: &str) -> Result<String, 
 pub(crate) enum Decoding {
     /// Framed by a descriptor's `[packets]`, a ring per packet type.
     Packets(packets::Demux),
-    /// By a decoder plugin, into one source.
-    Plugin(Arc<dyn DecoderPlugin>),
+    /// By a decoder plugin, into one source, with the files and settings it asked for.
+    Plugin(Arc<dyn DecoderPlugin>, Lent),
     /// Fixed-width frames of this many bytes, read back to back as the file holds them, into one source.
     Fixed(usize),
 }
@@ -382,7 +412,9 @@ pub(crate) fn start(
                 .collect();
             let r = match decoding {
                 Decoding::Packets(mut demux) => follow(&raw, &mut |b| demux.feed(b, &mut rings), &mut || {}),
-                Decoding::Plugin(p) => follow_plugin(&raw, p.as_ref(), &mut rings[0], GROWTH_POLL, REDECODE_EVERY),
+                Decoding::Plugin(p, lent) => {
+                    follow_plugin(&raw, p.as_ref(), &lent, &mut rings[0], GROWTH_POLL, REDECODE_EVERY)
+                }
                 Decoding::Fixed(rs) => {
                     // whole frames go on; a frame cut at the end waits for the rest, and what never comes is malformed
                     let rest = std::cell::RefCell::new(Vec::with_capacity(rs));
@@ -441,7 +473,7 @@ fn next_part(raw: &Raw, at: u64, copy: Option<&Descriptor>) -> io::Result<File> 
     let path = first.with_file_name(&name);
     let file = File::options().write(true).create_new(true).open(&path)?;
     if let (Some(d), Some(dir)) = (copy, path.parent()) {
-        write_decoder(dir, d, &name)?;
+        write_decoder(dir, d, &name, None)?;
     }
     parts.push((path, at));
     Ok(file)
@@ -526,6 +558,7 @@ pub(crate) fn plugin_layout(name: &str, schema: &PluginSchema) -> Descriptor {
         packets: None,
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
     };
     let mut at = 0;
     if schema.timed {
@@ -605,6 +638,7 @@ impl Rows {
 pub(crate) fn follow_plugin(
     raw: &Raw,
     plugin: &dyn DecoderPlugin,
+    lent: &Lent,
     ring: &mut Ring,
     poll: Duration,
     every: Duration,
@@ -638,7 +672,7 @@ pub(crate) fn follow_plugin(
             }
         } else {
             opened = Some(std::time::Instant::now());
-            match plugin.open(&raw.file) {
+            match plugin.open(&raw.file, lent) {
                 Ok(s) => {
                     if rows.is_none() {
                         ring.part(plugin_layout(&who, s.schema()));
@@ -908,7 +942,7 @@ fields = [
         let dir = session.dir().to_owned();
         let sent = stream(&d, 0..9);
         std::fs::write(dir.join("source-1.bcn"), &sent[..sent.len() - 5]).unwrap();
-        write_decoder(&dir, &d, "source-1.bcn").unwrap();
+        write_decoder(&dir, &d, "source-1.bcn", None).unwrap();
         drop(session); // the process is gone: its lock with it
         let rec = tlmbench_decode::open_all(
             &dir.join("source-1.bcn"),
@@ -968,7 +1002,7 @@ fields = [
         fn follows_growth(&self) -> bool {
             self.grows
         }
-        fn open(&self, path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+        fn open(&self, path: &Path, _lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
             let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
             if len < 12 {
                 // refused while the start isn't there (the stream comes 7 bytes at a time): not counted as an open (CI, Dec 2)
@@ -1010,6 +1044,34 @@ fields = [
     fn ticks(k: std::ops::Range<u32>) -> Vec<u8> {
         k.flat_map(|i| [(i as u64 * 500).to_le_bytes().to_vec(), (i as f32 * 0.5).to_le_bytes().to_vec()].concat())
             .collect()
+    }
+
+    /// A session's copy of a plugin's file is found by the name the plugin asks for, and there is one of each.
+    #[test]
+    fn a_session_keeps_a_decoder_plugins_files_and_never_two_of_a_name() {
+        let t = tempfile::tempdir().unwrap();
+        let (from, session) = (t.path().join("from"), t.path().join("session"));
+        for d in [&from, &session] {
+            std::fs::create_dir(d).unwrap();
+        }
+        let need = |id: &str, name: &str| companion::Need {
+            id: id.into(),
+            name: name.into(),
+            label: id.into(),
+            required: false,
+        };
+        let needs = Needs { files: vec![need("def", "*.def"), need("picked", "")], settings: Vec::new() };
+        let lent = |text: &str| {
+            std::fs::write(from.join("v3.def"), text).unwrap();
+            let places = companion::Places::in_dirs(vec![from.clone()], t.path());
+            companion::lend(&needs, &companion::UNCHOSEN, None, &places, None).unwrap()
+        };
+        keep_files(&session, &needs, &lent("one"), false).unwrap();
+        keep_files(&session, &needs, &lent("one"), false).unwrap();
+        assert_eq!(std::fs::read(session.join("v3.def")).unwrap(), b"one");
+        let e = keep_files(&session, &needs, &lent("two"), false).unwrap_err().to_string();
+        assert!(e.contains("already holds another v3.def"), "{e}");
+        assert_eq!(std::fs::read(session.join("v3.def")).unwrap(), b"one", "the first recording's is as it was");
     }
 
     // the decoder plugin list is process-wide
@@ -1206,14 +1268,14 @@ fields = [
         let tmp = tempfile::tempdir().unwrap();
         // `.tlmbench` is a file: no folder for the decoders
         std::fs::write(tmp.path().join(".tlmbench"), b"x").unwrap();
-        assert!(write_decoder(tmp.path(), &d, "source-1.bcn").is_err());
+        assert!(write_decoder(tmp.path(), &d, "source-1.bcn", None).is_err());
         // the copy's own name is a folder
         let other = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(other.path().join(".tlmbench").join("decoders").join("source-1.toml")).unwrap();
-        assert!(write_decoder(other.path(), &d, "source-1.bcn").is_err());
+        assert!(write_decoder(other.path(), &d, "source-1.bcn", None).is_err());
         // and written, it names that file alone, with a header only a file's stream has
         let ok = tempfile::tempdir().unwrap();
-        let path = write_decoder(ok.path(), &crate::tests_support::desc(), "source-2.bin").unwrap();
+        let path = write_decoder(ok.path(), &crate::tests_support::desc(), "source-2.bin", None).unwrap();
         assert_eq!(path, ok.path().join(".tlmbench").join("decoders").join("source-2.toml"));
         let back = Descriptor::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!((back.files, back.header_size), (vec!["source-2.bin".to_owned()], 0));
@@ -1384,7 +1446,7 @@ fields = [
         fn follows_growth(&self) -> bool {
             true
         }
-        fn open(&self, _: &Path) -> Result<Box<dyn DecoderSession>, String> {
+        fn open(&self, _: &Path, _: &Lent) -> Result<Box<dyn DecoderSession>, String> {
             if self.attempts.fetch_add(1, Ordering::SeqCst) < self.opens_after {
                 return Err("the start isn't here yet".into());
             }
@@ -1416,7 +1478,14 @@ fields = [
         let (c, p) = (Counters::default(), Parts::default());
         let run = |raw: &Raw, plugin: &Scripted| {
             let (mut ring, mut out) = ring_with(&c, &p, 12);
-            let r = follow_plugin(raw, plugin, &mut ring, Duration::from_millis(1), Duration::from_secs(1));
+            let r = follow_plugin(
+                raw,
+                plugin,
+                &Lent::default(),
+                &mut ring,
+                Duration::from_millis(1),
+                Duration::from_secs(1),
+            );
             (r, drain(&mut out))
         };
 
@@ -1453,7 +1522,8 @@ fields = [
         let worker = thread::spawn(move || {
             let (c, p) = (Counters::default(), Parts::default());
             let (mut ring, mut out) = ring_with(&c, &p, 12);
-            let r = follow_plugin(&r2, &*p2, &mut ring, Duration::from_millis(1), Duration::from_secs(1));
+            let r =
+                follow_plugin(&r2, &*p2, &Lent::default(), &mut ring, Duration::from_millis(1), Duration::from_secs(1));
             (r, drain(&mut out))
         });
         until("the first try", || plugin.attempts.load(Ordering::SeqCst) >= 1);

@@ -1,6 +1,7 @@
-// The interface WASM plugins implement: one WIT package, three worlds. Plugins are components built for wasm32-wasip2
+// The interface WASM plugins implement: one WIT package, a world per kind. Plugins are components built for wasm32-wasip2
 // (the template crates in plugins/ start from these). The host gives a plugin no files, network or clock: a decoder
-// reads the file only through `source`, an estimator only gets the series it asked for.
+// reads the file only through `source` (and what it asked for through `files` and `settings`), an estimator only gets the series
+// it asked for.
 package tlmbench:plugin@0.1.0;
 
 interface types {
@@ -20,6 +21,40 @@ interface types {
         /// File name patterns it decodes (`*` matches any text), besides what `sniff` claims.
         files: list<string>,
     }
+
+    /// A file a plugin asks for besides the recording: a companion file that says how the data is laid out, a table.
+    record file-need {
+        /// What the plugin calls it in `files` (letters, digits, `-` and `_`). `companion` is also the file a descriptor
+        /// names with `companion = "…"`, which then stands for this one.
+        id: string,
+        /// The file's name, or a pattern with `*` that one file matches (`*.def`); a name only, no folders. The host looks
+        /// beside the recording and in the folder's `.tlmbench/decoders/`, then takes the file chosen in Settings, then
+        /// looks in the person's own `decoders/`. Empty: only ever the file chosen in Settings.
+        name: string,
+        /// What Settings calls it.
+        label: string,
+        /// True: a recording doesn't open without it, and the host says where it looked. False: the plugin does without.
+        required: bool,
+    }
+
+    /// What a setting takes. Its value is always text: a number as typed, a toggle `true` or `false`, a choice its text.
+    variant setting-kind { text, number, toggle, choice(list<string>) }
+
+    /// A field a plugin asks for in Settings › Plugins.
+    record setting {
+        key: string,
+        label: string,
+        /// A line under the field.
+        help: option<string>,
+        kind: setting-kind,
+        /// The value until the person sets one.
+        default: string,
+    }
+
+    record needs {
+        files: list<file-need>,
+        settings: list<setting>,
+    }
 }
 
 /// The file a decoder reads, by byte ranges.
@@ -28,6 +63,28 @@ interface source {
     len: func() -> u64;
     /// At most `len` bytes from `offset` (fewer at the end of the file).
     read: func(offset: u64, len: u32) -> list<u8>;
+}
+
+/// The files this instance was given: those it asked for in `needs`, and `companion`, the one a descriptor names. The host
+/// reads each once, when the recording opens (at most 64 MB): read them here whenever you like, best in `start` or
+/// `packet-schema`, and keep what you make of them. The bytes don't change while the instance lives, and a recording
+/// whose file changed is decoded again the next time it opens.
+interface files {
+    record info {
+        /// The file's name (never its folder).
+        name: string,
+        len: u64,
+    }
+    /// None: there is no such file.
+    find: func(id: string) -> option<info>;
+    /// At most `len` bytes from `offset` (fewer at the end of the file).
+    read: func(id: string, offset: u64, len: u32) -> list<u8>;
+}
+
+/// The plugin's own settings, as the person set them in Settings › Plugins. A recording is decoded again when one changes.
+interface settings {
+    /// The value of a setting the plugin declared in `needs` (its default when the person set none), else none.
+    get: func(key: string) -> option<string>;
 }
 
 world decoder {
@@ -68,6 +125,18 @@ world growing-decoder {
     export follows-growth: func() -> bool;
 }
 
+/// A decoder that asks for files or settings of its own. One world serves both kinds of decoder: answer `follows-growth`
+/// with false to be opened again on a growing file, as a plain `decoder` is.
+world asking-decoder {
+    use types.{needs};
+    include growing-decoder;
+    import files;
+    import settings;
+
+    /// What it asks for. Called once, when the plugin loads: Settings shows it, and the host finds it for each recording.
+    export needs: func() -> needs;
+}
+
 /// Alignment: finds the map from a file's clock to the shared one (see the design's "Alignment").
 world estimator {
     use types.{about};
@@ -103,10 +172,12 @@ world estimator {
 
 /// Payloads: a descriptor names this plugin for one packet type or one field (`plugin = "name"`, its `about.name`). The
 /// host frames the packets, checks their checksums and decompresses them; the plugin turns the bytes into values. It
-/// gets no files, network or clock, only the bytes it is handed. `params` is the descriptor's `params` table for that
+/// gets no files, network or clock, only the bytes it is handed, and through `files` the file the descriptor names
+/// with `companion = "…"` (as `companion`). `params` is the descriptor's `params` table for that
 /// type or field, as JSON (`{}` when there is none).
 world payload {
     use types.{about, channel, dtype};
+    import files;
 
     record schema {
         channels: list<channel>,
@@ -136,4 +207,14 @@ world payload {
     /// One value per record of field `field`: `data` is `count` runs of `size` bytes, each record's bytes of the field;
     /// returns `count` little-endian values of `dtype`.
     export decode-field: func(field: string, params: string, dtype: dtype, size: u32, count: u32, data: list<u8>) -> result<list<u8>, string>;
+}
+
+/// A payload plugin that asks for files or settings of its own.
+world asking-payload {
+    use types.{needs};
+    include payload;
+    import settings;
+
+    /// As in `asking-decoder`.
+    export needs: func() -> needs;
 }

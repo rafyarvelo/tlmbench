@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::plugin::*;
 use tlmbench_decode::{OpenOptions, open};
@@ -45,7 +46,7 @@ impl DecoderPlugin for Counting {
     fn sniff(&self, head: &[u8], _name: &str) -> bool {
         head.starts_with(b"CNT1")
     }
-    fn open(&self, _path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+    fn open(&self, _path: &Path, _lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
         Ok(Box::new(Session {
             schema: PluginSchema {
                 channels: vec![PluginChannel { name: "v".into(), unit: Some("V".into()), dtype: DType::F32 }],

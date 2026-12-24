@@ -1,5 +1,6 @@
 //! The native test decoder through `NativeDecoder` on its own: what it says about itself, its refusals and its chunks.
 
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::plugin::{DecoderPlugin, Tier};
 use tlmbench_plugin::NativeDecoder;
@@ -54,7 +55,7 @@ fn a_native_session_reads_a_file_in_chunks_and_a_file_it_cannot_read_gives_the_p
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("a.nat");
     std::fs::write(&file, nat(&[1.5, 2.5, 3.5, 4.5])).unwrap();
-    let mut s = p.open(&file).unwrap();
+    let mut s = p.open(&file, &Lent::default()).unwrap();
     assert!(s.schema().timed);
     let c = &s.schema().channels;
     assert_eq!((c.len(), c[0].name.as_str(), c[0].unit.as_deref(), c[0].dtype), (1, "v", Some("m"), DType::F64));
@@ -71,12 +72,12 @@ fn a_native_session_reads_a_file_in_chunks_and_a_file_it_cannot_read_gives_the_p
     // an empty NAT1 file opens and has no rows
     let empty = dir.path().join("empty.nat");
     std::fs::write(&empty, nat(&[])).unwrap();
-    assert!(p.open(&empty).unwrap().next(10).unwrap().is_none());
+    assert!(p.open(&empty, &Lent::default()).unwrap().next(10).unwrap().is_none());
     // not a NAT1 file, and not a file
     let bad = dir.path().join("bad.nat");
     std::fs::write(&bad, b"NOPE").unwrap();
-    assert_eq!(p.open(&bad).err().unwrap(), "not a NAT1 file");
-    assert_eq!(p.open(&dir.path().join("gone.nat")).err().unwrap(), "not a NAT1 file");
+    assert_eq!(p.open(&bad, &Lent::default()).err().unwrap(), "not a NAT1 file");
+    assert_eq!(p.open(&dir.path().join("gone.nat"), &Lent::default()).err().unwrap(), "not a NAT1 file");
 }
 
 #[test]
@@ -90,7 +91,7 @@ fn a_native_plugin_that_says_it_follows_growth_reads_what_was_added() {
     f.write_all(&nat(&[1.0])).unwrap();
     f.write_all(&2.0f64.to_le_bytes()[..3]).unwrap();
     f.flush().unwrap();
-    let mut s = p.open(&file).unwrap();
+    let mut s = p.open(&file, &Lent::default()).unwrap();
     assert_eq!(s.next(10).unwrap().unwrap().rows, 1);
     assert!(s.next(10).unwrap().is_none());
     // the value cut short is whole now, and another came

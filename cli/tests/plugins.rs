@@ -98,6 +98,56 @@ fn a_wasm_decoder_in_the_plugins_folder_opens_its_files_and_is_listed() {
     assert!(text.contains("my_decoder.wasm") && text.contains("loaded") && text.contains("--native-plugin"), "{text}");
 }
 
+/// A plugin's own files and settings (owner, Dec 23): `--check` lists what it asks for; its definition is found beside the
+/// recording (without it the file doesn't open, and the error says where it was looked for); `settings.toml` in the
+/// `--plugins` folder counts; a changed definition is read at the next command, from the same cache.
+#[test]
+fn a_plugin_gets_the_files_and_settings_it_asks_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let plugins = dir.path().join("plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    std::fs::copy(build("test-asking", "asking.wasm"), plugins.join("asking.wasm")).unwrap();
+    let data = dir.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let mut bytes = b"ASK1".to_vec();
+    [10i16, 20, -30].iter().for_each(|v| bytes.extend(v.to_le_bytes()));
+    let (file, def) = (data.join("run.ask"), data.join("run.askdef"));
+    std::fs::write(&file, bytes).unwrap();
+    let (p, cache) = (plugins.to_str().unwrap(), dir.path().join("cache"));
+    let read = |sub: &[&str]| {
+        let mut args = sub.to_vec();
+        args.extend(["--plugins", p, "--cache", cache.to_str().unwrap(), file.to_str().unwrap()]);
+        tlmbench(&args)
+    };
+
+    let wasm = plugins.join("asking.wasm");
+    let asks = String::from_utf8_lossy(&tlmbench(&["plugins", "--check", wasm.to_str().unwrap()]).stdout).to_string();
+    for want in ["file companion", "*.askdef", "optional, none chosen", "setting gain", "\"1\" (default)  Gain"] {
+        assert!(asks.contains(want), "{want}: {asks}");
+    }
+
+    let none = read(&["info"]);
+    let e = String::from_utf8_lossy(&none.stderr).to_string();
+    assert_eq!(none.status.code(), Some(2), "{e}");
+    assert!(e.contains("it needs the companion file \"*.askdef\"") && e.contains(data.to_str().unwrap()), "{e}");
+
+    let info = || {
+        let out = read(&["info", "--json"]);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    std::fs::write(&def, "volts 0.5").unwrap();
+    let v = info();
+    assert_eq!((&v["channels"][0]["name"], &v["channels"][0]["unit"]), (&"volts".into(), &"V".into()));
+    assert!(v["notes"].to_string().contains("Read with run.askdef (9 bytes, content "), "{}", v["notes"]);
+
+    std::fs::write(&def, "current 2").unwrap();
+    std::fs::write(plugins.join("settings.toml"), "[asking]\nsettings = { unit = \"mV\", label = \" (bench)\" }\n")
+        .unwrap();
+    let v = info();
+    assert_eq!((&v["channels"][0]["name"], &v["channels"][0]["unit"]), (&"current (bench)".into(), &"mV".into()));
+}
+
 /// `record --plugin` (owner, Dec 1): the CLI's Decode with. A DEMO stream over TCP, written in odd pieces, is recorded
 /// raw to `source-1.demo` (the plugin's own extension), its records decoded by the plugin as they come; a name no
 /// plugin has is refused with the decoders there are.

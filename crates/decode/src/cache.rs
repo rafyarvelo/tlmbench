@@ -202,7 +202,7 @@ pub struct CachedRecording {
     /// An even rate from the first time, for a recording with no time column.
     rate: Option<ManifestRate>,
     /// A plugin's decode: its cache entry's key, which holds everything the values depend on besides the file (the
-    /// plugin and its version, the descriptor). Empty for the other formats.
+    /// plugin and its version, the descriptor, the companion file). Empty for the other formats.
     entry: String,
 }
 

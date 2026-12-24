@@ -23,6 +23,7 @@ plugin-template:
       diff -q crates/plugin/wit/tlmbench.wit plugins/$d/wit/tlmbench.wit; \
       (cd plugins/$d && cargo build --release --target wasm32-wasip2); \
     done
+    cd plugins/test-asking && cargo build --release --target wasm32-wasip2
 
 # The viewer an HTML export ships, and browser-only mode: the core compiled to WASM (crates/web) and the UI built for each. The
 # viewer is packed into app/viewer/viewer.pack for the CLI and the app to embed (run this before building them); browser-only

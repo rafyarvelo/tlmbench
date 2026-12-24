@@ -104,6 +104,7 @@ fn a_decoder_a_time_map_a_check_set_and_icons_share_and_read_back() {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: Some("Bench log".into()),

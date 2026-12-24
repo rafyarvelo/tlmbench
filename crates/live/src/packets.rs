@@ -7,6 +7,7 @@
 //! the type's own fields at the same offsets. A field a payload plugin decodes gets its value appended to each record;
 //! a type a payload plugin decodes is written as the plugin's rows (a time, then its channels).
 
+use tlmbench_decode::companion::{self, Companion, Lent, Needs, Places};
 use tlmbench_decode::descriptor::{DType, Descriptor, Endian, Field, Packets, TimeSpec, TimeUnit, params_json};
 use tlmbench_decode::packets::{decompress, frame_stream, packet_records_of};
 use tlmbench_decode::payload::{PayloadSession, payload_plugins};
@@ -40,11 +41,33 @@ struct PluginField {
     size: usize,
 }
 
-fn session(name: &str, what: &str) -> Result<Box<dyn PayloadSession>, String> {
+/// What the plugins of a stream were lent, to keep with its recording.
+#[derive(Default)]
+pub(crate) struct Kept {
+    /// The companion file the descriptor names.
+    pub companion: Option<Companion>,
+    /// Each plugin's own needs and what it got.
+    pub plugins: Vec<(Needs, Lent)>,
+}
+
+fn session(
+    name: &str,
+    what: &str,
+    named: Option<&str>,
+    places: &Places,
+    kept: &mut Kept,
+) -> Result<Box<dyn PayloadSession>, String> {
     let p = payload_plugins().into_iter().find(|p| p.info().name == name).ok_or_else(|| {
         format!("{what} needs the plugin \"{name}\", which isn't loaded (Settings › Plugins lists them)")
     })?;
-    p.session().map_err(|e| format!("{name}: {e}"))
+    let fail = |e: String| format!("{name}: {e}");
+    let lent = companion::lend(p.needs(), p.choice(), named, places, None).map_err(fail)?;
+    if named.is_some() {
+        kept.companion = lent.file(companion::COMPANION).cloned();
+    }
+    let s = p.session(&lent).map_err(fail)?;
+    kept.plugins.push((p.needs().clone(), lent));
+    Ok(s)
 }
 
 fn plain(name: String, dtype: DType, offset: u64, unit: Option<String>) -> Field {
@@ -63,8 +86,10 @@ fn plain(name: String, dtype: DType, offset: u64, unit: Option<String>) -> Field
     }
 }
 
-/// One plan per packet type of `d` (which has `[packets]`), in the descriptor's order.
-pub(crate) fn plans(d: &Descriptor) -> Result<Vec<Plan>, String> {
+/// One plan per packet type of `d` (which has `[packets]`), in the descriptor's order. What its plugins ask for is
+/// looked for in `places`, and noted in `kept`.
+pub(crate) fn plans(d: &Descriptor, places: &Places, kept: &mut Kept) -> Result<Vec<Plan>, String> {
+    let named = d.companion.as_deref();
     let p = d.packets.as_ref().expect("a packet descriptor");
     let hs = p.header_size;
     let mut out = Vec::new();
@@ -85,10 +110,11 @@ pub(crate) fn plans(d: &Descriptor) -> Result<Vec<Plan>, String> {
             packets: None,
             packet_types: Vec::new(),
             events: Vec::new(),
+            companion: None,
         };
         if let Some((plugin, params)) = part.as_ref().and_then(|q| q.plugin.clone()) {
             let what = format!("packet type \"{}\"", label.clone().unwrap_or_default());
-            let mut s = session(&plugin, &what)?;
+            let mut s = session(&plugin, &what, named, places, kept)?;
             let schema =
                 s.packet_schema(&label.clone().unwrap_or_default(), &params).map_err(|e| format!("{plugin}: {e}"))?;
             let mut at = 0;
@@ -123,7 +149,7 @@ pub(crate) fn plans(d: &Descriptor) -> Result<Vec<Plan>, String> {
             match &f.plugin {
                 None => record.fields.push(f.clone()),
                 Some(plugin) => {
-                    let s = session(plugin, &format!("field \"{}\"", f.name))?;
+                    let s = session(plugin, &format!("field \"{}\"", f.name), named, places, kept)?;
                     fields.push(PluginField {
                         session: s,
                         name: f.name.clone(),
@@ -290,7 +316,7 @@ mod tests {
         fn info(&self) -> &PluginInfo {
             &self.0
         }
-        fn session(&self) -> Result<Box<dyn PayloadSession>, String> {
+        fn session(&self, _lent: &Lent) -> Result<Box<dyn PayloadSession>, String> {
             Ok(Box::new(FakeSession))
         }
     }
@@ -354,6 +380,91 @@ id = 2
 name = "status"
 plugin = "fake"
 "#;
+
+    /// A payload plugin whose definition file names its channel: its rows are [`Fake`]'s.
+    #[derive(Debug)]
+    struct Defined(PluginInfo, Needs);
+    struct DefinedSession(String);
+
+    impl PayloadPlugin for Defined {
+        fn info(&self) -> &PluginInfo {
+            &self.0
+        }
+        fn needs(&self) -> &Needs {
+            &self.1
+        }
+        fn session(&self, lent: &Lent) -> Result<Box<dyn PayloadSession>, String> {
+            let text = |id| lent.file(id).map(|c| String::from_utf8_lossy(c.bytes()).into_owned()).unwrap_or_default();
+            Ok(Box::new(DefinedSession(text(companion::COMPANION) + &text("units"))))
+        }
+    }
+
+    impl PayloadSession for DefinedSession {
+        fn packet_schema(&mut self, t: &str, p: &str) -> Result<PluginSchema, String> {
+            let mut s = FakeSession.packet_schema(t, p)?;
+            s.channels[0].name = self.0.clone();
+            Ok(s)
+        }
+        fn decode_packets(&mut self, t: &str, p: &str, packets: &[(Vec<u8>, Vec<u8>)]) -> Result<Chunk, String> {
+            FakeSession.decode_packets(t, p, packets)
+        }
+        fn decode_field(&mut self, _: &str, _: &str, _: DType, _: u32, _: u32, _: &[u8]) -> Result<Vec<u8>, String> {
+            Err("no fields".into())
+        }
+    }
+
+    #[test]
+    fn a_stream_keeps_the_files_its_plugin_was_lent_with_the_recording() {
+        install();
+        let units =
+            companion::Need { id: "units".into(), name: "*.units".into(), label: "Units".into(), required: true };
+        let needs = Needs { files: vec![units], settings: Vec::new() };
+        let info = PluginInfo {
+            name: "defined".into(),
+            version: "1".into(),
+            tier: Tier::Wasm,
+            description: None,
+            files: Vec::new(),
+            path: "defined.wasm".into(),
+        };
+        let mut all = tlmbench_decode::payload::payload_plugins();
+        all.push(Arc::new(Defined(info, needs)));
+        set_payload_plugins(all);
+        let mut d = descriptor("none", &typed("defined"));
+        d.companion = Some("t.def".into());
+        let t = tempfile::tempdir().unwrap();
+        let (layouts, cache) = (t.path().join("layouts"), t.path().join("cache"));
+        std::fs::create_dir(&layouts).unwrap();
+        let mut session = Session::create(&t.path().join("rec")).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = Endpoint::Tcp(listener.local_addr().unwrap().to_string());
+        let opts = Options {
+            decoded_root: Some(cache.join("live")),
+            places: Places::in_dirs(vec![layouts.clone()], &cache),
+            ..Options::default()
+        };
+        // not there: nothing connects and nothing is recorded
+        let e = session.add_sources(at.clone(), Some(&d), &opts).unwrap_err().to_string();
+        assert!(e.contains("defined: it needs the companion file \"t.def\""), "{e}");
+        std::fs::write(layouts.join("t.def"), "temp").unwrap();
+        std::fs::write(layouts.join("si.units"), "_K").unwrap();
+        let sources = session.add_sources(at, Some(&d), &opts).unwrap();
+        let (mut s, _) = listener.accept().unwrap();
+        let status = [5u64.to_le_bytes().to_vec(), 20f32.to_le_bytes().to_vec()].concat();
+        s.write_all(&packet(&d, 2, &status)).unwrap();
+        drop(s);
+        for s in sources {
+            s.wait();
+        }
+        // the originals change afterwards: the recording opens with what it was made with
+        std::fs::write(layouts.join("t.def"), "other").unwrap();
+        std::fs::remove_file(layouts.join("si.units")).unwrap();
+        let open = tlmbench_decode::OpenOptions { cache_dir: Some(cache), ..Default::default() };
+        let file = session.dir().join("source-1.bin");
+        assert_eq!(std::fs::read(session.dir().join(".tlmbench/decoders/source-1.t.def")).unwrap(), b"temp");
+        let rec = tlmbench_decode::open(&file, &open).unwrap();
+        assert_eq!((rec.info().channels[0].name.as_str(), rec.info().samples), ("temp_K", 1));
+    }
 
     #[test]
     fn a_packet_stream_records_a_source_per_type_from_one_connection() {
@@ -449,7 +560,7 @@ plugin = "fake"
         fn info(&self) -> &PluginInfo {
             &self.0
         }
-        fn session(&self) -> Result<Box<dyn PayloadSession>, String> {
+        fn session(&self, _lent: &Lent) -> Result<Box<dyn PayloadSession>, String> {
             match self.0.name.as_str() {
                 "nosession" => Err("it won't start".into()),
                 n => Ok(Box::new(OddSession(n.into()))),
@@ -527,7 +638,7 @@ fields = [
 
     /// Feeds `chunks` to a demux of `d`, each type's ring behind it: what each ring got, and the malformed bytes.
     fn feed_all(d: &Descriptor, chunks: &[Vec<u8>]) -> (Vec<Vec<u8>>, u64) {
-        let plans = plans(d).unwrap();
+        let plans = plans(d, &Places::default(), &mut Kept::default()).unwrap();
         let sizes: Vec<usize> = plans.iter().map(|p| p.record.record_size as usize).collect();
         let mut demux = Demux::new(d, plans).unwrap();
         let counters: Vec<crate::Counters> = sizes.iter().map(|_| Default::default()).collect();
@@ -606,7 +717,7 @@ length = { offset = 2, type = "u16" }
 "#,
         )
         .unwrap();
-        let plans = plans(&d).unwrap();
+        let plans = plans(&d, &Places::default(), &mut Kept::default()).unwrap();
         assert_eq!(plans.len(), 1);
         assert_eq!(
             (plans[0].id, plans[0].name.clone(), plans[0].record.name.clone()),
@@ -622,7 +733,11 @@ length = { offset = 2, type = "u16" }
     #[test]
     fn plans_say_which_plugin_they_cannot_have() {
         install();
-        let err = |plugin: &str| plans(&descriptor("none", &typed(plugin))).err().expect("a refusal");
+        let err = |plugin: &str| {
+            plans(&descriptor("none", &typed(plugin)), &Places::default(), &mut Kept::default())
+                .err()
+                .expect("a refusal")
+        };
         assert!(err("ghost").contains("packet type \"status\" needs the plugin \"ghost\", which isn't loaded"));
         assert_eq!(err("nosession"), "nosession: it won't start");
         assert_eq!(err("noschema"), "noschema: no schema for you");
@@ -634,15 +749,15 @@ length = { offset = 2, type = "u16" }
                 "offset = 14 },\n  { name = \"h\", type = \"f64\", offset = 6, plugin = \"ghost\", size = 8 }",
             ),
         );
-        let e = plans(&d).err().expect("a refusal");
+        let e = plans(&d, &Places::default(), &mut Kept::default()).err().expect("a refusal");
         assert!(e.contains("field \"h\" needs the plugin \"ghost\""), "{e}");
         // a record layout that doesn't hold together
         let mut d = descriptor("none", IMU);
         d.packet_types[0].time = TimeSpec::Field { field: "nope".into(), unit: TimeUnit::Us, t0_ns: 0, channel: false };
-        assert!(plans(&d).err().expect("a refusal").contains("nope"));
+        assert!(plans(&d, &Places::default(), &mut Kept::default()).err().expect("a refusal").contains("nope"));
         // a sync word that isn't hex is the demux's refusal
         let mut d = descriptor("none", IMU);
-        let p = plans(&d).unwrap();
+        let p = plans(&d, &Places::default(), &mut Kept::default()).unwrap();
         d.packets.as_mut().unwrap().sync = Some("zz".into());
         assert!(Demux::new(&d, p).err().expect("a refusal").contains("sync"));
     }
@@ -652,7 +767,7 @@ length = { offset = 2, type = "u16" }
     fn a_plugin_type_without_time_records_its_channels_only() {
         install();
         let d = descriptor("none", &typed("untimed"));
-        let p = plans(&d).unwrap();
+        let p = plans(&d, &Places::default(), &mut Kept::default()).unwrap();
         assert_eq!(p[0].record.record_size, 4);
         assert_eq!(p[0].record.time, TimeSpec::Index);
         let (out, malformed) = feed_all(&d, &[packet(&d, 2, &[0; 4])]);

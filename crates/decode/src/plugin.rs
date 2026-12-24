@@ -18,6 +18,7 @@ use serde::Serialize;
 use crate::cache::{
     self, Backwards, CachedRecording, MANIFEST_VERSION, Manifest, ManifestChannel, Source, clamp_backwards,
 };
+use crate::companion::{self, Choice, Lent, Needs, Places};
 use crate::descriptor::DType;
 use crate::error::{Result, format_err, io_err};
 
@@ -82,7 +83,16 @@ pub trait DecoderPlugin: Send + Sync + std::fmt::Debug {
     fn info(&self) -> &PluginInfo;
     /// Whether this plugin decodes a file with these first bytes and this name.
     fn sniff(&self, head: &[u8], name: &str) -> bool;
-    fn open(&self, path: &Path) -> std::result::Result<Box<dyn DecoderSession>, String>;
+    /// The files and settings it asks for besides the recording. The host finds them and hands them to
+    /// [`DecoderPlugin::open`].
+    fn needs(&self) -> &Needs {
+        &companion::NOTHING
+    }
+    /// What the person chose for those in Settings › Plugins.
+    fn choice(&self) -> &Choice {
+        &companion::UNCHOSEN
+    }
+    fn open(&self, path: &Path, lent: &Lent) -> std::result::Result<Box<dyn DecoderSession>, String>;
     /// Whether it can follow a file still being written (a live stream recorded raw, owner Dec 1): after `next`
     /// returns `None`, the host calls [`DecoderSession::grown`] once the file has grown, then `next` again, and the
     /// plugin goes on from where it was, leaving a record cut short at the end for later. A plugin that says no is
@@ -119,19 +129,23 @@ pub fn open_with(path: &Path, root: &Path, plugin: &dyn DecoderPlugin) -> Result
     let source = Source::open(path)?;
     let info = plugin.info();
     let fp = source.fingerprint()?;
-    let key = blake3::hash(format!("{fp}\0{}\0{}", info.name, info.version).as_bytes());
+    let lent = companion::lend(plugin.needs(), plugin.choice(), None, &Places::of(path, None, root), Some(path))
+        .map_err(|e| format_err(path, format!("{}: {e}", info.name)))?;
+    let key = blake3::hash(format!("{fp}\0{}\0{}{}", info.name, info.version, lent.key()).as_bytes());
     let dir = root.join("plugin").join(&key.to_hex().as_str()[..32]);
     let manifest = match cache::read_manifest(&dir) {
         Some(m) => m,
-        None => cache::build_entry(&dir, |tmp| build(path, &source, plugin, tmp))?,
+        None => cache::build_entry(&dir, |tmp| build(path, &source, plugin, &lent, tmp))?,
     };
     cache::mark_opened(&dir, &fp);
-    Ok(cache::load(path, &dir, manifest, &format!("{} (plugin)", info.name))?.keyed_by(&dir))
+    let mut rec = cache::load(path, &dir, manifest, &format!("{} (plugin)", info.name))?.keyed_by(&dir);
+    rec.info_mut().notes.extend(lent.notes());
+    Ok(rec)
 }
 
-fn build(path: &Path, source: &Source, plugin: &dyn DecoderPlugin, tmp: &Path) -> Result<Manifest> {
+fn build(path: &Path, source: &Source, plugin: &dyn DecoderPlugin, lent: &Lent, tmp: &Path) -> Result<Manifest> {
     let fail = |msg: String| format_err(path, format!("{}: {msg}", plugin.info().name));
-    let mut session = plugin.open(path).map_err(fail)?;
+    let mut session = plugin.open(path, lent).map_err(fail)?;
     build_from(path, source, &plugin.info().name, session.as_mut(), tmp)
 }
 
