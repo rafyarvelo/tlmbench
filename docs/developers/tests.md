@@ -6,6 +6,7 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 | What | Run with | Where |
 | --- | --- | --- |
 | Rust unit, property and doc tests | `just test` (`cargo nextest run --workspace`) | beside the code in each crate |
+| The app's commands with the real core: `tlmbench-app --daemon` under a temporary home folder, asked over its socket as the page asks (macOS and Linux) | `just test` | `app/src-tauri/tests/commands` |
 | The WASM crates' tests, natively | `just test` | `crates/web`, `crates/web-parquet` |
 | Python binding tests, and the API reference check | `just test` | `python/tests` |
 | Golden output: `convert`, `check`, `derive` and the bindings, byte for byte (`TLMBENCH_BLESS=1` stores them again; read the diff) | `just test` | `cli/tests/golden.rs`, `cli/tests/golden/` |

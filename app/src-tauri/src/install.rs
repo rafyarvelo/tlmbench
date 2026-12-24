@@ -181,6 +181,24 @@ mod tests {
         assert_eq!(file_args(args, dir.path()), [dir.path().join("a.tlm").to_string_lossy().into_owned()]);
     }
 
+    #[test]
+    fn files_wait_for_the_window_and_then_go_to_it_at_once() {
+        use tauri::Listener;
+        let app = crate::daemon::core(Default::default());
+        let w = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default()).build().unwrap();
+        let (tell, heard) = std::sync::mpsc::channel();
+        w.listen("open-paths", move |e| tell.send(e.payload().to_owned()).unwrap());
+        deliver(app.handle(), vec!["a.tlm".into()]);
+        deliver(app.handle(), vec!["b.csv".into()]);
+        assert!(heard.try_recv().is_err(), "the page isn't listening yet");
+        assert_eq!(opened_take(app.state::<Opening>()), ["a.tlm", "b.csv"]);
+        deliver(app.handle(), vec!["c.csv".into()]);
+        deliver(app.handle(), vec![]);
+        assert_eq!(heard.recv_timeout(std::time::Duration::from_secs(5)).unwrap(), r#"["c.csv"]"#);
+        assert!(heard.try_recv().is_err(), "no event for no file");
+        assert!(opened_take(app.state::<Opening>()).is_empty());
+    }
+
     #[cfg(unix)]
     #[test]
     fn the_command_links_once_and_never_over_another_program() {
