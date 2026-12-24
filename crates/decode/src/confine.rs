@@ -24,14 +24,15 @@ pub(crate) const TOO_LONG: i32 = if cfg!(windows) { 1816 } else { 71 };
 #[cfg(unix)]
 const FAULT: i32 = 70;
 
-/// Processor time for a file: ten minutes and 5 s per MB. Decoding runs at 100 MB/s and more, so only a file that makes
-/// the library go round in circles gets there; time spent waiting for a slow disk or share doesn't count.
+/// Processor time for a file: two minutes and 5 s per MB. Decoding runs at 100 MB/s and more, so only a file that makes
+/// the library go round in circles gets there, and even that one ends while the person may still be waiting; time spent
+/// waiting for a slow disk or share doesn't count.
 fn seconds(path: &Path) -> u64 {
     #[cfg(debug_assertions)]
     if let Some(s) = std::env::var("TLMBENCH_READER_SECONDS").ok().and_then(|s| s.parse().ok()) {
         return s;
     }
-    600 + std::fs::metadata(path).map_or(0, |m| m.len() >> 20) * 5
+    120 + std::fs::metadata(path).map_or(0, |m| m.len() >> 20) * 5
 }
 
 /// Limits this process to reading the file at `path` (and its folder) and writing in `dir`, for good.
