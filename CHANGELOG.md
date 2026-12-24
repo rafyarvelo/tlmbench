@@ -5,6 +5,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ## Unreleased
 
 ### Changed
+- The colours the app gives channels are kept with a file's panes and with a saved or shared layout, so they are the same
+  after a restart. Layouts from 1.0.1 open as before.
 - Connect says at once when nothing is listening at a TCP address, while it keeps trying for about 3 seconds.
 - On a window under 1,300 px wide the top bar leaves out how much time is visible, so tab names have more room.
 

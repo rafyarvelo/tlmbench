@@ -642,6 +642,7 @@ generated from `app/ui/src/workspaces.ts`.
 | `over` | `"file"`, `"view"` or `"ab"` | — | A Stats pane's span. |
 | `tileStat` | object of [`tileStat`](#tilestat) by name | — | Tiles that show a statistic, by channel name. |
 | `checkTiles` | list of [`checkTiles`](#checktiles) | — | A Gauges pane's check tiles, with an export's snapshot. |
+| `colors` | object of number by name | — | The automatic colour each channel had, by name: a palette slot 1 to 8. A channel left out gets one as it is plotted. |
 
 ### `axis`
 

@@ -7,7 +7,7 @@ difference (`A-NN`), and what only a real window shows (`X-win-NN`). IDs are sta
 `ci/ledger_check.py` (`just release-docs`, in CI) checks that every test, file and command named as evidence exists.
 The roadmap, the release plan and the reviews that the Source and Gap columns cite are in git history.
 
-Counts: **Done** 408 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (430 rows).
+Counts: **Done** 409 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (431 rows).
 
 How to read the evidence. A row added or moved after R1 says the date its evidence was run. Otherwise a test named here was run in the review and passed on Nov 11, 2026 (macOS, M1): the Rust
 tests with `cargo nextest run --workspace --no-fail-fast` (269 passed, 1 skipped), the app's UI tests one at a time
@@ -380,7 +380,8 @@ adds or edits its row.
 | D-ui-91 | owner, Dec 12 (v1 additions 3) | A check tile in a Gauges pane: one check's name, verdict, key number and violations; a click goes to the first violation. | Done | `t_checktile` (Add check tile ▸ lists checks not rules, a drag from Rules & checks, verdict and border, violations, key number, click to the first, kept in a layout, the export's snapshot, ×; Dec 12) |  |
 | D-ui-92 | owner, Dec 12 (v1 additions 4) | Open each with layout: several files selected › one tab each, laid out with a saved layout. | Done | `t_openeach` (three files › right-click › Open each with layout ▸ › a layout by name: one tab each with the layout's pane; ten files ask "Open 10 tabs?", Cancel opens nothing, Open opens all; Dec 12) | |
 | D-ui-93 | owner, Dec 15 | Export to HTML's Folder has its own Size limit (MB), 250 to start, remembered, sent as the budget. | Done | `t_exporthtml` | Dec 16. |
-| D-ui-94 | owner, Dec 24 (1.1.0) | Under 1,300 px the top bar leaves out how much time is visible, for the tabs' names. | Done | `t_narrow` | |
+| D-ui-94 | owner, Dec 24 (1.1.0) | A channel's automatic colour is kept with the file's panes and with a saved or shared layout, so a restart doesn't change it. A layout saved without colours still opens. | Done | `t_layoutcolors` | |
+| D-ui-95 | owner, Dec 24 (1.1.0) | Under 1,300 px the top bar leaves out how much time is visible, for the tabs' names. | Done | `t_narrow` | |
 | D-filt-01 | design Filters | Ignore outliers fits the 0.1st to 99.9th percentile, clips and marks. | Done | `t_axes` | |
 | D-filt-02 | design Filters | Masked samples are a view: derived channels, rules and exports still read the full data. | Done | Dec 2: `tlmbench-store::derived::a_tabs_mask_leaves_derived_channels_rules_and_the_recording_whole` (a derived channel, a rule's expression and what exports read see every sample while a tab masks half the file), `tlmbench-store::store::a_tabs_mask_makes_samples_missing_in_its_views_stats_and_values_only` and `tlmbench-web::table::each_tab_leaves_out_only_what_its_own_tables_filter` (two tabs' masks at once, each request masked by its own tab's only), `t_tabmasks` (two tabs on one file, each with its own Apply to charts; every view, values and stats request names its tab) | |
 | D-filt-03 | owner, Dec 16 (rows where a value changes) | A table's filter takes `changed` (the value differs from the row before in the file) and `not changed`; Save as rule writes `delta(x) != 0`. | Done | `tlmbench-core::table::changed_keeps_the_rows_where_a_value_changes`, `t_tablefilter` | Dec 16. |

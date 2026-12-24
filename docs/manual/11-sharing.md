@@ -57,7 +57,7 @@ Once a folder with a `.tlmbench/` is open, the app reads it next to your own: it
 
 ### Layouts: shared views
 
-A layout is shared from its tab: open the tab's **⌄** menu and choose **Share with this folder…**, give it a name, and it is written to `.tlmbench/views/`. A shared layout carries the panes (with the widths and heights you dragged them to), the file (by its path in the folder) and the time range it was saved with. If you change a layout you opened from the folder, **Update shared copy…** writes it back, and **Save as…** keeps your own copy instead.
+A layout is shared from its tab: open the tab's **⌄** menu and choose **Share with this folder…**, give it a name, and it is written to `.tlmbench/views/`. A shared layout carries the panes (with the widths and heights you dragged them to), the colours the app gave its channels, the file (by its path in the folder) and the time range it was saved with. If you change a layout you opened from the folder, **Update shared copy…** writes it back, and **Save as…** keeps your own copy instead.
 
 Shared layouts show in the **+** menu under **Shared in this folder · .tlmbench/**, and in the Explorer as a `.tlmbench` entry. They open like your own and can be pinned to the top bar. Opening one opens its file straight into the layout's tab; a file you already have open in a tab of its own keeps that tab, and the layout opens beside it.
 

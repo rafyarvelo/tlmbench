@@ -678,7 +678,7 @@ While locked, swipes over a chart scroll the page instead of zooming, and a bloc
 
 Everything works from the app cache against read-only folders; only actions you start (Share, Export to HTML) write into a folder.
 
-**Workspace files** save the layout, channel assignments, each pane's view (chart, table or both) with its sort and filters, styling, cursors and annotations as JSON, so a setup can be reopened against a new recording of the same format. Export: visible range or selection to CSV/Parquet, and the view to PNG/SVG.
+**Workspace files** save the layout, channel assignments, each pane's view (chart, table or both) with its sort and filters, styling, the automatic colours its channels had, cursors and annotations as JSON, so a setup can be reopened against a new recording of the same format. Export: visible range or selection to CSV/Parquet, and the view to PNG/SVG.
 
 **Files and multiple recordings.** Real use is a folder of runs, so the app opens a folder and lets several files be open at once. Each open file is another `Source` in the chunk store; this costs UI and time-alignment logic, not new storage.
 
@@ -1085,6 +1085,7 @@ This section folds in everything the code settled after the sections above were 
 
 - Menus and keys (owner): a native menu bar (File, Edit, View, Pane, Window, Help) built from one command table, which the keyboard handler also reads; a combination with ⌘/Ctrl or ⌥ is bound by the menu, a single key (E, L, T, F, Esc) never is. ⌘Z and ⇧⌘Z undo and redo; Backspace goes back a view; End jumps to a live tab's edge. Shortcuts read Ctrl+, Alt+ and Shift+ on Windows and Linux. The copy key on a drag is Option or ⌘ on the Mac and Ctrl elsewhere, with a "+" on the cursor. Help has User manual (the PDF bundled with the app) and Online manual.
 - The top bar has an Export menu (HTML, data, image). The ⋯ menu holds View (the bar's buttons when narrow, links, overview), All panes and Window; New pane, Remove every channel or pane and Export are the menu bar's and the top bar's, except in a browser page and the viewer, which have no menu bar. The bar writes out how much time is visible from 1,300 px; below that the room is the tabs' names'.
+- A channel's automatic colour belongs to the tab: the least-used palette slot when it is first plotted. A file's remembered panes and every saved or shared layout keep it, so a restart doesn't change it and a layout shows its own colours on any recording. A layout saved before 1.1.0 has none and takes the ones the file's tab has.
 - One reset: Reset app… with a list of what the app remembers (unticked). Opening one file twice at once makes one tab.
 - One Lock (owner, Nov 16): the prototype's padlock holds the time view and the layout; cursors and table sort and filter still work (settings); L toggles it. The app saves it, and "Also lock the layout" is on by default. An export always opens locked, and an unlock is not kept across reloads. This is decision 6's "Read-only view" header.
 - One Undo (owner): moves of channels into categories, pane edits, and a layout's rename or delete are steps of the same ⌘Z history; a toast's Undo is the same step.

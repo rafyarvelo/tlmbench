@@ -35,10 +35,10 @@ import { adjustList, chBase, chColor, chDisp, chUnit, editor, chLevel, chLimits,
 import {
   addChannels,
   addPaneBelowSelected,
-  assignColors,
   clearChannels,
   clearPanes,
   colorIdx,
+  paneColors,
   duplicate,
   fmtCh,
   fmtMeasure,
@@ -953,7 +953,6 @@ function syncView(): void {
   const [A, B] = [state.A?.toString() ?? null, state.B?.toString() ?? null];
   const [first, end] = [state.file?.first.toString() ?? '0', state.file ? (state.file.last + 1n).toString() : '1'];
   if (v.file !== file || v.t0 !== t0 || v.t1 !== t1 || v.first !== first || v.end !== end || v.A !== A || v.B !== B) ui.view = { file, t0, t1, first, end, A, B };
-  if (v.file !== file) assignColors();
 }
 
 // ---------- drawing ----------
@@ -1672,14 +1671,15 @@ function updateChips(): void {
   ui.pointer = state.hoverT != null ? `pointer ${readoutTime(state.hoverT, Number(state.t1 - state.t0))}${own}${hit ? ` · ${hit.name}` : ''}` : '';
 }
 
-/** The tab's panes, kept as the layout of `key`: channel numbers, and the names of those that aren't the file's own (a
+/** The tab's panes, kept as the layout of `key`: channel numbers, the automatic colours they have (assigned as channels
+ *  are added, so in another order than a reopened file's), and the names of those that aren't the file's own (a
  *  derived channel's, another file's), whose numbers are only good while the same recipes and files are there. */
 function keepLayout(key: string, f: OpenFile): void {
   const first = f.members?.[0] ?? { count: f.info.channels.length, derived: f.derived };
   const own = first.count - first.derived.length;
   const names: Record<number, string> = {};
   for (const p of stack.panes) for (const ch of [...p.channels, ...(p.hideCols ?? []), ...(p.x != null ? [p.x] : [])]) if (ch >= own && f.info.channels[ch]) names[ch] = f.info.channels[ch].name;
-  settings.layouts[key] = copyPanes(stack.panes);
+  settings.layouts[key] = copyPanes(stack.panes).map((p) => (p.channels.length ? { ...p, colors: paneColors(p, stack.colors) } : p));
   if (Object.keys(names).length) settings.layoutNames[key] = names;
   else delete settings.layoutNames[key];
 }
@@ -2131,6 +2131,8 @@ interface TabData {
   building: typeof state.building;
   panes: Pane[];
   sel: number;
+  /** Its automatic colours (`stack.colors`); none yet in a tab not shown so far. */
+  colors?: Record<number, number>;
   t0: bigint;
   t1: bigint;
   A: bigint | null;
@@ -2159,6 +2161,7 @@ function stashTab(): void {
     building: state.building,
     panes: copyPanes(stack.panes),
     sel: stack.sel,
+    colors: { ...stack.colors },
     t0: state.t0,
     t1: state.t1,
     A: state.A,
@@ -2202,6 +2205,7 @@ async function showTab(key: number): Promise<void> {
   });
   stack.panes = copyPanes(d.panes);
   stack.sel = d.sel;
+  stack.colors = { ...d.colors };
   // the Events panel's filters are the tab's own; a tab that has none yet starts with every category shown and Settings' follow choice
   events.hidden = d.evFilter ? [...d.evFilter.hidden] : [];
   events.hiddenFiles = [...(d.evFilter?.files ?? [])];
@@ -3060,7 +3064,7 @@ const wsEvents = (): Workspace['events'] => (events.hidden.length || events.foll
 /** A layout of the tab in front: its panes and its Events filters. */
 function wsOfTab(name: string): Workspace {
   const ev = wsEvents();
-  return { ...toWorkspace(name, stack.panes, channelNames()), ...(ev ? { events: ev } : {}) };
+  return { ...toWorkspace(name, stack.panes, channelNames(), stack.colors), ...(ev ? { events: ev } : {}) };
 }
 const wsSnapshot = () => JSON.stringify([toWorkspace('', stack.panes, channelNames()).panes, wsEvents() ?? null]);
 /** Each workspace tab's panes as loaded or last saved. */
@@ -3307,7 +3311,9 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
   const view = shared && ws.view && ws.view[1] > ws.view[0] ? { t0: at(ws.view[0]), t1: at(ws.view[1]) } : {};
   // the layout's Events filters (S5.2-16): a layout saved without any opens with the defaults, as Revert would give
   const evFilter = { hidden: [...(ws.events?.hidden ?? [])], follow: ws.events?.follow ?? settings.evChartsFollow, files: [] as string[] };
-  tabData.set(key, { ...cur, panes, sel: 0, history: [], future: [], play: null, live: null, ...view, evFilter });
+  // a layout's own colours, whatever the file's tab has; one saved without any (before 1.1.0) starts from the file's
+  const colors = panes.some((p) => p.colors) ? {} : cur.colors;
+  tabData.set(key, { ...cur, panes, sel: 0, colors, history: [], future: [], play: null, live: null, ...view, evFilter });
   tabs.list.push({ key, path: f.info.path, name: ws.name, ws: ws.name, shared });
   await showTab(key);
   wsBase.set(key, wsSnapshot());
@@ -3455,7 +3461,7 @@ function exportWs(key: number, name?: string): void {
     const t = frontTab();
     const n = name ?? t?.ws ?? nameOf(t?.path ?? 'view').replace(/\.[^.]*$/, '');
     const view = sharedView(n);
-    const ws = typeof view === 'string' ? toWorkspace(n, stack.panes, channelNames()) : view;
+    const ws = typeof view === 'string' ? toWorkspace(n, stack.panes, channelNames(), stack.colors) : view;
     const path = await saveDialog({ defaultPath: viewFile(n), filters: [{ name: 'TelemetryBench view', extensions: ['json'] }] });
     if (!path) return;
     try {
@@ -3937,6 +3943,7 @@ function emptyWindow(): void {
   freeLayers();
   Object.assign(state, { file: null, building: null, A: null, B: null, history: [], future: [] });
   stack.panes = [];
+  stack.colors = {};
   Object.assign(ui, { file: '', path: '', channels: [], range: '', span: '', pointer: '', canBack: false, cursors: false, anyCursor: false, perf: '', slots: [] });
   $('empty').hidden = false;
   renderPanes();
@@ -5136,10 +5143,14 @@ async function reapply(file: OpenFile, reopen = false): Promise<void> {
   const fix = (p: Pane) => remapPane(p, to);
   for (const t of tabs.list) {
     const d = tabData.get(t.key);
-    if (d?.file === file && t.key !== tabs.active) d.panes.forEach(fix);
+    if (d?.file === file && t.key !== tabs.active) {
+      d.panes.forEach(fix);
+      d.colors = remapColors(d.colors, to);
+    }
   }
   if (state.file === file) {
     stack.panes.forEach(fix);
+    stack.colors = remapColors(stack.colors, to);
     ui.channels = chanRows(file);
     normalize();
     await tick();
@@ -5211,6 +5222,9 @@ async function reapplyGroup(file: OpenFile, reopen: boolean): Promise<void> {
   });
 }
 
+/** Colours by channel number, under a new numbering. */
+const remapColors = (c: Record<number, number> | undefined, to: (n: number) => number | undefined): Record<number, number> => Object.fromEntries(Object.entries(c ?? {}).flatMap(([k, v]) => (to(+k) == null ? [] : [[to(+k)!, v]])));
+
 /** A pane's channel numbers (and the table state keyed by them) under a new numbering; `to` is undefined for a gone channel. */
 function remapPane(p: Pane, to: (n: number) => number | undefined): void {
   p.channels = p.channels.map(to).filter((n): n is number => n != null);
@@ -5227,6 +5241,7 @@ function remapPane(p: Pane, to: (n: number) => number | undefined): void {
     return n == null ? null : `c${n}`;
   };
   if (p.sort) p.sort = p.sort.flatMap((k) => (col(k.col) == null ? [] : [{ ...k, col: col(k.col)! }]));
+  if (p.colors) p.colors = remapColors(p.colors, to);
   if (p.tileStat) p.tileStat = Object.fromEntries(Object.entries(p.tileStat).flatMap(([k, v]) => (to(+k) == null ? [] : [[to(+k)!, v]])));
   for (const key of ['filters', 'widths'] as const) {
     const rec = p[key] as Record<string, unknown> | undefined;
@@ -5351,7 +5366,10 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
   for (const t of tabs.list) {
     const d = tabData.get(t.key);
     if (d?.file !== f) continue;
-    if (t.key !== tabs.active) d.panes.forEach((p) => remapPane(p, to));
+    if (t.key !== tabs.active) {
+      d.panes.forEach((p) => remapPane(p, to));
+      d.colors = remapColors(d.colors, to);
+    }
     // a tab is named for its files ("flight-1 + flight-2", "flight-1 + 2 more"; owner, Nov 16), its tooltip listing each
     t.path = f.info.path;
     // a packet file's types in one tab: the tab is the file's, its tooltip lists the types (S4.3-08)
@@ -5361,6 +5379,7 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
   }
   if (state.file === f) {
     stack.panes.forEach((p) => remapPane(p, to));
+    stack.colors = remapColors(stack.colors, to);
     state.hover.clear();
     ui.file = nameOf(f.info.path);
     ui.path = f.info.path;
@@ -5956,7 +5975,7 @@ function profileLayoutFromTab(header: string[]): void {
   const base = cur.profile.name?.trim() || header.slice(0, 2).join(', ');
   let name = `${base} layout`;
   for (let n = 2; findWs(name) && n < 50; n++) name = `${base} layout ${n}`;
-  storeWs(toWorkspace(name, stack.panes, channelNames()));
+  storeWs(toWorkspace(name, stack.panes, channelNames(), stack.colors));
   void profileChange(header, { layout: name });
   note(`Saved the panes in front as the layout "${name}": files with this profile open with it.`);
 }
@@ -6113,7 +6132,7 @@ async function htmlGo(): Promise<void> {
   const chans = o.channels === 'all' ? f.info.channels.map((_, c) => c) : html.layout;
   const raw = html.raw.filter((c) => chans.includes(c));
   const secs = (t: bigint) => Number(t - f.first) / 1e9;
-  const layout = { ...toWorkspace(frontTab()?.ws ?? ctx.base, stack.panes, channelNames()), view: [secs(state.t0), secs(state.t1)] };
+  const layout = { ...toWorkspace(frontTab()?.ws ?? ctx.base, stack.panes, channelNames(), stack.colors), view: [secs(state.t0), secs(state.t1)] };
   // check tiles carry their result as it is now: the export shows that snapshot and runs no checks (owner, Dec 12)
   for (const p of layout.panes)
     p.checkTiles = p.checkTiles?.map((t) => {
