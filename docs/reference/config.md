@@ -690,6 +690,8 @@ generated from `app/ui/src/workspaces.ts`.
 | `method` | text | required | How it was lined up, as the Alignment section names it. |
 | `seconds` | number | required | The offset found, in seconds. |
 | `channel` | text | — | The channel it was lined up on, where the method uses one. |
+| `plugin` | text | — | The alignment plugin's name, where the method is one. |
+| `params` | text | — | What it was run with (JSON, as typed). |
 | `locked` | `true` or `false` | required | Locked in the Alignment section: nothing realigns it. |
 | `knots` | list of [text, text] | required | The map: `[file time, shared time]` pairs in nanoseconds, as text. |
 | `pairs` | list of [number, number] | required | Sync points as seconds from each file's first sample. |

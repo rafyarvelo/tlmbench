@@ -59,6 +59,10 @@ export interface SavedAlign {
   seconds: number;
   /** The channel it was lined up on, where the method uses one. */
   channel?: string;
+  /** The alignment plugin's name, where the method is one. */
+  plugin?: string;
+  /** What it was run with (JSON, as typed). */
+  params?: string;
   /** Locked in the Alignment section: nothing realigns it. */
   locked: boolean;
   /** The map: `[file time, shared time]` pairs in nanoseconds, as text. */

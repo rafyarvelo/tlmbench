@@ -86,6 +86,7 @@ import { tabs, type TabInfo } from './tabs.svelte';
 import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
+import { LAYOUT_FILE, layoutOf, MAX_LAYOUT_BYTES, readLayout } from './layoutfile';
 import { namesUsed, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
 
 interface ChannelInfo {
@@ -3256,8 +3257,9 @@ function offerRecipes(ws: Workspace): boolean {
   return true;
 }
 
-/** Shows `ws` in a new tab on the file in front; a shared view's (`shared`) also sets its time range. */
-async function openLayout(ws: Workspace, shared?: string, picked = false): Promise<void> {
+/** Shows `ws` in a new tab on the file in front; a shared view's (`shared`) also sets its time range, as does one opened with
+ *  the file it was made on (`range`). */
+async function openLayout(ws: Workspace, shared?: string, picked = false, range = !!shared): Promise<void> {
   const f = state.file;
   if (!f || live.on) {
     note(`Open a recording first: "${ws.name}" shows on the file in front.`);
@@ -3282,7 +3284,7 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
   const { panes, missing } = fromWorkspace(ws, channelNames());
   const key = nextTab++;
   const at = (s: number) => f.first + BigInt(Math.round(s * 1e9));
-  const view = shared && ws.view && ws.view[1] > ws.view[0] ? { t0: at(ws.view[0]), t1: at(ws.view[1]) } : {};
+  const view = range && ws.view && ws.view[1] > ws.view[0] ? { t0: at(ws.view[0]), t1: at(ws.view[1]) } : {};
   // the layout's Events filters (S5.2-16): a layout saved without any opens with the defaults, as Revert would give
   const evFilter = { hidden: [...(ws.events?.hidden ?? [])], follow: ws.events?.follow ?? settings.evChartsFollow, files: [] as string[] };
   tabData.set(key, { ...cur, panes, sel: 0, history: [], future: [], play: null, live: null, ...view, evFilter });
@@ -3308,9 +3310,13 @@ async function loadShared(): Promise<void> {
   }
   const got = await invoke<{ file: string; view: unknown; error: string | null }[]>('shared_views', { folder });
   if (folder !== settings.folder) return;
+  // a folder's files are other people's: only what a layout may hold is taken from them
   ui.shared = got.map((v) => {
-    const ok = isWorkspace(v.view);
-    return { file: v.file, ws: ok ? (v.view as Workspace) : null, error: ok ? null : (v.error ?? 'not a layout') };
+    try {
+      return { file: v.file, ws: layoutOf(v.view), error: null };
+    } catch (e) {
+      return { file: v.file, ws: null, error: v.error ?? (e as Error).message };
+    }
   });
 }
 
@@ -3319,7 +3325,11 @@ async function openShared(file: string): Promise<void> {
   const open = tabs.list.find((t) => t.shared === file);
   if (open) return showTab(open.key);
   const ws = ui.shared.find((v) => v.file === file)?.ws;
-  if (!ws) return;
+  if (ws) await openView(ws, file);
+}
+
+/** Opens a view with its files from Explorer's folder: a shared one (`shared`), or a layout file's. */
+async function openView(ws: Workspace, shared?: string): Promise<void> {
   const primary = ws.files?.find((f) => f.slot === 1);
   // the other files join the primary's timeline with the alignment the view was shared with
   const more = () =>
@@ -3330,16 +3340,53 @@ async function openShared(file: string): Promise<void> {
     });
   if (!primary) {
     await more();
-    return openLayout(ws, file);
+    return openLayout(ws, shared);
   }
-  await openLaidOut(fileIn(settings.folder, primary.path), ws, file, false, more);
+  await openLaidOut(fileIn(settings.folder, primary.path), ws, shared, false, more, true);
+}
+
+/** Open file… in a browser tab: layout files chosen here. */
+function layoutsImport(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = () => void openLayoutFiles([...(input.files ?? [])]);
+  input.click();
+}
+
+/** Layout files somebody sent (`.tlmview.json`), chosen or dropped on a browser tab: each joins your layouts (one of yours by
+ *  that name is replaced once you say so), and the last one shows. It opens with its own files and time range when the open
+ *  folder has them all, else on the file in front. */
+async function openLayoutFiles(files: File[]): Promise<void> {
+  let ws: Workspace | null = null;
+  for (const f of files) {
+    try {
+      if (f.size > MAX_LAYOUT_BYTES) throw new Error('it is too big to be a layout');
+      const got = readLayout(await f.text());
+      if (findWs(got.name) && !(await window.confirm(`Replace your layout ${got.name}?`))) continue;
+      storeWs(got);
+      ws = got;
+    } catch (e) {
+      return note(`Couldn't open ${f.name}: ${(e as Error)?.message ?? e}`);
+    }
+  }
+  if (!ws) return;
+  const name = ws.name;
+  // open in a tab already: that tab takes what the file holds
+  const tab = tabs.list.find((t) => t.ws === name && !t.shared);
+  if (tab) return revertWs(tab.key);
+  const listed = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? listed(c.children ?? []) : [c.path]));
+  const here = new Set(ui.folder ? listed(ui.folder.children) : []);
+  if (ws.files?.some((x) => x.slot === 1) && ws.files.every((x) => here.has(fileIn(settings.folder, x.path)))) return openView(ws);
+  if (state.file && !live.on) return openLayout(ws);
+  note(`Added "${name}" to your layouts. Open a recording to show it.`);
 }
 
 /** Opens `path` with layout `ws` (and `more`, the files that join it, before the layout goes on). A file that has no
  *  tab of its own opens straight into the layout's tab: its own layout doesn't show first, and no tab of the file stays
  *  beside the layout's (owner, testing rc.8: shared views and Open with layout made two tabs); one already open keeps
  *  its tab. `shared` and `picked` are [`openLayout`]'s. */
-async function openLaidOut(path: string, ws: Workspace, shared?: string, picked = false, more?: () => Promise<void>): Promise<void> {
+async function openLaidOut(path: string, ws: Workspace, shared?: string, picked = false, more?: () => Promise<void>, range = !!shared): Promise<void> {
   const fresh = !tabs.list.some((t) => t.path === path && !t.ws && !t.live);
   let into: number | null = null;
   if (fresh) ui.assembling = `Opening ${ws.name}…`;
@@ -3353,7 +3400,7 @@ async function openLaidOut(path: string, ws: Workspace, shared?: string, picked 
     if (state.file?.info.path !== path) return;
     if (fresh) into = tabs.active;
     if (more) await more();
-    await openLayout(ws, shared, picked);
+    await openLayout(ws, shared, picked, range);
   } finally {
     if (fresh) ui.assembling = null;
   }
@@ -4538,6 +4585,18 @@ async function eventDelete(id: string): Promise<void> {
   if (state.file === f) setMine(list);
   events.editing = null;
   renderPanes();
+}
+
+/** Export… in a browser tab: the events you added to file `slot` as a download, the file a folder's `.tlmbench/events/` holds. */
+async function eventsExport(slot: number): Promise<void> {
+  const f = state.file;
+  if (!f) return;
+  try {
+    const r = await invoke<{ file: string; text: string }>('events_text', { file: membersOf(f)[slot - 1]?.id ?? f.id });
+    saveDownload(r.file, 'application/toml', r.text);
+  } catch (e) {
+    events.msg = String(e).replace(/^Error:\s*/, '');
+  }
 }
 
 /** Moves an event you added to another file of the tab (the add form's file picker): the same times on the tab's
@@ -7216,6 +7275,7 @@ Object.assign(actions, {
   eventSave: (e: TlmEvent) => void eventSave(e),
   eventDelete: (id: string) => void eventDelete(id),
   eventMove: (id: string, slot: number) => void eventMove(id, slot),
+  eventsExport: (slot: number) => void eventsExport(slot),
   eventShow,
   checkSave: checkSetSave,
   checkDelete: (name: string) => void checkSetDelete(name),
@@ -7448,6 +7508,7 @@ Object.assign(actions, {
   newWs,
   loadShared: () => void loadShared().catch((e) => note(`Couldn't read the folder's shared views: ${e}`)),
   openShared: (file: string) => void openShared(file),
+  layoutsImport,
   share,
   exportWs: (key: number) => exportWs(key),
   axisRange: (i: number, key: AxisKey): [number, number] | null => {
@@ -7561,8 +7622,11 @@ async function openDropped(paths: string[]): Promise<void> {
     await showFolder(folders[0]);
     if (folders.length > 1) note(`Opened ${nameOf(folders[0])} in Explorer. Explorer shows one folder at a time.`);
   }
-  const files = paths.filter((_, k) => !dirs[k]);
+  // a browser tab also takes layout files, once the recordings dropped with them are open
+  const layouts = ui.browserOnly ? paths.filter((p, k) => !dirs[k] && LAYOUT_FILE.test(p)) : [];
+  const files = paths.filter((p, k) => !dirs[k] && !layouts.includes(p));
   if (files.length) await openWithImport(files);
+  if (layouts.length) await openLayoutFiles(await Promise.all(layouts.map((path) => invoke<File>('dropped_file', { path }))));
 }
 
 // tooltips: `data-tip` (CLAUDE.md); the native title for now

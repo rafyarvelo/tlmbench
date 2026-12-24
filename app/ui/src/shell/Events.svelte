@@ -43,6 +43,9 @@
     if (ui.slots.length < 2) return [];
     return ui.slots.map((s) => ({ name: s.name, slot: s.slot, n: events.list.filter((e) => e.file === s.name).length })).filter((f) => f.n);
   });
+  /** The files with events you added, for Export: one downloads, of several you pick. */
+  const yours = $derived((ui.slots.length ? ui.slots : [{ slot: 1, name: '' }]).filter((s) => events.mine.some((e) => e.source === 'user' && (e.slot ?? 1) === s.slot)));
+  let exportAt = $state<null | { x: number; y: number }>(null);
   const hideFile = (n: string) => (events.hiddenFiles = events.hiddenFiles.includes(n) ? events.hiddenFiles.filter((x) => x !== n) : [...events.hiddenFiles, n]);
   const keyOf = (e: TlmEvent) => (events.group === 'cat' ? catName(e.category) : events.group === 'name' ? e.name : events.group === 'channel' ? (e.channels[0] ?? 'No channel') : events.group === 'file' ? (e.file ?? ui.file) : events.group === 'source' ? (e.source === 'user' ? 'Added by you' : e.source === 'rule' ? 'From rules' : e.source === 'check' ? 'From checks' : e.source === 'shared' ? 'Shared in the folder' : 'From the file') : '');
   const groups = $derived.by(() => {
@@ -114,6 +117,7 @@
     <button class="phtog" aria-expanded={!closed} data-tip="Collapse or expand. Drag the title to move this panel." onclick={() => setPanelOpen('events', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Events</button><span class="spacer"></span>
     <button class="ibtn" id="evExpand" aria-label="Expand all groups" data-tip="Expand all" onclick={() => (events.closed = [])}>{@html ICON.expand}</button>
     <button class="ibtn" id="evCollapse" aria-label="Collapse all groups" data-tip="Collapse all" onclick={collapseAll}>{@html ICON.collapse}</button>
+    {#if ui.browserOnly}<button class="ibtn" id="evExport" aria-label="Export your events" data-tip="Export your events as a file, for a folder's .tlmbench/events/" disabled={!yours.length} onclick={(e) => (yours.length > 1 ? (exportAt = { x: e.clientX, y: e.clientY }) : actions.eventsExport(yours[0].slot))}>{@html ICON.export}</button>{/if}
     <button class="ibtn pmove" data-pmove aria-label="Move Events to the {other} sidebar" data-tip="Move to the {other} sidebar" onclick={() => movePanel('events', other)}>{@html ICON.swap}</button>
   </div>
   {#if !closed}
@@ -201,6 +205,9 @@
     {/if}
   {/if}
 </div>
+{#if exportAt}
+  <Menu class="evmenu" label="Export your events" at={exportAt} onclose={() => (exportAt = null)} items={[{ heading: 'Export your events of' }, ...yours.map((s) => ({ label: s.name, data: { evout: String(s.slot) }, run: () => actions.eventsExport(s.slot) }))]} />
+{/if}
 {#if evMenu}
   <Menu class="evmenu" label={evMenu.e.name} at={evMenu.at} onclose={() => (evMenu = null)} items={evMenu ? evItems(evMenu.e) : []} />
 {/if}

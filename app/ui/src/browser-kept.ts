@@ -68,6 +68,9 @@ export function eventsOf(file: Known): TlmEvent[] {
   return out.sort(order);
 }
 
+/** A file as an events file names it: by its path in the open folder, else its own name. */
+export const recordingName = (path: string): string => relIn(sharedEvents.folder, path) ?? path.split('/').pop()!;
+
 /** Reset app › Your events. */
 export const forgetEvents = (): void => localStorage.removeItem(EVENTS);
 

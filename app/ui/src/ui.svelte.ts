@@ -253,6 +253,8 @@ export const actions = {
   eventDelete: (_id: string) => {},
   /** Moves an event you added to another file of the tab (its slot). */
   eventMove: (_id: string, _slot: number) => {},
+  /** A browser tab's: the events you added to file n of the tab, as a download. */
+  eventsExport: (_slot: number) => {},
   eventShow: (_id: string) => {},
   /** Rules & checks: keep a set (the name it had before, for an edit; an error to show, or null), delete one, run one
    *  row on the file in front (the editor's preview), frame a violation, open the editor on a set (null: a new one) at a
@@ -374,6 +376,8 @@ export const actions = {
   /** Shared views: list the folder's again, open one, share tab `key`'s layout under a name, export it to a file. */
   loadShared: () => {},
   openShared: (_file: string) => {},
+  /** A browser tab's: a layout from a file. */
+  layoutsImport: () => {},
   share: (_key: number, _name: string): string | null => null,
   exportWs: (_key: number) => {},
   /** What a pane's axis shows now, in its units (null before it's drawn). */

@@ -71,6 +71,7 @@
     <div class="lybar">
       <button class="tbtn" id="lyNew" disabled={!ui.file} onclick={() => ask('new')}>{@html ICON.plus}New empty layout…</button>
       {#if front && !front.live}<button class="tbtn" id="lySave" onclick={() => ask('saveas')}>Save current as…</button>{/if}
+      {#if ui.browserOnly}<button class="tbtn" id="lyFile" data-tip="Add a layout from a .tlmview.json and show it (or drop it on the page)" onclick={actions.layoutsImport}>Open file…</button>{/if}
     </div>
     {#if naming}
       <form class="lyname" id="lyForm" onsubmit={submit}>

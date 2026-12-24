@@ -16,7 +16,7 @@
 import { browserChecks, farCore, forgetSets } from './browser-checks';
 import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir, readViews } from './browser-folder';
 import type { CheckSet } from './checks.svelte';
-import { eventsOf, findMap, forgetEvents, forgetMaps, identityOf, keepEvents, type Known, ownEvents, type SavedMap, saveMap, setSharedEvents, setSharedMaps } from './browser-kept';
+import { eventsOf, findMap, forgetEvents, forgetMaps, identityOf, keepEvents, type Known, ownEvents, recordingName, type SavedMap, saveMap, setSharedEvents, setSharedMaps } from './browser-kept';
 import * as plugins from './browser-plugins';
 import type { TlmEvent } from './events.svelte';
 import { isParquet, parquetDump } from './parquet-wasm';
@@ -728,6 +728,11 @@ export async function installBrowserOnly(): Promise<void> {
       keepEvents(k.id, ownEvents(k.id).filter((e) => e.id !== a.id));
       return eventsOf(k);
     },
+    // yours as the file a folder's `.tlmbench/events/` holds, named as the open folder names the recording
+    events_text: (a) => {
+      const k = fileKnown(a.file);
+      return core('events_to_toml', { recording: recordingName(k.path), events: ownEvents(k.id) });
+    },
     file_events: (a) => core('file_events', { file: a.file, channels: a.channels }),
     // several files in one tab, in the page's core as in an export's viewer; a group's id is one more file's
     group_set: (a) => core('group_set', { group: a.group ?? nextId++, members: a.members }),
@@ -740,6 +745,7 @@ export async function installBrowserOnly(): Promise<void> {
       return null;
     },
     timemap_find: (a) => findMap(String(a.folder ?? ''), fileKnown(a.primary), fileKnown(a.file)),
+    dropped_file: (a) => files.get(String(a.path)),
     // rules and checks, your sets kept in this browser and the folder's read with it
     ...checks.commands,
     list_folder: async (a) => {
