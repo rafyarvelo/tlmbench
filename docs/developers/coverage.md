@@ -8,8 +8,8 @@ line it reaches without checking anything doesn't count.
 ## Measuring
 
 Every Monday `.github/workflows/coverage.yml` measures `main` on Linux: the tables are on the run's page (Actions ›
-Coverage) and the full reports in its artifacts. It also runs when the measuring itself changes, and by hand once it is on
-`main`. It is a report: tests that fail are named in it, and no merge waits for it.
+Coverage) and the full reports in its artifacts. It also runs by hand there (Run workflow, on any branch that has it), about
+13 minutes for Rust and 30 for the UI. It is a report: tests that fail are named in it, and no merge waits for it.
 
 On your machine (`ci/coverage.sh`, the same command):
 
@@ -26,13 +26,16 @@ disk. On the Mac add `CARGO_BUILD_JOBS=2` (four rustc at 2.8 GB each filled the 
 command while one runs.
 
 **The UI** takes about 25 minutes; never while cargo builds, or the harness fails at boot. The script builds the app, the
-viewer and browser-only mode with their source maps, runs the suite with `TLM_JS_COVERAGE`, and builds them again without.
-`app/ui/tests/jscov.mjs` measures every page a test opens, in the browser of `lib.js` or in one of its own (until Dec 23
-only `lib.js`'s, so `browser*.ts`, `wasmcore.ts`, `wasmcap.ts`, `parquet-wasm.ts` and `viewer*.ts` had no figure).
-`app/ui/tests/jscov-report.mjs` merges the files one at a time (all at once they don't fit in memory), with two packages
-installed in a folder that is deleted after: nothing is added to the repository's dependencies. It prints the files no page
-loaded last. The app, browser-only mode and the viewer are three builds of the same sources, so a line counts when any
-of them ran it. Web workers aren't measured: Playwright's coverage is the page's own thread.
+viewer and browser-only mode with their source maps, runs the suite with `TLM_JS_COVERAGE`, runs each test that failed once
+more alone (measuring slows the pages, and beside two others `t_viewerctl` can run out of time), and builds them again
+without the maps.
+
+- `app/ui/tests/jscov.mjs` measures every page a test opens, in the browser of `lib.js` or in one of its own (until
+  Dec 23 only `lib.js`'s, so `browser*.ts`, `wasmcore.ts`, `wasmcap.ts` and `viewer*.ts` had no figure).
+- `app/ui/tests/jscov-report.mjs` merges the files one at a time (all at once they don't fit in memory), with two packages
+  installed in a folder that is deleted after: nothing is added to the repository's dependencies. It prints the files no
+  page loaded last. The app, browser-only mode and the viewer are three builds of the same sources, so a line counts when
+  any of them ran it.
 
 ## Where it stands
 
@@ -51,8 +54,8 @@ of them ran it. Web workers aren't measured: Playwright's coverage is the page's
 | Nov 29, `89f821a` (R6c.3, tools/gen; Sonnet) | 87.3% (tools/gen: main 97.4%, stream 98.8%; the rest as above) | |
 | Dec 11, `4997227` (measured again: rc.5–rc.7's new code had never been) | 87.2% (decode/hdf.rs 84.4%, arrays.rs 88.5%, profile.rs 99.5%; live/raw.rs 95.3%, replay.rs 96.0%; store/config.rs 95.8%, config_core.rs 88.9%) | |
 | Dec 12, the pass on that code (Sonnet; reviewed by Opus) | 87.95% (arrays.rs 99.85%, hdf.rs 93.6% before the MAT v7.3 fix, profile.rs 100%, raw.rs 97.7%, config.rs 98.7%, config_core.rs 94.4%). It found the import dialog refusing MAT v7.3 files (fixed with its test, Dec 12) | |
-| Dec 23, `cbfea8b` (1.0.1, measured again before the pass below; Linux, 800 tests) | 88.5% (expr 99.4%, store 98.4%, core 98.3%, decode 97.8%, export 97.7%, live 97.6%, cli 96.6%, tools/gen 95.8%, plugin 89.4%, app 31.3%) | not yet |
-| Dec 23, the app's commands with the real core, and what was left in decode, plugin and gen (Linux, 874 tests) | 96.7% (app 88.6%, plugin 92.8%, decode 98.2%, store 98.6%, tools/gen 97.8%; the rest as above). It found three bugs, below | not yet |
+| Dec 23, `cbfea8b` (1.0.1, measured again before the pass below; Linux, 800 tests) | 88.5% (expr 99.4%, store 98.4%, core 98.3%, decode 97.8%, export 97.7%, live 97.6%, cli 96.6%, tools/gen 95.8%, plugin 89.4%, app 31.3%) | |
+| Dec 23, the app's commands with the real core, and what was left in decode, plugin and gen (Linux, 874 tests) | 96.7% (app 88.6%, plugin 92.8%, decode 98.2%, store 98.6%, tools/gen 97.8%; the rest as above). It found three bugs, below | 93.6% (80.2%), with the tests that start their own browser for the first time: app.ts 94.9%, browser-only.ts 89.5%, viewer.ts 88.5% (GitHub, `a9a4e44`; two tests failed there) |
 
 ## What is measured
 
@@ -77,7 +80,8 @@ folder, and one left from an earlier build (another session's, or a build of one
 | File | Lines | Why |
 | --- | --- | --- |
 | `crates/decode/src/cache.rs` | `cache_root`'s `TLMBENCH_CACHE` branch | Reading an environment variable: a test would have to set it for the whole process, which races with the other tests of the same binary under `cargo test`. The CLI's and the gates' runs use it. |
-| `app/ui/src/gate.ts` | all | The release gates' own driver: it runs only in the release window (`just gate`, `gate2`, `gate3 app`, `gate4 app`), whose results `docs/developers/gates.md` records. |
+| `app/ui/src/gate.ts`, `selftest.ts` | all | The release gates' own driver: it runs only in the release window (`just gate`, `gate2`, `gate3 app`, `gate4 app`), whose results `docs/developers/gates.md` records; and the app's self-test, which runs in the real window (`just app-selftest`). |
+| `app/ui/src/browser-worker.ts`, `browser-plugin-worker.ts`, `parquet-wasm.ts` | all | What runs in a web worker (the page reads Parquet itself only where there are no workers): Playwright's coverage is the page's own thread. |
 | `crates/live/src/lib.rs` | 284, 292, 340, 395 | A thread that can't be started (`thread::Builder::spawn(..)?`): the OS refusing a thread. |
 | `crates/live/src/lib.rs` | 355, 387 | `Demux::new`'s sync-word error (validation before it refuses the same word) and the `File`/`Replay` arm of the packet match (`start_packets` refuses those first); both guard an invariant. |
 | `crates/live/src/lib.rs` | 384, 670 | A packet stream or a source on an open serial port: needs a pty, which the Linux CI test `a_serial_port_is_recorded` makes; there is none on the Mac or Windows. |
