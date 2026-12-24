@@ -516,6 +516,7 @@ mod tests {
             f.link_external("gone.h5", "/v", "linked").unwrap();
             f.link_external("raw.h5", "/w", "way").unwrap();
             f.link_soft("/loop", "loop").unwrap();
+            f.create_group("group").unwrap();
         }
         // a whole path with something there: `raw.h5` beside the recording is another file, and not to be taken for it
         std::fs::create_dir(tmp.path().join("taken")).unwrap();
@@ -531,6 +532,7 @@ mod tests {
             ("middle.h5", "round", "itself, through other files"),
             ("middle.h5", "linked", "linked in middle.h5, a link to gone.h5, which isn't there"),
             ("middle.h5", "way", "way in middle.h5, a link to /w in raw.h5, which isn't there"),
+            ("middle.h5", "group", "group in middle.h5, which isn't there"),
             ("middle.h5", "loop", "loop in middle.h5, which isn't there"),
             (taken.as_str(), "v", "taken/raw.h5, which isn't an HDF5 file that can be read"),
             ("middle.h5", "v", "gone.h5, which isn't there"),

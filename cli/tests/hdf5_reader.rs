@@ -271,9 +271,11 @@ fn values_in_a_file_elsewhere_are_never_zeros() {
     // below the recording's folder, where HDF5's own setting says to look: then beside it, where the library looks by itself
     std::fs::create_dir(b.data("parts")).unwrap();
     std::fs::rename(&away, b.data("parts/src.h5")).unwrap();
-    let (out, err) = stats(&[("HDF5_VDS_PREFIX", "${ORIGIN}/parts")]);
-    assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
-    std::fs::remove_dir_all(b.cache()).unwrap();
+    for parts in ["${ORIGIN}/parts", b.data("parts").to_str().unwrap()] {
+        let (out, err) = stats(&[("HDF5_VDS_PREFIX", parts)]);
+        assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
+        std::fs::remove_dir_all(b.cache()).unwrap();
+    }
     std::fs::rename(b.data("parts/src.h5"), b.data("src.h5")).unwrap();
     let (out, err) = stats(&[]);
     assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
@@ -377,6 +379,27 @@ fn a_numbered_file_out_of_reach_is_an_error_not_the_end() {
     std::os::unix::fs::symlink(&far, b.data("part-1.h5")).unwrap();
     let (out, err) = stats();
     assert!(err.contains("v takes its values from part-1.h5, which is outside this file's folder"), "{out}{err}");
+}
+
+/// An array kept as the bytes of a plain file, where HDF5's own setting says to look: read when they are all there, an
+/// error when the file was cut short.
+#[test]
+fn bytes_in_a_plain_file_beside_the_recording_are_all_there_or_an_error() {
+    let b = Bench::new();
+    let path = b.data("main.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    f.new_dataset_builder().empty::<f64>().shape(100).external("v.bin", 0, 0).create("v").unwrap();
+    f.close().unwrap();
+    let bytes: Vec<u8> = (0..100).flat_map(|i| f64::from(i).to_ne_bytes()).collect();
+    let stats = |n: usize| {
+        std::fs::write(b.data("v.bin"), &bytes[..n]).unwrap();
+        let o = b.run(&["query", "stats"], &[&path], &[("HDF5_EXTFILE_PREFIX", "${ORIGIN}")]);
+        (text(&o.stdout), text(&o.stderr))
+    };
+    let (out, err) = stats(480);
+    assert!(err.contains("main.h5: HDF5: v takes its values from v.bin, which is cut short"), "{out}{err}");
+    let (out, err) = stats(800);
+    assert!(out.contains("v,100,0,0,99"), "{out}{err}");
 }
 
 /// A link to a file elsewhere can't be followed either: it is listed with why, and the recording's own arrays open. (On
