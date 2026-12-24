@@ -7,7 +7,8 @@ line it reaches without checking anything doesn't count.
 
 ## Measuring
 
-**Rust** (about 30 minutes; `target/llvm-cov-target` grows to 17 GB, so check `df -h /` first and delete it after):
+**Rust** (about 30 minutes on the 8 GB Mac, 13 on a four-core Linux machine; `target/llvm-cov-target` grows to 17 GB,
+36 GB on Linux, so check `df -h /` first and delete it after):
 
 ```
 cargo binstall cargo-llvm-cov            # once
@@ -23,23 +24,29 @@ command while one runs. To list the uncovered lines of a crate from `cov.json`: 
 `[line, col, count, hasCount, isRegionEntry, isGap]`, the lines from a segment with `count == 0`, `hasCount` and not
 `isGap` to the next segment's line.
 
-**The UI** (about 25 minutes; never while cargo builds, or the harness fails at boot):
+**The UI** (about 25 minutes; never while cargo builds, or the harness fails at boot). It needs what the whole suite
+needs: the WASM core (`just viewer`), the CLI and `tlmbench-app` in `target/`, and Playwright's Chromium.
 
 ```
-cd app/ui && npx vite build --sourcemap inline
-cd tests && TLM_JS_COVERAGE=/tmp/jscov/raw ./run.sh
-cd .. && npm run build                   # the normal build again
+cd app/ui
+npx vite build --sourcemap inline
+npx vite build --config vite.viewer.config.ts --sourcemap inline
+npx vite build --config vite.browser.config.ts --sourcemap inline
+rm -rf /tmp/jscov
+(cd tests && TLM_JS_COVERAGE=/tmp/jscov/raw ./run.sh)
+mkdir -p /tmp/jscov/tool && cd /tmp/jscov/tool   # a scratch folder: nothing is added to the repository's dependencies
+npm init -y && npm install monocart-coverage-reports @bcoe/v8-coverage
+node "$OLDPWD/tests/jscov-report.mjs" /tmp/jscov/raw /tmp/jscov/report
+cd "$OLDPWD" && npm run build && cd ../.. && just viewer   # the normal builds again
 ```
 
-Then, in a scratch folder (nothing is added to the repository's dependencies): `npm install monocart-coverage-reports
-@bcoe/v8-coverage`; merge the tests' files per script with `mergeProcessCovs` (keyed by the script's path, since each
-test serves the page from its own port), keep each script's `source` once, and give the merged list to
-`monocart-coverage-reports` with `reports: ['json-summary', 'json']`, the entries filtered to `/assets/*.js` and the
-sources to `src/`. Fed the 120 raw files directly it runs out of memory even with a 5 GB heap.
-
-The tests that start their own browser (the browser-only, viewer and real-core tests) don't go through
-`tests/lib.js` yet, so the files only they run (`browser*.ts`, `wasmcore.ts`, `wasmcap.ts`, `parquet-wasm.ts`,
-`viewer*.ts`) have no figure (R6c.4).
+`tests/jscov.mjs` measures every page a test opens, in the browser of `lib.js` or in one of its own (until Dec 23 only
+`lib.js`'s, so `browser*.ts`, `wasmcore.ts`, `wasmcap.ts`, `parquet-wasm.ts` and `viewer*.ts` had no figure).
+`tests/jscov-report.mjs` merges the files one at a time (all at once they don't fit in memory) and prints lines and
+branches per source file, then the files no page loaded. The app, browser-only mode and the viewer are three builds of
+the same sources, so a line counts when any of them ran it. For the figure as it was measured until then, leave out the
+files of the tests with their own browser (`grep -L "from './lib.js'" t_*.js`). With source maps in the build, the check in
+`t_viewer` that the viewer's code has none of the app's dialogs can fail: it reads the built files.
 
 ## Where it stands
 
@@ -58,6 +65,8 @@ The tests that start their own browser (the browser-only, viewer and real-core t
 | Nov 29, `89f821a` (R6c.3, tools/gen; Sonnet) | 87.3% (tools/gen: main 97.4%, stream 98.8%; the rest as above) | |
 | Dec 11, `4997227` (measured again: rc.5–rc.7's new code had never been) | 87.2% (decode/hdf.rs 84.4%, arrays.rs 88.5%, profile.rs 99.5%; live/raw.rs 95.3%, replay.rs 96.0%; store/config.rs 95.8%, config_core.rs 88.9%) | |
 | Dec 12, the pass on that code (Sonnet; reviewed by Opus) | 87.95% (arrays.rs 99.85%, hdf.rs 93.6% before the MAT v7.3 fix, profile.rs 100%, raw.rs 97.7%, config.rs 98.7%, config_core.rs 94.4%). It found the import dialog refusing MAT v7.3 files (fixed with its test, Dec 12) | |
+| Dec 23, `cbfea8b` (1.0.1, measured again before the pass below; Linux, 800 tests) | 88.5% (expr 99.4%, store 98.4%, core 98.3%, decode 97.8%, export 97.7%, live 97.6%, cli 96.6%, tools/gen 95.8%, plugin 89.4%, app 31.3%) | not yet |
+| Dec 23, the app's commands with the real core, and what was left in decode, plugin and gen (Linux, 874 tests) | 96.7% (app 88.6%, plugin 92.8%, decode 98.2%, store 98.6%, tools/gen 97.8%; the rest as above). It found three bugs, below | not yet |
 
 ## What is measured
 
@@ -72,7 +81,7 @@ pages, several pages to a chunk; page headers written by hand; files cut or bit-
 
 Only these may stay unreached; each is a range with its reason. Anything not listed is a gap to close. The line
 numbers here and below are as measured: Nov 29 (`89f821a`) for the older rows, Dec 12 for `hdf.rs`, `arrays.rs`,
-`raw.rs` and the store's config (the rows marked Dec 12). Older rows' numbers may have moved since; the next run lists them
+``raw.rs` and the store's config (the rows marked Dec 12). Older rows' numbers may have moved since; the next run lists them
 again.
 
 **Measure from an empty `target/llvm-cov-target`** (Dec 12): `cargo llvm-cov report` reads every test binary in that
@@ -104,7 +113,7 @@ folder, and one left from an earlier build (another session's, or a build of one
 | `crates/live/src/raw.rs` | 445 (Dec 12) | `write_decoder` failing for a later part: a reconnecting fixed-width source doesn't pass a descriptor copy there (to read again next run; a test makes the source fail but the line stays unreached). |
 | `crates/live/src/raw.rs` | 965-998, 1042, and the tests' own failure closures (Dec 12) | The `Ticks` test plugin's own error branches and the plugin lock; a test's timeout or failure message, run only when it fails. |
 | `crates/store/src/config.rs` | 799, 1041-1042, 1144, 1156, 1237 (Dec 12) | A path with no parent (callers never pass one), re-reading a file just read failing, `from_toml` on bytes that already round-tripped, the root-only return of the permission test. |
-| `crates/store/src/config_core.rs` | 297 (Dec 12) | `out.icons.push`: an existing test reads icons from a folder, yet the line read as unreached; to check on the next clean run. |
+| `crates/store/src/config_core.rs` | 332 (Dec 23) | An icon file that isn't text, which is left out. (`out.icons.push`, unreached on Dec 12, is covered on a clean run.) |
 
 ## Left to do in `decode` (R6c.3's first crate)
 
@@ -130,16 +139,10 @@ Left (decode is 97.1%, 171 lines; list them with the recipe under "Measuring"):
   branches of the tests themselves (a `wrong.push` that runs only when a case fails: `parquet.rs` 310-312, 405-407,
   424-426; `parquet_pages.rs` 302-304, 416, 645). `parquet_pages.rs` 172: the depth check after a field in `fields` can't
   be reached, because `skip` refuses that depth first (a candidate for removal).
-- **Behaviours still to test** (each a few lines; read the line first): `csv.rs` time-unit spellings (`us`, `µs`, `ns`, `s`,
-  `sec`, `secs`, `seconds`) and an ISO time column read by a profile or an override (471, 504, 521, 552-567, 1000,
-  1019-1023); `descriptor.rs` refusals (618 no fields, 680 a float sequence, 692 a time field with no channels, 263 a
-  sync word that is not hex, 335 a seconds time unit, 752 and 824-837 discovery's skipped files); `strided.rs` 25, 57-59
-  and 133-137 (time fields of 8, 16 and 32 bits and plain bytes); `preview.rs` 60-77 (every type, an offset past the
-  record), 102-113, 139-161 (a descriptor with packet types, a read error); `packets_core.rs` 75-92, 174, 197, 217,
-  279-301, 332-335, 364-369 (a zstd stream that fails, a header that hasn't all arrived, a packet type's known sizes);
-  `packets.rs` 138, 183, 216, 279-302, 324-343, 384, 417, 473-478 (a stale index, damaged packets); `fixed.rs` 185,
-  348-349, 382, 394, 429-436, 533, 895; `profile.rs` 82, 209, 269 (the profile matcher's thresholds); `payload.rs`
-  189-193; `cache.rs` 186-188 (`f64_type`), 299 (resampling a file with no time), 774.
+- **Behaviours** (Dec 23): `tests/coverage.rs` checks what this list named: CSV's time-unit spellings and ISO times read by
+  a profile or an override, the descriptor's refusals and the files discovery skips, a preview of every type in both byte
+  orders, counters of every integer type, damaged packets and a packet time that starts again. What decode still misses
+  (145 lines of 7,850) is the kind of line in the first item.
 
 ## Done in `store` and `export` (R6c.3, Nov 26, fifth pass)
 
@@ -196,12 +199,37 @@ What is left on purpose:
 - **expr** (99.3%): the `?` after `elementwise(..)` and some `walk(..)` calls, which can't fail (dropping them would be a
   cleanup), the lexer's "isn't a number" (it only hands over digits), the parser's `(` after a function name (the lexer
   guarantees it), three `unreachable!`.
-- **plugin** (88.7%): a native plugin that misbehaves (null strings, other dtype codes, an ABI mismatch, missing
-  symbols, a failing `next`: `test-native` always behaves), types and errors the template and hostile plugins never
-  return, a sniff instance rebuilt after a trap, the monotonic clock and clock resolutions, a file changing under a plugin.
+- **plugin** (92.8%, Dec 23: a native plugin of the wrong ABI, with symbols missing, of every dtype, and failing without a
+  word is now built by the test): types the WASM template plugins never return, a sniff instance rebuilt after a trap, the
+  sandbox's clock resolutions and monotonic clock (no plugin asks), the loader's own `?`.
 - **cli** (96.7%): what needs a terminal (`record`'s live line, `cache build`'s progress), an interrupted build, a closed
   stdout, a sort past its row limit, an untrusted `--config` folder (they are always trusted), a payload recording with
   no samples, OS errors.
-- **app** (27.5%): the Tauri commands, which the UI tests drive against a fake core and the self-test drives in the real
-  window (`just app-selftest`); neither is counted here.
+- **app** (88.6%): see the next section.
 - **tools/gen** (97–99%, `56d3033`): its progress line on stderr and I/O errors (a full disk, a broken pipe).
+
+## Done in the app (Dec 23)
+
+Until now the Tauri commands had no test of their own: the UI's tests answer them with a fake core, and the self-test
+drives them in the real window, which isn't counted. `app/src-tauri/tests/commands` starts the real `tlmbench-app
+--daemon` in a home folder of its own for each test and asks for the commands over its socket, as the page does: reading
+and drawing a recording, derived channels, checks and rules, tabs of several files, every export, Explorer and the import
+dialog, Share, views and settings, live sources, and who may connect. macOS and Linux only: on Windows the settings folder
+comes from the system, so a test would write into the real one.
+
+**Three bugs, fixed with their tests:**
+
+- A tab of several live sources froze the app (every later command waited for ever) when a check was tried in the editor
+  or the tab was exported to HTML: looking up the tab's first file took a lock it already held.
+- Share: a widget you had just shared read as changed, since the folder's copy is signed with your name.
+- Browser access: the page never heard that a plugin was built again, nor how many files a folder being listed has so far.
+
+What is left (540 of 4,744 lines):
+
+- the window itself: `main()`, `menu.rs` (the native menu), the page code widgets run in, a file dropped or opened while
+  the window starts. `just app-selftest` runs them, and isn't counted;
+- what asks the system to open or show something (`reveal_path`, `open_with_system`, `cache_reveal`, `plugins_reveal`, the
+  manual and the licences): a test would open windows on the machine it runs on;
+- `gate_report` and the gates' own switches (`docs/developers/gates.md`);
+- the `?` and `map_err` of a task that can't be joined or a file that can't be written;
+- a payload plugin's stream in the Connect dialog, and the progress of a tab whose files are still being prepared.
