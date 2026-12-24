@@ -255,10 +255,56 @@ run('tablesummary', async ({ p, check, text, until, settingsLS, wait, fake }) =>
   await p.fill(`${T} [data-filter="c1"]`, '> 1.5');
   const next = of(0, (i) => v(1, i) > 1.5, 10 * RATE, 20 * RATE);
   check('a new filter stops the read and starts its own', (await near('mean:0', next.mean, 8000)) && (await fake(() => window.__tlmFake.cancelled.size > 0)), [await cell('mean:0'), next.mean]);
+  /** The numbers on screen are of the newest query's rows, in every column: nothing left to read. */
+  const read = async (id, expr) => {
+    await until(([id, expr]) => window.__tlmFake.queriesRun.at(-1)?.filters?.some((f) => f.col === id && f.expr === expr), [id, expr]);
+    await until(() => { const k = [...window.__tlmFake.queries.keys()].at(-1); return [0, 1].every((ch) => window.__tlmFake.summaries.some((s) => s.query === k && s.channel === ch)); }, null, 8000);
+    return until(() => !document.querySelector('[data-table] [data-sumprog]') && /\d/.test(document.querySelector('[data-table] [data-sumcell="max:0"]')?.textContent ?? ''), null, 8000);
+  };
+  await read('c1', '> 1.5');
+
+  // ---- a menu open while the numbers are read again ----
+  const menuNow = () => p.evaluate(() => { const m = document.querySelector('.summenu'); return m && { text: m.innerText.replace(/\s+/g, ' ').trim(), items: [...m.querySelectorAll('[data-sm]')].map((e) => [e.dataset.sm, Math.round(e.getBoundingClientRect().top)]) }; });
+  const shift = (a, b) => p.evaluate(([a, b]) => window.__tlmApp.setView(a, b), [String(T0 + BigInt(Math.round(a * 1e9))), String(T0 + BigInt(Math.round(b * 1e9)))]);
+  await fake(() => (window.__tlmFake.summaryMs = 2000));
+  await p.click(`${T} [data-sumcell="max:0"] button`);
+  await wait(400); // it grows into place
+  const opened = await menuNow();
+  check('the menu has all three', opened?.items.map(([k]) => k).join() === 'check,cursor,copy', opened);
+  await shift(10, 16);
+  check('the view moves on: the numbers go while they are read', await until(() => document.querySelector('[data-table] [data-sumcell="max:0"]')?.textContent.trim() === '', null, 4000), await cell('max:0'));
+  check('the open menu keeps its items where they were', JSON.stringify(await menuNow()) === JSON.stringify(opened), [opened, await menuNow()]);
+  const to16 = of(0, (i) => v(1, i) > 1.5, 10 * RATE, 16 * RATE);
+  check('and once the new numbers are in', (await near('max:0', to16.max, 8000)) && JSON.stringify(await menuNow()) === JSON.stringify(opened), [await cell('max:0'), await menuNow()]);
+  const offered = /(max\(accel_x\) < )([\d.]+) when/.exec(opened?.text ?? '')?.[2];
+  await p.click('[data-sm="check"]');
+  await until(() => !!document.querySelector('#recDlg .ckrow.focus'));
+  const f3 = await form();
+  check('Check this… makes the check it offered', !!offered && !!f3?.fields.includes(offered) && Number(offered) > next.max && to16.max < next.max - 0.05, [offered, f3?.fields, next.max, to16.max]);
+  await p.keyboard.press('Escape');
+  await until(() => !document.querySelector('#recDlg'));
+  await fake(() => (window.__tlmFake.summaryMs = 0));
+  await shift(10, 20);
+  await near('max:0', next.max, 8000);
+  // a filter typed since isn't what the number was read with (both in one go: the new one is asked for 0.2 s later)
+  await p.evaluate(() => {
+    const box = document.querySelector('[data-table] [data-filter="c1"]');
+    box.value = '> 1';
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('[data-table] [data-sumcell="max:0"] button').click();
+  });
+  await until(() => !!document.querySelector('.summenu'));
+  check('its When is the filter the number was read with', / when accel_y > 1\.5/.test((await menuNow())?.text ?? ''), await menuNow());
+  await read('c1', '> 1');
+  check('also once the new filter is in', / when accel_y > 1\.5/.test((await menuNow())?.text ?? ''), await menuNow());
+  await p.keyboard.press('Escape');
+  await until(() => !document.querySelector('.summenu'));
+  await p.fill(`${T} [data-filter="c1"]`, '> 1.5');
+  await read('c1', '> 1.5');
+
   // a condition on the time can't go into a check: the app says so
   await p.fill(`${T} [data-filter="t"]`, '> 12');
-  await until(() => document.querySelector('[data-table] [data-sum]')?.dataset.sum === 'rows');
-  await near('max:0', of(0, (i) => v(1, i) > 1.5 && i / RATE > 12, 10 * RATE, 20 * RATE).max, 8000);
+  await read('t', '> 12');
   await p.click(`${T} [data-sumcell="max:0"] button`);
   await p.click('[data-sm="check"]');
   check('Check this… says what of the filter it left out', await until(() => /no check form/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));
@@ -287,6 +333,23 @@ run('tablesummary', async ({ p, check, text, until, settingsLS, wait, fake }) =>
   await p.click('[data-ts="on"]');
   check('the summary leaves the Event column empty, and in line', await until(() => { const r = document.querySelector('[data-table] [data-sumrow="max"]'); const h = document.querySelector('[data-table] .tth[data-col="e"]'); const c = r?.lastElementChild; return !!c && c.textContent.trim() === '' && Math.abs(c.getBoundingClientRect().left - h.getBoundingClientRect().left) <= 1; }), await text(`${T} [data-sumrow="max"]`));
   await p.keyboard.press('Escape');
+
+  // numbers that keep moving, as in a live recording: an open menu stays, and copies the number it was opened on
+  await shift(0, 10);
+  await near('max:0', of(0, () => true, 0, 10 * RATE).max);
+  await setClip(true);
+  await p.click(`${T} [data-sumcell="max:0"] button`);
+  await wait(400);
+  const still = await menuNow();
+  const before = await cell('max:0');
+  for (let s = 1; s <= 8; s++) {
+    await shift(s, s + 10);
+    await wait(150);
+  }
+  check('the numbers move on under it', await until((b) => document.querySelector('[data-table] [data-sumcell="max:0"]')?.textContent.trim() !== b, before), [before, await cell('max:0')]);
+  check('the menu stays open, as it was', !!still && JSON.stringify(await menuNow()) === JSON.stringify(still), [still, await menuNow()]);
+  await p.click('[data-sm="copy"]');
+  check('Copy gives the number it names', (await until(() => window.__copied)) === String(of(0, () => true, 0, 10 * RATE).max), await p.evaluate(() => window.__copied));
 
   // ---- a column that holds names ----
   await fake(() => (window.__tlmFake.pick = '/data/modes.tlm'));

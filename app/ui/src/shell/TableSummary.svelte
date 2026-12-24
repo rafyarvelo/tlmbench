@@ -30,7 +30,7 @@
     padL,
     padR,
     leftOf,
-    filtered,
+    filters,
     query,
     viewW,
     fit,
@@ -43,8 +43,8 @@
     padL: number;
     padR: number;
     leftOf: (id: string) => number;
-    /** A filter leaves rows out: the summary is over the rows of `query` (null while it runs). */
-    filtered: boolean;
+    /** The filters that leave rows out, as `query` ran them: the summary is over its rows (null while it runs). */
+    filters: { col: string; expr: string }[];
     query: number | null;
     /** The width of the table in view, px (the progress line's). */
     viewW: number;
@@ -55,6 +55,7 @@
 
   const pane = $derived(stack.panes[i]);
   const show = $derived(shownStats(pane?.sum));
+  const filtered = $derived(filters.length > 0);
   /** The lines on screen: from `first`, as many as fit. */
   let from = $state(0);
   const first = $derived(lineAfter(from, 0, show.length, fit));
@@ -203,32 +204,42 @@
 
   // ---------- a number's menu ----------
 
-  let menu = $state<null | { anchor: HTMLElement; ch: number; id: SumStat; word: string; percent: boolean }>(null);
-  const items = $derived.by<MenuItem[]>(() => {
-    if (!menu) return [];
-    const { ch, id, word, percent } = menu;
+  /** The menu is of the number as it was when it opened: numbers read again meanwhile (a view that moves on, a live
+   *  recording) left its items without what they were for, and the next one down took the click. */
+  let menu = $state.raw<null | { anchor: HTMLElement; items: MenuItem[] }>(null);
+  $effect(() => {
+    void file;
+    // another file's column can have this one's place
+    menu = null;
+  });
+  function openMenu(anchor: HTMLElement, ch: number, id: SumStat, word: string, percent: boolean) {
     const n = numbers(ch, percent);
+    const v = n && statOf(n, id);
+    if (!n || v == null) return;
     const shown = text(ch, id, percent);
     const t = where(n, id);
-    const name = ui.channels[ch]?.name ?? '';
-    const texts = filtered ? Object.entries(pane?.filters ?? {}).map(([c, text]) => ({ channel: c === 't' ? null : (ui.channels[Number(c.slice(1))]?.name ?? null), text })) : [];
-    const k = n ? sumCheck(id, name, n, shown, texts) : null;
-    return [
-      { heading: `${chName(ch)} · ${word} ${shown}` },
-      ...(k && !ui.viewer && !ui.browserOnly
-        ? [{ label: 'Check this…', note: `${k.expect}${k.when ? ` when ${k.when}` : ', over the whole file'}`, run: () => checkThis(ch, k), data: { sm: 'check' } }]
-        : []),
-      ...(t ? [{ label: 'Put cursor A there', note: at(t), run: () => actions.cursorAAt(t), data: { sm: 'cursor' } }] : []),
-      { label: 'Copy the number', run: () => void copy(n && statOf(n, id)), data: { sm: 'copy' } },
-    ];
-  });
+    // the filters these numbers were read with, not the ones typed since
+    const texts = filters.map(({ col, expr }) => ({ channel: col === 't' ? null : (ui.channels[Number(col.slice(1))]?.name ?? null), text: expr }));
+    const k = sumCheck(id, ui.channels[ch]?.name ?? '', n, shown, texts);
+    menu = {
+      anchor,
+      items: [
+        { heading: `${chName(ch)} · ${word} ${shown}` },
+        ...(k && !ui.viewer && !ui.browserOnly
+          ? [{ label: 'Check this…', note: `${k.expect}${k.when ? ` when ${k.when}` : ', over the whole file'}`, run: () => checkThis(ch, k), data: { sm: 'check' } }]
+          : []),
+        ...(t ? [{ label: 'Put cursor A there', note: at(t), run: () => actions.cursorAAt(t), data: { sm: 'cursor' } }] : []),
+        { label: 'Copy the number', run: () => void copy(v), data: { sm: 'copy' } },
+      ],
+    };
+  }
   function checkThis(ch: number, k: NonNullable<ReturnType<typeof sumCheck>>) {
     actions.checkRow(ch, { name: k.name, expect: k.expect, when: k.when });
     if (k.lost) note('Part of the filter (its time, or blank) has no check form: the check covers those rows too.');
   }
-  async function copy(v: number | null | undefined) {
+  async function copy(v: number) {
     try {
-      await navigator.clipboard.writeText(String(v ?? ''));
+      await navigator.clipboard.writeText(String(v));
       note(`Copied ${v}.`);
     } catch {
       note('The clipboard was not available.');
@@ -259,7 +270,7 @@
             {@const v = text(ch, s.id, percent)}
             {@const t = where(numbers(ch, percent), s.id)}
             <span role="gridcell" style="width: {w}px" data-sumcell="{s.id}:{ch}" data-tip={named(ch) ? 'This column holds names, not numbers' : v === '–' ? (numbers(ch, percent) ? 'No values here' : "Not every sample of this channel is here") : undefined}
-              >{#if v && v !== '–'}<button class="tsv" aria-haspopup="menu" data-tip="{s.label}{t ? ` at ${at(t)}` : ''} · click to check it or copy it" onclick={(e) => (menu = { anchor: e.currentTarget as HTMLElement, ch, id: s.id, word: s.word, percent })}>{v}</button>{:else}{v}{/if}</span
+              >{#if v && v !== '–'}<button class="tsv" aria-haspopup="menu" data-tip="{s.label}{t ? ` at ${at(t)}` : ''} · click to check it or copy it" onclick={(e) => openMenu(e.currentTarget as HTMLElement, ch, s.id, s.word, percent)}>{v}</button>{:else}{v}{/if}</span
             >
           {/if}
         {/each}
@@ -271,7 +282,7 @@
 
 {#if menu}
   <!-- closing clears `menu` while the Menu still reads its anchor -->
-  <Menu class="summenu" anchor={menu?.anchor ?? null} onclose={() => (menu = null)} {items} label="Summary number" />
+  <Menu class="summenu" anchor={menu?.anchor ?? null} onclose={() => (menu = null)} items={menu?.items ?? []} label="Summary number" />
 {/if}
 
 <style>

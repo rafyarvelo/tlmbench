@@ -1101,7 +1101,7 @@
           {/each}
         </div>
         {#if sumFit}
-          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} fit={sumFit} filtered={good.length > 0} query={running ? null : (q?.token ?? null)} {viewW} bind:height={sumH} />
+          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} fit={sumFit} filters={good} query={running ? null : (q?.token ?? null)} {viewW} bind:height={sumH} />
         {/if}
       </div>
     </div>
