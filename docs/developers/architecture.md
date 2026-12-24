@@ -65,6 +65,8 @@ once in the background** and resumable, so a view of a huge file comes from summ
 hatches what isn't summarised yet. The store also holds derived channels, checks and rules, events, alignment of several
 files, the chunk cache for interleaved channels, and the shared configuration reader and writer (`config.rs`, with the
 pure part the browser's build shares in `config_core.rs`), including a folder's `channels.toml` and `alignment.toml`.
+What a check decides, and the events it makes, is `checks_core.rs` and `events_core.rs`, which the browser's build includes
+as source too: the app adds the cache and the threads around them. `tests/agree/` holds both to one set of results.
 
 ## Expressions (`crates/expr`)
 
@@ -116,7 +118,8 @@ entry point (no wasm-bindgen). The same UI is built twice more with Vite:
   opens **Locked**, and leaves out whatever needs the app.
 - **Browser-only mode** (`app/browser/dist`) is a static site: open files in a tab, with the browser's folder picker where
   it has one; Parquet's reader is a second WASM module fetched only when needed. HDF5 and MAT v7.3 files, live sources,
-  sharing, exports and native plugins need the app; several recordings in one tab come after v1.
+  sharing, exports and native plugins need the app; several recordings in one tab come later. Rules and checks run in a
+  Worker with a core of its own (`browser-checks.ts`), given only the channels a set reads.
 
 `just viewer` builds both, and the one-file viewer; the CLI and the app embed the viewer packs (`app/viewer/viewer.pack`
 and `single.pack`, through `tlmbench-export`), so build them first.

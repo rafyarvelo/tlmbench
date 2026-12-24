@@ -1,0 +1,203 @@
+// Browser-only mode's commands, without a browser: src/browser-only.ts installed in Node over a page's bare parts (storage, a
+// folder's handle, Workers as Node threads), asked as the UI asks it. Covers what the folder brings to a tab (its recipes and
+// check sets), checks on an open file, and the folder's report over every way a file is read. The rest of the page is the
+// t_browser*.js tests', in a real one.
+// Needs the core as WASM (just viewer); without it the test says so and passes.
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import http from 'node:http';
+import { registerHooks } from 'node:module';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Worker as Thread } from 'node:worker_threads';
+
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const WASM = { 'tlmbench_web.wasm': join(ROOT, 'crates/web/target/wasm32-unknown-unknown/release/tlmbench_web.wasm'), 'tlmbench_parquet.wasm': join(ROOT, 'crates/web-parquet/target/wasm32-unknown-unknown/release/tlmbench_web_parquet.wasm') };
+const AGREE = join(ROOT, 'crates/store/tests/agree');
+if (!Object.values(WASM).every(existsSync)) {
+  console.log('SKIP browserinvoke: needs the core as WASM (just viewer)');
+  console.log('PASS browserinvoke: 0 ok, 0 failed (skipped)');
+  process.exit(0);
+}
+let ok = 0;
+let bad = 0;
+const check = (name, cond, got) => {
+  if (cond) ok++;
+  else bad++;
+  console.log(`  ${cond ? 'ok  ' : 'FAIL'} ${name}${cond ? '' : ` — got ${JSON.stringify(got)?.slice(0, 500)}`}`);
+};
+
+const server = http.createServer((q, s) => {
+  const f = WASM[basename(q.url)];
+  s.writeHead(f ? 200 : 404, { 'content-type': 'application/wasm' }).end(f && readFileSync(f));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+
+// ---------- a page's bare parts ----------
+/** A folder of the browser's private storage, or one shared with the page, kept in memory: `{ name: bytes | {…} }`. */
+function dir(name, tree) {
+  const at = (n, make, options) => {
+    if (!(n in tree)) {
+      if (!options?.create) throw Object.assign(new Error(`${n} not found`), { name: 'NotFoundError' });
+      tree[n] = make();
+    }
+    return handle(n, tree);
+  };
+  return {
+    kind: 'directory',
+    name,
+    queryPermission: async () => 'granted',
+    getDirectoryHandle: async (n, o) => at(n, () => ({}), o),
+    getFileHandle: async (n, o) => at(n, () => new Uint8Array(), o),
+    removeEntry: async (n) => void delete tree[n],
+    async *values() {
+      for (const n of Object.keys(tree)) yield handle(n, tree);
+    },
+  };
+}
+const handle = (n, tree) =>
+  tree[n] instanceof Uint8Array
+    ? {
+        kind: 'file',
+        name: n,
+        getFile: async () => new File([tree[n]], n),
+        createWritable: async () => ({ write: async (b) => void (tree[n] = new Uint8Array(b).slice()), close: async () => {} }),
+      }
+    : dir(n, tree[n]);
+/** A folder on disk as such a tree. */
+const disk = (p) => Object.fromEntries(readdirSync(p).map((n) => [n, statSync(join(p, n)).isDirectory() ? disk(join(p, n)) : new Uint8Array(readFileSync(join(p, n)))]));
+
+const store = new Map();
+const opfs = {};
+let picked = null;
+const threads = [];
+let workers = true;
+class Worker {
+  constructor(url) {
+    if (!workers) throw new Error('no Worker here');
+    this.t = new Thread(new URL('./corethread.mjs', import.meta.url), { workerData: String(url) });
+    this.t.on('message', (data) => this.onmessage?.({ data }));
+    this.t.on('error', (e) => this.onerror?.(e));
+    threads.push(this);
+  }
+  postMessage(m, move) {
+    this.t.postMessage(m, move);
+  }
+  terminate() {
+    this.ended = true;
+    void this.t.terminate();
+  }
+}
+const def = (k, value) => Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+def('window', globalThis);
+def('document', { baseURI: `http://127.0.0.1:${server.address().port}/index.html` });
+def('location', { search: '' });
+def('navigator', { storage: { getDirectory: async () => dir('', opfs) } });
+def('localStorage', { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) });
+def('Worker', Worker);
+def('addEventListener', () => {});
+def('showDirectoryPicker', async () => dir(picked.name, picked.tree));
+
+registerHooks({ resolve: (s, c, next) => (s.startsWith('./') && c.parentURL?.includes('/src/') && !/\.(ts|js|mjs)$/.test(s) ? next(`${s}.ts`, c) : next(s, c)) });
+const { installBrowserOnly } = await import('../src/browser-only.ts');
+await installBrowserOnly();
+const invoke = (cmd, a) => globalThis.__TAURI_INTERNALS__.invoke(cmd, a);
+const failure = async (cmd, a) => {
+  try {
+    await invoke(cmd, a);
+    return null;
+  } catch (e) {
+    return e;
+  }
+};
+
+// ---------- the folder: its recordings, recipes and check sets ----------
+const { cases, env } = JSON.parse(readFileSync(join(AGREE, 'cases.json'), 'utf8'));
+const expected = JSON.parse(readFileSync(join(AGREE, 'expected.json'), 'utf8'));
+const files = disk(AGREE);
+for (const n of ['cases.json', 'expected.json', 'README.md']) delete files[n];
+// and one of each other kind of file: Parquet, a descriptor's, and one that reads as none of them
+files['codecs.parquet'] = new Uint8Array(readFileSync(join(ROOT, 'crates/web-parquet/tests/fixtures/codecs-none.parquet')));
+const lfs = new TextDecoder().decode(files['codecs.parquet'].subarray(0, 8)) === 'version ';
+if (lfs) delete files['codecs.parquet'];
+files['.tlmbench'].decoders = {
+  'log.toml': new TextEncoder().encode('schema = 1\nname = "Log"\nfiles = ["*.log"]\nrecord_size = 4\n[time]\nsource = "rate"\nrate_hz = 10\n\n[[fields]]\nname = "rpm"\noffset = 0\ntype = "u32"\n'),
+};
+const log = new Uint8Array(400);
+for (let i = 0; i < 100; i++) new DataView(log.buffer).setUint32(4 * i, 40 * i, true);
+files['run.log'] = log;
+picked = { name: 'agree', tree: files };
+
+const folder = await invoke('plugin:dialog|open', { options: { directory: true } });
+const tree = await invoke('list_folder', { path: folder });
+check('the folder lists its recordings', tree.children.filter((c) => c.openable).length >= 4, tree.children.map((c) => c.name));
+const cfg = await invoke('config_use', { folder });
+check('the folder brings its recipes and check sets', cfg.recipes.length === 2, cfg.recipes);
+check('and names its sets', [...cfg.checks].sort().join() === 'Bench only,Numbers,Rules,Samples', cfg.checks);
+const sets = (await invoke('check_sets_list')).map((s) => s.name);
+const recipes = await invoke('recipes_list');
+check('they are in the lists', sets.length === 4 && recipes.length === 2, [sets, recipes]);
+
+await invoke('set_expr_env', env);
+const near = (a, b) =>
+  typeof a === 'number' && typeof b === 'number'
+    ? a === b || Math.abs(a - b) <= 1e-12 * Math.max(Math.abs(a), Math.abs(b))
+    : a && b && typeof a === 'object' && typeof b === 'object'
+      ? Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => k in b && near(a[k], b[k]))
+      : a === b;
+const agrees = (runs, want) => runs.length > 0 && runs.every((r) => ['result', 'events', 't_first'].every((k) => near(r[k], want[r.set]?.[k])));
+const first = {};
+for (const c of cases) {
+  const o = await invoke('open', { path: `local://agree/${c.file}`, adjust: c.adjust });
+  first[c.file] ??= o;
+  if (c.name === 'flight') check("the folder's automatic recipe is on the file, as in the app", o.derived.map((d) => d.recipe ?? d.name).length === 1, o.derived);
+  const runs = await invoke('checks_run', { file: o.id, sets });
+  check(`${c.name}: opened from the folder, its checks are the app's`, runs.length === Object.keys(expected[c.name]).length && agrees(runs, expected[c.name]), runs.map((r) => r.set));
+  await invoke('close', { file: o.id });
+}
+
+// ---------- the folder's report ----------
+const held = Object.keys(opfs['tlmbench-cache'] ?? {});
+const manifest = store.get('tlmbench.local');
+for (const c of cases) {
+  const runs = await invoke('checks_run_path', { path: `local://agree/${c.file}`, sets, adjust: c.adjust });
+  check(`${c.name}: the report's run agrees too`, agrees(runs, expected[c.name]));
+  const want = Object.values(expected[c.name]).filter((w) => w.result.outcomes.some((o) => !['cant', 'off'].includes(o.verdict)));
+  check(`${c.name}: and leaves out the sets with nothing to run`, runs.map((r) => r.set).sort().join() === want.map((w) => w.result.set).sort().join(), runs.map((r) => r.set));
+}
+// nothing kept: the same files again, read afresh
+await invoke('cache_clear');
+for (const c of cases) check(`${c.name}: and with nothing kept, read afresh`, agrees(await invoke('checks_run_path', { path: `local://agree/${c.file}`, sets, adjust: c.adjust }), expected[c.name]));
+await new Promise((r) => setTimeout(r, 120));
+check("a report leaves nothing in the browser's storage", held.length > 0 && !Object.keys(opfs['tlmbench-cache'] ?? {}).length && manifest !== undefined && !store.has('tlmbench.local'), [held, Object.keys(opfs['tlmbench-cache'] ?? {})]);
+await invoke('check_set_save', { set: { schema: 1, name: 'Mine', runs_on_any_file: true, info_groups: [], check: [{ name: 'k', kind: 'check', group: 'G', expect: 'rpm < 3000', severity: 'fail', grace: 0, settle: 0, enabled: true }] }, replacing: null });
+const mine = (n) => invoke('checks_run_path', { path: `local://agree/${n}`, sets: ['Mine'], adjust: [] });
+const [described] = await mine('run.log');
+check("a file the folder's descriptor reads", described?.result.outcomes[0].verdict === 'fail' && described.result.outcomes[0].count === 1, described?.result.outcomes);
+if (!lfs) check('a Parquet file, whose channels the set does not know, is left out', (await mine('codecs.parquet')).length === 0);
+else console.log('  (skipped: the Parquet fixture is not checked out here)');
+workers = false;
+const [here] = await mine('run.log');
+check('with no Worker the page reads and checks it', near(here?.result, described?.result), here);
+if (!lfs) check('a Parquet file too', (await mine('codecs.parquet')).length === 0);
+check('and a CSV', agrees(await invoke('checks_run_path', { path: 'local://agree/flight.csv', sets, adjust: [] }), expected.flight));
+workers = true;
+files['odd.xyz'] = new TextEncoder().encode('what is this');
+await invoke('list_folder', { path: folder });
+const why = await failure('checks_run_path', { path: 'local://agree/odd.xyz', sets: ['Mine'], adjust: [] });
+check('a file no reader knows says why, as plain text', typeof why === 'string' && why.startsWith('No descriptor or plugin reads odd.xyz'), why);
+check('and one the folder does not list', /isn't open in this tab/.test(await failure('checks_run_path', { path: 'local://agree/none.csv', sets: ['Mine'], adjust: [] })));
+check('every Worker is gone after it', threads.every((t) => t.ended), threads.filter((t) => !t.ended).length);
+
+// ---------- yours and the folder's ----------
+await invoke('recipe_save', { recipe: { ...recipes[0], expr: '1 + 1' }, replacing: null });
+check('your recipe wins the name', (await invoke('recipes_list')).find((r) => r.name === recipes[0].name).expr === '1 + 1');
+await invoke('recipe_delete', { name: recipes[0].name });
+check("and deleting it brings the folder's back", (await invoke('recipes_list')).find((r) => r.name === recipes[0].name).expr === recipes[0].expr);
+check("the folder's own can't be deleted, and it says why", /the folder's own recipe/.test(await failure('recipe_delete', { name: recipes[0].name })));
+await invoke('reset_app', { kinds: ['checks'] });
+check('Reset forgets your sets, not the folder’s', (await invoke('check_sets_list')).length === 4);
+await invoke('config_use', { folder: null });
+check('with no folder they are gone', !(await invoke('check_sets_list')).length && !(await invoke('recipes_list')).length);
+
+console.log(`${bad ? 'FAIL' : 'PASS'} browserinvoke: ${ok} ok, ${bad} failed`);
+process.exit(bad ? 1 : 0);

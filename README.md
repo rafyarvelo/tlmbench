@@ -115,7 +115,8 @@ and draws its first chart in 0.4 s from a local static host (`just gate5`).
   when they fit and exact summaries when they don't. The viewer is the app's own UI over the core compiled to WASM; it opens
   Locked, and Unlock lets a reader rearrange it without changing the export.
 - **In a browser, no install:** `app/browser/dist` is the same UI with the core in WASM. Open CSV, Parquet, MAT (v5/v7)
-  or `.tlm` files in the tab; nothing leaves the machine and the files come back after a reload.
+  or `.tlm` files in the tab, or a whole folder with its check sets; rules, checks and their report run in the page, nothing
+  leaves the machine, and the files come back after a reload.
 - **The CLI and Python** over the same core and cache:
 
   ```
