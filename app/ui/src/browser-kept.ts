@@ -1,8 +1,9 @@
-// What a browser tab keeps about a recording beside its columns, in this browser's storage and never in the folder: how it lined
-// up with another file (the app's timemaps/). It is kept by what the file holds, not by its name, so a renamed copy finds it;
+// What a browser tab keeps about a recording beside its columns, in this browser's storage and never in the folder: the events you
+// add to it (the app's events/), and how it lined up with another file (its timemaps/). It is kept by what the file holds, not by its name, so a renamed copy finds it;
 // what the open folder shares is found by the file's name in the folder, as a tab can't work out the app's identity of a file
 // (it reads the disk's modified time in nanoseconds).
 
+import type { TlmEvent } from './events.svelte';
 import { relIn } from './folderpath';
 
 /** What a file holds, from the name of its cache entry (`<name>-<size>-<hash>[-i<import choices>][-<descriptor>[-<type>]][-p<plugin>]`):
@@ -27,6 +28,48 @@ function read<T>(key: string): T[] {
     return [];
   }
 }
+
+// ---------- events ----------
+
+const EVENTS = 'tlmbench.events';
+/** Your events, by what their file holds. */
+function readEvents(): Record<string, TlmEvent[]> {
+  try {
+    const o = JSON.parse(localStorage.getItem(EVENTS) ?? '{}');
+    return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The events you added to a file, in start order. */
+export const ownEvents = (id: string): TlmEvent[] => readEvents()[id] ?? [];
+
+/** Keeps `events` as the file's own (none: nothing is kept for it). */
+export function keepEvents(id: string, events: TlmEvent[]): void {
+  const { [id]: _, ...rest } = readEvents();
+  try {
+    localStorage.setItem(EVENTS, JSON.stringify(events.length ? { ...rest, [id]: events } : rest));
+  } catch {
+    throw new Error("This browser's storage for the page is full, so the event isn't kept. Delete events you no longer need, or use the app.");
+  }
+}
+
+/** The open folder's `.tlmbench/events/`, by the recording's name in it. */
+let sharedEvents: { folder: string; files: { recording: string; events: TlmEvent[] }[] } = { folder: '', files: [] };
+export const setSharedEvents = (folder: string, files: { recording: string; events: TlmEvent[] }[]): void => void (sharedEvents = { folder, files });
+
+/** Yours, then the ones the folder shares for the file that you don't have (the app's events_list), in start order. */
+export function eventsOf(file: Known): TlmEvent[] {
+  const out = [...ownEvents(file.id)];
+  const name = relIn(sharedEvents.folder, file.path);
+  for (const f of sharedEvents.files) if (name && f.recording === name) for (const e of f.events) if (!out.some((o) => o.id === e.id)) out.push(e);
+  const order = (a: TlmEvent, b: TlmEvent) => (BigInt(a.start) < BigInt(b.start) ? -1 : BigInt(a.start) > BigInt(b.start) ? 1 : 0);
+  return out.sort(order);
+}
+
+/** Reset app › Your events. */
+export const forgetEvents = (): void => localStorage.removeItem(EVENTS);
 
 // ---------- alignments ----------
 

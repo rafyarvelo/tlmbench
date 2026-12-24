@@ -113,14 +113,14 @@ const PLUGIN = new URL('../../../plugins/template-estimator/target/wasm32-wasip2
 if (!existsSync(PLUGIN)) console.log('  (skipped: the template estimator is not built)');
 else {
   const plugin = readFileSync(PLUGIN);
-  const peak = (at) => `t,x\n${Array.from({ length: 1000 }, (_, i) => `${i / 100},${Math.max(0, 5 - Math.abs(i / 100 - at))}`).join('\n')}\n`;
+  const peak = (at, n = 1000) => `t,x\n${Array.from({ length: n }, (_, i) => `${i / 100},${Math.max(0, 5 - Math.abs(i / 100 - at))}`).join('\n')}\n`;
   const store = new Map([['tlmbench.settings', JSON.stringify({ trustedPluginFolders: ['local-folder://peaks/.tlmbench/plugins'] })]]);
-  const e = await boot({ store, folder: new Dir('peaks', { 'p.csv': peak(4), 'q.csv': peak(2.5), 'r.csv': 't,y\n0,1\n1,2\n', '.tlmbench': { plugins: { 'peak.wasm': plugin } } }) });
+  const e = await boot({ store, folder: new Dir('peaks', { 'p.csv': peak(4), 'q.csv': peak(2.5), 'r.csv': 't,y\n0,1\n1,2\n', 'long.csv': peak(9, 200_000), '.tlmbench': { plugins: { 'peak.wasm': plugin } } }) });
   await e.openFolder();
   const rows = await e.invoke('plugins_list');
   check('the folder’s plugin is listed as an alignment method', rows.length === 1 && rows[0].kind === 'estimator' && rows[0].name === 'peak' && rows[0].status.state === 'loaded', rows);
   const ids = [];
-  for (const n of ['p', 'q', 'r']) ids.push((await e.open(`local://peaks/${n}.csv`)).id);
+  for (const n of ['p', 'q', 'r', 'long']) ids.push((await e.open(`local://peaks/${n}.csv`)).id);
   const eg = await e.invoke('group_set', { group: null, members: ids.map((file) => ({ file, knots: [] })) });
   const run = (params, slot = 1, name = 'peak') => e.invoke('align_estimate', { group: eg.id, slot, method: { method: 'plugin', name, params } });
   const found = await run('{"channel":"x"}');
@@ -129,7 +129,7 @@ else {
   check('a file without that channel says so', /Both files need a channel named x/.test(await failure(() => run('{"channel":"x"}', 2))));
   check('a plugin that is not there says where they are', /No alignment plugin named other/.test(await failure(() => run('', 1, 'other'))));
   globalThis.__tlmPluginLimits = { cpuMs: 1 };
-  check('one that runs too long is stopped', /ran for more than/.test((await failure(() => run('{"channel":"x"}'))) ?? ''), await failure(() => run('{"channel":"x"}')));
+  check('one that runs too long is stopped', /ran for more than/.test((await failure(() => run('{"channel":"x"}', 3))) ?? ''));
   delete globalThis.__tlmPluginLimits;
 }
 done();

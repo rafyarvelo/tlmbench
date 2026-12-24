@@ -3266,7 +3266,6 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
   // the layout names files the tab doesn't have (`accel_x·2`): ask which ones fill the empty slots first
   const have = membersOf(f).length;
   const used = slotsUsed(ws);
-  // (a browser tab holds one file yet: the layout opens on it, and the note names the channels it lacks)
   if (used > have && !picked) {
     const pick: Record<number, string> = {};
     for (const k of Array.from({ length: used - have }, (_, i) => have + 1 + i)) {
@@ -4509,7 +4508,7 @@ async function eventSave(e: TlmEvent): Promise<void> {
       await loadEvents(true);
       renderPanes();
     } catch (err) {
-      events.msg = String(err);
+      events.msg = String(err).replace(/^Error:\s*/, '');
     }
     return;
   }
@@ -4518,7 +4517,7 @@ async function eventSave(e: TlmEvent): Promise<void> {
     if (state.file === f) setMine(list);
     renderPanes();
   } catch (err) {
-    events.msg = String(err);
+    events.msg = String(err).replace(/^Error:\s*/, '');
   }
 }
 
@@ -4557,7 +4556,7 @@ async function eventMove(id: string, slot: number): Promise<void> {
     events.editing = tabEventId(slot, ownEventId(e));
     renderPanes();
   } catch (err) {
-    events.msg = String(err);
+    events.msg = String(err).replace(/^Error:\s*/, '');
   }
 }
 

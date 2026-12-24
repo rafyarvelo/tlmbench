@@ -80,7 +80,7 @@
   /** A right-click on an event: what its row does (show it), and edit or delete where it can be changed here. */
   let evMenu = $state<null | { e: TlmEvent; at: { x: number; y: number } }>(null);
   const evItems = (e: TlmEvent): MenuItem[] => {
-    const edits = !ui.viewer && !ui.browserOnly;
+    const edits = !ui.viewer;
     return [
       { label: 'Show on the charts', data: { em: 'show' }, run: () => actions.eventShow(e.id) },
       ...(edits && e.source === 'user'
@@ -121,7 +121,7 @@
       <p class="evnote">Open a recording to see its events. Each file keeps its own.</p>
     {:else}
       <!-- an export's viewer edits nothing: no buttons that add events or rules (rc.3 test plan 10.3) -->
-      {#if !ui.browserOnly && !ui.viewer}
+      {#if !ui.viewer}
       <div class="evbar">
         <button class="tbtn" id="evMarker" data-tip="Add a marker at cursor A" onclick={() => actions.eventAdd(false)}>{@html ICON.plus}Marker at A</button>
         <button class="tbtn" id="evRange" data-tip="Add a range from cursor A to B" onclick={() => actions.eventAdd(true)}>{@html ICON.plus}Range A–B</button>
@@ -162,9 +162,7 @@
             <i></i><span class="evname">{e.name}</span>{#if e.file && ui.slots.length > 1}<span class="evfilelbl" data-evfilelbl>{e.file}</span>{/if}<span class="evwhen num">{when(e)}<small>{lasts(e)}</small></span>
           </button>
           {#if RO[e.source]}<span class="evro" data-evro={e.source} tabindex="-1" data-tip={RO[e.source][1]}>{RO[e.source][0]}</span>{/if}
-          {#if ui.browserOnly}
-            <!-- events are not edited in a browser tab -->
-          {:else if e.source === 'user'}
+          {#if e.source === 'user'}
             <button class="evedit" data-evedit={e.id} aria-label="Edit {e.name}" aria-expanded={events.editing === e.id} data-tip="Edit" onclick={() => (events.editing = events.editing === e.id ? null : e.id)}>{@html ICON.edit}</button>
           {:else if e.source === 'rule' || e.source === 'check'}
             <button class="evedit" data-evedit={e.id} aria-label="Edit the {e.source} {e.name}" data-tip="Edit its {e.source}" onclick={() => editRow(e)}>{@html ICON.edit}</button>
@@ -188,7 +186,7 @@
         {/if}
       {/snippet}
       {#if !events.list.length}
-        <p class="evnote">{ui.browserOnly ? 'No events. Events in a browser tab come after v1.' : 'No events. Place cursor A (and B), then add a marker or a range.'}</p>
+        <p class="evnote">No events. Place cursor A (and B), then add a marker or a range.</p>
       {:else if !shown.length}
         <p class="evnote">No events match.</p>
       {:else if events.group}

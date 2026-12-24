@@ -102,11 +102,6 @@
     addEventListener('pointerup', up);
   }
 
-  // a browser tab has no Events: a sidebar left on it (saved by an earlier page) shows Explorer
-  $effect(() => {
-    if (ui.browserOnly && settings.leftPanel === 'events') setSetting('leftPanel', 'explorer');
-  });
-
   // Ctrl+B: the left sidebar; Ctrl+Alt+B: Measure
   function key(e: KeyboardEvent) {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'b' || e.shiftKey) return;

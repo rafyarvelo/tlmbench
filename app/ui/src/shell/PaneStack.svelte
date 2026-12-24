@@ -546,7 +546,7 @@
         { heading: actions.timeText(t) },
         { label: 'Set cursor A here', data: { pc: 'a' }, run: () => actions.placeCursor('A', t) },
         { label: 'Set cursor B here', data: { pc: 'b' }, run: () => actions.placeCursor('B', t) },
-        ...(ui.viewer || ui.browserOnly ? [] : [{ label: 'Marker here', data: { pc: 'marker' }, tip: 'Adds a marker at this time (cursor A moves here)', run: () => (actions.placeCursor('A', t), actions.eventAdd(false)) } as MenuItem]),
+        ...(ui.viewer ? [] : [{ label: 'Marker here', data: { pc: 'marker' }, tip: 'Adds a marker at this time (cursor A moves here)', run: () => (actions.placeCursor('A', t), actions.eventAdd(false)) } as MenuItem]),
         { label: 'Clear cursors', kbd: 'Esc', data: { pc: 'clear' }, disabled: !ui.anyCursor, run: actions.clearCursors },
         { sep: true },
         { label: 'Fit', kbd: 'F', data: { pc: 'fit' }, disabled: lk, tip: lk ? 'Unlock to change the view' : undefined, run: actions.fit },

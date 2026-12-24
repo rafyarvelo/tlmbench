@@ -27,8 +27,6 @@
     ['sync', 'Sync points'],
     ['manual', 'Offset'],
   ];
-  /** A browser tab keeps no events of its own yet, so none to match on. */
-  const methods = METHODS.filter(([id]) => !(ui.browserOnly && id === 'events'));
   /** Channels this file has under a name the primary has too (what a method can match on). */
   const shared = $derived.by(() => {
     const prim = ui.slots[0];
@@ -71,7 +69,7 @@
   <label class="arow">
     <span>Alignment</span>
     <select class="sel" data-falign={slot.slot} value={choice} disabled={a.locked} aria-label="Alignment for {slot.name}" onchange={choose}>
-      {#each methods as [id, label] (id)}<option value={id}>{label}</option>{/each}
+      {#each METHODS as [id, label] (id)}<option value={id}>{label}</option>{/each}
       {#each plug as p (p.path)}<option value="plugin:{p.name}">{p.name} (plugin)</option>{/each}
       {#if m === 'plugin' && !plug.some((p) => p.name === a.plugin)}<option value="plugin:{a.plugin ?? ''}">{a.plugin} (not loaded)</option>{/if}
     </select>

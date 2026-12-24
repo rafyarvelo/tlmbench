@@ -380,12 +380,12 @@
   }
 
   /** Whether event `e` names channel `ch` (by its name in the file; an event with no channels concerns none in particular). */
-  /** A click on an event tag shows the event in the Events panel; in a browser tab, which has none, what made it. */
+  /** A click on an event tag shows the event in the Events panel. */
   function revealEvent(id: string): void {
     events.q = '';
     events.hidden = [];
     events.reveal = id;
-    setSetting('leftPanel', ui.browserOnly ? 'checks' : 'events');
+    setSetting('leftPanel', 'events');
   }
 
   const concerns = (e: TlmEvent, ch: number): boolean => !!e.channels?.length && e.channels.includes(ui.channels[ch]?.name ?? '');

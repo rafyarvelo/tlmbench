@@ -10,14 +10,15 @@
 // need the app; derived channels and a channel's scale, offset and missing values are made by the core in the page, from the
 // recipes kept in this browser and the folder's; rules, checks and the folder's report run in it too (browser-checks.ts); saved
 // layouts are the app's, kept with the settings, and the folder's shared views open on its files; several files in a tab are lined
-// up by the app's own methods, and how a pair was left is kept in this browser (browser-kept.ts); events of your own come later
-// (docs/post-v1.md).
+// up by the app's own methods. The events you add, and how a pair of files was left, are kept in this browser by what the files
+// hold (browser-kept.ts). What a tab leaves out is listed in docs/manual/18-browser-only.md.
 
 import { browserChecks, farCore, forgetSets } from './browser-checks';
 import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir, readViews } from './browser-folder';
 import type { CheckSet } from './checks.svelte';
-import { findMap, forgetMaps, identityOf, type Known, type SavedMap, saveMap, setSharedMaps } from './browser-kept';
+import { eventsOf, findMap, forgetEvents, forgetMaps, identityOf, keepEvents, type Known, ownEvents, type SavedMap, saveMap, setSharedEvents, setSharedMaps } from './browser-kept';
 import * as plugins from './browser-plugins';
+import type { TlmEvent } from './events.svelte';
 import { isParquet, parquetDump } from './parquet-wasm';
 import { type Commands, installInternals, loadCore, stubs, TABLE_COMMANDS } from './wasmcore';
 import { capMemory } from './wasmcap';
@@ -133,6 +134,10 @@ const OWN_FORMAT = /\.(csv|tsv|txt|tlm|parquet|mat)$/i;
 const IMPORTABLE = /\.(csv|tsv|txt|h5|hdf5|hdf|he5|mat)$/i;
 /** The import profiles this browser keeps (the app keeps them in its cache): each with the header it belongs to. */
 const PROFILES = 'tlmbench.importProfiles';
+/** Which header each file this browser has read was imported by, so its profile is found with no file to look at. */
+const HEADERS = 'tlmbench.localHeaders';
+/** What the page reads of an import profile itself (the core reads the rest). */
+type Profile = { recipes?: string[]; event_columns?: string[]; columns?: { source: string; name?: string | null }[] };
 type SavedProfile = { header: string[]; profile: unknown };
 function savedProfiles(): SavedProfile[] {
   try {
@@ -265,6 +270,22 @@ function remember(path: string, key: string): void {
   }
 }
 
+const headers = (): Record<string, string[]> => {
+  try {
+    return JSON.parse(localStorage.getItem(HEADERS) ?? '{}') as Record<string, string[]>;
+  } catch {
+    return {};
+  }
+};
+function rememberHeader(path: string, header: string[] | null): void {
+  const { [path]: _, ...rest } = headers();
+  try {
+    localStorage.setItem(HEADERS, JSON.stringify(header ? { ...rest, [path]: header } : rest));
+  } catch {
+    /* nothing remembered */
+  }
+}
+
 /** A saved session, window or recent list that names a file this browser no longer holds can't reopen it: that entry is
  *  dropped, so the app doesn't try. Files it still holds stay, and a reload brings them back. */
 async function forgetLocalFiles(): Promise<void> {
@@ -302,6 +323,7 @@ interface Shared {
   recipes: Recipe[];
   checks: CheckSet[];
   timemaps: (SavedMap & { primary: string; file: string })[];
+  events: { recording: string; events: TlmEvent[] }[];
 }
 
 export async function installBrowserOnly(): Promise<void> {
@@ -317,7 +339,7 @@ export async function installBrowserOnly(): Promise<void> {
   /** Each open file's adjustments (scale, offset, missing values): recipes are computed again over them. */
   const adjusted = new Map<number, unknown[]>();
   /** The import profile each file opened with: its recipes apply to it as if added. */
-  const profileOf = new Map<number, { recipes?: string[] } | null>();
+  const profileOf = new Map<number, Profile | null>();
   /** The value labels and limits expressions read (the app's set_expr_env). */
   let exprEnv: { labels: unknown[]; limits: unknown[] } = { labels: [], limits: [] };
 
@@ -352,6 +374,7 @@ export async function installBrowserOnly(): Promise<void> {
     sharedRecipes = c?.recipes ?? [];
     checks.setFolder(c?.checks ?? []);
     setSharedMaps(c?.timemaps ?? []);
+    setSharedEvents(folder, c?.events ?? []);
     // and its plugins/ (they run once you trust the folder, as in the app)
     const found = files ? await readPluginsDir(folder) : { wasm: [], native: [] };
     await plugins.setShared(folder, found.wasm, found.native);
@@ -387,10 +410,22 @@ export async function installBrowserOnly(): Promise<void> {
   }
 
   /** The saved choices that apply to this file as they are (its exact header), if any. */
-  async function profileFor(path: string, f: File): Promise<unknown> {
+  async function profileFor(path: string, f: File): Promise<{ header: string[]; profile: Profile } | null> {
     if (!IMPORTABLE.test(f.name) || !savedProfiles().length) return null;
     const i = await inspectForImport(path);
-    return i.found.exact ?? null;
+    return i.found.exact ? { header: i.inspection!.columns.map((c) => c.source), profile: i.found.exact as Profile } : null;
+  }
+
+  /** A profile as a file's cache entry names it: only what changes how the file is read counts, as in the app (nothing for one
+   *  that changes nothing), so other choices edited later still find its columns, events and alignments. */
+  const readsAs = (profile: unknown): string => core('profile_check', { profile }) as string;
+  const asDetected = readsAs({});
+
+  /** Which channels of a file make events: its profile's columns, else its descriptor's fields (the app's event_channels_of). */
+  function eventChannels(path: string, profile: Profile | null, channels: { name: string }[]): string[] {
+    const marked = (profile?.event_columns ?? []).map((s) => profile!.columns?.find((c) => c.source === s)?.name ?? s);
+    marked.push(...((claimOf(path)?.descriptor.events as string[] | undefined) ?? []));
+    return [...new Set(marked)].filter((n) => channels.some((c) => c.name === n));
   }
 
   /** `into`: read it for a folder's report instead, which takes what the core keeps of it; nothing of it stays here. */
@@ -405,6 +440,8 @@ export async function installBrowserOnly(): Promise<void> {
       if (kept) {
         const k = nextId++;
         known.set(k, { id: identityOf(saved!), path });
+        const header = headers()[path];
+        profileOf.set(k, header ? ((core('profile_find', { header, saved: savedProfiles() }) as { exact?: Profile }).exact ?? null) : null);
         const r = core('load', { file: k, path }, kept);
         (window as unknown as { __tlmCache?: string }).__tlmCache = 'restored';
         return r;
@@ -424,13 +461,15 @@ export async function installBrowserOnly(): Promise<void> {
     }
     const described = claim ? { descriptor: claim.descriptor, part } : undefined;
     // the import dialog's choices for its header, when it has some (D-brow-12)
-    const profile = !claim && !plugin ? await profileFor(path, f) : null;
+    const imported = !claim && !plugin ? await profileFor(path, f) : null;
+    const profile = imported?.profile ?? null;
+    const reads = profile ? readsAs(profile) : asDetected;
     const k = nextId++;
-    if (!into) profileOf.set(k, profile as { recipes?: string[] } | null);
+    if (!into) (profileOf.set(k, profile), rememberHeader(path, imported?.header ?? null));
     // a described file's entry also depends on the descriptor and the packet type, an imported one on its choices
     const key =
       (await keyOf(f)) +
-      (profile ? `-i${(await digest(JSON.stringify(profile))).slice(0, 12)}` : '') +
+      (reads === asDetected ? '' : `-i${reads}`) +
       (claim ? `-${(await digest(JSON.stringify(claim.descriptor))).slice(0, 12)}${part ? `-${part.replace(/[^\w.-]+/g, '_')}` : ''}` : '') +
       (plugin ? `-p${plugin.id.slice(0, 12)}` : '');
     if (!into) (known.set(k, { id: identityOf(key), path }), remember(slot, key));
@@ -566,6 +605,12 @@ export async function installBrowserOnly(): Promise<void> {
   /** What an alignment method finds for file `slot` of a tab (the app's align_estimate). A plugin runs in a Worker of its own:
    *  it names the channels it reads, the core hands over just those, and the core checks its answer. */
   async function estimate(group: number, slot: number, method: AlignRequest): Promise<unknown> {
+    if (method.method === 'events') {
+      // the events of your own that each file has, as the app matches them
+      const { slots } = core('group_state', { group }) as { slots: { file: number }[] };
+      const mine = (file: number) => ownEvents(fileKnown(file).id).map((e) => [e.name, e.start]);
+      return core('align_estimate', { group, slot, method, events: [mine(slots[0].file), slots[slot] ? mine(slots[slot].file) : []] });
+    }
     if (method.method !== 'plugin') return core('align_estimate', { group, slot, method });
     const { name, params = '' } = method;
     const channels = await plugins.estimatorNeeds(name!, params, trustedFolders());
@@ -588,7 +633,9 @@ export async function installBrowserOnly(): Promise<void> {
       const id = typeof ch === 'string' ? Number(ch.replace('__CHANNEL__:', '')) : ch?.id;
       const o = (await openLocal(String(a.path), id != null ? (callbacks.get(id) ?? null) : null, typeof a.part === 'string' ? a.part : null)) as { id: number };
       // with the adjustments and recipes it should have (owner, Dec 14: derived channels and missing values in v1)
-      return shape(o.id, (a.adjust as unknown[]) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []);
+      const r = shape(o.id, (a.adjust as unknown[]) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []) as { info: { channels: { name: string }[] } };
+      const profile = profileOf.get(o.id) ?? null;
+      return { ...r, profile, event_channels: eventChannels(String(a.path), profile, r.info.channels) };
     },
     adjust_apply: (a) => shape(Number(a.file), (a.adjust as unknown[]) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []),
     // `group`: the tab's, when the file is the primary of several, so its recipes can read the others' channels
@@ -669,7 +716,19 @@ export async function installBrowserOnly(): Promise<void> {
     xy_points: (a) => core('xy_points', a),
     spectrum: (a) => core('spectrum', a),
     widgets_frame: (a) => core('widgets_frame', a),
-    events_list: () => [],
+    // events: yours, kept in this browser by what the file holds; the folder's; and the ones its marked columns make
+    events_list: (a) => eventsOf(fileKnown(a.file)),
+    event_save: (a) => {
+      const k = fileKnown(a.file);
+      keepEvents(k.id, core('event_put', { events: ownEvents(k.id), event: a.event }) as TlmEvent[]);
+      return eventsOf(k);
+    },
+    event_delete: (a) => {
+      const k = fileKnown(a.file);
+      keepEvents(k.id, ownEvents(k.id).filter((e) => e.id !== a.id));
+      return eventsOf(k);
+    },
+    file_events: (a) => core('file_events', { file: a.file, channels: a.channels }),
     // several files in one tab, in the page's core as in an export's viewer; a group's id is one more file's
     group_set: (a) => core('group_set', { group: a.group ?? nextId++, members: a.members }),
     group_state: (a) => core('group_state', { group: a.group }),
@@ -702,12 +761,13 @@ export async function installBrowserOnly(): Promise<void> {
       return null;
     },
     profile_list: async () => savedProfiles(),
-    // Reset app…: what this browser keeps of what the app's cache holds (import profiles, recipes, check sets, alignments)
+    // Reset app…: what this browser keeps of what the app's cache holds (import profiles, recipes, check sets, alignments, events)
     reset_app: async (a) => {
       if ((a.kinds as string[]).includes('profiles')) localStorage.removeItem(PROFILES);
       if ((a.kinds as string[]).includes('recipes')) localStorage.removeItem(RECIPES);
       if ((a.kinds as string[]).includes('checks')) forgetSets();
       if ((a.kinds as string[]).includes('alignments')) forgetMaps();
+      if ((a.kinds as string[]).includes('events')) forgetEvents();
       return null;
     },
     profile_delete: async (a) => {
@@ -731,6 +791,7 @@ export async function installBrowserOnly(): Promise<void> {
       const root = await navigator.storage.getDirectory();
       await root.removeEntry(CACHE_DIR, { recursive: true }).catch(() => {});
       localStorage.removeItem(MANIFEST);
+      localStorage.removeItem(HEADERS);
       return 0;
     },
   };
