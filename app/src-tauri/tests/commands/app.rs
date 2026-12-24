@@ -163,6 +163,24 @@ fn a_page_of_another_site_is_refused_even_with_the_token() {
 }
 
 #[test]
+fn a_plugin_changed_in_your_folder_is_read_again_and_every_page_hears() {
+    let mut d = Daemon::start();
+    let mut other = d.connect();
+    let find = |dir: std::path::PathBuf| -> Option<std::path::PathBuf> {
+        std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path().join("plugins")).find(|p| p.is_dir())
+    };
+    // your folder is made at the start: in the data folder on Linux, in Application Support on the Mac
+    let home = d.home();
+    let at =
+        find(home.join("data")).or_else(|| find(home.join("Library/Application Support"))).expect("a plugins folder");
+    std::fs::write(at.join("notes.txt"), "not a plugin's file").unwrap();
+    std::fs::write(at.join("mine.wasm"), "not a component").unwrap();
+    assert_eq!((d.event("plugins-changed"), other.event("plugins-changed")), (json!(1), json!(1)));
+    let l = d.ok("plugins_list", json!({}));
+    assert_eq!((l.as_array().unwrap().len(), &l[0]["shared"]), (1, &json!(false)));
+}
+
+#[test]
 fn the_command_line_tool_beside_the_app_is_linked_where_a_shell_finds_it() {
     let mut d = Daemon::start();
     if let Err(e) = d.ask("cli_install", json!({})) {
