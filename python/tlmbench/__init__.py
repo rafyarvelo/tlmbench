@@ -113,12 +113,17 @@ class Recording:
             m = _SECONDS.match(t)
             if m:
                 return first + round(float(m.group(1)) * _UNIT[m.group(2)])
-            from datetime import datetime, timezone
+            iso = _core.parse_iso(t)
+            if iso is not None:
+                return iso
+            # the spellings only Python reads (no seconds, a week's day...), in whole microseconds: seconds as a float are
+            # off by up to 200 ns today, so a span could leave out the very sample it names
+            from datetime import datetime, timedelta, timezone
 
             d = datetime.fromisoformat(t.replace("Z", "+00:00"))
             if d.tzinfo is None:
                 d = d.replace(tzinfo=timezone.utc)
-            return round(d.timestamp() * 1e9)
+            return (d - datetime(1970, 1, 1, tzinfo=timezone.utc)) // timedelta(microseconds=1) * 1000
         return first + round(float(t) * 1e9)
 
     # -- reading --------------------------------------------------------------------------------------------------

@@ -541,6 +541,12 @@ impl Rec {
 
 /// Every object in a `.tlmbench/` folder (or the nearest one above `path`), as JSON: `{"dir", "objects": [{"kind", "name",
 /// "files": {relative path: text}}], "problems": [{"path", "why"}]}`. A folder with none has nothing.
+/// An ISO 8601 time in nanoseconds, as the command line reads it, or None.
+#[pyfunction]
+fn parse_iso(text: &str) -> Option<i64> {
+    tlmbench_core::datetime::parse_iso(text)
+}
+
 #[pyfunction]
 fn config_objects(path: &str) -> PyResult<String> {
     let p = Path::new(path);
@@ -571,6 +577,7 @@ fn config_objects(path: &str) -> PyResult<String> {
 fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(open, m)?)?;
     m.add_function(wrap_pyfunction!(config_objects, m)?)?;
+    m.add_function(wrap_pyfunction!(parse_iso, m)?)?;
     m.add_function(wrap_pyfunction!(plugins, m)?)?;
     m.add("PluginError", m.py().get_type::<PluginError>())?;
     m.add_class::<Rec>()?;

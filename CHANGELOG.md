@@ -36,6 +36,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Browser access: a plugin built again shows in the page by itself, and Explorer counts the files it finds in a large
   folder, as in the app.
 - Browser access: turned off and on again, a page was told of every change twice.
+- Python: a date given as text (`rec.read(start="2026-12-24T10:00:00.251Z")`) could be read up to 200 nanoseconds off, so a span
+  could leave out the sample it named. It is read as the command line reads it now, to the nanosecond.
 - On Windows, a native plugin without its `tlm_describe` function is refused with that said, not only "GetProcAddress
   failed".
 
