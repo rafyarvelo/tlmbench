@@ -62,7 +62,8 @@ await runTab('browserevents', { files }, async ({ p, check, until, text, rail, r
   await p.evaluate(() => {
     const e = window.__tlmApp.eventList().find((x) => x.name === 'Liftoff');
     window.__tlmApp.setPanes([{ channels: [0], mode: 'table' }, { channels: [0] }]);
-    window.__tlmApp.setView(String(BigInt(e.start) - 100000000n), String(BigInt(e.start) + 500000000n));
+    // from the event on: the tagged row is the first in sight
+    window.__tlmApp.setView(e.start, String(BigInt(e.start) + 500000000n));
   });
   check('a table tags the row it is at', await until(() => !!document.querySelector('#stack [data-evtag]')));
   await p.evaluate(() => document.querySelector('#stack [data-evtag]')?.click());

@@ -122,7 +122,7 @@ export async function runTab(test, { folder = 'runs', files = {} }, fn) {
         // what settings keep is written a moment after the change
         await p.waitForTimeout(600);
         await p.reload({ waitUntil: 'domcontentloaded' });
-        await p.waitForSelector('#explorer');
+        // whichever panel was open (Explorer may not be)
         await until(() => document.querySelectorAll('#wsTabs .wstab').length > 0);
         if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
       },
