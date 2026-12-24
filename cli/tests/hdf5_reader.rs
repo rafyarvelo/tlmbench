@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_tlmbench");
 
@@ -110,6 +109,40 @@ fn an_inspection_crosses_whole() {
     assert_eq!((v["rate_hz"].as_f64(), v["format"].as_str()), (Some(2000.0), Some("HDF5")));
 }
 
+/// A file that isn't HDF5 after its first bytes is an error in the library's words, from the dialog's reading as from
+/// opening.
+#[test]
+fn a_file_the_library_refuses_says_why() {
+    let b = Bench::new();
+    let path = b.data("cut.h5");
+    std::fs::write(&path, &std::fs::read(b.data("good.h5")).unwrap()[..200]).unwrap();
+    for args in [["info"], ["inspect"]] {
+        let o = b.run(&args, &[&path], &[]);
+        assert!(!o.status.success() && text(&o.stderr).contains("cut.h5: HDF5: H5Fopen()"), "{}", text(&o.stderr));
+    }
+}
+
+/// An array compressed in a way the library doesn't have (SZIP, Blosc, LZF…) names itself and says what to do; the library
+/// doesn't go looking for native code to read it with.
+#[test]
+fn an_unknown_compression_says_what_to_do() {
+    let b = Bench::new();
+    let path = b.data("szip.h5");
+    // the library's oldest format: the newer ones have a checksum over what is changed below
+    let f = hdf5::File::with_options().with_fapl(|p| p.libver_earliest()).create(&path).unwrap();
+    f.new_dataset_builder().deflate(6).with_data(&[3.0f64; 1000]).chunk(500).create("v").unwrap();
+    f.close().unwrap();
+    // in the file: the filter's number (1 is gzip, 4 is SZIP), three more 16-bit words, its name
+    let mut bytes = std::fs::read(&path).unwrap();
+    let at = bytes.windows(8).position(|w| w == b"deflate\0").expect("the filter in the file") - 8;
+    assert_eq!(bytes[at..at + 2], [1, 0]);
+    bytes[at] = 4;
+    std::fs::write(&path, bytes).unwrap();
+    let o = b.run(&["info"], &[&path], &[]);
+    let why = "HDF5: v is compressed in a way TelemetryBench doesn't read. Save it with gzip.";
+    assert!(text(&o.stderr).contains(why), "{}", text(&o.stderr));
+}
+
 /// A harmless file of a few KB that says it holds 35 trillion values: no memory holds them, which ended the whole
 /// program in 1.0.1.
 #[test]
@@ -183,6 +216,7 @@ fn a_file_in_the_current_folder_opens_by_its_name() {
 #[cfg(unix)]
 #[test]
 fn a_reader_stops_with_the_program_that_asked() {
+    use std::time::{Duration, Instant};
     let b = Bench::new();
     let env = [("TLMBENCH_READER_FAULT", "spin"), ("TLMBENCH_READER_SECONDS", "60")];
     let mut c = b.command(&["info"], &[&b.data("good.h5")], &env);

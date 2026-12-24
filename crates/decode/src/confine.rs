@@ -128,6 +128,19 @@ mod imp {
         calls();
     }
 
+    /// All that a version of Landlock can refuse: ways to use files, to reach the network, and to reach other processes
+    /// (none: the kernel hasn't got it, or has it off). Asking an older version for more than this fails as a whole.
+    fn refusable(abi: libc::c_long) -> Option<(u64, u64, u64)> {
+        let files = match abi {
+            ..=0 => return None,
+            1 => 13,
+            2 => 14,
+            3 | 4 => 15,
+            _ => 16,
+        };
+        Some(((1 << files) - 1, if abi >= 4 { 0b11 } else { 0 }, if abi >= 6 { 0b11 } else { 0 }))
+    }
+
     /// Landlock (Linux 5.13 and later; the kernel's `landlock.h`): files are out of reach but for these folders.
     fn files(read: &[PathBuf], dir: Option<&Path>) -> Option<()> {
         #[repr(C)]
@@ -152,15 +165,8 @@ mod imp {
         let nothing = std::ptr::null::<Ruleset>();
         // SAFETY: asks for the version; no memory is passed.
         let abi = unsafe { libc::syscall(libc::SYS_landlock_create_ruleset, nothing, 0usize, VERSION) };
-        // what each version can refuse, all of it asked for
-        let fs = match abi {
-            ..=0 => return None,
-            1 => (1 << 13) - 1,
-            2 => (1 << 14) - 1,
-            3 | 4 => (1 << 15) - 1,
-            _ => (1 << 16) - 1,
-        };
-        let rules = Ruleset { fs, net: if abi >= 4 { 0b11 } else { 0 }, scoped: if abi >= 6 { 0b11 } else { 0 } };
+        let (fs, net, scoped) = refusable(abi)?;
+        let rules = Ruleset { fs, net, scoped };
         // SAFETY: `rules` is the kernel's struct, with fields it doesn't know yet zero; the descriptor is new and ours.
         let set = unsafe {
             let fd = libc::syscall(libc::SYS_landlock_create_ruleset, &rules, size_of::<Ruleset>(), 0u32);
@@ -223,6 +229,25 @@ mod imp {
 
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     fn calls() {}
+
+    #[cfg(test)]
+    mod tests {
+        /// Each version of Landlock is asked for what its documentation lists and no more (kernel `landlock.rst`).
+        #[test]
+        fn each_landlock_is_asked_for_what_it_knows() {
+            let of = |abi| super::refusable(abi);
+            // not in the kernel (an error), or off
+            assert_eq!((of(-1), of(0)), (None, None));
+            // 1: thirteen; 2: moving between folders; 3: truncating; 4: TCP; 5: devices; 6: other processes
+            assert_eq!(of(1), Some((0x1FFF, 0, 0)));
+            assert_eq!(of(2), Some((0x3FFF, 0, 0)));
+            assert_eq!(of(3), Some((0x7FFF, 0, 0)));
+            assert_eq!(of(4), Some((0x7FFF, 3, 0)));
+            assert_eq!(of(5), Some((0xFFFF, 3, 0)));
+            assert_eq!(of(6), Some((0xFFFF, 3, 3)));
+            assert_eq!(of(99), of(6));
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]

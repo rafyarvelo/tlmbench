@@ -138,7 +138,16 @@ pub(crate) fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option
         |i| {
             let loc = &found[i].1;
             let ds = file.dataset(&loc.path).map_err(|e| bad(&e))?;
-            let all: Vec<f64> = ds.read_raw::<f64>().map_err(|e| bad(&e))?;
+            let all: Vec<f64> = ds.read_raw::<f64>().map_err(|e| {
+                // a compression the library was built without, and that no plugin may add (see `reader`)
+                if e.to_string().contains("filter plugins disabled") {
+                    let name = &found[i].0.name;
+                    return bad(&format!(
+                        "{name} is compressed in a way TelemetryBench doesn't read. Save it with gzip."
+                    ));
+                }
+                bad(&e)
+            })?;
             Ok(match loc.col {
                 None => all,
                 Some((j, k)) if loc.rows => {

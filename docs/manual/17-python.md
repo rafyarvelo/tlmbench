@@ -25,6 +25,8 @@ rec.t_first, rec.t_last   # nanoseconds
 
 `open(path, descriptor=None, cache=None, config=None)` opens CSV, Parquet, HDF5, MAT, `.tlm` and descriptor-described binary files. The first open decodes into the app's cache, shared with the app and the command line; later opens are fast. `descriptor` names a format descriptor for a binary file. `config` is a list of `.tlmbench/` folders to read instead of the nearest one above the recording. `cache` overrides the cache folder.
 
+**HDF5 and MATLAB v7.3 files.** The app and the command line read these in a process of their own; Python reads them inside your script, as h5py does, so a badly damaged file can stop the script. For files you don't trust, run `tlmbench info <file>` first: it decodes the file safely into the shared cache, and `open` then reads it from there.
+
 `open` also takes `plugins` and `native_plugins`, for files that need a plugin: see [Plugins](#plugins) below.
 
 **Times.** Methods take times as seconds from the first sample (a number, or text such as `"10 s"` or `"250 ms"`), or as ISO 8601 text. Results carry times as integer nanoseconds (`time_ns`). Channels are given by name or by index.
