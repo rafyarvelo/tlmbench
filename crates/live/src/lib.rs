@@ -1785,20 +1785,21 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut session = Session::create(dir.path()).unwrap();
         let t = Instant::now();
-        let quick = Options { connect_timeout: Duration::from_millis(300), ..Options::default() };
+        // Windows takes about 2 s to refuse a local address, so a try ends unanswered after its 1 s: longer than one
+        let quick = Options { connect_timeout: Duration::from_millis(1500), ..Options::default() };
         let src = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &quick).unwrap();
         // it says so at the first try that fails, while it keeps trying
         while !src.unanswered() {
-            assert!(!src.health().ended && t.elapsed() < Duration::from_secs(3), "{:?}", src.health());
+            assert!(!src.health().ended && t.elapsed() < Duration::from_secs(5), "{:?}", src.health());
             thread::sleep(Duration::from_millis(1));
         }
         while src.health().error.is_none() {
-            assert!(t.elapsed() < Duration::from_secs(3), "{:?}", src.health());
+            assert!(t.elapsed() < Duration::from_secs(5), "{:?}", src.health());
             thread::sleep(Duration::from_millis(5));
         }
         assert!(!src.unanswered(), "it gave up: the error says why");
         let h = src.wait();
-        assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
         assert_eq!(h.error.as_deref(), Some(format!("nothing is listening at {addr}").as_str()), "{h:?}");
         assert!(h.ended && !h.reconnecting, "{h:?}");
 

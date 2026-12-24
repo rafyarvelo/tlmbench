@@ -621,12 +621,13 @@ mod tests {
         assert!(waiting[0].2 + Duration::from_millis(500) < asked.elapsed(), "well before it gives up: {said:?}");
         assert!(why.contains(&format!("nothing is listening at 127.0.0.1:{port}")), "{why}");
 
-        // with Reconnect the tab opens at once, with no sample yet
+        // with Reconnect the tab opens on the first try that fails, not after the 3 s, with no sample yet (Windows
+        // takes a second for that try)
         args["args"]["reconnect"] = true.into();
         let asked = std::time::Instant::now();
         let (kind, reply) = ask(&mut c, 2, "live_connect", args);
         assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&reply));
-        assert!(asked.elapsed() < Duration::from_secs(2), "{:?}", asked.elapsed());
+        assert!(asked.elapsed() < Duration::from_secs(3), "{:?}", asked.elapsed());
         let opened: serde_json::Value = serde_json::from_slice(&reply).unwrap();
         assert!(opened["range"].is_null(), "{opened}");
         let (kind, state) = ask(&mut c, 3, "live_stop", serde_json::json!({ "file": opened["id"] }));
