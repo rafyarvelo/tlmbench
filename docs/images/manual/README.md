@@ -25,6 +25,7 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [check-editor.png](check-editor.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
 | [check-report.png](check-report.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
 | [report-tab.png](report-tab.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
+| [report-menu.png](report-menu.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
 | [gauges-pane.png](gauges-pane.png) | [09-widgets-and-gauges.md](../../manual/09-widgets-and-gauges.md) |
 | [widget-editor.png](widget-editor.png) | [09-widgets-and-gauges.md](../../manual/09-widgets-and-gauges.md) |
 | [connect-dialog.png](connect-dialog.png) | [10-live.md](../../manual/10-live.md) |

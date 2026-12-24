@@ -123,7 +123,7 @@ The **Grid** tab shows files down and each set's groups across, with a verdict i
 - **Charts of**: **Checks that failed or warned** (the default), **Every check** or **None**.
 - **Page** (PDF): **Letter** or **A4**.
 
-<!-- shot: report-menu — The Report tab with Save report… open: PDF or HTML, what to chart, and the page. -->
+![The Report tab with Save report… open: PDF or HTML, what to chart, and the page.](../images/manual/report-menu.png)
 
 Both hold the same things:
 
