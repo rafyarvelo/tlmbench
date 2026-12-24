@@ -5,5 +5,8 @@
 # recordings, when test fixtures need real ones, go through Git LFS
 *.bin filter=lfs diff=lfs merge=lfs -text
 *.parquet filter=lfs diff=lfs merge=lfs -text
-# the golden tests compare a stored Parquet file byte for byte: kept in Git, not LFS
+# the tests' small fixtures and the fuzzers' first inputs are in Git itself, not LFS: a checkout without LFS has them, and
+# one with it doesn't show them as changed
 cli/tests/golden/**/*.parquet -filter -diff -merge binary
+crates/**/*.parquet -filter -diff -merge binary
+crates/**/*.bin -filter -diff -merge binary
