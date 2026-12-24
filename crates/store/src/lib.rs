@@ -43,6 +43,8 @@ mod config_core;
 mod derived;
 mod error;
 pub mod events;
+#[cfg(feature = "native")]
+pub mod filestats;
 pub mod group;
 mod joined;
 #[cfg(feature = "native")]
