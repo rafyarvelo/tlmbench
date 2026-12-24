@@ -627,9 +627,9 @@ mod tests {
         c.read().unwrap();
         c.get_ref().set_read_timeout(Some(Duration::from_secs(20))).unwrap();
         let out = dir.path().join("report.pdf");
-        // a set that is gone since the report was made: its file is listed as not checked
+        // a set that is gone since the report was made: it is named, and its file listed as not checked
         let args = |out: &std::path::Path, format: &str, paper: &str, charts: &str| {
-            let options = serde_json::json!({ "format": format, "charts": charts, "paper": paper, "root": dir.path() });
+            let options = serde_json::json!({ "format": format, "charts": charts, "paper": paper, "root": dir.path(), "unreached": 2 });
             serde_json::json!({
                 "entries": [{ "path": dir.path().join("a.csv"), "sets": ["no such set"] }],
                 "adjust": null, "options": options, "out": out,
@@ -658,6 +658,11 @@ mod tests {
             assert!(kind == 0 && body.contains("\"pages\":1"), "{body}");
             let made = String::from_utf8_lossy(&std::fs::read(&out).unwrap()).into_owned();
             assert!(made.contains(want) && made.starts_with("%PDF-1.7") == (format == "pdf"), "{format} {paper}");
+            if format == "html" {
+                for want in ["Not complete", "Not in this report: no such set.", "2 of 3 files weren't checked."] {
+                    assert!(made.contains(want), "{want}: {made}");
+                }
+            }
         }
         // a folder that isn't there: the reason, and nothing written
         let (kind, why) =

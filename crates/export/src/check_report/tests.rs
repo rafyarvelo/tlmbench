@@ -41,6 +41,8 @@ fn options() -> Options {
         by: "TelemetryBench test".into(),
         format: Format::Pdf,
         root: None,
+        unreached: 0,
+        gone: Vec::new(),
     }
 }
 
@@ -306,7 +308,7 @@ fn rules_text_channels_and_many_violations_in_a_file_without_times() {
     }
     let f = dir.path().join("bench.csv");
     fs::write(&f, t).unwrap();
-    let s = set(
+    let bench = set(
         "Bench",
         &[
             row("No spikes", "Bench", "spike < 1", "missing = \"fail\""),
@@ -319,7 +321,14 @@ fn rules_text_channels_and_many_violations_in_a_file_without_times() {
     );
     let out = dir.path().join("r.pdf");
     let opts = Options { charts: Charts::All, ..options() };
-    let w = report_with(&dir.path().join("cache"), &[f], &[s], &["Flights".to_owned()], &opts, &out);
+    let w = report_with(
+        &dir.path().join("cache"),
+        &[f],
+        std::slice::from_ref(&bench),
+        &["Flights".to_owned()],
+        &opts,
+        &out,
+    );
     let all: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
     for want in [
         "600 samples, no times",
@@ -335,12 +344,19 @@ fn rules_text_channels_and_many_violations_in_a_file_without_times() {
         "Marks where mode == 'Climb'",
         "\nnone\n",
         "limit -100",
+        // moments are sample numbers, as the axis counts them
+        "300× · 300 samples · worst 1 at sample 1 · first at sample 1",
     ] {
         assert!(all.contains(want), "{want:?}:\n{all}");
     }
+    assert!(!all.contains("+1 s") && !all.contains("00:0"), "{all}");
     // the text channel's axis is its texts, in the chart's own font size and place
     assert!(all.contains("\nIdle\n") && all.contains("\nCruise\n"), "{all}");
     assert_eq!(w.charts, 5);
+    let html = Options { format: Format::Html, ..opts };
+    report(&dir.path().join("cache"), &[dir.path().join("bench.csv")], &[bench], &html, &out);
+    let page = fs::read_to_string(&out).unwrap();
+    assert!(page.contains("<title>sample 1</title>") && page.contains("<title>sample 3</title>"), "{page}");
 }
 
 #[test]
@@ -407,12 +423,158 @@ fn a_report_that_cannot_be_written_leaves_nothing_and_says_where() {
     let go = |out: &Path| write(&files, &mut |_| panic!(), &options(), out, &mut |_, _| {}).unwrap_err().to_string();
     assert!(go(&dir.path().join("no/such/r.pdf")).contains("r.pdf"));
     assert!(go(Path::new("/")).contains("not a file name"));
-    // a file that went between its checks and its charts is named
-    let ran = [(set("S", &row("Battery", "Power", "battery_v > 12", "")), SetResult::default())];
-    let files = [FileResult { sets: &ran, ..files[0] }];
+}
+
+/// Both formats' text.
+fn both(
+    files: &[FileResult<'_>],
+    open: &mut dyn FnMut(usize) -> Result<Source, String>,
+    opts: &Options,
+) -> [String; 2] {
+    let dir = tempfile::tempdir().unwrap();
+    [Format::Pdf, Format::Html].map(|format| {
+        let out = dir.path().join("r");
+        write(files, open, &Options { format, ..opts.clone() }, &out, &mut |_, _| {}).unwrap();
+        let made = fs::read(&out).unwrap();
+        match format {
+            // lines are joined, since the PDF breaks them where they fit
+            Format::Pdf => pages(&made).iter().map(|p| text(p)).collect::<String>().replace('\n', " "),
+            Format::Html => read_html(&String::from_utf8(made).unwrap()),
+        }
+    })
+}
+
+#[test]
+fn a_file_that_goes_away_before_its_charts_keeps_its_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (flight(dir.path(), "a.csv", true), flight(dir.path(), "b.csv", true));
+    let store = Store::new(Some(&dir.path().join("cache")));
+    let s = set("S", &row("Battery", "Power", "battery_v > 12", ""));
+    let ran = [&a, &b].map(|p| [(s.clone(), store.run_checks(&store.open(p, None).unwrap(), &s, &[]).unwrap())]);
+    let files = [(&a, &ran[0]), (&b, &ran[1])].map(|(path, sets)| FileResult {
+        path,
+        error: None,
+        sets,
+        not_for: &[],
+        view: None,
+    });
+    let mut open = |k: usize| match k {
+        0 => Ok(Source { opened: Arc::new(store.open(&a, None).unwrap()), recipes: Vec::new() }),
+        _ => Err(format!("{}: No such file or directory", b.display())),
+    };
+    for t in both(&files, &mut open, &options()) {
+        assert!(t.contains("2 of 2 files failed") && t.contains("Failed") && t.contains("worst 11"), "{t}");
+        assert!(t.contains("The file couldn't be read again for them: No such file or directory"), "{t}");
+        assert!(!t.contains(dir.path().to_str().unwrap()), "{t}");
+    }
+    // one that is open still, and gone from the disk: the same
+    let mut open = |k: usize| {
+        let p = [&a, &b][k];
+        let opened = Arc::new(store.open(p, None).unwrap());
+        fs::remove_file(p).unwrap();
+        Ok(Source { opened, recipes: Vec::new() })
+    };
     let out = dir.path().join("r.pdf");
-    let e = write(&files, &mut |_| Err("it is gone".into()), &options(), &out, &mut |_, _| {}).unwrap_err().to_string();
-    assert!(e.contains("good.csv") && e.contains("it is gone") && !out.exists(), "{e}");
+    let w = write(&files, &mut open, &options(), &out, &mut |_, _| {}).unwrap();
+    assert_eq!(w.charts, 0);
+    let t: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
+    assert_eq!(t.matches("No charts").count(), 2, "{t}");
+}
+
+#[test]
+fn why_a_file_was_not_read_has_no_folder_above_the_one_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("Customer A/runs");
+    fs::create_dir_all(root.join("day1")).unwrap();
+    let bad = root.join("day1/broken.parquet");
+    fs::write(&bad, "PAR1 not really").unwrap();
+    let store = Store::new(Some(&dir.path().join("cache")));
+    let why = store.open(&bad, None).unwrap_err().to_string();
+    assert!(why.starts_with(bad.to_str().unwrap()), "{why}");
+    // the settings of the folder can be what is wrong, or something kept in the home folder
+    let home = std::env::home_dir().unwrap();
+    let other = format!("{}: line 3; {}: full", root.join(".tlmbench/p.toml").display(), home.join("kept/x").display());
+    let files = [&why, &other].map(|e| FileResult { path: &bad, error: Some(e), sets: &[], not_for: &[], view: None });
+    let opts = Options { root: Some(root.clone()), ..options() };
+    // in a folder's table, and in the report of one file
+    for t in both(&files, &mut |_| panic!(), &opts).into_iter().chain(both(&files[..1], &mut |_| panic!(), &opts)) {
+        assert!(t.contains("day1/broken.parquet") && t.contains(why.split_once(": ").unwrap().1), "{t}");
+        assert!(!t.contains("Customer") && !t.contains(dir.path().to_str().unwrap()), "{t}");
+        assert!(!t.contains(home.to_str().unwrap()) && !t.contains("broken.parquet: "), "{t}");
+    }
+    let t = &both(&files, &mut |_| panic!(), &opts)[1];
+    assert!(t.contains(".tlmbench/p.toml: line 3; ~/kept/x: full"), "{t}");
+    // named by hand from the folder it is in
+    let here = without_folders("runs/a.csv: bad; runs/b.csv: bad", Path::new("runs/a.csv"), Path::new(""));
+    assert_eq!(here, "bad; runs/b.csv: bad");
+}
+
+#[test]
+fn a_stopped_run_and_a_set_that_is_gone_are_said_and_never_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::new(Some(&dir.path().join("cache")));
+    let (good, bad) = (flight(dir.path(), "good.csv", false), flight(dir.path(), "bad.csv", true));
+    let s = set("S", &row("Battery", "Power", "battery_v > 12", ""));
+    let run = |p: &Path| [(s.clone(), store.run_checks(&store.open(p, None).unwrap(), &s, &[]).unwrap())];
+    let (ran, failed) = (run(&good), run(&bad));
+    let file = |path, sets| FileResult { path, error: None, sets, not_for: &[], view: None };
+    let mut open = |_: usize| Ok(Source { opened: Arc::new(store.open(&good, None).unwrap()), recipes: Vec::new() });
+    let stopped = |unreached| Options { unreached, charts: Charts::None, ..options() };
+    for t in both(&[file(&good, &ran)], &mut open, &stopped(0)) {
+        assert!(t.contains("Passed") && !t.contains("stopped"), "{t}");
+    }
+    for t in both(&[file(&good, &ran), file(&good, &ran)], &mut open, &stopped(28)) {
+        assert!(t.contains("Not complete") && !t.contains("Passed"), "{t}");
+        assert!(t.contains("The run was stopped: 28 of 30 files weren't checked."), "{t}");
+    }
+    // a failure is one whatever else there was to check
+    for t in both(&[file(&bad, &failed)], &mut open, &stopped(1)) {
+        assert!(t.contains("Failed") && t.contains("1 of 2 files wasn't checked."), "{t}");
+    }
+    // a set renamed or deleted since: a file with no other results isn't said to have no set
+    let opts = Options { gone: vec!["Bench".into()], ..stopped(0) };
+    for t in both(&[file(&good, &ran), file(&bad, &[])], &mut open, &opts) {
+        assert!(t.contains("Not complete") && t.contains("Not checked (1): bad.csv"), "{t}");
+        assert!(t.contains("Not in this report: Bench. The set was renamed or deleted after the run."), "{t}");
+    }
+    let opts = Options { gone: vec!["A".into(), "B".into()], ..stopped(0) };
+    for t in both(&[file(&good, &ran)], &mut open, &opts) {
+        assert!(t.contains("Not in this report: A, B. These sets were"), "{t}");
+    }
+}
+
+#[test]
+fn a_condition_longer_than_a_page_goes_on_over_the_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = flight(dir.path(), "bad.csv", true);
+    let expect: Vec<String> = (0..200)
+        .map(|k| format!("battery_v > -{}.00000000000000000000", 1000 + k))
+        .chain(["battery_v > 12".into()])
+        .collect();
+    let s = set(
+        "Long",
+        &[row("First", "Power", "battery_v > 1", ""), row("Many", "Power", &expect.join(" && "), "")].concat(),
+    );
+    let out = dir.path().join("r.pdf");
+    // (its folder's table of conditions, and its own table with them)
+    let g = flight(dir.path(), "good.csv", false);
+    for files in [vec![f.clone()], vec![f, g]] {
+        let w = report(&dir.path().join("cache"), &files, std::slice::from_ref(&s), &options(), &out);
+        let pages = pages(&fs::read(&out).unwrap());
+        assert!(pages.len() == w.pages && w.charts == 1);
+        let all: String = pages.iter().map(|p| text(p)).collect::<String>();
+        // in the table and over the chart
+        for k in 0..200 {
+            assert!(all.matches(&format!("-{}", 1000 + k)).count() >= 2, "{k}");
+        }
+        for (n, p) in pages.iter().enumerate() {
+            assert!(text(p).lines().count() > 4, "page {} is empty", n + 1);
+            for l in p.lines().filter(|l| l.starts_with("BT ")) {
+                let y: f64 = l.split(" Td ").next().unwrap().rsplit(' ').next().unwrap().parse().unwrap();
+                assert!((20.0..792.0).contains(&y), "page {}: {l}", n + 1);
+            }
+        }
+    }
 }
 
 #[test]

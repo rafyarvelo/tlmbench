@@ -127,7 +127,7 @@ The **Grid** tab shows files down and each set's groups across, with a verdict i
 
 Both hold the same things:
 
-- **The result**: Passed, Passed with warnings, Failed, or Not complete when a check couldn't run or a file couldn't be read, with the counts. Groups marked **info only** don't count.
+- **The result**: Passed, Passed with warnings, Failed, or Not complete when a check couldn't run or a file couldn't be read, with the counts. Groups marked **info only** don't count. The report of a run you stopped says how many files weren't checked, and is **Not complete** unless a check failed. It says so too when a set was renamed or deleted after the run, since its checks can't be run again.
 - **The files**: a row per file with each group's verdict (click a file's name to go to its part), a line for a name, signature and date (in the HTML, when it is printed), and what each check expects. Files no set is for are named under the rows.
 - **Each file**: its time span, size and BLAKE3 fingerprint (which names the exact file the results are for), and every check with its result.
 - **Charts**: the value a check compares over the whole recording, with its limit and every violation marked, a close-up around the worst one, and the other channels the check reads (three strips at most; the rest are named). A check on a recipe or an expression charts that value, computed as a derived channel is. In the HTML, hold the pointer over a violation to read its times.
@@ -136,7 +136,7 @@ Both hold the same things:
 
 The rows are the checks of your sets, in their order, so to leave one out turn it off in the set. Every recording the run read is in the report: Explorer's filter doesn't change that, a set's **Only files named** does.
 
-Files are named by their path from the open folder (`rig-a/flight.csv`), so files of one name in different folders stay apart. The path above that folder isn't in the report, since you may send it to others. Dates and times are UTC. The PDF looks the same on every machine (its fonts are in the file) and prints sharp at any size; characters outside Latin, Greek and Cyrillic print as a box in it, and show as they are in the HTML. A live tab has no report: open its recording.
+Files are named by their path from the open folder (`rig-a/flight.csv`), so files of one name in different folders stay apart. The path above that folder isn't in the report, since you may send it to others; a file that couldn't be read says why without it. Dates and times are UTC. The PDF looks the same on every machine (its fonts are in the file) and prints sharp at any size; characters outside Latin, Greek and Cyrillic print as a box in it, and show as they are in the HTML. In a recording without times, results count samples (`first at sample 101`), as the charts do. A file that goes away while the report is written keeps its results, and its part says why it has no charts. A live tab has no report: open its recording.
 
 ## The Report tab: pass rates and trends
 

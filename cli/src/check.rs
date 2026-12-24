@@ -389,6 +389,8 @@ fn report(
         },
         made: report::now(),
         by: format!("TelemetryBench {}", env!("CARGO_PKG_VERSION")),
+        unreached: 0,
+        gone: Vec::new(),
     };
     let mut open = |k: usize| -> Result<Source, String> {
         let path = &results[k].path;

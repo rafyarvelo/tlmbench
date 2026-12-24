@@ -75,6 +75,10 @@ pub struct Options {
     /// The folder files are named from, for those under it (`day1/flight.csv`): the one the person chose. None: the
     /// folder they share.
     pub root: Option<PathBuf>,
+    /// How many files of a stopped run it never got to: the report says so, and never "Passed".
+    pub unreached: usize,
+    /// The sets the run used that aren't there any more (renamed or deleted since), which the report says too.
+    pub gone: Vec<String>,
 }
 
 /// One file's results, as a run found them.
@@ -116,6 +120,10 @@ pub(crate) struct FileData<'a> {
     pub name: String,
     pub about: Option<About>,
     pub charts: Vec<Chart>,
+    /// Why it couldn't be read; no path above the folder files are named from is in it.
+    pub error: Option<String>,
+    /// Why it has its results but not its charts: it couldn't be read a second time.
+    pub uncharted: Option<String>,
 }
 
 #[derive(Debug)]
@@ -135,8 +143,9 @@ pub fn now() -> Timestamp {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as Timestamp)
 }
 
-/// Writes the report of `files` to `out`. `open` opens one, by its place in `files`, for its charts (a file with an error, or no set for it, isn't
-/// opened); `progress` hears how many files are done.
+/// Writes the report of `files` to `out`. `open` opens one, by its place in `files`, for its charts (a file with an
+/// error, or no set for it, isn't opened; one that has gone since keeps its results, and the report says why it has no
+/// charts); `progress` hears how many files are done.
 pub fn write(
     files: &[FileResult<'_>],
     open: &mut dyn FnMut(usize) -> std::result::Result<Source, String>,
@@ -156,27 +165,32 @@ pub fn write(
         let path = res.path.strip_prefix(&base).ok().filter(|p| !p.as_os_str().is_empty()).unwrap_or(res.path);
         let path: PathBuf = path.components().filter(|c| *c != Component::CurDir).collect();
         let mut name = path.to_string_lossy().replace('\\', "/");
-        let (mut about, mut charts) = (None, Vec::new());
+        let (mut about, mut charts, mut uncharted) = (None, Vec::new(), None);
         if res.error.is_none() && !res.sets.is_empty() {
-            let src = open(k).map_err(|e| Error::Write(format!("{}: {e}", res.path.display())))?;
-            let info = src.opened.recording().info();
-            // a packet file's types are recordings of their own
-            if let Some(part) = &info.part {
-                name = format!("{name} · {part}");
-            }
-            let (bytes, blake3) = crate::html::file_hash(res.path)?;
-            charts = plots::charts(&src, res.sets, opts.charts)?;
-            about = Some(About {
-                span: info.t_first.zip(info.t_last),
-                index: matches!(info.time, TimeSource::Index),
-                samples: info.samples,
-                channels: info.channels.len(),
-                format: info.format.clone(),
-                bytes,
-                blake3,
-            });
+            let mut read = || -> std::result::Result<(), String> {
+                let src = open(k)?;
+                let info = src.opened.recording().info();
+                // a packet file's types are recordings of their own
+                if let Some(part) = &info.part {
+                    name = format!("{name} · {part}");
+                }
+                let (bytes, blake3) = crate::html::file_hash(res.path).map_err(|e| e.to_string())?;
+                about = Some(About {
+                    span: info.t_first.zip(info.t_last),
+                    index: matches!(info.time, TimeSource::Index),
+                    samples: info.samples,
+                    channels: info.channels.len(),
+                    format: info.format.clone(),
+                    bytes,
+                    blake3,
+                });
+                charts = plots::charts(&src, res.sets, opts.charts).map_err(|e| e.to_string())?;
+                Ok(())
+            };
+            uncharted = read().err().map(|e| without_folders(&e, res.path, &base));
         }
-        data.push(FileData { res, name, about, charts });
+        let error = res.error.map(|e| without_folders(e, res.path, &base));
+        data.push(FileData { res, name, about, charts, error, uncharted });
     }
     // (`tlmbench check .` still names the folder)
     let here = if base.as_os_str().is_empty() { Path::new(".") } else { &base };
@@ -201,6 +215,33 @@ pub fn write(
         charts: data.iter().map(|f| f.charts.len()).sum(),
         bytes: made.len() as u64,
     })
+}
+
+/// `why` as a report may say it: a report is sent to others, so the folders above `base` aren't in it. The file's own
+/// path at its start goes (the report names the file beside it), and any other path is written from `base`, or from the
+/// home folder.
+fn without_folders(why: &str, file: &Path, base: &Path) -> String {
+    // (an error can have a path as it was given or as the system resolves it)
+    let ways = |p: &Path| {
+        let p = if p.as_os_str().is_empty() { Path::new(".") } else { p };
+        let given = p.to_string_lossy().into_owned();
+        let real = fs::canonicalize(p).map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        // the longer first: one can end with the other
+        let mut ways = vec![given, real];
+        ways.sort_by_key(|w| std::cmp::Reverse(w.len()));
+        ways.into_iter().filter(|w| w.len() > 1)
+    };
+    let mut why = why.to_owned();
+    for p in ways(file) {
+        why = why.strip_prefix(&format!("{p}: ")).map(str::to_owned).unwrap_or(why);
+    }
+    let home = std::env::home_dir().unwrap_or_default();
+    for (dir, by) in [(base, ""), (&home, "~/")] {
+        for p in ways(dir) {
+            why = why.replace(&format!("{p}{}", std::path::MAIN_SEPARATOR), by);
+        }
+    }
+    why
 }
 
 /// The deepest folder every file is in.

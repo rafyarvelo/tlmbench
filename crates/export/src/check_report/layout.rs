@@ -2,7 +2,7 @@
 
 use tlmbench_core::Timestamp;
 use tlmbench_core::datetime::{RELATIVE_BEFORE, format_duration, format_time, format_utc};
-use tlmbench_store::checks::{Check, CheckSet, Kind, Outcome, Severity, Verdict, num};
+use tlmbench_store::checks::{Check, CheckSet, Kind, Outcome, Severity, Span, Verdict, num};
 
 use super::canvas::Canvas;
 use super::plots::{Chart, Line, Strip};
@@ -151,11 +151,23 @@ pub(super) fn moment(t: Timestamp, start: Timestamp) -> String {
     if day == &date(start)[..10] { clock.to_owned() } else { format!("{day} {clock}") }
 }
 
-pub(super) fn details(o: &Outcome, start: Timestamp) -> String {
+/// A result's facts, in a recording that starts at `start`. `index`: it has no times, so its moments are sample numbers,
+/// as its charts' axis counts them.
+pub(super) fn details(o: &Outcome, start: Timestamp, index: bool) -> String {
     if o.verdict == Verdict::Mark && o.count == 0 {
         return "none".into();
     }
-    o.details(&|t| moment(t, start)).join(" · ")
+    let parts = if index {
+        o.details(&|t| format!("sample {}", sample(t)), &|d| plural(sample(d) as usize, "sample"))
+    } else {
+        o.details(&|t| moment(t, start), &format_duration)
+    };
+    parts.join(" · ")
+}
+
+/// The sample a time stands for in a recording without times: one a second, from 0.
+fn sample(t: Timestamp) -> i64 {
+    t.div_euclid(NS_PER_S)
 }
 
 pub(super) fn about_span(a: &About) -> String {
@@ -220,7 +232,23 @@ impl Cell {
     }
 
     fn height(&self) -> f64 {
-        self.lines.iter().map(|l| if l.1 < BODY { LEAD - 1.5 } else { LEAD }).sum::<f64>() + 5.0
+        self.lines.iter().map(Cell::lead).sum::<f64>() + AIR
+    }
+
+    /// Baseline to baseline of one of its lines.
+    fn lead(l: &(Face, f64, Rgb, String)) -> f64 {
+        if l.1 < BODY { LEAD - 1.5 } else { LEAD }
+    }
+
+    /// Its lines that fit in `room`, at least one; the rest stay.
+    fn take(&mut self, room: f64) -> Cell {
+        let mut h = AIR;
+        let fit = self.lines.iter().take_while(|l| {
+            h += Cell::lead(l);
+            h <= room
+        });
+        let n = fit.count().max(1).min(self.lines.len());
+        Cell { lines: self.lines.drain(..n).collect(), tint: self.tint, link: self.link }
     }
 }
 
@@ -230,6 +258,8 @@ struct Col {
 }
 
 const PAD: f64 = 4.0;
+/// Over and under a cell's lines, together.
+const AIR: f64 = 5.0;
 
 fn cols(parts: &[(&str, f64)], width: f64) -> Vec<Col> {
     let all: f64 = parts.iter().map(|p| p.1).sum();
@@ -291,13 +321,20 @@ impl Flow {
         // the head stays with the first row
         self.need(head_h + rows.first().map_or(0.0, |r| height(r)));
         self.row(cols, &heads, head_h, MUTED);
-        for r in rows {
-            let h = height(&r);
-            if self.y + h > self.bottom() {
+        for mut r in rows {
+            if self.y + height(&r) > self.bottom() && self.y > TOP + head_h {
                 self.new_page();
                 self.row(cols, &heads, head_h, MUTED);
             }
-            self.row(cols, &r, h, RULE);
+            // one that is taller than a page goes on over the next
+            while self.y + height(&r) > self.bottom() {
+                let room = self.bottom() - self.y;
+                let part: Vec<Cell> = r.iter_mut().map(|c| c.take(room)).collect();
+                self.row(cols, &part, height(&part), RULE);
+                self.new_page();
+                self.row(cols, &heads, head_h, MUTED);
+            }
+            self.row(cols, &r, height(&r), RULE);
         }
     }
 
@@ -334,8 +371,8 @@ pub(super) fn file_verdict(f: &FileData<'_>) -> Option<Verdict> {
 }
 
 /// The report's result in words, its verdict's colours, and what it counts. "Passed" only when every check that counts
-/// ran: one that couldn't run is said here, not only in its row.
-pub(super) fn result(files: &[FileData<'_>]) -> (Verdict, &'static str, String) {
+/// ran: one that couldn't run is said here, not only in its row, and so is what the run left out ([`left_out`]).
+pub(super) fn result(files: &[FileData<'_>], opts: &Options) -> (Verdict, &'static str, String) {
     let all: Vec<Verdict> = files.iter().flat_map(|f| counted(&f.res)).collect();
     let n = |v: Verdict| all.iter().filter(|x| **x == v).count();
     let unread = files.iter().filter(|f| f.res.error.is_some()).count();
@@ -343,7 +380,7 @@ pub(super) fn result(files: &[FileData<'_>]) -> (Verdict, &'static str, String) 
         (n(Verdict::Pass), n(Verdict::Fail), n(Verdict::Warn), n(Verdict::Cant) + n(Verdict::Err));
     let (v, word) = if fail > 0 {
         (Verdict::Fail, "Failed")
-    } else if cant + unread > 0 {
+    } else if cant + unread + opts.unreached + opts.gone.len() > 0 {
         (Verdict::Cant, "Not complete")
     } else if warn > 0 {
         (Verdict::Warn, "Passed with warnings")
@@ -375,6 +412,29 @@ pub(super) fn result(files: &[FileData<'_>]) -> (Verdict, &'static str, String) 
         parts.push(format!("{} couldn't be read", plural(unread, "file")));
     }
     (v, word, parts.join(" · "))
+}
+
+/// "sample 3", "samples 3 to 6": a violation in a recording without times ends at the sample after it, an event at its
+/// last.
+fn samples_of(r: &Span, event: bool) -> String {
+    let a = sample(r.start);
+    let b = (sample(r.end) - i64::from(!event)).max(a);
+    if a == b { format!("sample {a}") } else { format!("samples {a} to {b}") }
+}
+
+/// What the run left out, a line for each: the files a stopped run never got to, and sets that have gone since.
+pub(super) fn left_out(files: &[FileData<'_>], opts: &Options) -> Vec<String> {
+    let mut lines = Vec::new();
+    if opts.unreached > 0 {
+        let (n, all) = (opts.unreached, files.len() + opts.unreached);
+        let verb = if n == 1 { "wasn't" } else { "weren't" };
+        lines.push(format!("The run was stopped: {} of {} files {verb} checked.", thousands(n), thousands(all)));
+    }
+    if !opts.gone.is_empty() {
+        let which = if opts.gone.len() == 1 { "The set was" } else { "These sets were" };
+        lines.push(format!("Not in this report: {}. {which} renamed or deleted after the run.", opts.gone.join(", ")));
+    }
+    lines
 }
 
 /// What a report is of: its file by name, else the folder.
@@ -414,14 +474,16 @@ pub(super) fn what_file(a: &About) -> String {
     format!("{}, {}, {samples}, {channels}", a.format, size_text(a.bytes))
 }
 
-/// The files no set is for, in a line; empty when there are none.
-pub(super) fn not_checked(files: &[FileData<'_>]) -> String {
+/// The files with no results, in a line; empty when there are none.
+pub(super) fn not_checked(files: &[FileData<'_>], opts: &Options) -> String {
     let other: Vec<&str> =
         files.iter().filter(|d| d.res.error.is_none() && d.res.sets.is_empty()).map(|d| d.name.as_str()).collect();
     if other.is_empty() {
         return String::new();
     }
-    format!("Not checked, since no set is for them ({}): {}", other.len(), other.join(", "))
+    // (with a set gone, whether it was for them isn't known)
+    let why = if opts.gone.is_empty() { ", since no set is for them" } else { "" };
+    format!("Not checked{why} ({}): {}", other.len(), other.join(", "))
 }
 
 /// The groups of the set called `name`, in the order its checks have them: every file's, since two folders can each have
@@ -462,7 +524,7 @@ pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> (Vec
     f.text(Face::Bold, 20.0, INK, "Check report", 26.0);
     f.text(Face::Regular, 12.0, MUTED, &subject, 16.0);
     f.y += 8.0;
-    let (v, word, counts) = result(files);
+    let (v, word, counts) = result(files, opts);
     let (ink, tint) = colors(v);
     f.doc.fill(tint, MARGIN, f.y, f.width(), 28.0);
     f.doc.fill(ink, MARGIN, f.y, 3.0, 28.0);
@@ -471,6 +533,9 @@ pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> (Vec
     let room = MARGIN + f.width() - 8.0 - at;
     f.doc.text(Face::Regular, 9.0, INK, at, f.y + 18.0, &shorten(Face::Regular, 9.0, &counts, room));
     f.y += 34.0;
+    for l in left_out(files, opts) {
+        f.text(Face::Bold, 9.0, INK, &l, 12.0);
+    }
     let sets = sets_of(files);
     if one {
         if !folder.is_empty() {
@@ -496,7 +561,7 @@ pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> (Vec
         for s in &sets {
             grid(&mut f, s, files, &places, sets.len() > 1);
         }
-        unchecked(&mut f, files);
+        unchecked(&mut f, files, opts);
         sign(&mut f);
         for s in sets.iter().flat_map(|s| versions(files, &s.name)) {
             what_was_checked(&mut f, s);
@@ -575,16 +640,27 @@ fn pdf_date(t: Timestamp) -> String {
 
 fn facts(f: &mut Flow, file: &FileData<'_>) {
     let Some(a) = &file.about else {
-        if let Some(e) = file.res.error {
+        if let Some(e) = &file.error {
             f.fact("Couldn't be read", e);
         }
+        uncharted(f, file);
         return;
     };
     f.fact("Time span", &about_span(a));
     f.fact("File", &what_file(a));
     // names the exact file the results are for
     f.fact("BLAKE3", &a.blake3);
+    uncharted(f, file);
 }
+
+fn uncharted(f: &mut Flow, file: &FileData<'_>) {
+    if let Some(e) = &file.uncharted {
+        f.fact("No charts", &format!("{UNCHARTED}: {e}"));
+    }
+}
+
+/// Said of a file that has its results and nothing drawn.
+pub(super) const UNCHARTED: &str = "The file couldn't be read again for them";
 
 /// A line to sign on, kept whole.
 fn sign(f: &mut Flow) {
@@ -648,8 +724,8 @@ fn grid(f: &mut Flow, set: &CheckSet, files: &[FileData<'_>], places: &[usize], 
 }
 
 /// The files with no results: those that couldn't be read, and those no set is for.
-fn unchecked(f: &mut Flow, files: &[FileData<'_>]) {
-    let bad: Vec<_> = files.iter().filter_map(|d| d.res.error.map(|e| (&d.name, e))).collect();
+fn unchecked(f: &mut Flow, files: &[FileData<'_>], opts: &Options) {
+    let bad: Vec<_> = files.iter().filter_map(|d| d.error.as_ref().map(|e| (&d.name, e))).collect();
     if !bad.is_empty() {
         f.need(60.0);
         f.y += 10.0;
@@ -658,7 +734,7 @@ fn unchecked(f: &mut Flow, files: &[FileData<'_>]) {
         let rows = bad.iter().map(|(n, e)| vec![Cell::new(&cs[0], n), Cell::new(&cs[1], e)]).collect();
         f.table(&cs, rows);
     }
-    let other = not_checked(files);
+    let other = not_checked(files, opts);
     if !other.is_empty() {
         f.y += 6.0;
         f.text(Face::Regular, BODY, MUTED, &other, LEAD);
@@ -721,11 +797,16 @@ fn what_was_checked(f: &mut Flow, set: &CheckSet) {
     f.table(&cs, rows);
 }
 
+/// When a file starts, and whether its times are sample numbers.
+pub(super) fn starts(f: &FileData<'_>) -> (Timestamp, bool) {
+    f.about.as_ref().map_or((0, false), |a| (a.span.map_or(0, |s| s.0), a.index))
+}
+
 /// Every check of a file with its result; `full`: with what each expects too (a report of one file, where no other
 /// table says it).
 fn file_tables(f: &mut Flow, file: &FileData<'_>, full: bool) {
     let many = file.res.sets.len() > 1;
-    let start = file.about.as_ref().and_then(|a| a.span).map_or(0, |s| s.0);
+    let (start, index) = starts(file);
     for (set, r) in file.res.sets {
         f.need(60.0);
         f.y += if full { 12.0 } else { 6.0 };
@@ -745,7 +826,7 @@ fn file_tables(f: &mut Flow, file: &FileData<'_>, full: bool) {
                     if full { name.under(&cs[0], &expects(k)) } else { name },
                     if info { group.under(&cs[1], "info only") } else { group },
                     Cell::verdict(&cs[2], o.verdict, o.verdict.word()),
-                    Cell::new(&cs[3], &details(o, start)),
+                    Cell::new(&cs[3], &details(o, start, index)),
                 ]
             })
             .collect();
@@ -772,7 +853,7 @@ const GAP: f64 = 12.0;
 
 /// `many`: the file has several sets, so the chart says which it is from.
 fn chart(f: &mut Flow, c: &Chart, first: bool, many: bool) {
-    let words = details(&c.result, c.full.0);
+    let words = details(&c.result, c.full.0, c.index);
     let expects = asks(&c.check);
     let lines = wrap(Face::Regular, 8.0, &words, f.width()).len() + wrap(Face::Regular, 8.0, &expects, f.width()).len();
     let whole = 14.0 + 10.5 * lines as f64 + drawing_height(c) + 5.0;
@@ -803,6 +884,8 @@ fn chart(f: &mut Flow, c: &Chart, first: bool, many: bool) {
         return;
     }
 
+    // (a condition longer than a page leaves its chart to the next)
+    f.need(drawing_height(c));
     let width = f.width();
     draw_strips(&mut f.doc, c, MARGIN, f.y, width);
     f.y += drawing_height(c);
@@ -992,9 +1075,13 @@ fn plot(
     for r in &c.result.runs {
         let (a, b) = (at(r.start).max(x), at(r.end).min(x + w));
         if b >= x && a <= x + w && b >= a {
-            let (from, to) = (moment(r.start, c.full.0), moment(r.end, c.full.0));
-            let long = format_duration(r.end.saturating_sub(r.start));
-            d.tip([a.min(x + w - 2.0), y, (b - a).max(2.0), h], &format!("{from} to {to} ({long})"));
+            let tip = if c.index {
+                samples_of(r, c.result.verdict == Verdict::Mark)
+            } else {
+                let (from, to) = (moment(r.start, c.full.0), moment(r.end, c.full.0));
+                format!("{from} to {to} ({})", format_duration(r.end.saturating_sub(r.start)))
+            };
+            d.tip([a.min(x + w - 2.0), y, (b - a).max(2.0), h], &tip);
         }
     }
 }
@@ -1138,6 +1225,13 @@ mod tests {
         let sizes = [12, 4_200, 2_500_000, 3_200_000_000].map(size_text);
         assert_eq!(sizes, ["12 bytes", "4.2 KB", "2.5 MB", "3.20 GB"]);
         assert_eq!(pdf_date(day), "D:20251012140311Z");
+    }
+
+    #[test]
+    fn a_span_without_times_reads_in_samples() {
+        let of = |a: i64, b: i64, event| samples_of(&Span { start: a * NS_PER_S, end: b * NS_PER_S }, event);
+        assert_eq!([of(3, 4, false), of(3, 7, false)], ["sample 3", "samples 3 to 6"]);
+        assert_eq!([of(3, 3, true), of(3, 7, true)], ["sample 3", "samples 3 to 7"]);
     }
 
     #[test]

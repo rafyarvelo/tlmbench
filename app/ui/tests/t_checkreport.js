@@ -77,6 +77,7 @@ run(
     check('one page is one page', await until(() => /Wrote flights\.pdf: 1 page\./.test(document.body.innerText)), await text('#wsNote'));
     const part = (await asked()).at(-1);
     check('a stopped run prints the files it got to, not the rest', part.entries.length === 1, part.entries);
+    check('and says how many it never got to, as the whole run had none', part.options.unreached === 1 && w.options.unreached === 0, part.options);
     await p.click('#wsNote .tbtn');
     check("a file that can't be shown says why", await until(() => /Couldn't show it: .*the file has gone/.test(document.body.innerText)), await text('#wsNote'));
 

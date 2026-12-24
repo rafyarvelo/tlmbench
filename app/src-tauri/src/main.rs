@@ -1163,13 +1163,15 @@ struct ReportFile {
     sets: Vec<String>,
 }
 
-/// How it is written: the choices of its menu, and the open folder.
+/// How it is written: the choices of its menu, the open folder, and how many files a stopped run never got to.
 #[derive(Deserialize)]
 struct ReportOptions {
     format: String,
     charts: String,
     paper: String,
     root: Option<String>,
+    #[serde(default)]
+    unreached: usize,
 }
 
 /// Save report…: the check results of files and their charts as one PDF or HTML file, written by the core as
@@ -1200,6 +1202,8 @@ async fn save_check_report<R: tauri::Runtime>(
         made: now(),
         by: format!("TelemetryBench {}", env!("CARGO_PKG_VERSION")),
         root: options.root.map(PathBuf::from),
+        unreached: options.unreached,
+        gone: Vec::new(),
     };
     spawn_blocking(move || {
         write_check_report(&store, &entries, &open, &adjusts(adjust), &opts, Path::new(&out), &|done, total| {
@@ -1233,6 +1237,13 @@ fn write_check_report(
     let library = tlmbench_store::checks::Sets::new(store.root());
     let recipes = tlmbench_store::Library::new(store.root()).list();
     let total = 2 * entries.len();
+    // a set renamed or deleted since the run can't be run again: the report says which
+    let mut opts = opts.clone();
+    for n in entries.iter().flat_map(|e| &e.sets) {
+        if !opts.gone.contains(n) && library.get(n).is_none() {
+            opts.gone.push(n.clone());
+        }
+    }
     let recording = |k: usize| -> Result<Arc<StoreOpened>, String> {
         if let Some(o) = &open[k] {
             return Ok(o.clone());
@@ -1277,7 +1288,7 @@ fn write_check_report(
         })
         .collect();
     let mut source = |k: usize| Ok(Source { opened: recording(k)?, recipes: recipes.clone() });
-    report::write(&results, &mut source, opts, out, &mut |done, _| progress(entries.len() + done, total))
+    report::write(&results, &mut source, &opts, out, &mut |done, _| progress(entries.len() + done, total))
         .map_err(|e| e.to_string())
 }
 
@@ -4874,6 +4885,8 @@ mod tests {
             made: 0,
             by: "test".into(),
             root: None,
+            unreached: 0,
+            gone: Vec::new(),
         };
         let entry = |n: &str| ReportFile { path: path(n), file: None, sets: vec!["Limits".into()] };
         let seen = Mutex::new(Vec::new());

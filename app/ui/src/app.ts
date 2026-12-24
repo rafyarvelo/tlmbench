@@ -4889,9 +4889,11 @@ async function saveCheckReport(of: 'folder' | 'tab'): Promise<void> {
   if (ui.task) return;
   let entries: { path: string; file?: number; sets: string[] }[];
   let base: string;
+  let unreached = 0;
   if (of === 'folder') {
-    // the files of the run shown: a stopped run's report leaves out those it never got to, as its grid says "not run"
+    // the files of the run shown; a stopped run's report says how many it never got to, as its grid says "not run"
     entries = folderRun.files.filter((p) => folderRun.rows[p]).map((path) => ({ path, sets: [...folderRun.sets] }));
+    unreached = folderRun.files.length - entries.length;
     base = nameOf(ui.folder?.path ?? '');
   } else {
     const f = state.file;
@@ -4909,7 +4911,7 @@ async function saveCheckReport(of: 'folder' | 'tab'): Promise<void> {
   try {
     await syncExprEnv();
     // files are named from the folder that is open
-    const options = { format, charts, paper, root: ui.folder?.path ?? null };
+    const options = { format, charts, paper, root: ui.folder?.path ?? null, unreached };
     const w = await invoke<{ pages: number }>('save_check_report', { entries, adjust: adjustList(), options, out });
     note(`Wrote ${nameOf(out)}${format === 'pdf' ? `: ${w.pages} page${w.pages === 1 ? '' : 's'}` : ''}.`, () => void invoke('reveal_path', { path: out }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
     ui.noteOk = true;

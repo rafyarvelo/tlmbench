@@ -291,17 +291,17 @@ pub fn num(x: f64) -> String {
 impl Outcome {
     /// "Fail · 3× · 4.2 s · worst 5310 at +01:12:40", "Pass · max 16.2 (limit 20)", or why it didn't run.
     pub fn describe(&self) -> String {
-        let parts = self.details(&format_time);
+        let parts = self.details(&format_time, &format_duration);
         std::iter::once(self.verdict.word().to_owned()).chain(parts).collect::<Vec<_>>().join(" · ")
     }
 
-    /// The parts of [`Outcome::describe`] after the verdict, with times as `at` writes them.
-    pub fn details(&self, at: &dyn Fn(i64) -> String) -> Vec<String> {
+    /// The parts of [`Outcome::describe`] after the verdict, with times as `at` writes them and lengths as `long` does.
+    pub fn details(&self, at: &dyn Fn(i64) -> String, long: &dyn Fn(i64) -> String) -> Vec<String> {
         let mut parts = Vec::new();
         match self.verdict {
             Verdict::Fail | Verdict::Warn | Verdict::Mark if self.count > 0 => {
                 parts.push(format!("{}×", self.count));
-                parts.push(format_duration((self.secs * 1e9) as i64));
+                parts.push(long((self.secs * 1e9) as i64));
                 if let (Some(w), Some(t)) = (self.worst, self.worst_t) {
                     parts.push(format!("worst {} at {}", num(w), at(t)));
                 }

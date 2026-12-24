@@ -7,8 +7,8 @@ use tlmbench_store::checks::{CheckSet, Outcome, Verdict};
 
 use super::canvas::{Svg, esc};
 use super::layout::{
-    about_span, asks, date, details, draw_strips, drawing_height, expects, file_verdict, groups_of, kind, not_checked,
-    notes, plural, result, sets_of, subject, thousands, versions, what_file, whole_span,
+    UNCHARTED, about_span, asks, date, details, draw_strips, drawing_height, expects, file_verdict, groups_of, kind,
+    left_out, not_checked, notes, plural, result, sets_of, starts, subject, thousands, versions, what_file, whole_span,
 };
 use super::plots::Chart;
 use super::{FileData, FileResult, Options};
@@ -23,7 +23,7 @@ const STYLE: &str = "\
 --fail:#ff9aa2;--failbg:#4a1f24;--warn:#f0c060;--warnbg:#40320f;--pass:#7fd8a6;--passbg:#153a29;--mark:#8cc8f0;--markbg:#17344a;--cant:#a9b4c1;--cantbg:#262d36}}\
 *{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 \"IBM Plex Sans\",system-ui,sans-serif}\
 main{max-width:960px;margin:0 auto;padding:32px 24px 48px}h1{font-size:26px;line-height:1.2;margin:0}h2{font-size:15px;margin:32px 0 8px}h3{font-size:14px;margin:0}p{margin:0}\
-.sub{color:var(--muted);font-size:15px;overflow-wrap:anywhere}.result{margin:16px 0;padding:10px 14px;border-left:4px solid;border-radius:4px}.result b{font-size:18px;margin-right:12px}.result span{color:var(--ink)}\
+.sub{color:var(--muted);font-size:15px;overflow-wrap:anywhere}.result{margin:16px 0;padding:10px 14px;border-left:4px solid;border-radius:4px}.result b{font-size:18px;margin-right:12px}.result span{color:var(--ink)}.left{margin:0 0 8px}\
 dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 20px;margin:0}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}\
 .wide{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th{color:var(--muted);font-weight:600;font-size:12px}th,td{text-align:left;vertical-align:top;padding:5px 10px 5px 8px;border-bottom:1px solid var(--rule)}\
 td:first-child{min-width:170px}td.v{font-weight:600;white-space:nowrap}td small,.note{display:block;color:var(--muted);font-size:12px}a{color:inherit}\
@@ -42,16 +42,20 @@ fn class(v: Verdict) -> String {
 pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> String {
     let one = files.len() == 1;
     let subject = subject(files, folder);
-    let (v, word, counts) = result(files);
+    let (v, word, counts) = result(files, opts);
     let sets = sets_of(files);
     let mut x = format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
          <title>Check report: {0}</title><style>{STYLE}</style></head><body><main><h1>Check report</h1><p class=\"sub\">{0}</p>\
-         <p class=\"result {1}\"><b>{word}</b><span>{2}</span></p><dl>",
+         <p class=\"result {1}\"><b>{word}</b><span>{2}</span></p>",
         esc(&subject),
         class(v),
         esc(&counts)
     );
+    for l in left_out(files, opts) {
+        let _ = write!(x, "<p class=\"left\"><b>{}</b></p>", esc(&l));
+    }
+    x += "<dl>";
     if !one {
         fact(&mut x, "Files", &thousands(files.len()));
         if let Some(t) = whole_span(files) {
@@ -76,7 +80,7 @@ pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> Stri
         for s in &sets {
             grid(&mut x, s, files, sets.len() > 1);
         }
-        unread(&mut x, files);
+        unread(&mut x, files, opts);
         x += sign;
         for s in sets.iter().flat_map(|s| versions(files, &s.name)) {
             what_was_checked(&mut x, s);
@@ -111,8 +115,11 @@ fn facts(x: &mut String, f: &FileData<'_>) {
         fact(x, "Time span", &about_span(a));
         fact(x, "File", &what_file(a));
         fact(x, "BLAKE3", &a.blake3);
-    } else if let Some(e) = f.res.error {
+    } else if let Some(e) = &f.error {
         fact(x, "Couldn't be read", e);
+    }
+    if let Some(e) = &f.uncharted {
+        fact(x, "No charts", &format!("{UNCHARTED}: {e}"));
     }
 }
 
@@ -170,8 +177,8 @@ fn grid(x: &mut String, set: &CheckSet, files: &[FileData<'_>], many: bool) {
 }
 
 /// The files with no results: those that couldn't be read, and those no set is for.
-fn unread(x: &mut String, files: &[FileData<'_>]) {
-    let bad: Vec<_> = files.iter().filter_map(|d| d.res.error.map(|e| (&d.name, e))).collect();
+fn unread(x: &mut String, files: &[FileData<'_>], opts: &Options) {
+    let bad: Vec<_> = files.iter().filter_map(|d| d.error.as_ref().map(|e| (&d.name, e))).collect();
     if !bad.is_empty() {
         head(x, "Files that couldn't be read", &["File".into(), "Why".into()]);
         for (n, e) in bad {
@@ -179,7 +186,7 @@ fn unread(x: &mut String, files: &[FileData<'_>]) {
         }
         *x += "</tbody></table></div>";
     }
-    let _ = write!(x, "<p class=\"note\">{}</p>", esc(&not_checked(files)));
+    let _ = write!(x, "<p class=\"note\">{}</p>", esc(&not_checked(files, opts)));
 }
 
 fn info(set: &CheckSet, group: &str) -> &'static str {
@@ -207,7 +214,7 @@ fn what_was_checked(x: &mut String, set: &CheckSet) {
 /// Every check of a file with its result; `full`: with what each expects too (a report of one file, where no other
 /// table says it).
 fn tables(x: &mut String, f: &FileData<'_>, full: bool) {
-    let start = f.about.as_ref().and_then(|a| a.span).map_or(0, |s| s.0);
+    let (start, index) = starts(f);
     let cols = ["Check", "Group", "Result", "Details"].map(str::to_owned);
     for (set, r) in f.res.sets {
         let title = match (full, f.res.sets.len() > 1) {
@@ -220,7 +227,7 @@ fn tables(x: &mut String, f: &FileData<'_>, full: bool) {
             let under = if full { format!("<small>{}</small>", esc(&expects(k))) } else { String::new() };
             let _ = write!(x, "<tr><td>{}{under}</td><td>{}{}</td>", esc(&k.name), esc(&k.group), info(set, &k.group));
             cell(x, o.verdict, o.verdict.word(), first(&f.res, o));
-            let _ = write!(x, "<td>{}</td></tr>", esc(&details(o, start)));
+            let _ = write!(x, "<td>{}</td></tr>", esc(&details(o, start, index)));
         }
         *x += "</tbody></table></div>";
     }
@@ -241,7 +248,7 @@ fn charts(x: &mut String, f: &FileData<'_>) {
 /// `many`: the file has several sets, so the chart says which it is from.
 fn chart(x: &mut String, c: &Chart, many: bool) {
     let from = if many { format!("{} › {}", c.set, c.check.group) } else { c.check.group.clone() };
-    let (v, words) = (c.result.verdict, details(&c.result, c.full.0));
+    let (v, words) = (c.result.verdict, details(&c.result, c.full.0, c.index));
     let _ = write!(
         x,
         "<figure><figcaption><div><span class=\"chip {}\">{}</span><h3>{}</h3><i>{}</i></div>{}<small class=\"note\">{}</small></figcaption>",
