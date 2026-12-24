@@ -434,7 +434,9 @@ fn needs() -> Needs {
 
 In `start` or `packet-schema`, the plugin reads them: `files::find(id)` gives the file's name and length,
 `files::read(id, offset, len)` its bytes, `settings::get(key)` the value (always text; a toggle is `true` or `false`).
-Parse the file once there and keep what came of it: every later call uses the same instance. `sniff` is lent nothing.
+Parse the file once there and keep what came of it: every later call uses the same instance.
+Keep what you need of it, not the whole file: each field that names your plugin has an instance of its own, with its own
+copy. `sniff` is lent nothing.
 
 **Where a file is looked for**, the first that has it:
 
