@@ -18,7 +18,12 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   four values a second each bad value was a violation of its own, so a check whose grace was longer than the time between
   values always passed, and a rule marked nothing. Bad values that follow one another are now one violation at any rate.
   Some checks that passed on such files will fail; without a grace they show fewer, longer violations. Results kept from
-  before are worked out again. Recordings with five or more values a second keep their results.
+  before are worked out again. This goes by the values around each violation, so it holds for a recording that slows
+  down or speeds up. Recordings with five or more values a second all the way keep their results.
+- A check or rule with a grace no longer fails on a single bad value because the recording has a long gap somewhere. The
+  gap was counted into the usual time between samples, so with an hour missing one bad value in a file of 100 samples a
+  second could last 0.3 seconds. Some checks that failed on such files will pass, and the lengths they show are shorter.
+  Results kept from before are worked out again. Recordings without long gaps keep their results.
 
 ## 1.0.1
 

@@ -74,7 +74,7 @@ use rayon::prelude::*;
 use seq::ParIter;
 use serde::Serialize;
 use tlmbench_core::chunks::{CHUNK_SAMPLES, Held, chunk_of};
-use tlmbench_core::gaps::{DEFAULT_FACTOR, MIN_FACTOR};
+use tlmbench_core::gaps::{DEFAULT_FACTOR, GapIndex, MIN_FACTOR};
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Pyramid, Stats};
 use tlmbench_core::table::{self, Col, Filter, Query, Rows, SortKey};
@@ -1093,12 +1093,17 @@ impl Opened {
 
     /// Indexes of the samples that start after a gap, for `gap_factor` (empty until the gap index is built).
     pub fn breaks(&self, gap_factor: f64) -> Vec<usize> {
-        self.loaded.read().unwrap().as_ref().filter(|l| l.complete).map_or_else(Vec::new, |l| l.gaps.breaks(gap_factor))
+        self.with_gaps(|g| g.breaks(gap_factor)).unwrap_or_default()
     }
 
     /// The median sample interval from the gap index, once built.
     pub fn median_interval_ns(&self) -> Option<i64> {
-        self.loaded.read().unwrap().as_ref().filter(|l| l.complete).map(|l| l.gaps.median_ns)
+        self.with_gaps(|g| g.median_ns)
+    }
+
+    /// Runs `f` with the gap index, once built.
+    pub(crate) fn with_gaps<R>(&self, f: impl FnOnce(&GapIndex) -> R) -> Option<R> {
+        self.loaded.read().unwrap().as_ref().filter(|l| l.complete).map(|l| f(&l.gaps))
     }
 
     /// Runs `f` with channel `channel`'s pyramid, if any of it is built.
