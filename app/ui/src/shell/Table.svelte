@@ -3,8 +3,9 @@
      Table (resizable, widths saved with the layout); rows are virtualised here at a fixed height. Clicking a row
      places cursor A (Shift: B), double-click centres the charts on it. -->
 <script module lang="ts">
-  /** Query tokens, unique across tables. */
-  let nextToken = 0;
+  /** Query tokens, unique across tables; from a random start, since every window's queries are kept by the one core (two
+   *  windows that both began at 1 read each other's rows). */
+  let nextToken = Math.floor(Math.random() * 2 ** 29);
 </script>
 
 <script lang="ts">
