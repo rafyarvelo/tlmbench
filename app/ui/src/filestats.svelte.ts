@@ -99,6 +99,8 @@ export const fileStats = $state({
   total: 0,
   /** Stopped before every file was read. */
   stopped: false,
+  /** Moves on with each Stop: a read asked for before it doesn't start after it. */
+  stops: 0,
   /** Moves on when rows were read: what the table shows is worked out again. */
   version: 0,
   /** Moves on when what was read may no longer be so (import settings, recipes, limits): the tab in front reads again. */
@@ -217,9 +219,11 @@ export async function readFileStats(files: () => string[], spec: StatsSpec, all 
     reading.add(token);
     try {
       const got = await invoke<CoreRow[] | null>('file_stats', { path, channels, recipes: settings.fileRecipes[path] ?? [], exclude: settings.fileRecipesOff[path] ?? [], adjust, token });
-      if (id === run && got) keep(path, stamp, got);
-      // the limits changed while it was read: its derived channels are asked for again
-      if (env0 !== env) read.get(path)?.recs.forEach(dropDerived);
+      if (id === run && got) {
+        keep(path, stamp, got);
+        // the limits changed while it was read: its derived channels are asked for again
+        if (env0 !== env) read.get(path)?.recs.forEach(dropDerived);
+      }
     } catch (e) {
       if (id === run) read.set(path, { stamp, error: String(e), recs: [] });
     } finally {
@@ -265,8 +269,8 @@ export function stopFileStats(): void {
   if (!fileStats.busy) return;
   run++;
   again = null;
-  for (const token of reading) void invoke('table_cancel', { token }).catch(() => {});
-  Object.assign(fileStats, { busy: false, stopped: true });
+  for (const token of reading) void invoke('file_stats_stop', { token }).catch(() => {});
+  Object.assign(fileStats, { busy: false, stopped: true, stops: fileStats.stops + 1 });
   fileStats.version++;
 }
 
@@ -344,9 +348,10 @@ export const statText = (n: Nums, stat: StatKey, c: Column): string => {
   return enoughDigits(c.decimals == null ? value(v) : v.toFixed(c.decimals), v);
 };
 
+let marking = 0;
 /** Asks the core which numbers stand out: each file's length, and each channel's numbers over the files with its unit. */
 export async function markOdd(rows: Row[], columns: Column[], stats: StatKey[]): Promise<void> {
-  const at = fileStats.version;
+  const [at, mine] = [fileStats.version, ++marking];
   const keys = ['length', ...columns.flatMap((c) => stats.map((s) => colKey(c.channel, s)))];
   const values = [
     rows.map((r) => r.rec?.duration ?? null),
@@ -360,7 +365,8 @@ export async function markOdd(rows: Row[], columns: Column[], stats: StatKey[]):
     ),
   ];
   const got = await invoke<number[][]>('stand_out', { columns: values }).catch(() => [] as number[][]);
-  if (at !== fileStats.version || fileStats.busy) return;
+  // rows read, or other columns picked, since: those have their own marks coming
+  if (at !== fileStats.version || mine !== marking || fileStats.busy) return;
   const odd: Record<string, Record<string, number>> = {};
   got.forEach((col, k) => col.forEach((s, i) => s && ((odd[rows[i].key] ??= {})[keys[k]] = s)));
   fileStats.odd = odd;

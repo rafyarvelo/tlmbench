@@ -32,9 +32,10 @@
   const readLacking = async (all = false) => {
     const s = spec;
     if (!s) return;
+    const stops = fileStats.stops;
     await actions.syncExprEnv();
-    // another tab was clicked meanwhile, or this one lists other files: that has its own read
-    if (spec !== s) return;
+    // another tab was clicked meanwhile, or this one lists other files: that has its own read. Or Stop was pressed
+    if (spec !== s || fileStats.stops !== stops) return;
     await readFileStats(now, s, all);
     actions.saveSession();
   };
@@ -50,6 +51,11 @@
   });
 
   const read = () => void readLacking(waiting === 0);
+  // the marks come from the core a moment after the rows: a save in between left them out
+  const saveCsv = async () => {
+    await markOdd(rows, columns, stats);
+    actions.saveFileStats(statsCsv(shown, columns, stats));
+  };
   const sortBy = (by: string) => {
     if (!spec) return;
     // the first click on a number puts the largest first, as the odd files first; a name or a date goes up
@@ -141,7 +147,7 @@
       {#if fileStats.busy}<button class="tbtn" data-sstop data-tip="Read no more files; keep the ones read" onclick={actions.stopFileStats}>Stop</button>{/if}
       <span class="muted said" role="status" data-ssaid>{rows.length} {rows.length === 1 ? 'row' : 'rows'}{#if broken}, {broken} couldn't be read{/if}{#if !fileStats.busy && oddRows}, <button class="linkbtn" data-soddfirst data-tip="Put them first" onclick={() => (spec.sort = { by: 'odd', desc: true })}>{oddRows} {oddRows === 1 ? 'stands' : 'stand'} out</button>{/if}</span>
       <span class="spacer"></span>
-      <button class="tbtn" data-scsv disabled={!readFiles || fileStats.busy} onclick={() => actions.saveFileStats(statsCsv(shown, columns, stats))}>Save as CSV…</button>
+      <button class="tbtn" data-scsv disabled={!readFiles || fileStats.busy} onclick={saveCsv}>Save as CSV…</button>
     </div>
     {#if !files.length}
       <p class="hint">{spec.from === 'tabs' ? 'No file is open in a tab. Open some, or list the folder’s files instead.' : spec.from === 'folder' && !ui.folder ? 'Open the folder in Explorer to list its files.' : 'No recordings here.'}</p>
@@ -176,7 +182,7 @@
                     {/each}
                   {/each}
                   {@const w = oddWords(r)}
-                  <td class="first oddw" data-sodd={w.length || undefined} data-tip={w.length > 1 ? w.join(', ') : undefined}>{#if w.length}{w[0]}{#if w.length > 1}<span class="muted"> +{w.length - 1}</span>{/if}{/if}</td>
+                  <td class="first oddw" data-sodd={w.length || undefined} data-tip={w.length > 1 ? w.join(', ') : undefined}>{#if w.length}{w[0]}{#if w.length > 1}<span class="muted more">+{w.length - 1}</span>{/if}{/if}</td>
                 {:else}
                   <td class="muted" colspan={span} data-swhy={r.error ? 'error' : 'waiting'} data-tip={r.error}>{r.error ? `Couldn't be read: ${r.error}` : fileStats.busy ? '…' : 'not read'}</td>
                 {/if}
@@ -244,12 +250,23 @@
     gap: 3px;
     font-size: 12px;
   }
+  /* a button, looking as the app's selects do (their own rule is for a select and an input) */
   .pick {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    min-height: 30px;
     max-width: 260px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--fg);
     cursor: pointer;
+  }
+  .pick:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
   .pick .nm {
     overflow: hidden;
@@ -257,7 +274,12 @@
     white-space: nowrap;
   }
   .said {
-    align-self: center;
+    padding-bottom: 7px;
+    font-size: 12px;
+  }
+  .said .linkbtn {
+    padding: 0;
+    color: var(--accent);
     font-size: 12px;
   }
   .hint {
@@ -367,6 +389,9 @@
   }
   .oddw {
     color: var(--warn);
+  }
+  .oddw .more {
+    margin-left: 6px;
   }
   .find {
     display: flex;

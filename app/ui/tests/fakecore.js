@@ -376,6 +376,7 @@
     /** The core's check sets, what each check gets on a file (by check name: { verdict, runs: [[from, to] seconds after the start], worst, value, function, limit, message, channels }), the runs and previews it was asked for. */
     fileStatReads: [],
     fileStatsHeld: [],
+    fileStatsStopped: new Set(),
     releaseFileStats: () => fake.fileStatsHeld.shift()?.go(),
     checkSets: [],
     /** Several files in one tab: each group_set's files, group_map and align_estimate calls, and what a method returns instead of the default (`{ knots, residuals, quality, note, channel }`, or an Error to fail). */
@@ -860,9 +861,16 @@
         if (spec.broken) throw spec.broken;
         return spec.parts ? Object.entries(spec.parts).map(([part, x]) => one(x, part)) : [one(spec)];
       };
+      if (fake.fileStatsStopped.has(token)) return null;
       fake.fileStatReads.push({ path, channels: [...channels], token, recipes, adjust });
       if (!fake.holdFileStats) return now();
       return new Promise((res, rej) => fake.fileStatsHeld.push({ token, go: (stopped) => { try { res(stopped ? null : now()); } catch (e) { rej(e); } } }));
+    },
+    /** A read being stopped answers nothing; one stopped before it began never starts. */
+    file_stats_stop({ token }) {
+      fake.fileStatsStopped.add(token);
+      const k = fake.fileStatsHeld.findIndex((h) => h.token === token);
+      if (k >= 0) fake.fileStatsHeld.splice(k, 1)[0].go(true);
     },
     /** The core's rule (crates/core/src/odd.rs): over six typical distances from the middle, five values or more. */
     stand_out({ columns }) {
@@ -1213,11 +1221,7 @@
     },
     // table sort and filter: the same language as the core's, over the fake's samples
     filter_check: ({ expr }) => (parseFilter(expr).error ?? null),
-    table_cancel({ token }) {
-      // a File stats read being stopped answers nothing
-      const k = fake.fileStatsHeld.findIndex((h) => h.token === token);
-      if (k >= 0) fake.fileStatsHeld.splice(k, 1)[0].go(true);
-    },
+    table_cancel() {},
     table_hit({ file, token, k }) {
       const q = fake.queries.get(token);
       const h = q?.hits[k];

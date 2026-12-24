@@ -29,7 +29,7 @@ const N = Object.keys(files).length;
 
 run(
   'filestats',
-  async ({ p, check, until, fake, text }) => {
+  async ({ p, check, until, fake, text, visible }) => {
     const names = () => p.$$eval('#statsTab [data-srow] .name', (n) => n.map((x) => x.textContent));
     const cell = (file, col) => p.evaluate(([file, col]) => [...document.querySelectorAll('#statsTab [data-srow]')].find((r) => r.querySelector('.name').textContent === file)?.querySelector(`[data-scol="${CSS.escape(col)}"]`)?.textContent.trim(), [file, col]);
     const idle = (n = N) => until((n) => !document.querySelector('#statsTab [data-sstop]') && document.querySelectorAll('#statsTab [data-srow]').length === n && !document.querySelector('#statsTab [data-swhy="waiting"]'), n, 10000);
@@ -102,6 +102,8 @@ run(
     await p.click('#statsTab [data-spick="channels"]');
     await p.click('.statsmenu [data-spickch="speed"]');
     await p.keyboard.press('Escape');
+    // its cells wait for the read, not its rows: idle alone could look before the read began
+    await until((n) => window.__tlmFake.fileStatReads.length > n, n0);
     await idle();
     const more = (await reads()).slice(n0);
     check('another channel is read only where it is, on its own', more.length === 1 && more[0].path === 'gps.csv' && more[0].channels.join() === 'speed', more);
@@ -150,7 +152,7 @@ run(
     await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /open files/.test(t.innerText)).querySelector('.tx').click());
 
     // files picked, and a sub-folder, from Explorer
-    await p.click('[data-rail="explorer"]').catch(() => {});
+    if (!(await visible('#explorer'))) await p.click('[data-rail="explorer"]');
     await p.click('#explorer .row.file[data-path$="run-1.tlm"]');
     await p.click('#explorer .row.file[data-path$="run-3.tlm"]', { modifiers: ['ControlOrMeta'] });
     await p.click('#explorer .row.file[data-path$="run-3.tlm"]', { button: 'right' });
@@ -169,10 +171,20 @@ run(
     check('Read again reads them all, three at a time, and says how far', await until(() => window.__tlmFake.fileStatsHeld.length === 3) && new RegExp(`Reading 0 of ${N}`).test(await text('#statsTab [data-sread]')), await text('#statsTab [data-sread]'));
     await fake(() => window.__tlmFake.releaseFileStats());
     await until((n) => new RegExp(`Reading 1 of ${n}`).test(document.querySelector('#statsTab [data-sread]').textContent), N);
+    // the next file's read takes its place
+    await until(() => window.__tlmFake.fileStatsHeld.length === 3);
     const n2 = (await reads()).length;
     await p.click('#statsTab [data-sstop]');
     check('Stop ends it: the one read stays, the rest say not read', await until(() => !document.querySelector('#statsTab [data-sstop]')) && (await p.$$eval('#statsTab [data-swhy="waiting"]', (c) => c.map((x) => x.textContent.trim()))).join() === Array(N - 1).fill('not read').join(), await text('#statsTab tbody'));
-    check('the core is told to stop the ones it was reading, and no other starts', (await fake(() => window.__tlmFake.fileStatsHeld.length)) === 0 && (await reads()).length === n2);
+    check('the core is told to stop the ones it was reading, and no other starts', (await until(() => window.__tlmFake.fileStatsHeld.length === 0)) && (await p.waitForTimeout(200), (await reads()).length) === n2, [await fake(() => window.__tlmFake.fileStatsHeld.length), (await reads()).length - n2]);
+    // Stop as the reads are on their way to the core: they never begin, and the tab doesn't start others
+    await fake(() => (window.__tlmFake.slow = { ...window.__tlmFake.slow, file_stats: 400 }));
+    await p.click('#statsTab [data-sread]');
+    await until(() => !!document.querySelector('#statsTab [data-sstop]'));
+    await p.click('#statsTab [data-sstop]');
+    await p.waitForTimeout(700);
+    check('a read stopped before the core began it never runs', (await reads()).length === n2 && (await fake(() => window.__tlmFake.fileStatsHeld.length)) === 0 && !(await p.$('#statsTab [data-sstop]')), (await reads()).length - n2);
+    await fake(() => delete window.__tlmFake.slow.file_stats);
     await fake(() => (window.__tlmFake.holdFileStats = false));
     check('the button offers the rest', (await text('#statsTab [data-sread]')) === `Read the other ${N - 1}`, await text('#statsTab [data-sread]'));
     await p.click('#statsTab [data-sread]');
@@ -203,10 +215,14 @@ run(
     await showChannel('speed');
     check('a derived channel is in the table', await shows('speed', '^5\\.?0*$'), await cell('gps.csv', 'speed\nmax'));
     await idle();
+    let n3 = (await reads()).length;
     await p.click('#exMore');
     await p.click('.exmenu [data-ex="recipes"]');
     await until(() => !!document.querySelector('#recipesDlg [data-recipe="speed"]'));
-    let n3 = (await reads()).length;
+    // the app hears of the recipe this test gave the core only now
+    await until((n) => window.__tlmFake.fileStatReads.length === n, n3 + N);
+    await idle();
+    n3 = (await reads()).length;
     await speed(9);
     // the manager's Duplicate, Delete and the tick for any file all save the library; so does an edit
     await p.evaluate(() => document.querySelector('#recipesDlg [data-recipe="speed"] [data-dup]').click());
@@ -270,6 +286,7 @@ run(
     await rowClick('gps', '[data-scol="alt\\a max"] [data-sat]');
     check('a channel no pane shows gets one: the type’s own, numbered in its slot', await until(() => window.__tlmApp.panes().flat().includes(2), null, 6000), await charted());
     // its slot closed: the type opens in a tab of its own
+    await p.hover('#explorer .row.slot[data-slot="2"]');
     await p.click('#explorer .row.slot[data-slot="2"] [data-closeslot]');
     await until(() => document.querySelectorAll('#explorer .row.slot').length === 0);
     await back();

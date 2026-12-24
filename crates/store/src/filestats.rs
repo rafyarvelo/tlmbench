@@ -100,14 +100,17 @@ pub struct Ask<'a> {
 }
 
 impl Store {
-    /// The rows of the file at `path`. `stop` is asked between blocks while the file is summarised: true ends it with
-    /// `Ok(None)` (what was summarised so far is kept, and the next read goes on from there).
+    /// The rows of the file at `path`. `stop` is asked first, and between blocks while the file is summarised: true ends
+    /// it with `Ok(None)` (what was summarised so far is kept, and the next read goes on from there).
     pub fn file_stats(
         &self,
         path: &Path,
         ask: &Ask,
         stop: &(dyn Fn() -> bool + Sync),
     ) -> Result<Option<Vec<FileStats>>> {
+        if stop() {
+            return Ok(None);
+        }
         let files = match ask.part {
             Some(_) => vec![self.open_part(path, ask.descriptor, ask.part)?],
             None => self.open_all(path, ask.descriptor)?,

@@ -163,16 +163,18 @@ fn a_stop_ends_the_read_and_the_next_one_finishes_it() {
     let p = flight(d.path(), "a.csv", 3000);
     let asked = AtomicUsize::new(0);
     let stop = || {
-        asked.fetch_add(1, Ordering::SeqCst);
-        true
+        // not before it begins, then as soon as it is asked again
+        asked.fetch_add(1, Ordering::SeqCst) > 0
     };
     // a file this small is one block: the read either stopped before it was whole or had finished it
     let first = store.file_stats(&p, &Ask::default(), &stop).unwrap();
-    assert!(asked.load(Ordering::SeqCst) > 0, "asked while it was summarised");
+    assert!(asked.load(Ordering::SeqCst) > 1, "asked while it was summarised");
     if let Some(rows) = &first {
         assert_eq!(rows[0].samples, 3000);
     }
     assert_eq!(one(&store, &p, &Ask::default()).samples, 3000);
+    // stopped before it began: nothing is opened, not even a file kept from before
+    assert!(store.file_stats(&p, &Ask::default(), &|| true).unwrap().is_none());
 }
 
 #[test]

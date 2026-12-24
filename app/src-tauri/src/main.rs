@@ -1156,7 +1156,7 @@ async fn checks_run_path(
 
 /// The File stats tab's row of a file that isn't open (one per packet type): what `Store::file_stats` gives for the
 /// channels named, the file read as `open` would read it (its import profile, your adjustments, the recipes it has).
-/// `table_cancel` with its token stops it: None then.
+/// `file_stats_stop` with its token stops it: None then.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn file_stats(
@@ -1169,8 +1169,7 @@ async fn file_stats(
     files: State<'_, Files>,
 ) -> Result<Option<Vec<tlmbench_store::filestats::FileStats>>, String> {
     let store = files.store.clone().with_adjust(adjusts(adjust));
-    let stop = Arc::new(AtomicBool::new(false));
-    files.cancels.lock().unwrap().insert(token, stop.clone());
+    let stop = files.cancels.lock().unwrap().entry(token).or_default().clone();
     let got = spawn_blocking(move || {
         let (attached, exclude) = (recipes.unwrap_or_default(), exclude.unwrap_or_default());
         stats_of(&store, Path::new(&path), &channels, attached, &exclude, &|| stop.load(Ordering::Relaxed))
@@ -1179,6 +1178,13 @@ async fn file_stats(
     .map_err(|e| e.to_string());
     files.cancels.lock().unwrap().remove(&token);
     got?
+}
+
+/// Stops the `file_stats` with this token, one that hasn't begun too: the page's calls run side by side, so a stop sent
+/// right after a read can get here first.
+#[tauri::command]
+fn file_stats_stop(token: u32, files: State<'_, Files>) {
+    files.cancels.lock().unwrap().entry(token).or_default().store(true, Ordering::Relaxed);
 }
 
 /// The rows of the file at `path`, read as `open` reads it: with its header's import profile, and the recipes attached to
@@ -2538,7 +2544,7 @@ fn table_unmask<R: tauri::Runtime>(
     Ok(())
 }
 
-/// Stops a running `table_query` or `file_stats`.
+/// Stops a running `table_query`.
 #[tauri::command]
 fn table_cancel(token: u32, files: State<'_, Files>) {
     if let Some(c) = files.cancels.lock().unwrap().get(&token) {
@@ -4468,6 +4474,7 @@ macro_rules! commands {
             checks_run,
             checks_run_path,
             file_stats,
+            file_stats_stop,
             stand_out,
             write_text_file,
             check_preview,
@@ -5070,6 +5077,10 @@ mod file_stats_tests {
         let rows = ask(&path).unwrap().unwrap();
         assert_eq!((rows[0].stats[0].min, rows[0].stats[0].max, rows[0].samples), (Some(1.0), Some(5.0), 3));
         assert!(ask(&dir.path().join("gone.csv")).is_err());
+        // a stop that gets there before the read has begun counts, and only for that read
+        file_stats_stop(9, app.state::<Files>());
+        assert!(ask(&path).unwrap().is_none());
+        assert!(ask(&path).unwrap().is_some());
         assert!(app.state::<Files>().cancels.lock().unwrap().is_empty());
         assert!(app.state::<Files>().open.lock().unwrap().is_empty(), "no tab holds it");
     }
