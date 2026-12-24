@@ -2334,14 +2334,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
     // a file with several packet types opens them in one tab, a slot each on the file's clock (design; S4.3-08)
     if (part == null) {
       const parts = await invoke<string[]>('packet_parts', { path }).catch(() => [] as string[]);
-      if (parts.length > 1 && !ui.browserOnly) return void (await openPacketTypes(path, parts));
-      // a browser tab holds one recording (several in a tab are after v1): a tab per type
-      if (parts.length > 1) {
-        for (const q of parts) await openPath(path, q);
-        const first = tabs.list.find((t) => t.path === path && t.part === parts[0]);
-        if (first) await showTab(first.key);
-        return;
-      }
+      if (parts.length > 1) return void (await openPacketTypes(path, parts));
     }
     // a binary file nothing claims: the descriptor form, not an error; a format the app reads (a MAT file that failed
     // with its import settings) says why instead (owner, rc.7 14.17)
@@ -3274,7 +3267,7 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
   const have = membersOf(f).length;
   const used = slotsUsed(ws);
   // (a browser tab holds one file yet: the layout opens on it, and the note names the channels it lacks)
-  if (used > have && !picked && !ui.browserOnly) {
+  if (used > have && !picked) {
     const pick: Record<number, string> = {};
     for (const k of Array.from({ length: used - have }, (_, i) => have + 1 + i)) {
       // a shared view lists its files by path in its folder
@@ -3332,7 +3325,7 @@ async function openShared(file: string): Promise<void> {
   // the other files join the primary's timeline with the alignment the view was shared with
   const more = () =>
     addingFiles(async () => {
-      for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align && !ui.browserOnly).sort((a, b) => a.slot - b.slot)) {
+      for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
         await addToTab(fileIn(settings.folder, m.path), { path: m.path, ...m.align! });
       }
     });

@@ -313,7 +313,18 @@ pub fn config_of(files: &Value) -> Result<Value, String> {
     };
     let checks = crate::checks::shared(texts("checks").into_iter());
     let recipes = crate::derive::shared_recipes(texts("recipes").into_iter());
-    Ok(json!({ "from": from, "decoders": decoders, "checks": checks, "recipes": recipes }))
+    // how pairs of its files line up, by their names in the folder (times as text: a page's numbers lose nanoseconds)
+    let timemaps: Vec<Value> = texts("timemaps")
+        .iter()
+        .filter_map(|t| crate::config_core::timemap_from_toml(t).ok())
+        .map(|m| {
+            let knots: Vec<[String; 2]> = m.knots.iter().map(|k| k.map(|t| t.to_string())).collect();
+            let mut v = json!(m);
+            v["knots"] = json!(knots);
+            v
+        })
+        .collect();
+    Ok(json!({ "from": from, "decoders": decoders, "checks": checks, "recipes": recipes, "timemaps": timemaps }))
 }
 
 /// The packet types of a descriptor kept in the page, each a recording of its own: their names, or one empty name for a

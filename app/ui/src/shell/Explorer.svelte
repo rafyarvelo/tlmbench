@@ -471,7 +471,7 @@
     const any = settings.workspaces.length || ui.shared.some((v) => v.ws);
     return [
       { label: 'Open', data: { fm: 'many-open' }, run: done(() => actions.openPaths(paths)) },
-      ...(ui.browserOnly ? [] : [{ label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) } as MenuItem]),
+      { label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) },
       { label: 'Open each with layout ▸', data: { fm: 'many-withlayout' }, disabled: !any, keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) },
     ];
   };
@@ -554,9 +554,8 @@
     ...(ui.viewer ? [] : [{ label: 'Close this file', data: { fm: 'close' }, disabled: !inTab(path), run: () => (slotOf(path) && !ui.slots.every((x) => x.path === path) ? actions.closeSlot(slotOf(path)!.slot) : actions.closePath(path)) },
     { label: 'Close all files', data: { fm: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile }]),
   ];
-  /** A browser tab has one file per tab: no Compare, Add to tab, primary or alignment there (they come after v1). */
-  const AFTER_V1 = ['compare', 'add', 'primary', 'align'];
-  const fileItems = (path: string): MenuItem[] => fileItemsAll(path).filter((it) => !(ui.browserOnly && 'data' in it && [...AFTER_V1, 'system'].includes(it.data?.fm ?? '')));
+  /** A browser tab can't show a file in the file manager. */
+  const fileItems = (path: string): MenuItem[] => fileItemsAll(path).filter((it) => !(ui.browserOnly && 'data' in it && it.data?.fm === 'system'));
   const inSel = (ch: number) => selSet.has(ch);
   const addShownTip = $derived(shownChans.length ? `Add ${q.trim() ? `the ${shownChans.length} matching` : `all ${shownChans.length}`} channels to pane ${stack.sel + 1}` : 'No channels shown');
 
@@ -678,8 +677,8 @@
     <div class="selbar" id="fileSelBar" role="toolbar" aria-label="Selected files">
       <span class="cap">{pickedFiles.length} files</span><span class="spacer"></span>
       <button class="tbtn primary" data-fsel="open" data-tip="Open each in a tab of its own (Enter)" onclick={() => (actions.openPaths(pickedFiles.filter(listedPath)), (pickedFiles = []))}>Open</button>
-      {#if !ui.browserOnly}<button class="tbtn" data-fsel="together" data-tip="Show them in one tab on the same timeline: the first is the primary" onclick={() => (actions.openTogether(pickedFiles.filter(listedPath)), (pickedFiles = []))}>Open together</button>{/if}
-      {#if pickedFiles.length === 2 && !ui.browserOnly}<button class="tbtn" data-fsel="compare" data-tip="Compare runs: starts aligned, a pane for each channel both have" onclick={() => (actions.compare(pickedFiles[0], pickedFiles[1]), (pickedFiles = []))}>Compare</button>{/if}
+      <button class="tbtn" data-fsel="together" data-tip="Show them in one tab on the same timeline: the first is the primary" onclick={() => (actions.openTogether(pickedFiles.filter(listedPath)), (pickedFiles = []))}>Open together</button>
+      {#if pickedFiles.length === 2}<button class="tbtn" data-fsel="compare" data-tip="Compare runs: starts aligned, a pane for each channel both have" onclick={() => (actions.compare(pickedFiles[0], pickedFiles[1]), (pickedFiles = []))}>Compare</button>{/if}
       {#if filesOpen.length}<button class="tbtn" data-fsel="close" onclick={() => (actions.closePaths(filesOpen), (pickedFiles = []))}>Close</button>{/if}
       <button class="ibtn" data-fsel="clear" aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => (pickedFiles = [])}>{@html ICON.close}</button>
     </div>

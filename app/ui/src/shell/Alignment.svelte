@@ -27,6 +27,8 @@
     ['sync', 'Sync points'],
     ['manual', 'Offset'],
   ];
+  /** A browser tab keeps no events of its own yet, so none to match on. */
+  const methods = METHODS.filter(([id]) => !(ui.browserOnly && id === 'events'));
   /** Channels this file has under a name the primary has too (what a method can match on). */
   const shared = $derived.by(() => {
     const prim = ui.slots[0];
@@ -69,7 +71,7 @@
   <label class="arow">
     <span>Alignment</span>
     <select class="sel" data-falign={slot.slot} value={choice} disabled={a.locked} aria-label="Alignment for {slot.name}" onchange={choose}>
-      {#each METHODS as [id, label] (id)}<option value={id}>{label}</option>{/each}
+      {#each methods as [id, label] (id)}<option value={id}>{label}</option>{/each}
       {#each plug as p (p.path)}<option value="plugin:{p.name}">{p.name} (plugin)</option>{/each}
       {#if m === 'plugin' && !plug.some((p) => p.name === a.plugin)}<option value="plugin:{a.plugin ?? ''}">{a.plugin} (not loaded)</option>{/if}
     </select>
@@ -131,7 +133,7 @@
   {/if}
 
   {#if RULED.includes(m) && settings.folder && !a.locked}
-    <button class="linkbtn" data-userule={ruleOn ? 'on' : 'off'} data-tip={ruleOn ? 'New pairs of files from this folder stop lining up this way' : "New pairs of files from this folder line up this way when they weren't aligned before. Share writes it for the folder"} onclick={() => actions.alignRuleToggle(slot.slot)}>{ruleOn ? 'Stop using for new files' : 'Use for new files in this folder'}</button>
+    <button class="linkbtn" data-userule={ruleOn ? 'on' : 'off'} data-tip={ruleOn ? 'New pairs of files from this folder stop lining up this way' : `New pairs of files from this folder line up this way when they weren't aligned before.${ui.browserOnly ? '' : ' Share writes it for the folder'}`} onclick={() => actions.alignRuleToggle(slot.slot)}>{ruleOn ? 'Stop using for new files' : 'Use for new files in this folder'}</button>
   {/if}
   {#if a.note}<small class="anote" class:bad={a.quality == null && /^(No|The |Both|Not|A file|Couldn)/.test(a.note)}>{a.note}</small>{/if}
   {#if a.quality != null}

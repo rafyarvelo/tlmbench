@@ -226,7 +226,24 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
             arg(a, "slot")?,
             a.get("knots").unwrap_or(&Value::Null),
         )?)),
-        // the BLAKE3 of the bytes sent, as hex: the page checks each file it fetches against `export.json`
+        // alignment methods, run by the app's own code; a plugin runs in a Worker of the page's, which is given what it asks
+        // for and whose answer is checked here
+        "align_estimate" => Ok(Reply::Json(crate::group::estimate(
+            st,
+            arg(a, "group")?,
+            arg(a, "slot")?,
+            &arg(a, "method")?,
+            &a["events"],
+        )?)),
+        "align_plugin_input" => {
+            let (meta, data) =
+                crate::group::plugin_input(st, arg(a, "group")?, arg(a, "slot")?, &arg::<Vec<String>>(a, "channels")?)?;
+            let json = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
+            Ok(Reply::Bytes([(json.len() as u64).to_le_bytes().to_vec(), json, data].concat()))
+        }
+        "align_plugin_result" => {
+            Ok(Reply::Json(crate::group::plugin_result(&arg::<String>(a, "name")?, &a["estimate"])?))
+        }
         // derived channels and adjustments of a file opened in the page (the app's derive_apply and adjust_apply)
         "apply" => {
             let w: crate::derive::Wanted = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
@@ -235,7 +252,14 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
         "derive_check" => {
             let env: crate::derive::ExprEnvIn =
                 serde_json::from_value(a.get("env").cloned().unwrap_or(json!({}))).map_err(|e| e.to_string())?;
-            Ok(Reply::Json(crate::derive::check(st, arg(a, "file")?, &arg::<String>(a, "expr")?, &env)?))
+            let prefixes: Option<Vec<String>> = arg(a, "prefixes")?;
+            Ok(Reply::Json(crate::derive::check(
+                st,
+                arg(a, "file")?,
+                &arg::<String>(a, "expr")?,
+                &env,
+                &prefixes.unwrap_or_default(),
+            )?))
         }
         "missing_between" => {
             let chans: Vec<usize> = arg(a, "channels")?;
@@ -281,6 +305,7 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
         "check_set_keep" => Ok(Reply::Json(json!(crate::checks::keep(&a["set"])?))),
         "check_set_from_toml" => Ok(Reply::Json(json!(crate::checks_core::from_toml(&arg::<String>(a, "text")?)?))),
         "check_set_to_toml" => Ok(Reply::Json(json!(crate::checks_core::to_toml(&arg::<CheckSet>(a, "set")?)))),
+        // the BLAKE3 of the bytes sent, as hex: the page checks each file it fetches against `export.json`
         "hash" => Ok(Reply::Json(Value::String(blake3::hash(bin).to_hex().to_string()))),
         "view" => view(st, a),
         "values_at" => values_at(st, a),

@@ -239,8 +239,8 @@
     ['alignments', 'Alignments', 'How files in one tab line up'],
     ['cache', 'Cache', 'File summaries; rebuilt when a file opens'],
   ];
-  /** A browser tab has no events or alignments to reset (they come later). */
-  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['events', 'alignments'].includes(k)) : RESET_ALL;
+  /** A browser tab has no events of yours to reset (they come later). */
+  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => k !== 'events') : RESET_ALL;
   let resetAsk = $state<Set<string> | null>(null);
 </script>
 
@@ -350,7 +350,7 @@
         {#if ui.browserOnly && !p.shared}<button class="tbtn" data-plugremove={p.file} onclick={() => void removePlugin(p.file)}>Remove</button>{/if}
       </div>
     {:else}
-      <div class="urow"><span class="muted" id="pluginNone">{ui.browserOnly ? 'No plugins yet. Add a WASM decoder plugin to read a format this page doesn’t.' : 'No plugins yet. Decoders for other formats and alignment methods go in your plugins folder.'}</span></div>
+      <div class="urow"><span class="muted" id="pluginNone">{ui.browserOnly ? 'No plugins yet. Add a WASM plugin: a decoder for a format this page doesn’t read, or an alignment method.' : 'No plugins yet. Decoders for other formats and alignment methods go in your plugins folder.'}</span></div>
     {/each}
     {#if ui.browserOnly}
       <!-- a tab keeps plugins itself and runs WASM ones only: native plugins need the app -->

@@ -3,7 +3,8 @@
 // What it gets is what the app's sandbox gives: the file through `source.len` and `source.read` and nothing else (no
 // network, no folders, no environment or arguments, clocks fixed at zero, stdout and stderr thrown away). Its memory is capped by
 // rewriting the core modules' memory limits before they compile; the page ends this Worker when a call runs past the CPU
-// limit. One Worker does one job: `about` (describe), `sniff`, or `decode` (start, then next until it ends).
+// limit. One Worker does one job: `about` (describe), `sniff`, `decode` (start, then next until it ends), a descriptor's
+// `payload`, or an alignment estimator's `needs` or `estimate`.
 
 import * as cli from '@bytecodealliance/preview2-shim/cli';
 import * as clocks from '@bytecodealliance/preview2-shim/clocks';
@@ -20,7 +21,7 @@ export type PayloadWork =
   | { kind: 'fields'; records: number; fields: { name: string; params: string; dtype: string; size: number }[]; bin: ArrayBuffer };
 
 export interface PluginJob {
-  op: 'about' | 'sniff' | 'decode' | 'payload';
+  op: 'about' | 'sniff' | 'decode' | 'payload' | 'needs' | 'estimate';
   /** The plugin's bytes, and a digest of them that names its translation in the page's storage. */
   wasm: ArrayBuffer;
   id: string;
@@ -30,14 +31,30 @@ export interface PluginJob {
   head?: Uint8Array;
   name?: string;
   payload?: PayloadWork;
+  /** An estimator's parameters (JSON text), and what the core gives it (its `align_plugin_input`). */
+  params?: string;
+  series?: ArrayBuffer;
+}
+
+/** What a plugin is, by what it exports. */
+export type PluginKind = 'decoder' | 'payload' | 'estimator';
+
+/** An estimator's answer, as the core's `align_plugin_result` checks it (times as text, ns). */
+export interface EstimateReply {
+  knots: [string, string][];
+  residuals: [string, number][];
+  quality: number;
+  note: string | null;
 }
 
 export type PluginReply =
   | { kind: 'progress'; rows: number }
-  | { kind: 'about'; about: { name: string; version: string; description?: string; files: string[] } }
+  | { kind: 'about'; about: { name: string; version: string; description?: string; files: string[] }; is: PluginKind }
   | { kind: 'sniff'; yes: boolean }
   | { kind: 'decoded'; meta: Record<string, unknown>; bin: ArrayBuffer }
   | { kind: 'values'; bin: ArrayBuffer }
+  | { kind: 'needs'; channels: string[] }
+  | { kind: 'estimate'; estimate: EstimateReply }
   | { kind: 'error'; error: string };
 
 /** FileReaderSync: Workers have it; the project's DOM types don't. */
@@ -93,6 +110,20 @@ interface Payload {
   decodePackets(typeName: string, params: string, packets: { header: Uint8Array; payload: Uint8Array }[]): { rows: number; time: BigInt64Array | bigint[]; columns: Uint8Array[] };
   decodeField(field: string, params: string, dtype: string, size: number, count: number, data: Uint8Array): Uint8Array;
 }
+
+interface Series {
+  name: string;
+  t: BigInt64Array;
+  v: Float64Array;
+}
+/** An alignment estimator's exports (the WIT's `estimator` world). */
+interface Estimator {
+  needs(params: string): string[];
+  estimate(reference: Series[], target: Series[], hint: { file: bigint; shared: bigint }[], params: string): { knots: { file: bigint; shared: bigint }[]; residuals: [bigint, number][]; quality: number; note?: string };
+}
+
+/** What a plugin implements, by its exports (the app reads the same from the component). */
+const kindOf = (p: object): PluginKind => ('estimate' in p ? 'estimator' : 'decodeField' in p ? 'payload' : 'decoder');
 
 /** The plugin, instantiated with only what the sandbox gives it. */
 async function instantiate(job: PluginJob): Promise<Decoder> {
@@ -259,11 +290,30 @@ function payload(p: Payload, w: PayloadWork): PluginReply {
   return { kind: 'decoded', meta, bin: bin.buffer };
 }
 
+/** Runs an estimator on the series the core listed: a header (`hint`, and each side's series by name and length), then each
+ *  series' times (i64) and values (f64). */
+function estimated(p: Estimator, bin: ArrayBuffer, params: string): EstimateReply {
+  const n = Number(new DataView(bin).getBigUint64(0, true));
+  const head = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 8, n))) as { hint: [string, string][]; reference: { name: string; n: number }[]; target: { name: string; n: number }[] };
+  let at = 8 + n;
+  const take = (bytes: number) => bin.slice(at, (at += bytes));
+  const series = (l: { name: string; n: number }[]): Series[] => l.map((s) => ({ name: s.name, t: new BigInt64Array(take(8 * s.n)), v: new Float64Array(take(8 * s.n)) }));
+  const [reference, target] = [series(head.reference), series(head.target)];
+  const e = p.estimate(reference, target, head.hint.map(([file, shared]) => ({ file: BigInt(file), shared: BigInt(shared) })), params);
+  return { knots: e.knots.map((k) => [String(k.file), String(k.shared)]), residuals: [...e.residuals].map(([t, r]) => [String(t), r]), quality: e.quality, note: e.note ?? null };
+}
+
 self.onmessage = async (e: MessageEvent<PluginJob>) => {
   const job = e.data;
   try {
     const p = await instantiate(job);
-    if (job.op === 'about') return post({ kind: 'about', about: p.describe() });
+    if (job.op === 'about') return post({ kind: 'about', about: p.describe(), is: kindOf(p) });
+    if (job.op === 'needs' || job.op === 'estimate') {
+      // translated and compiled: the call's own time starts now
+      post({ kind: 'progress', rows: 0 });
+      const e = p as unknown as Estimator;
+      return post(job.op === 'needs' ? { kind: 'needs', channels: e.needs(job.params ?? '') } : { kind: 'estimate', estimate: estimated(e, job.series!, job.params ?? '') });
+    }
     if (job.op === 'payload') {
       const r = payload(p as unknown as Payload, job.payload!);
       return post(r, r.kind === 'values' || r.kind === 'decoded' ? [r.bin] : []);

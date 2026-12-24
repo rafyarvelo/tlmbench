@@ -9,12 +9,14 @@
 // (browser-folder.ts), and WASM decoder plugins in a sandbox of their own (browser-plugins.ts); live sources and native plugins
 // need the app; derived channels and a channel's scale, offset and missing values are made by the core in the page, from the
 // recipes kept in this browser and the folder's; rules, checks and the folder's report run in it too (browser-checks.ts); saved
-// layouts are the app's, kept with the settings, and the folder's shared views open on its files; several files and events of your
-// own in a tab come later (docs/post-v1.md).
+// layouts are the app's, kept with the settings, and the folder's shared views open on its files; several files in a tab are lined
+// up by the app's own methods, and how a pair was left is kept in this browser (browser-kept.ts); events of your own come later
+// (docs/post-v1.md).
 
 import { browserChecks, farCore, forgetSets } from './browser-checks';
 import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir, readViews } from './browser-folder';
 import type { CheckSet } from './checks.svelte';
+import { findMap, forgetMaps, identityOf, type Known, type SavedMap, saveMap, setSharedMaps } from './browser-kept';
 import * as plugins from './browser-plugins';
 import { isParquet, parquetDump } from './parquet-wasm';
 import { type Commands, installInternals, loadCore, stubs, TABLE_COMMANDS } from './wasmcore';
@@ -290,12 +292,16 @@ async function forgetLocalFiles(): Promise<void> {
   }
 }
 
+/** An alignment method as the Alignment section asks for it. */
+type AlignRequest = { method: string; name?: string; params?: string };
+
 /** What the core reads of a folder's `.tlmbench/`. */
 interface Shared {
   from: unknown;
   decoders: Kept[];
   recipes: Recipe[];
   checks: CheckSet[];
+  timemaps: (SavedMap & { primary: string; file: string })[];
 }
 
 export async function installBrowserOnly(): Promise<void> {
@@ -304,9 +310,10 @@ export async function installBrowserOnly(): Promise<void> {
   const base = new URL('.', document.baseURI).href;
   const core = await loadCore(new URL('tlmbench_web.wasm', base).href);
   const files = new Map<string, File>();
-  const ids = new Map<string, number>();
   let nextId = 0;
   let callbacks = new Map<number, Handler>();
+  /** What each open file is, for what is kept about it (browser-kept.ts). */
+  const known = new Map<number, Known>();
   /** Each open file's adjustments (scale, offset, missing values): recipes are computed again over them. */
   const adjusted = new Map<number, unknown[]>();
   /** The import profile each file opened with: its recipes apply to it as if added. */
@@ -328,12 +335,12 @@ export async function installBrowserOnly(): Promise<void> {
 
   /** Shows file `file` with these adjustments and recipes (the app's adjust_apply and derive_apply): the core makes them
    *  again from the file's own values, so a file opened earlier needs nothing kept but those. */
-  function shape(file: number, adjust: unknown[], attached: string[], exclude: string[]): unknown {
+  function shape(file: number, adjust: unknown[], attached: string[], exclude: string[], tab: { group?: unknown; prefixes?: unknown } = {}): unknown {
     adjusted.set(file, adjust);
     const recipes = [...attached];
     // the recipes its profile picks apply to it, as if added (it can still turn one off)
     for (const r of profileOf.get(file)?.recipes ?? []) if (!recipes.includes(r) && !exclude.includes(r)) recipes.push(r);
-    return core('apply', { file, adjust, library: allRecipes(), recipes, exclude, env: exprEnv });
+    return core('apply', { file, adjust, library: allRecipes(), recipes, exclude, env: exprEnv, ...tab });
   }
 
   /** Opens a file from the page: from the private storage when it was read before, else parsed (and then kept). */
@@ -344,6 +351,7 @@ export async function installBrowserOnly(): Promise<void> {
     sharedDescriptors = c?.decoders ?? [];
     sharedRecipes = c?.recipes ?? [];
     checks.setFolder(c?.checks ?? []);
+    setSharedMaps(c?.timemaps ?? []);
     // and its plugins/ (they run once you trust the folder, as in the app)
     const found = files ? await readPluginsDir(folder) : { wasm: [], native: [] };
     await plugins.setShared(folder, found.wasm, found.native);
@@ -396,7 +404,7 @@ export async function installBrowserOnly(): Promise<void> {
       const kept = saved ? await readCache(saved) : null;
       if (kept) {
         const k = nextId++;
-        ids.set(path, k);
+        known.set(k, { id: identityOf(saved!), path });
         const r = core('load', { file: k, path }, kept);
         (window as unknown as { __tlmCache?: string }).__tlmCache = 'restored';
         return r;
@@ -412,13 +420,12 @@ export async function installBrowserOnly(): Promise<void> {
     if (!OWN_FORMAT.test(f.name) && !claim && !plugin) throw new Error(`No descriptor or plugin reads ${f.name}: browser-only mode reads CSV, Parquet, MAT (v5 and v7) and .tlm files, binary files a descriptor describes, and files a WASM plugin decodes.`);
     if (claim && part == null) {
       const parts = core('described_parts', { descriptor: claim.descriptor }) as string[];
-      if (parts.length > 1) throw new Error(`${f.name} has ${parts.length} packet types: each opens in a tab of its own.`);
+      if (parts.length > 1) throw new Error(`${f.name} has ${parts.length} packet types: open the file to see them, each a slot of its tab.`);
     }
     const described = claim ? { descriptor: claim.descriptor, part } : undefined;
     // the import dialog's choices for its header, when it has some (D-brow-12)
     const profile = !claim && !plugin ? await profileFor(path, f) : null;
     const k = nextId++;
-    if (!into) ids.set(path, k);
     if (!into) profileOf.set(k, profile as { recipes?: string[] } | null);
     // a described file's entry also depends on the descriptor and the packet type, an imported one on its choices
     const key =
@@ -426,7 +433,7 @@ export async function installBrowserOnly(): Promise<void> {
       (profile ? `-i${(await digest(JSON.stringify(profile))).slice(0, 12)}` : '') +
       (claim ? `-${(await digest(JSON.stringify(claim.descriptor))).slice(0, 12)}${part ? `-${part.replace(/[^\w.-]+/g, '_')}` : ''}` : '') +
       (plugin ? `-p${plugin.id.slice(0, 12)}` : '');
-    if (!into) remember(slot, key);
+    if (!into) (known.set(k, { id: identityOf(key), path }), remember(slot, key));
     /** Hands on a file this page's core had to read. */
     const handOver = (): Promise<unknown> => {
       const dump = core('dump', { file: k }) as ArrayBuffer;
@@ -550,6 +557,22 @@ export async function installBrowserOnly(): Promise<void> {
     return core('import_described', { ...args, plugin: values.byteLength }, all);
   }
 
+  const fileKnown = (file: unknown): Known => {
+    const k = known.get(Number(file));
+    if (!k) throw new Error('that file is not open');
+    return k;
+  };
+
+  /** What an alignment method finds for file `slot` of a tab (the app's align_estimate). A plugin runs in a Worker of its own:
+   *  it names the channels it reads, the core hands over just those, and the core checks its answer. */
+  async function estimate(group: number, slot: number, method: AlignRequest): Promise<unknown> {
+    if (method.method !== 'plugin') return core('align_estimate', { group, slot, method });
+    const { name, params = '' } = method;
+    const channels = await plugins.estimatorNeeds(name!, params, trustedFolders());
+    const input = core('align_plugin_input', { group, slot, channels }) as ArrayBuffer;
+    return core('align_plugin_result', { name, estimate: await plugins.estimatorRun(name!, params, input, trustedFolders()) });
+  }
+
   const commands: Commands = {
     ...stubs,
     launch: () => ({ file: null, gate: null, gateMode: null, gateSeconds: null, gateStamp: null }),
@@ -568,8 +591,9 @@ export async function installBrowserOnly(): Promise<void> {
       return shape(o.id, (a.adjust as unknown[]) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []);
     },
     adjust_apply: (a) => shape(Number(a.file), (a.adjust as unknown[]) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []),
-    derive_apply: (a) => shape(Number(a.file), adjusted.get(Number(a.file)) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? []),
-    derive_check: (a) => core('derive_check', { file: a.file, expr: a.expr, env: exprEnv }),
+    // `group`: the tab's, when the file is the primary of several, so its recipes can read the others' channels
+    derive_apply: (a) => shape(Number(a.file), adjusted.get(Number(a.file)) ?? [], (a.recipes as string[]) ?? [], (a.exclude as string[]) ?? [], { group: a.group ?? null, prefixes: a.prefixes ?? null }),
+    derive_check: (a) => core('derive_check', { file: a.file, expr: a.expr, env: exprEnv, prefixes: a.prefixes ?? null }),
     missing_between: (a) => core('missing_between', a),
     set_expr_env: (a) => {
       exprEnv = { labels: (a.labels as unknown[]) ?? [], limits: (a.limits as unknown[]) ?? [] };
@@ -629,6 +653,7 @@ export async function installBrowserOnly(): Promise<void> {
     },
     close: (a) => {
       adjusted.delete(Number(a.file));
+      known.delete(Number(a.file));
       profileOf.delete(Number(a.file));
       checks.close(Number(a.file));
       return core('close', { file: a.file });
@@ -645,6 +670,17 @@ export async function installBrowserOnly(): Promise<void> {
     spectrum: (a) => core('spectrum', a),
     widgets_frame: (a) => core('widgets_frame', a),
     events_list: () => [],
+    // several files in one tab, in the page's core as in an export's viewer; a group's id is one more file's
+    group_set: (a) => core('group_set', { group: a.group ?? nextId++, members: a.members }),
+    group_state: (a) => core('group_state', { group: a.group }),
+    group_map: (a) => core('group_map', { group: a.group, slot: a.slot, knots: a.knots }),
+    align_estimate: (a) => estimate(Number(a.group), Number(a.slot), a.method as AlignRequest),
+    timemap_save: (a) => {
+      const m = a.map as Record<string, unknown>;
+      saveMap(m, fileKnown(m.primary), fileKnown(m.file));
+      return null;
+    },
+    timemap_find: (a) => findMap(String(a.folder ?? ''), fileKnown(a.primary), fileKnown(a.file)),
     // rules and checks, your sets kept in this browser and the folder's read with it
     ...checks.commands,
     list_folder: async (a) => {
@@ -666,11 +702,12 @@ export async function installBrowserOnly(): Promise<void> {
       return null;
     },
     profile_list: async () => savedProfiles(),
-    // Reset app…: what this browser keeps of what the app's cache holds (import profiles, recipes, check sets)
+    // Reset app…: what this browser keeps of what the app's cache holds (import profiles, recipes, check sets, alignments)
     reset_app: async (a) => {
       if ((a.kinds as string[]).includes('profiles')) localStorage.removeItem(PROFILES);
       if ((a.kinds as string[]).includes('recipes')) localStorage.removeItem(RECIPES);
       if ((a.kinds as string[]).includes('checks')) forgetSets();
+      if ((a.kinds as string[]).includes('alignments')) forgetMaps();
       return null;
     },
     profile_delete: async (a) => {

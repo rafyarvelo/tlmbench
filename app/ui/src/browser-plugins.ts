@@ -1,16 +1,18 @@
-// Browser-only mode's decoder plugins (ledger D-brow-09): WASM plugins you add to this browser (kept in its private storage)
+// Browser-only mode's plugins (ledger D-brow-09): WASM decoders, payload decoders and alignment estimators you add to this browser (kept in its private storage)
 // and the open folder's `.tlmbench/plugins/` (they load once you trust the folder, as in the app). Each call runs in a Worker
-// of its own (browser-plugin-worker.ts) with the app's limits: no files or network, 1 GiB of memory, 30 s for a call; a
+// of its own (browser-plugin-worker.ts) with the app's limits: no files or network, 1 GiB of memory, 30 s for a call (an estimator: 256 MB and 2 s); a
 // Worker that runs past it is ended. Native plugins can't run in a browser: they are listed as needing the app.
 
-import type { PayloadWork, PluginJob, PluginReply } from './browser-plugin-worker';
+import type { EstimateReply, PayloadWork, PluginJob, PluginKind, PluginReply } from './browser-plugin-worker';
 import type { PluginRow } from './plugins.svelte';
 
 const STORE = 'tlmbench.plugins';
 const DIR = 'tlmbench-plugins';
 /** The app's decoder limits (crates/plugin/src/wasm.rs `Limits::DECODER`). */
 const LIMITS = { cpuMs: 30_000, maxPages: (1 << 30) / 65536 };
-const limits = () => ({ ...LIMITS, ...((globalThis as { __tlmPluginLimits?: Partial<typeof LIMITS> }).__tlmPluginLimits ?? {}) });
+/** An alignment estimator's (`Limits::ESTIMATOR`): its clock starts once the plugin is loaded, which may take longer. */
+const ESTIMATOR = { cpuMs: 2_000, maxPages: (256 << 20) / 65536 };
+const limits = (job: string) => ({ ...LIMITS, ...(job === 'needs' || job === 'estimate' ? ESTIMATOR : {}), ...((globalThis as { __tlmPluginLimits?: Partial<typeof LIMITS> }).__tlmPluginLimits ?? {}) });
 export const NATIVE = /\.(dylib|so|dll)$/i;
 
 interface About {
@@ -24,6 +26,7 @@ export interface WasmPlugin {
   id: string;
   file: string;
   about: About;
+  is: PluginKind;
   folder: string | null;
   bytes: () => Promise<ArrayBuffer>;
 }
@@ -32,16 +35,16 @@ const digest = async (b: ArrayBuffer) => [...new Uint8Array(await crypto.subtle.
 
 /** Runs one job in a Worker of its own, ended when a call runs past the CPU limit (each chunk restarts the clock). */
 function run(job: Omit<PluginJob, 'maxPages'>, onProgress?: (rows: number) => void): Promise<PluginReply> {
-  const lim = limits();
+  const lim = limits(job.op);
   return new Promise((done) => {
     const w = new Worker(new URL('./browser-plugin-worker.ts', import.meta.url), { type: 'module' });
     let timer = 0;
-    const arm = () => {
+    const arm = (ms = lim.cpuMs) => {
       clearTimeout(timer);
       timer = window.setTimeout(() => {
         w.terminate();
         done({ kind: 'error', error: `it ran for more than ${Math.round(lim.cpuMs / 1000)} s and was stopped` });
-      }, lim.cpuMs);
+      }, ms);
     };
     w.onmessage = (e: MessageEvent<PluginReply>) => {
       if (e.data.kind === 'progress') return (arm(), onProgress?.(e.data.rows));
@@ -54,7 +57,7 @@ function run(job: Omit<PluginJob, 'maxPages'>, onProgress?: (rows: number) => vo
       w.terminate();
       done({ kind: 'error', error: e.message || 'the plugin failed' });
     };
-    arm();
+    arm(Math.max(lim.cpuMs, LIMITS.cpuMs));
     w.postMessage({ ...job, maxPages: lim.maxPages });
   });
 }
@@ -65,6 +68,8 @@ interface Kept {
   id: string;
   file: string;
   about: About;
+  /** What it is (one added before alignment plugins were: a decoder or payload plugin, tried as either). */
+  is?: PluginKind;
 }
 const kept = (): Kept[] => {
   try {
@@ -77,7 +82,7 @@ async function dir(): Promise<FileSystemDirectoryHandle> {
   return (await navigator.storage.getDirectory()).getDirectoryHandle(DIR, { create: true });
 }
 const own = (): WasmPlugin[] =>
-  kept().map((k) => ({ ...k, folder: null, bytes: async () => (await (await (await dir()).getFileHandle(`${k.id}.wasm`)).getFile()).arrayBuffer() }));
+  kept().map((k) => ({ ...k, is: k.is ?? 'decoder', folder: null, bytes: async () => (await (await (await dir()).getFileHandle(`${k.id}.wasm`)).getFile()).arrayBuffer() }));
 
 /** Add plugin…: asks the plugin for its name and file patterns (in the sandbox), then keeps it in this browser. */
 export async function addPlugin(f: File): Promise<string> {
@@ -85,11 +90,11 @@ export async function addPlugin(f: File): Promise<string> {
   const bytes = await f.arrayBuffer();
   const id = await digest(bytes);
   const r = await run({ op: 'about', wasm: bytes, id });
-  if (r.kind !== 'about') throw new Error(`${f.name} isn't a decoder plugin: ${r.kind === 'error' ? r.error : 'no answer'}`);
+  if (r.kind !== 'about') throw new Error(`${f.name} isn't a plugin this page can run: ${r.kind === 'error' ? r.error : 'no answer'}`);
   const w = await (await (await dir()).getFileHandle(`${id}.wasm`, { create: true })).createWritable();
   await w.write(bytes);
   await w.close();
-  localStorage.setItem(STORE, JSON.stringify([...kept().filter((k) => k.id !== id && k.file !== f.name), { id, file: f.name, about: r.about }]));
+  localStorage.setItem(STORE, JSON.stringify([...kept().filter((k) => k.id !== id && k.file !== f.name), { id, file: f.name, about: r.about, is: r.is }]));
   return r.about.name;
 }
 
@@ -103,7 +108,7 @@ export async function removePlugin(file: string): Promise<void> {
 // ---------- the open folder's .tlmbench/plugins/ ----------
 
 let shared: { folder: string; wasm: { file: string; bytes: ArrayBuffer }[]; native: string[] } = { folder: '', wasm: [], native: [] };
-const sharedAbout = new Map<string, About | { error: string }>();
+const sharedAbout = new Map<string, { about: About; is: PluginKind } | { error: string }>();
 /** The open folder's plugins as described, for finding the files they name without waiting. */
 let sharedKnown: About[] = [];
 
@@ -114,10 +119,10 @@ export async function setShared(folder: string, wasm: { file: string; bytes: Arr
     const id = await digest(p.bytes);
     if (sharedAbout.has(id)) continue;
     const r = await run({ op: 'about', wasm: p.bytes, id });
-    sharedAbout.set(id, r.kind === 'about' ? r.about : { error: r.kind === 'error' ? r.error : 'no answer' });
+    sharedAbout.set(id, r.kind === 'about' ? { about: r.about, is: r.is } : { error: r.kind === 'error' ? r.error : 'no answer' });
   }
   const abouts = await Promise.all(wasm.map(async (p) => sharedAbout.get(await digest(p.bytes))));
-  sharedKnown = abouts.filter((a): a is About => !!a && !('error' in a));
+  sharedKnown = abouts.flatMap((a) => (a && 'about' in a ? [a.about] : []));
 }
 
 /** Every WASM plugin that may run: yours, then the folder's when it is trusted. */
@@ -128,7 +133,7 @@ async function runnable(trusted: string[]): Promise<WasmPlugin[]> {
     for (const p of shared.wasm) {
       const id = await digest(p.bytes);
       const a = sharedAbout.get(id);
-      if (a && !('error' in a)) out.push({ id, file: p.file, about: a, folder: pluginsDir, bytes: async () => p.bytes });
+      if (a && 'about' in a) out.push({ id, file: p.file, ...a, folder: pluginsDir, bytes: async () => p.bytes });
     }
   }
   return out;
@@ -136,19 +141,19 @@ async function runnable(trusted: string[]): Promise<WasmPlugin[]> {
 
 /** What Settings › Plugins lists, as the app's `plugins_list` gives it. */
 export async function rows(trusted: string[]): Promise<PluginRow[]> {
-  const out: PluginRow[] = own().map((p) => ({ file: p.file, path: `browser://plugins/${p.file}`, tier: 'wasm', kind: 'decoder', name: p.about.name, version: p.about.version, description: p.about.description ?? null, shared: false, folder: null, status: { state: 'loaded' } }));
+  const out: PluginRow[] = own().map((p) => ({ file: p.file, path: `browser://plugins/${p.file}`, tier: 'wasm', kind: p.is, name: p.about.name, version: p.about.version, description: p.about.description ?? null, shared: false, folder: null, status: { state: 'loaded' } }));
   const pluginsDir = `${shared.folder}/.tlmbench/plugins`;
   for (const p of shared.wasm) {
     const a = sharedAbout.get(await digest(p.bytes));
-    const ok = a && !('error' in a);
+    const ok = a && 'about' in a ? a : null;
     out.push({
       file: p.file,
       path: `${pluginsDir}/${p.file}`,
       tier: 'wasm',
-      kind: 'decoder',
-      name: ok ? a.name : p.file,
-      version: ok ? a.version : null,
-      description: ok ? (a.description ?? null) : null,
+      kind: ok?.is ?? 'decoder',
+      name: ok?.about.name ?? p.file,
+      version: ok?.about.version ?? null,
+      description: ok?.about.description ?? null,
       shared: true,
       folder: pluginsDir,
       status: !ok ? { state: 'failed', why: a && 'error' in a ? a.error : 'not read yet' } : trusted.includes(pluginsDir) ? { state: 'loaded' } : { state: 'untrusted' },
@@ -175,7 +180,7 @@ export const folderPluginNaming = (name: string): string | null => sharedKnown.f
 
 /** The first plugin that claims a file, as the app asks them: its patterns, then its own sniff of the first bytes. */
 export async function claim(f: File, trusted: string[]): Promise<WasmPlugin | null> {
-  const list = await runnable(trusted);
+  const list = (await runnable(trusted)).filter((p) => p.is === 'decoder');
   if (!list.length) return null;
   const byName = list.find((p) => named(p, f.name));
   if (byName) return byName;
@@ -198,6 +203,27 @@ export async function payloadRun(
   const p = (await runnable(trusted)).find((x) => x.about.name === name);
   if (!p) throw new Error(`its descriptor names the payload plugin "${name}": add it in Settings › Plugins`);
   const r = await run({ op: 'payload', wasm: await p.bytes(), id: p.id, payload: work }, onProgress);
+  if (r.kind === 'error') throw new Error(`${name}: ${r.error}`);
+  return r;
+}
+
+/** An alignment estimator plugin by its name: the channels it asks for with these parameters. */
+export async function estimatorNeeds(name: string, params: string, trusted: string[]): Promise<string[]> {
+  const r = await estimator(name, { op: 'needs', params }, trusted);
+  return r.kind === 'needs' ? r.channels : [];
+}
+
+/** Runs an alignment estimator plugin on what the page's core listed for it (`align_plugin_input`). */
+export async function estimatorRun(name: string, params: string, series: ArrayBuffer, trusted: string[]): Promise<EstimateReply> {
+  const r = await estimator(name, { op: 'estimate', params, series }, trusted);
+  if (r.kind !== 'estimate') throw new Error(`${name}: no answer`);
+  return r.estimate;
+}
+
+async function estimator(name: string, job: Pick<PluginJob, 'op' | 'params' | 'series'>, trusted: string[]): Promise<PluginReply> {
+  const p = (await runnable(trusted)).find((x) => x.is === 'estimator' && x.about.name === name);
+  if (!p) throw new Error(`No alignment plugin named ${name} (Settings › Plugins lists them)`);
+  const r = await run({ ...job, wasm: await p.bytes(), id: p.id });
   if (r.kind === 'error') throw new Error(`${name}: ${r.error}`);
   return r;
 }

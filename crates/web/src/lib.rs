@@ -63,6 +63,10 @@ mod config_core;
 #[path = "../../store/src/checks_core.rs"]
 #[allow(dead_code)]
 mod checks_core;
+// how one file is lined up with another: the app's own methods, so the page finds the same maps
+#[path = "../../store/src/align_core.rs"]
+#[allow(dead_code)]
+mod align_core;
 #[path = "../../store/src/events_core.rs"]
 #[allow(dead_code)]
 mod events_core;

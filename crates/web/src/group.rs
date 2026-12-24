@@ -6,9 +6,12 @@
 //! holds across files.
 
 use serde_json::{Value, json};
+use tlmbench_core::Timestamp;
 use tlmbench_core::timemap::TimeMap;
 
+use crate::align_core::{self, Aligned, Method, PluginEstimate, Side};
 use crate::data::{Ds, State};
+use crate::derive::Foreign;
 
 /// A tab's files: `(file id, map)` in slot order, the first being the primary.
 pub struct Group {
@@ -134,6 +137,101 @@ pub fn set_map(st: &mut State, id: u32, slot: usize, knots: &Value) -> Result<Va
     opened(st, id)
 }
 
+/// The other files' channels as a recipe of tab `id`'s primary may name them: `Close·2`, and by the file's short name
+/// (`prefixes`, in slot order) `MS Close`. None for a tab of one file.
+pub fn foreign<'a>(st: &'a State, id: u32, prefixes: &[String]) -> Vec<Foreign<'a>> {
+    let mut out: Vec<Foreign> = Vec::new();
+    let mut short: Vec<Foreign> = Vec::new();
+    for (i, (f, map)) in st.groups.get(&id).map(|g| g.members.as_slice()).unwrap_or_default().iter().enumerate().skip(1)
+    {
+        let Some(ds) = st.files.get(*f as usize).and_then(|x| x.as_ref()) else { continue };
+        let prefix = prefixes.get(i).map(|p| p.trim()).filter(|p| !p.is_empty());
+        for (k, c) in ds.info.channels.iter().enumerate() {
+            out.push(Foreign { name: format!("{}·{}", c.name, i + 1), ds, channel: k, map: map.clone() });
+            if let Some(p) = prefix {
+                short.push(Foreign { name: format!("{p} {}", c.name), ds, channel: k, map: map.clone() });
+            }
+        }
+    }
+    out.extend(short);
+    out
+}
+
+/// The primary, its map and file `slot` of tab `id`: what an alignment method works on.
+fn pair(st: &State, id: u32, slot: usize) -> Result<(&Ds, TimeMap, &Ds), String> {
+    if !st.groups.contains_key(&id) {
+        return Err("that tab has one file".into());
+    }
+    let sl = slots(st, id)?;
+    match sl.get(slot) {
+        Some(t) if slot > 0 => Ok((sl[0].ds, sl[0].map.clone(), t.ds)),
+        _ => Err("the primary file is what the others line up with".into()),
+    }
+}
+
+/// A found map as the app's `align_estimate` answers it.
+fn found(a: &Aligned) -> Value {
+    json!({
+        "knots": a.map.knots.iter().map(|(a, b)| [a.to_string(), b.to_string()]).collect::<Vec<_>>(),
+        "residuals": a.residuals.iter().map(|(t, r)| json!([t.to_string(), r])).collect::<Vec<_>>(),
+        "quality": a.quality, "note": a.note, "channel": a.channel,
+    })
+}
+
+/// `align_estimate`: what a method finds for file `slot` against the primary, without applying it. `events` holds the
+/// two files' own events by name (`[primary's, this file's]`, each `[name, start]`), kept by the page.
+pub fn estimate(st: &State, id: u32, slot: usize, method: &Method, events: &Value) -> Result<Value, String> {
+    let (r, rmap, t) = pair(st, id, slot)?;
+    let list = |i: usize| -> Result<Vec<(String, Timestamp)>, String> {
+        let l: Option<Vec<(String, String)>> =
+            serde_json::from_value(events[i].clone()).map_err(|e| format!("events: {e}"))?;
+        l.unwrap_or_default().into_iter().map(|(n, t)| Ok((n, crate::ops::time(&t)?))).collect()
+    };
+    let (re, te) = (|| list(0), || list(1));
+    let a = align_core::estimate(&Side { rec: r, events: &re }, &rmap, &Side { rec: t, events: &te }, method)?;
+    Ok(found(&a))
+}
+
+/// What an estimator plugin that reads `channels` is given: a header (the starts-aligned map as its hint, and each
+/// series' name and length, the primary's then this file's), then each series' times (i64) and values (f64).
+pub fn plugin_input(st: &State, id: u32, slot: usize, channels: &[String]) -> Result<(Value, Vec<u8>), String> {
+    let (r, rmap, t) = pair(st, id, slot)?;
+    let hint = align_core::starts(r, &rmap, t)?;
+    let mut data = Vec::new();
+    let mut side = |rec: &Ds, map: Option<&TimeMap>| -> Result<Vec<Value>, String> {
+        let series = align_core::plugin_input(rec, map, channels)?;
+        Ok(series
+            .into_iter()
+            .map(|s| {
+                s.t.iter().for_each(|t| data.extend_from_slice(&t.to_le_bytes()));
+                s.v.iter().for_each(|v| data.extend_from_slice(&v.to_le_bytes()));
+                json!({ "name": s.name, "n": s.t.len() })
+            })
+            .collect())
+    };
+    let (reference, target) = (side(r, Some(&rmap))?, side(t, None)?);
+    let knots: Vec<[String; 2]> = hint.knots.iter().map(|(a, b)| [a.to_string(), b.to_string()]).collect();
+    Ok((json!({ "hint": knots, "reference": reference, "target": target }), data))
+}
+
+/// What estimator plugin `name` answered, checked as the app checks it.
+pub fn plugin_result(name: &str, e: &Value) -> Result<Value, String> {
+    let time = |v: &Value| crate::ops::time(v.as_str().unwrap_or_default());
+    let rows = |key: &str| e[key].as_array().map(Vec::as_slice).unwrap_or_default();
+    let knots: Result<Vec<_>, String> = rows("knots").iter().map(|k| Ok((time(&k[0])?, time(&k[1])?))).collect();
+    // a residual or a quality that isn't a number arrives as null
+    let number = |v: &Value| v.as_f64().unwrap_or(f64::NAN);
+    let residuals: Result<Vec<_>, String> =
+        rows("residuals").iter().map(|r| Ok((time(&r[0])?, number(&r[1])))).collect();
+    let est = PluginEstimate {
+        knots: knots?,
+        residuals: residuals?,
+        quality: number(&e["quality"]),
+        note: e["note"].as_str().map(str::to_owned),
+    };
+    Ok(found(&align_core::plugin_result(name, est)?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,5 +319,171 @@ mod tests {
         // another tab is untouched
         let s = call(&mut st, "stats", json!({ "file": id, "tab": 2, "channels": [1], "span": span }));
         assert_eq!(s[0]["count"].as_u64(), Some(500));
+    }
+
+    /// Two files that recorded one signal, the second starting 0.4 s into the first by its own clock (which starts at 0).
+    fn two() -> (State, u32) {
+        let wave = |t: f64| (t * 3.1).sin() + (t * 7.7).cos() + 0.3 * (t * 23.0).sin();
+        let mut st = State::default();
+        for (n, at) in [(4000, 0.0), (3000, 0.4)] {
+            let mut f = file(n, &["sig", "tow"]);
+            f.cols[0].raw = crate::data::Raw::whole((0..n).map(|i| wave(at + i as f64 / 1000.0)).collect());
+            f.cols[1].raw = crate::data::Raw::whole((0..n).map(|i| 100.0 + at + i as f64 / 1000.0).collect());
+            st.files.push(Some(f));
+        }
+        let g = set(&mut st, Some(7), &json!([{ "file": 0, "knots": [] }, { "file": 1, "knots": [] }])).unwrap();
+        assert_eq!(g["id"], 7);
+        (st, 7)
+    }
+
+    fn ask(st: &mut State, cmd: &str, a: Value) -> Result<Value, String> {
+        match crate::ops::dispatch(st, cmd, &a, &[])? {
+            crate::Reply::Json(v) => Ok(v),
+            crate::Reply::Bytes(b) => {
+                let n = u64::from_le_bytes(b[..8].try_into().unwrap()) as usize;
+                Ok(json!([serde_json::from_slice::<Value>(&b[8..8 + n]).unwrap(), b[8 + n..].to_vec()]))
+            }
+        }
+    }
+
+    /// The one channel a `missing_between` reply counts, and its count.
+    fn counted(v: &Value) -> Option<(u64, u64)> {
+        let l = v.as_array().unwrap();
+        assert!(l.len() < 2, "{v}");
+        l.first().map(|m| (m["channel"].as_u64().unwrap(), m["count"].as_u64().unwrap()))
+    }
+
+    /// Where a found map puts the target's start on the shared timeline, in ns.
+    fn start(v: &Value) -> i64 {
+        knots_in(&v["knots"]).unwrap().apply(0)
+    }
+
+    #[test]
+    fn every_method_lines_a_file_up_with_the_primary() {
+        let (mut st, g) = two();
+        let mut find = |method: Value, events: Value| {
+            ask(&mut st, "align_estimate", json!({ "group": g, "slot": 1, "method": method, "events": events }))
+        };
+        let none = Value::Null;
+        assert_eq!(start(&find(json!({ "method": "starts" }), none.clone()).unwrap()), 0);
+        assert_eq!(start(&find(json!({ "method": "clock" }), none.clone()).unwrap()), 0);
+        assert_eq!(start(&find(json!({ "method": "manual", "seconds": 0.25 }), none.clone()).unwrap()), 250_000_000);
+        let pairs = json!({ "method": "sync", "pairs": [["0", "400000000"], ["1000000000", "1400000000"]] });
+        assert_eq!(start(&find(pairs, none.clone()).unwrap()), 400_000_000);
+        // the signal itself, to the sample
+        let x = find(json!({ "method": "xcorr", "channel": "sig" }), none.clone()).unwrap();
+        assert!((start(&x) - 400_000_000).abs() < 1_000_000, "{x}");
+        assert!(x["quality"].as_f64().unwrap() > 0.99 && x["channel"] == "sig", "{x}");
+        assert!(x["note"].as_str().unwrap().starts_with("Matched on sig: +400."), "{x}");
+        // a time both files record
+        let t = find(json!({ "method": "timesource", "channel": "tow" }), none.clone()).unwrap();
+        assert!((start(&t) - 400_000_000).abs() < 1_000, "{t}");
+        // events of the same name, kept by the page
+        let ev = json!([
+            [["go", "900000000"], ["x", "5"], ["go", "1900000000"]],
+            [["go", "500000000"], ["go", "1500000000"]]
+        ]);
+        let e = find(json!({ "method": "events", "name": null }), ev).unwrap();
+        assert_eq!((start(&e), e["note"].as_str()), (400_000_000, Some("Paired 2 “go” events")));
+        // what can't be done says why
+        let why = |r: Result<Value, String>| r.unwrap_err();
+        assert_eq!(
+            why(find(json!({ "method": "events", "name": null }), none.clone())),
+            "No event with the same name in both files"
+        );
+        assert_eq!(
+            why(find(json!({ "method": "xcorr", "channel": "no" }), none.clone())),
+            "Both files need a channel named no"
+        );
+        assert!(
+            why(find(json!({ "method": "plugin", "name": "p" }), none.clone()))
+                .starts_with("No alignment plugin named p")
+        );
+        assert!(
+            why(find(json!({ "method": "events", "name": null }), json!([[["go", "soon"]], []])))
+                .contains("not a time")
+        );
+        for (group, slot, w) in
+            [(g, 0, "the primary file"), (g, 2, "the primary file"), (3, 1, "that tab has one file")]
+        {
+            let a = json!({ "group": group, "slot": slot, "method": { "method": "starts" } });
+            assert!(why(ask(&mut st, "align_estimate", a)).starts_with(w));
+        }
+    }
+
+    #[test]
+    fn an_estimator_plugin_gets_what_it_asks_for_and_its_answer_is_checked() {
+        let (mut st, g) = two();
+        set_map(&mut st, g, 0, &json!([["0", "1000"]])).unwrap();
+        let r = ask(&mut st, "align_plugin_input", json!({ "group": g, "slot": 1, "channels": ["tow"] })).unwrap();
+        assert_eq!(
+            r[0],
+            json!({ "hint": [["0", "1000"]], "reference": [{ "name": "tow", "n": 4000 }], "target": [{ "name": "tow", "n": 3000 }] })
+        );
+        let b: Vec<u8> = serde_json::from_value(r[1].clone()).unwrap();
+        assert_eq!(b.len(), 16 * 7000);
+        let i = |k: usize| i64::from_le_bytes(b[8 * k..8 * k + 8].try_into().unwrap());
+        // the primary's times on the shared timeline, then its values; the other file's on its own clock
+        assert_eq!((i(0), i(1), f64::from_bits(i(4000) as u64)), (1000, 1_001_000, 100.0));
+        assert_eq!((i(8000), f64::from_bits(i(11_000) as u64)), (0, 100.4));
+        let e = ask(&mut st, "align_plugin_input", json!({ "group": g, "slot": 1, "channels": ["zz"] })).unwrap_err();
+        assert_eq!(e, "Both files need a channel named zz");
+        let mut answer = |e: Value| ask(&mut st, "align_plugin_result", json!({ "name": "p", "estimate": e }));
+        let ok = answer(
+            json!({ "knots": [["0", "5"]], "residuals": [["1", 2.0], ["2", null]], "quality": null, "note": "hi" }),
+        );
+        assert_eq!(
+            ok.unwrap(),
+            json!({ "knots": [["0", "5"]], "residuals": [["1", 2.0]], "quality": 0.0, "note": "hi", "channel": null })
+        );
+        let bad = answer(json!({ "knots": [["5", "0"], ["1", "1"]], "residuals": [], "quality": 1.0 })).unwrap_err();
+        assert!(bad.starts_with("p returned a bad map: "), "{bad}");
+        assert!(answer(json!({ "knots": [["x", "0"]] })).unwrap_err().contains("not a time"));
+    }
+
+    #[test]
+    fn the_primarys_recipes_read_the_other_files_channels() {
+        let mut st = State::default();
+        st.files.push(Some(file(6, &["a"])));
+        let mut slow = file(4, &["a", "b"]);
+        // 2 ms a sample
+        slow.tm = crate::data::Tm::Rate(RateTimes::from_rate(0, 500.0, 4));
+        slow.info.time = TimeSource::Rate { hz: 500.0 };
+        slow.refresh();
+        st.files.push(Some(slow));
+        // file 2 starts 2 ms after file 1
+        let g = set(&mut st, Some(9), &json!([{ "file": 0, "knots": [] }, { "file": 1, "knots": [["0", "2000000"]] }]))
+            .unwrap();
+        let g = g["id"].as_u64().unwrap();
+        let recipe = |name: &str, expr: &str| json!({ "name": name, "expr": expr });
+        let library = json!([recipe("held", "`b·2` + 0"), recipe("diff", "a - `Slow a`"), recipe("none", "`b·3`")]);
+        let w = json!({ "file": 0, "group": g, "prefixes": ["Fast", "Slow"], "library": library, "recipes": ["held", "diff", "none"] });
+        let r = ask(&mut st, "apply", w.clone()).unwrap();
+        let of = |st: &State, c: usize| -> Vec<f64> {
+            let d = st.files[0].as_ref().unwrap();
+            (0..d.len).map(|i| d.cols[c].raw.get(i).unwrap()).collect()
+        };
+        // on file 1's samples, each at file 2's last one (its first before it starts, as in the app)
+        assert_eq!(of(&st, 1), [0.0, 0.0, 0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(of(&st, 2), [0.0, 1.0, 2.0, 3.0, 3.0, 4.0]);
+        assert_eq!(r["skipped"][0], json!({ "name": "none", "why": "There's no channel called b·3" }));
+        // the dialog's check reads them too, asked for the tab; a file on its own has no others
+        let mut check = |file: u64, expr: &str| {
+            ask(&mut st, "derive_check", json!({ "file": file, "expr": expr, "env": {}, "prefixes": ["Fast", "Slow"] }))
+                .unwrap()
+        };
+        assert_eq!(check(g, "`Slow b` * 1")["preview"]["values"], 6);
+        assert_eq!(check(0, "`Slow b` * 1")["error"]["msg"], "There's no channel called Slow b");
+        // a channel's missing samples are counted in its own file: file 2's sample at 2 ms on its clock is at 4 ms here
+        let gone = json!({ "file": 1, "adjust": [{ "channel": "a", "values": [1.0] }] });
+        ask(&mut st, "apply", gone).unwrap();
+        let mut missing = |t0: &str, t1: &str| {
+            ask(&mut st, "missing_between", json!({ "file": g, "channels": [0, 3], "t0": t0, "t1": t1 })).unwrap()
+        };
+        assert_eq!(counted(&missing("0", "4000000")), Some((3, 1)));
+        assert_eq!(counted(&missing("0", "3000000")), None);
+        // and the file is still open after a recipe that fails
+        assert!(ask(&mut st, "apply", json!({ "file": 0, "adjust": [{ "channel": "a", "when": "a <" }] })).is_err());
+        assert_eq!(st.files[0].as_ref().unwrap().len, 6);
     }
 }
