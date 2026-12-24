@@ -267,7 +267,7 @@
       <!-- a file being opened: where its tab will be, until it is up (owner, Nov 30: feedback for slow work) -->
       <div class="wstab opening" role="status" data-opening={name}><span class="dot"></span><span class="tn">Opening {name}…</span></div>
     {/each}
-    {#if !__VIEWER__ && !ui.browserOnly}<button
+    {#if !__VIEWER__}<button
       class="tnew"
       id="wsTabNew"
       aria-label="New tab"
@@ -371,14 +371,13 @@
             {:else if menuTab.ws}
               {#if menuTab.dirty}<span class="dot warn"></span><span>Unsaved changes</span>{:else}<span class="dot good"></span><span>Saved</span>{/if}
             {:else if ui.viewer}{@html ICON.file}<span>The view this export was made with.</span>
-            {:else if ui.browserOnly}{@html ICON.file}<span>The panes this file opened with.</span>
             {:else}{@html ICON.file}<span>The panes this file opened with. Save as keeps them as a layout.</span>{/if}
           </div>
           {#if !menuTab.live && !menuTab.report}<div class="tmfiles" id="tabFiles"><span>This tab shows</span>{#if menuTab.key === tabs.active && ui.slots.length > 1}{#each ui.slots as r (r.slot)}<span class="fchip" data-tip={r.path}>{r.slot} · {r.name}</span>{/each}{:else}<span class="fchip" data-tip={menuTab.path}>1 · {(menuTab.path.split(/[\\/]/).pop() ?? menuTab.path) + (menuTab.part ? ` · ${menuTab.part}` : '')}</span>{/if}</div>{/if}
           <div class="msep"></div>
         {/if}
-        <!-- a viewer saves nothing, shares nothing and has one window: those items are left out, not disabled; a browser tab keeps no layouts and has one window either -->
-        {#if !ui.viewer && !ui.browserOnly}
+        <!-- a viewer saves nothing, shares nothing and has one window: those items are left out, not disabled; a browser tab shares nothing and has one window either -->
+        {#if !ui.viewer}
         {#if !(menuTab?.live || menuTab?.report) && !menuTab?.shared}
           <button class="mi" role="menuitem" data-ws="save" disabled={!menuTab?.ws || !menuTab.dirty} onclick={() => tabAct(actions.saveWs)}><span class="nm">Save layout</span><kbd>{keyName('⌘S')}</kbd></button>
         {/if}
@@ -394,7 +393,9 @@
         {#if !(menuTab?.live || menuTab?.report)}
           <button class="mi" role="menuitem" data-ws="revert" disabled={!menuTab?.ws || !menuTab.dirty} onclick={() => tabAct(actions.revertWs)}><span class="nm">Revert changes</span></button>
         {/if}
-        {#if !(menuTab?.live || menuTab?.report) && !cfg.writable}
+        {#if ui.browserOnly}
+          {#if !menuTab?.report}<button class="mi" role="menuitem" data-ws="export" data-tip="Downloads a .tlmview.json with the layout, the file (by its path in the folder) and the time range. In a folder's .tlmbench/views/ it is a shared view." onclick={() => tabAct(actions.exportWs)}><span class="nm">Export file…</span></button>{/if}
+        {:else if !(menuTab?.live || menuTab?.report) && !cfg.writable}
           <button class="mi" role="menuitem" data-ws="share" data-tip="This folder is read-only, so the layout can't be shared into it. Export file… writes it where you choose." onclick={() => tabAct(actions.exportWs)}
             ><span class="nm">Export file…</span><span class="hint">Folder is read-only</span></button
           >
@@ -426,7 +427,7 @@
           }}><span class="nm">Delete layout</span></button>
         {/if}
         {#if !(menuTab?.live || menuTab?.report)}<div class="msep"></div>{/if}
-        <button class="mi" role="menuitem" data-ws="newwin" onclick={() => tabAct((k) => actions.moveToWindow(k))}><span class="nm">Move to new window</span></button>
+        {#if !ui.browserOnly}<button class="mi" role="menuitem" data-ws="newwin" onclick={() => tabAct((k) => actions.moveToWindow(k))}><span class="nm">Move to new window</span></button>{/if}
         {/if}
         {#if menuTab?.live}<button class="mi" role="menuitem" data-ws="showwin" data-tip="The source keeps recording once and shows in both windows" onclick={() => tabAct((k) => actions.moveToWindow(k, true))}><span class="nm">Show in new window</span></button>{/if}
         {#if !ui.viewer}
@@ -451,7 +452,7 @@
         </form>
       {:else}
         <button class="mi" role="menuitem" data-wsnew disabled={!ui.file} onclick={() => (startNaming(''), (addMenu!.naming = 'new'))}>{@html ICON.plus}<span class="nm">Empty layout…</span></button>
-        <div class="mgrp">Your layouts · this computer</div>
+        <div class="mgrp">Your layouts · {ui.browserOnly ? 'this browser' : 'this computer'}</div>
         {#each settings.workspaces as w (w.name)}
           {@const open = tabs.list.some((t) => t.ws === w.name)}
           <div class="lyrow">

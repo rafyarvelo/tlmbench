@@ -160,6 +160,27 @@ export async function readConfig(path: string): Promise<Record<string, string> |
   return out;
 }
 
+/** The views shared in the folder (`.tlmbench/views/*.tlmview.json`), by file name, as the app's `shared_views` gives them:
+ *  each one's contents, or why it can't be read; none when it has none. */
+export async function readViews(path: string): Promise<{ file: string; view: unknown; error: string | null }[]> {
+  if (!path.startsWith(FOLDER_PREFIX)) return [];
+  const out: { file: string; view: unknown; error: string | null }[] = [];
+  try {
+    const dir = (await (await (await rootOf(path.slice(FOLDER_PREFIX.length).split('/')[0])).getDirectoryHandle('.tlmbench')).getDirectoryHandle('views')) as DirHandle;
+    for await (const e of dir.values()) {
+      if (e.kind !== 'file' || !e.name.endsWith('.tlmview.json')) continue;
+      try {
+        out.push({ file: e.name, view: JSON.parse(await (await (e as FileSystemFileHandle).getFile()).text()), error: null });
+      } catch (err) {
+        out.push({ file: e.name, view: null, error: String((err as Error)?.message ?? err) });
+      }
+    }
+  } catch {
+    /* no views, or the folder waits for permission */
+  }
+  return out.sort((a, b) => (a.file < b.file ? -1 : 1));
+}
+
 /** The folder's `.tlmbench/plugins/`: its WASM plugins' bytes, and the names of native ones (which need the app). */
 export async function readPluginsDir(path: string): Promise<{ wasm: { file: string; bytes: ArrayBuffer }[]; native: string[] }> {
   const out = { wasm: [] as { file: string; bytes: ArrayBuffer }[], native: [] as string[] };

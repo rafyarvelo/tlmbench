@@ -239,8 +239,8 @@
     ['alignments', 'Alignments', 'How files in one tab line up'],
     ['cache', 'Cache', 'File summaries; rebuilt when a file opens'],
   ];
-  /** A browser tab has no layouts, events or alignments to reset (they come later). */
-  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['layouts', 'events', 'alignments'].includes(k)) : RESET_ALL;
+  /** A browser tab has no events or alignments to reset (they come later). */
+  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['events', 'alignments'].includes(k)) : RESET_ALL;
   let resetAsk = $state<Set<string> | null>(null);
 </script>
 

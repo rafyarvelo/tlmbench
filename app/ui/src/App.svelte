@@ -102,9 +102,9 @@
     addEventListener('pointerup', up);
   }
 
-  // a browser tab has no Layouts or Events: a sidebar left on one (saved by an earlier page) shows Explorer
+  // a browser tab has no Events: a sidebar left on it (saved by an earlier page) shows Explorer
   $effect(() => {
-    if (ui.browserOnly && (settings.leftPanel === 'layouts' || settings.leftPanel === 'events')) setSetting('leftPanel', 'explorer');
+    if (ui.browserOnly && settings.leftPanel === 'events') setSetting('leftPanel', 'explorer');
   });
 
   // Ctrl+B: the left sidebar; Ctrl+Alt+B: Measure
@@ -123,8 +123,6 @@
     <div class="exwrap" data-panel="explorer" class:drop-before={panelDrag.before === id && !!panelDrag.side} hidden={off}><Explorer /></div>
   {:else if id === 'events'}
     <div class="evwrap" data-panel="events" class:drop-before={panelDrag.before === id && !!panelDrag.side} hidden={off}><Events /></div>
-  {:else if ui.browserOnly && id === 'layouts'}
-    <!-- not in a browser tab yet: not drawn -->
   {:else if id === 'checks'}
     <div class="ckwrap" data-panel="checks" class:drop-before={panelDrag.before === id && !!panelDrag.side} hidden={off}><Checks /></div>
   {:else if id === 'layouts'}

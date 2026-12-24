@@ -73,6 +73,7 @@ import {
 } from './stack.svelte';
 import { blankFor, checkSize, dsc, editing, fieldsEnd, type Frames, type Known, namePattern, normalizeDescriptor, type Preview } from './descriptors.svelte';
 import { filterExpr } from './filterrule';
+import { fileIn, relIn, sep } from './folderpath';
 import { applyProfile, type Profile, fmtRate, imp, prefixFor, profileOf, type Inspected, makeJob, type Job, toProfile } from './imports.svelte';
 import { type ExportContext, exp, FORMATS, html, img } from './exports.svelte';
 import { derive, type DerivedInfo, manager, type SavedProfile, exprNames, oneFileExpr, quoteName, type Recipe, recipes, TEMPLATES, TEMPLATES2 } from './derive.svelte';
@@ -3272,12 +3273,13 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
   // the layout names files the tab doesn't have (`accel_x·2`): ask which ones fill the empty slots first
   const have = membersOf(f).length;
   const used = slotsUsed(ws);
-  if (used > have && !picked) {
+  // (a browser tab holds one file yet: the layout opens on it, and the note names the channels it lacks)
+  if (used > have && !picked && !ui.browserOnly) {
     const pick: Record<number, string> = {};
     for (const k of Array.from({ length: used - have }, (_, i) => have + 1 + i)) {
       // a shared view lists its files by path in its folder
       const sf = ws.files?.find((x) => x.slot === k);
-      if (sf && settings.folder) pick[k] = `${settings.folder}${sep(settings.folder)}${sf.path}`;
+      if (sf && settings.folder) pick[k] = fileIn(settings.folder, sf.path);
     }
     pendingLayout = { ws, shared };
     ui.slotPick = { name: ws.name, need: Array.from({ length: used - have }, (_, i) => have + 1 + i), pick };
@@ -3305,8 +3307,6 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
 
 // ---------- shared views: `.tlmbench/views/` in Explorer's folder ----------
 
-const sep = (path: string) => (path.includes('\\') && !path.includes('/') ? '\\' : '/');
-
 /** The folder's shared views, read again (the + menu does this as it opens). */
 async function loadShared(): Promise<void> {
   const folder = settings.folder;
@@ -3329,19 +3329,18 @@ async function openShared(file: string): Promise<void> {
   const ws = ui.shared.find((v) => v.file === file)?.ws;
   if (!ws) return;
   const primary = ws.files?.find((f) => f.slot === 1);
-  const s = sep(settings.folder);
   // the other files join the primary's timeline with the alignment the view was shared with
   const more = () =>
     addingFiles(async () => {
-      for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
-        await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! });
+      for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align && !ui.browserOnly).sort((a, b) => a.slot - b.slot)) {
+        await addToTab(fileIn(settings.folder, m.path), { path: m.path, ...m.align! });
       }
     });
   if (!primary) {
     await more();
     return openLayout(ws, file);
   }
-  await openLaidOut(settings.folder.replace(/[\\/]$/, '') + s + primary.path.split('/').join(s), ws, file, false, more);
+  await openLaidOut(fileIn(settings.folder, primary.path), ws, file, false, more);
 }
 
 /** Opens `path` with layout `ws` (and `more`, the files that join it, before the layout goes on). A file that has no
@@ -3390,15 +3389,13 @@ async function openLaidOut(path: string, ws: Workspace, shared?: string, picked 
  * first: method, what it found and the knots, so the view opens exactly as it was left) and the time range in view. */
 function sharedView(name: string): Workspace | string {
   const f = state.file;
-  const folder = settings.folder.replace(/[\\/]$/, '');
   if (!f) return 'Open a recording first.';
-  const s = sep(folder);
   const members = f.members ?? [{ path: f.info.path, align: null as AlignView | null, knots: [] as [string, string][] }];
-  const outside = members.find((m) => !folder || !m.path.startsWith(folder + s));
+  const outside = members.find((m) => relIn(settings.folder, m.path) == null);
   if (outside) return `Share writes into the folder Explorer shows, and ${nameOf(outside.path)} isn't in it.`;
   const secs = (t: bigint) => Number(t - f.first) / 1e9;
   const files = members.map((m, i) => ({
-    path: m.path.slice(folder.length + 1).split(s).join('/'),
+    path: relIn(settings.folder, m.path)!,
     slot: i + 1,
     ...(i > 0 && m.align ? { align: alignSaved(m.align, m.knots) } : {}),
   }));
@@ -3433,13 +3430,15 @@ function share(key: number, raw: string): string | null {
   return null;
 }
 
-/** Export file…: tab `key`'s layout (with its file and time range) as a .tlmview.json where the person chooses. */
+/** Export file…: tab `key`'s layout (with its file and time range) as a .tlmview.json where the person chooses (a browser
+ *  tab, which can't ask, downloads it). */
 function exportWs(key: number, name?: string): void {
   void atTab(key, async () => {
     const t = frontTab();
     const n = name ?? t?.ws ?? nameOf(t?.path ?? 'view').replace(/\.[^.]*$/, '');
     const view = sharedView(n);
     const ws = typeof view === 'string' ? toWorkspace(n, stack.panes, channelNames()) : view;
+    if (ui.browserOnly) return saveDownload(viewFile(n), 'application/json', `${JSON.stringify(ws, null, 2)}\n`);
     const path = await saveDialog({ defaultPath: viewFile(n), filters: [{ name: 'TelemetryBench view', extensions: ['json'] }] });
     if (!path) return;
     try {
@@ -3455,14 +3454,11 @@ function exportWs(key: number, name?: string): void {
 
 /** The open files that are in the folder Explorer shows, by their path in it, with their file ids. */
 function openRecordings(): { name: string; file: number }[] {
-  const folder = settings.folder.replace(/[\\/]$/, '');
-  const s = sep(folder);
-  const rel = (p: string) => (folder && p.startsWith(folder + s) ? p.slice(folder.length + 1).split(s).join('/') : null);
   const recordings: { name: string; file: number }[] = [];
   for (const t of tabs.list) {
     const f = t.live ? null : fileOf(t.key);
     for (const m of f ? (f.members ?? [{ id: f.id, path: f.info.path }]) : []) {
-      const name = rel(m.path);
+      const name = relIn(settings.folder, m.path);
       if (name && !recordings.some((r) => r.name === name)) recordings.push({ name, file: m.id });
     }
   }

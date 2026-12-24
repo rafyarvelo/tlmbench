@@ -471,10 +471,8 @@
     const any = settings.workspaces.length || ui.shared.some((v) => v.ws);
     return [
       { label: 'Open', data: { fm: 'many-open' }, run: done(() => actions.openPaths(paths)) },
-      ...(ui.browserOnly ? [] : [
-        { label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) } as MenuItem,
-        { label: 'Open each with layout ▸', data: { fm: 'many-withlayout' }, disabled: !any, keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) } as MenuItem,
-      ]),
+      ...(ui.browserOnly ? [] : [{ label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) } as MenuItem]),
+      { label: 'Open each with layout ▸', data: { fm: 'many-withlayout' }, disabled: !any, keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) },
     ];
   };
   const manyLayoutItems = (paths: string[]): MenuItem[] => {
@@ -556,8 +554,8 @@
     ...(ui.viewer ? [] : [{ label: 'Close this file', data: { fm: 'close' }, disabled: !inTab(path), run: () => (slotOf(path) && !ui.slots.every((x) => x.path === path) ? actions.closeSlot(slotOf(path)!.slot) : actions.closePath(path)) },
     { label: 'Close all files', data: { fm: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile }]),
   ];
-  /** A browser tab has one file per tab: no layouts, Compare, Add to tab, primary or alignment there (they come after v1). */
-  const AFTER_V1 = ['withlayout', 'compare', 'add', 'primary', 'align'];
+  /** A browser tab has one file per tab: no Compare, Add to tab, primary or alignment there (they come after v1). */
+  const AFTER_V1 = ['compare', 'add', 'primary', 'align'];
   const fileItems = (path: string): MenuItem[] => fileItemsAll(path).filter((it) => !(ui.browserOnly && 'data' in it && [...AFTER_V1, 'system'].includes(it.data?.fm ?? '')));
   const inSel = (ch: number) => selSet.has(ch);
   const addShownTip = $derived(shownChans.length ? `Add ${q.trim() ? `the ${shownChans.length} matching` : `all ${shownChans.length}`} channels to pane ${stack.sel + 1}` : 'No channels shown');

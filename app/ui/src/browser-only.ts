@@ -8,11 +8,12 @@
 // binary file none names), charts, tables, values and Measure, and a folder listed read-only where the browser can open one
 // (browser-folder.ts), and WASM decoder plugins in a sandbox of their own (browser-plugins.ts); live sources and native plugins
 // need the app; derived channels and a channel's scale, offset and missing values are made by the core in the page, from the
-// recipes kept in this browser and the folder's; rules, checks and the folder's report run in it too (browser-checks.ts); several
-// files, saved layouts and events of your own in a tab come later (docs/post-v1.md).
+// recipes kept in this browser and the folder's; rules, checks and the folder's report run in it too (browser-checks.ts); saved
+// layouts are the app's, kept with the settings, and the folder's shared views open on its files; several files and events of your
+// own in a tab come later (docs/post-v1.md).
 
 import { browserChecks, farCore, forgetSets } from './browser-checks';
-import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir } from './browser-folder';
+import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir, readViews } from './browser-folder';
 import type { CheckSet } from './checks.svelte';
 import * as plugins from './browser-plugins';
 import { isParquet, parquetDump } from './parquet-wasm';
@@ -652,6 +653,8 @@ export async function installBrowserOnly(): Promise<void> {
       return listFolder(String(a.path), { claims: (n) => allDescriptors().some((k) => names(k, n)) || plugins.namesFile(n, trustedFolders()) || !!plugins.folderPluginNaming(n), binary: (head) => core('looks_binary', {}, head) as boolean });
     },
     watch_folder: () => null,
+    // the folder's shared views, read again each time they are asked for (yours are in the settings this browser keeps)
+    shared_views: (a) => readViews(String(a.folder)),
     // the folder's .tlmbench/, read through its handle (D-brow-10): categories, widgets and icons as the app takes them, its
     // decoders/ as descriptors, its recipes and its check sets. Never written: a browser tab has no Share
     // the import dialog (owner, Dec 14: D-brow-12), with its choices kept in this browser

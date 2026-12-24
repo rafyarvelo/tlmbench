@@ -1,5 +1,5 @@
 <!-- The Layouts sidebar (the prototype's): the same list as the tab bar's + menu, kept in view. Your layouts (this computer,
-     the app cache) and the ones shared in the folder (.tlmbench/views/). A click shows the layout's tab, or opens it in a
+     the app's settings; in a browser tab, this browser) and the ones shared in the folder (.tlmbench/views/). A click shows the layout's tab, or opens it in a
      new one. New empty layout… and Save current as… ask for a name here; sharing, reverting and saving are in a tab's ⌄ menu. -->
 <script lang="ts">
   import { ICON } from '../icons';
@@ -81,7 +81,7 @@
         <div class="lybtns"><button class="tbtn" type="button" onclick={() => (naming = null)}>Cancel</button><button class="tbtn primary" type="submit">{naming === 'new' ? 'Create' : naming === 'rename' ? 'Rename' : 'Save'}</button></div>
       </form>
     {/if}
-    <div class="lygrp">Your layouts · this computer</div>
+    <div class="lygrp">Your layouts · {ui.browserOnly ? 'this browser' : 'this computer'}</div>
     {#each settings.workspaces as w (w.name)}
       <div class="lyrow" role="presentation" oncontextmenu={(e) => ctxAt(e, 'layout', w.name)}>
         <button class="lyitem" class:cur={here(w.name)} data-lopen={w.name} data-tip="{w.name}: {openWs(w.name) ? 'open in a tab, click to show it' : 'click to open it in a new tab'}. Double-click to rename." disabled={!ui.file && !openWs(w.name)} onclick={() => show(w.name)} ondblclick={() => ask('rename', w.name)}>{@html ICON.layout}<span class="nm">{w.name}</span><span class="hint" data-lyhint>{openWs(w.name) ? 'open' : !ui.file ? 'open a file first' : `${w.panes.length} ${w.panes.length === 1 ? 'pane' : 'panes'}`}</span></button>
@@ -101,7 +101,7 @@
       <p class="lynote">{settings.folder ? 'Nothing shared here yet.' : 'Open a folder to see the views shared in it.'}</p>
     {/each}
     {#if ctx}<Menu class="lymenu" label="Layout {ctx.name}" at={ctx.at} items={ctxItems(ctx)} onclose={() => (ctx = null)} />{/if}
-    <p class="lynote">A layout says which channels sit in which panes, by name, so it works on any recording that has them. It opens on the file in front. Save, share and revert from a tab's ⌄ menu.</p>
+    <p class="lynote">A layout says which channels sit in which panes, by name, so it works on any recording that has them. It opens on the file in front. {ui.browserOnly ? 'Save, export' : 'Save, share'} and revert from a tab's ⌄ menu.</p>
   {/if}
 </div>
 
