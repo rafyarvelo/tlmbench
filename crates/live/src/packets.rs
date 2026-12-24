@@ -61,6 +61,10 @@ fn session(
         format!("{what} needs the plugin \"{name}\", which isn't loaded (Settings › Plugins lists them)")
     })?;
     let fail = |e: String| format!("{name}: {e}");
+    // looked for once a plugin, however many types and fields it decodes
+    if let Some((_, _, lent)) = kept.plugins.iter().find(|(n, ..)| n == name) {
+        return p.session(lent).map_err(fail);
+    }
     let lent = companion::lend(name, p.needs(), p.choice(), named, places, None).map_err(fail)?;
     if named.is_some() {
         kept.companion = lent.file(companion::COMPANION).cloned();
@@ -464,6 +468,21 @@ plugin = "fake"
         assert_eq!(std::fs::read(session.dir().join(".tlmbench/decoders/source-1.t.def")).unwrap(), b"temp");
         let rec = tlmbench_decode::open(&file, &open).unwrap();
         assert_eq!((rec.info().channels[0].name.as_str(), rec.info().samples), ("temp_K", 1));
+    }
+
+    /// Two packet types use one plugin: what it asks for is read once and noted once.
+    #[test]
+    fn a_plugin_that_several_types_use_is_lent_its_files_once() {
+        install();
+        let mut d = Descriptor::parse(ROVER).unwrap();
+        d.companion = Some("t.def".into());
+        let t = tempfile::tempdir().unwrap();
+        std::fs::write(t.path().join("t.def"), "x").unwrap();
+        let mut kept = Kept::default();
+        let places = Places::in_dirs(vec![t.path().to_owned()], &t.path().join("cache"));
+        assert_eq!(plans(&d, &places, &mut kept).unwrap().len(), 2);
+        assert_eq!(kept.plugins.len(), 1);
+        assert_eq!(kept.companion.unwrap().bytes(), b"x");
     }
 
     #[test]

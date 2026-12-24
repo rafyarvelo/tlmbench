@@ -4,7 +4,7 @@
 //! `crates/plugin/tests/payload.rs`.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tlmbench_core::Viewport;
 use tlmbench_core::chunks::Held;
@@ -16,6 +16,9 @@ use tlmbench_decode::packets::encode_packet;
 use tlmbench_decode::payload::{PayloadPlugin, PayloadSession, set_payload_plugins};
 use tlmbench_decode::plugin::{Chunk, PluginChannel, PluginInfo, PluginSchema, Tier};
 use tlmbench_decode::{OpenOptions, open_all};
+
+/// Where the companion file's bytes were for each session, in order: one address is one copy.
+static LENT: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
 /// What a test makes the plugin do (the descriptor's params say, as JSON; `no_session` is the plugin's own).
 #[derive(Debug)]
@@ -88,6 +91,7 @@ impl PayloadPlugin for Mock {
         if self.no_session {
             return Err("out of memory".into());
         }
+        LENT.lock().unwrap().extend(lent.file(COMPANION).map(|c| c.bytes().as_ptr() as usize));
         let add = lent.file(COMPANION).map_or(0.0, |c| String::from_utf8_lossy(c.bytes()).trim().parse().unwrap());
         Ok(Box::new(Session { sent: 0, first_call: true, add }))
     }
@@ -165,7 +169,11 @@ fn a_fields_plugin_reads_the_companion_its_descriptor_names() {
         let notes = rec.info().notes.iter().filter(|n| n.starts_with("Read with add.txt")).count();
         (rec.value_at(1, 3, &h), rec.value_at(2, 3, &h), notes, rec.layout_id())
     };
+    LENT.lock().unwrap().clear();
     let (one, two, again) = (read("1000"), read("2000"), read("1000"));
+    let lent = LENT.lock().unwrap().clone();
+    assert_eq!(lent.len(), 4, "two fields, decoded twice");
+    assert!(lent[0] == lent[1] && lent[2] == lent[3], "a file is read once, however many fields use it");
     assert_eq!((one.0, one.1, one.2), (1247.0, 1003.0, 1));
     assert_eq!((two.0, two.1), (2247.0, 2003.0));
     assert!(one.3 != two.3 && one == again);

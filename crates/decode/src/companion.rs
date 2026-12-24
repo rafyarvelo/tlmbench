@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +26,8 @@ use crate::plugin_settings::{self, PluginSettings};
 /// The largest companion file read: a plugin holds it in its memory (1 GiB) beside what it makes of it, and the host
 /// hashes it on every open.
 pub const MAX_BYTES: u64 = 64 << 20;
+/// The most a folder's file of plugin settings may hold: a few values.
+const MAX_SETTINGS: u64 = 1 << 20;
 
 /// The id of the file a descriptor names with `companion = "…"`.
 pub const COMPANION: &str = "companion";
@@ -54,7 +56,7 @@ pub struct Field {
     pub kind: FieldKind,
     /// The value until the person sets one.
     pub default: String,
-    /// Each person's own (a taste, an account, a password, a path on their computer): never shared with a folder, and
+    /// Each person's own (a taste, an operator's name, a path on their computer): never shared with a folder, and
     /// never taken from one.
     pub personal: bool,
 }
@@ -287,7 +289,9 @@ fn shared_settings(dir: &Path, plugin: &str) -> Result<Option<PluginSettings>, S
     let mut found: Option<(PathBuf, PluginSettings)> = None;
     for p in paths {
         let bad = |e: String| format!("the folder's plugin settings {}: {e}", p.display());
-        let s = match read(&place, p.clone()).and_then(|c| PluginSettings::parse(&String::from_utf8_lossy(c.bytes()))) {
+        let s = match read(&place, p.clone(), MAX_SETTINGS)
+            .and_then(|c| PluginSettings::parse(&String::from_utf8_lossy(c.bytes())))
+        {
             Ok(s) if s.plugin == plugin => s,
             Err(e) if p.file_name().is_some_and(|n| n == own.as_str()) => return Err(bad(e)),
             _ => continue,
@@ -374,10 +378,12 @@ struct Place {
     own: bool,
 }
 
-/// The folders to look in, best first.
-#[derive(Clone, Debug, Default, PartialEq)]
+/// The folders to look in, best first, for one open: a file read from them is read once and shared by all that ask for it
+/// (every packet type and field of a descriptor), so what a descriptor costs doesn't grow with its fields.
+#[derive(Clone, Debug, Default)]
 pub struct Places {
     files: Vec<Place>,
+    reads: Arc<Mutex<Vec<(Place, Companion)>>>,
     /// The `.tlmbench/` folders whose shared plugin settings count.
     shared: Vec<PathBuf>,
 }
@@ -409,7 +415,18 @@ impl Places {
             }
         }
         out.push(Place { dir: own, own: true });
-        Self { files: out, shared: Vec::new() }
+        Self { files: out, ..Self::default() }
+    }
+
+    /// The file at `path`, as `place` allows it, read the first time it is asked for.
+    fn read(&self, place: &Place, path: PathBuf) -> Result<Companion, String> {
+        let mut reads = self.reads.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, c)) = reads.iter().find(|(p, c)| p == place && c.path == path) {
+            return Ok(c.clone());
+        }
+        let c = read(place, path, MAX_BYTES)?;
+        reads.push((place.clone(), c.clone()));
+        Ok(c)
     }
 
     fn listed(&self) -> String {
@@ -433,14 +450,14 @@ fn find(name: &str, places: &Places, own: bool, recording: Option<&Path>) -> Res
     companion_name_ok(name)?;
     for place in places.files.iter().filter(|p| p.own == own) {
         let Some(path) = pick(name, &place.dir, recording)? else { continue };
-        return read(place, path).map(Some);
+        return places.read(place, path).map(Some);
     }
     Ok(None)
 }
 
 /// The file `name` stands for in `dir` alone, a folder of the app's own (a live session's).
 pub fn in_folder(name: &str, dir: &Path) -> Result<Option<Companion>, String> {
-    find(name, &Places { files: vec![Place { dir: dir.to_owned(), own: true }], shared: Vec::new() }, true, None)
+    find(name, &Places { files: vec![Place { dir: dir.to_owned(), own: true }], ..Places::default() }, true, None)
 }
 
 /// The file `need` asks for (`chosen`: the one the person picked for it). One it can't do without and that is nowhere is
@@ -457,7 +474,8 @@ fn get(
     }
     if let Some(p) = chosen {
         // the person's own pick: read wherever it is
-        return read(&Place { dir: parent(p), own: true }, p.to_owned())
+        return places
+            .read(&Place { dir: parent(p), own: true }, p.to_owned())
             .map(Some)
             .map_err(|e| format!("{e} (chosen in Settings › Plugins)"));
     }
@@ -504,7 +522,7 @@ fn pick(name: &str, dir: &Path, recording: Option<&Path>) -> Result<Option<PathB
     Ok(hits.pop())
 }
 
-fn read(place: &Place, path: PathBuf) -> Result<Companion, String> {
+fn read(place: &Place, path: PathBuf, most: u64) -> Result<Companion, String> {
     use std::io::Read;
     let fail = |e: std::io::Error| format!("the companion file {}: {e}", path.display());
     let meta = std::fs::metadata(&path).map_err(fail)?;
@@ -513,9 +531,9 @@ fn read(place: &Place, path: PathBuf) -> Result<Companion, String> {
         return Err(format!("the companion file {} isn't a plain file", path.display()));
     }
     let too_big = |n: u64| {
-        format!("the companion file {} is {}: at most {} MB is read", path.display(), size(n as usize), MAX_BYTES >> 20)
+        format!("the companion file {} is {}: at most {} MB is read", path.display(), size(n as usize), most >> 20)
     };
-    if meta.len() > MAX_BYTES {
+    if meta.len() > most {
         return Err(too_big(meta.len()));
     }
     if !place.own {
@@ -528,8 +546,8 @@ fn read(place: &Place, path: PathBuf) -> Result<Companion, String> {
         }
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
-    std::fs::File::open(&path).map_err(fail)?.take(MAX_BYTES + 1).read_to_end(&mut bytes).map_err(fail)?;
-    if bytes.len() as u64 > MAX_BYTES {
+    std::fs::File::open(&path).map_err(fail)?.take(most + 1).read_to_end(&mut bytes).map_err(fail)?;
+    if bytes.len() as u64 > most {
         return Err(too_big(bytes.len() as u64));
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -552,6 +570,28 @@ mod tests {
     fn put(p: PathBuf, text: &str) {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, text).unwrap();
+    }
+
+    #[test]
+    fn a_file_is_read_once_for_one_open_and_never_past_its_places_rules() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        put(d.join("data/t.def"), "one");
+        let open = places(d);
+        let first = seek("t.def", &open, None).unwrap().unwrap();
+        put(d.join("data/t.def"), "two");
+        let again = seek("*.def", &open.clone(), None).unwrap().unwrap();
+        assert!(Arc::ptr_eq(&first.bytes, &again.bytes), "one copy, whoever asks");
+        assert_eq!(seek("t.def", &places(d), None).unwrap().unwrap().bytes(), b"two", "the next open reads it again");
+        // a link out of the folder that the person chose themselves was read: the folder still can't use it
+        #[cfg(unix)]
+        {
+            put(d.join("else/secret.def"), "s");
+            std::os::unix::fs::symlink(d.join("else/secret.def"), d.join("data/link.def")).unwrap();
+            let need = Need { id: "x".into(), name: String::new(), label: "X".into(), required: true };
+            assert!(get(&need, Some(&d.join("data/link.def")), &open, None).unwrap().is_some());
+            assert!(seek("link.def", &open, None).unwrap_err().contains("a link out of its folder"));
+        }
     }
 
     #[test]

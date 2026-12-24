@@ -254,7 +254,12 @@ pub(crate) fn decode_fields<R: Recording + RecordBytes>(
     for f in &fields {
         let name = f.plugin.as_deref().expect("a plugin field");
         let p = named(&path, &format!("field \"{}\"", f.name), name)?;
-        lents.push(lend(&path, desc, p.as_ref(), places)?);
+        // looked for once a plugin, however many fields it decodes
+        let same = plugins.iter().position(|q: &Arc<dyn PayloadPlugin>| q.info().name == p.info().name);
+        lents.push(match same {
+            Some(i) => Lent::clone(&lents[i]),
+            None => lend(&path, desc, p.as_ref(), places)?,
+        });
         plugins.push(p);
     }
     let source = Source::open(&path)?;
