@@ -3,7 +3,7 @@
 import { checker } from './browserhost.mjs';
 
 const { check, failure, done } = checker('layoutfile');
-const { layoutOf, readLayout, LAYOUT_FILE } = await import('../src/layoutfile.ts');
+const { layoutOf, readLayout, readLayouts, replaceQuestion, LAYOUT_FILE } = await import('../src/layoutfile.ts');
 const { slotsUsed, fromWorkspace, toWorkspace } = await import('../src/workspaces.ts');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
@@ -80,6 +80,29 @@ const knots = (k) => only({}, { files: [{ path: 'b.csv', slot: 2, align: { metho
 check('an alignment keeps its map, unlocked unless it says so', same(knots([['0', '5']]), { method: 'manual', seconds: 1, knots: [['0', '5']], locked: false, pairs: [] }), knots([['0', '5']]));
 check('a map that is not times going up is none', [[['0', '5'], ['0', '9']], [['0', '5'], ['3', '5']], [['1e9', '2']], [[0, 5]], [['0']], [['9223372036854775808', '0']], ['x']].every((k) => knots(k) === undefined));
 check('files a tab could not hold are refused before anything counts them', /asks for 4294967295 files/.test(await failure(() => only({ channels: ['x·4294967295'] }))));
+
+// ---------- wide ones: whole, or refused, never cut ----------
+const many = (n) => Array.from({ length: n }, (_, i) => `sensor ${i}`);
+const wide = only({ channels: many(60_000), hide: many(6000), widths: Object.fromEntries(many(6000).map((n) => [`c:${n}`, 80])) }).panes[0];
+check('a pane of 60,000 channels, and 6,000 columns with widths, comes back whole', wide.channels.length === 60_000 && wide.channels.at(-1) === 'sensor 59999' && wide.hide.length === 6000 && Object.keys(wide.widths).length === 6000, [wide.channels.length, wide.hide?.length]);
+check('so does a map of 6,000 points', knots(Array.from({ length: 6000 }, (_, i) => [String(i), String(i * 2)]))?.knots.length === 6000);
+check('one past the limit says why it does not open', /holds more than 200,000 names and values/.test(await failure(() => only({ channels: many(200_001) }))));
+check('counted over all of it, however it is spread', /more than 200,000/.test(await failure(() => layoutOf({ name: 'x', panes: Array.from({ length: 300 }, () => ({ channels: many(700) })) }))));
+check('and however deep it nests', (await failure(() => readLayout(`{"name":"x","panes":[],"deep":${'['.repeat(5000)}${']'.repeat(5000)}}`))) === null);
+check('more files than a tab holds are refused, not left out', /asks for 65 files/.test(await failure(() => only({}, { files: Array.from({ length: 65 }, () => ({ path: 'a.csv', slot: 2 })) }))));
+
+// ---------- several files at once ----------
+const file = (name, body, size = 10) => ({ name, size, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+const layout = (name) => ({ name, panes: [{ channels: ['a'] }] });
+const took = [];
+const take = async (ws) => (ws.name === 'no' ? false : (took.push(ws.name), true));
+const r = await readLayouts([file('1.json', layout('one')), file('2.json', 'hello'), file('3.json', layout('three')), file('4.json', layout('x'), 2 << 20), file('5.json', layout('no'))], take);
+check('a bad file does not stop the others: the good ones are taken', took.join() === 'one,three', took);
+check('the last one taken is the one to show', r.last?.name === 'three', r.last);
+check('every bad one is named with its reason, in one note', r.failed === "Couldn't open 2.json: it isn't a layout file (.tlmview.json); 4.json: it is too big to be a layout.", r.failed);
+const none = await readLayouts([file('5.json', layout('no'))], take);
+check('one you keep yours over is no failure', none.last === null && none.failed === '');
+check('replacing a layout whose tab has unsaved changes says they go', replaceQuestion('Climb', false) === 'Replace your layout Climb?' && /^Replace your layout Climb\? .*haven’t saved/.test(replaceQuestion('Climb', true)));
 
 // ---------- not a layout ----------
 const why = (t) => failure(() => readLayout(t));

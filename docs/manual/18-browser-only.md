@@ -31,14 +31,14 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 - **Your layouts are kept in this browser**, with the tabs you had open, and **Reset app…** forgets them. They aren't the app's own list: another browser, and the app on the same computer, have theirs.
 - **An open folder's shared views** (its `.tlmbench/views/`) are listed beside yours and open their files, panes and time range. They are read-only here: **Save as…** keeps your own copy of one you changed.
 - **Export file…** in the tab's **⌄** menu downloads the layout as a `.tlmview.json`. Put it in a folder's `.tlmbench/views/` and everyone who opens the folder sees it.
-- **Open file…** in Layouts opens a `.tlmview.json` somebody sent you, and so does dropping one on the page. It joins your layouts (the page asks before it replaces one of the same name). When the open folder has the files it was made on, they open with it, lined up and at its time range; otherwise it shows on the file in front. The page takes only what a layout can hold from the file, and says why when it can't open one. Recipes the layout plots are added only when you press **Add recipe**.
+- **Open file…** in Layouts opens a `.tlmview.json` somebody sent you, and so does dropping one on the page. It joins your layouts (the page asks before it replaces one of the same name, and says when that one's tab has unsaved changes, which go too). When the open folder has the files it was made on, they open with it, lined up and at its time range; otherwise it shows on the file in front. The page takes only what a layout can hold from the file, and says why when it can't open one; the others you dropped with it still open, and the last one shows. Recipes the layout plots are added only when you press **Add recipe**.
 
 <!-- shot: browser-layouts — Browser-only mode with Layouts open: a layout of yours and the views the folder shares. -->
 
 **Several files in one tab** work as in the app (see [Several files in one tab](06-several-files.md)): **Open together**, **Compare**, **Add to this tab**, **Make primary**, and a packet file's types in one tab. Channels, tables, XY and derived channels read across the files.
 
 - **Alignment** runs the app's own methods in the page: **Align starts**, **Same clock**, **Offset**, **Sync points**, **Event matching**, **Cross-correlation**, **Time channel**, and an alignment plugin, run in the same sandbox as a decoder (256 MB and 2 s a call, as in the app).
-- **How a pair was left is kept in this browser**, by what the files hold: rename a file and it still opens lined up. **Reset app…** forgets it.
+- **How a pair was left is kept in this browser**, by what the files hold: rename a file and it still opens lined up. **Reset app…** forgets it. When the browser has no room for it, the page says so.
 - **An open folder's alignments** (its `.tlmbench/timemaps/`, and its rule for new files) are used when you have none for the pair. A tab finds them by the files' names in the folder, so a file renamed since it was shared isn't matched (the app also knows it by its contents).
 - **Memory**: every file in a tab is held whole, so two big files need the room of both. When the page runs out, the app is the place for them.
 

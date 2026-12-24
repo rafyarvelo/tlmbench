@@ -13,13 +13,14 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Saved layouts in a tab: **Layouts** in the rail, **Save as…**, the **+** menu and **Open with layout ▸**, kept in the browser.
   A folder's shared views open with their files, and **Export file…** downloads a layout.
 - Several files in one tab: **Open together**, **Compare**, **Add to this tab**, a packet file's types, and every alignment
-  method, alignment plugins included. How a pair was left is kept in the browser; a folder's shared alignments are used.
+  method, alignment plugins included. How a pair was left is kept in the browser, or the page says
+  that it has no room; a folder's shared alignments are used.
 - Events in a tab: the **Events** panel, markers and ranges kept in the browser, a folder's shared events, events a marked
   column makes, and **Event matching** to line files up.
 - **Export your events** in a tab downloads them as the file a folder's `.tlmbench/events/` holds, and **Open file…** in Layouts
   (or a drop on the page) opens a layout somebody sent.
 - A layout read from a file or a folder keeps only what a layout can hold, in the app too: a damaged or hostile one is left
-  out or refused with the reason.
+  out or refused with the reason, and a wide one opens whole.
 - A file keeps its events, alignments and stored columns when only the other choices of its import profile change (its checks,
   recipes, layout or prefix), and the profile's layout, panes and channel prefix are used in a tab.
 - Settings a browser has no room to keep are said once, where they were lost without a word.

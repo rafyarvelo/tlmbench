@@ -117,6 +117,21 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
     check('and lines the file up in the page', await until(() => /Peaks of sig matched/.test(document.querySelector('.align[data-align="2"]')?.textContent ?? ''), null, 40000), await text('.align[data-align="2"]'));
   }
 
+  // ---------- no room left ----------
+  await p.evaluate(() => {
+    window.__put = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k === 'tlmbench.timemaps') throw new DOMException('full', 'QuotaExceededError');
+      return window.__put.call(this, k, v);
+    };
+  });
+  await rail('explorer');
+  await align(2);
+  await p.selectOption('[data-falign="2"]', 'manual');
+  await p.click('[data-nudge="+"]');
+  check('a browser with no room for an alignment says so', await until(() => /how these files line up isn't kept/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));
+  await p.evaluate(() => void (Storage.prototype.setItem = window.__put));
+
   // ---------- reset, and nothing written ----------
   await p.waitForTimeout(900);
   check('nothing was written to the folder', JSON.stringify(await folder()) === JSON.stringify(Object.keys(files).sort()), await folder());

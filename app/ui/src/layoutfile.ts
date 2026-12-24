@@ -13,8 +13,8 @@ export const MAX_LAYOUT_BYTES = 1 << 20;
 const MAX_PANES = 2000;
 /** The most files a layout may ask for (`speed·3`: three): the picker lists one line for each. */
 const MAX_SLOTS = 64;
-/** The most entries taken of a list, or of a table by name. */
-const MAX_ENTRIES = 5000;
+/** The most names and values a layout may hold in all, far past the widest recording: one with more is refused, never cut. */
+const MAX_ENTRIES = 200_000;
 
 /** What a field may hold: the value to keep, or undefined to leave it out. */
 type Read<T> = (v: unknown) => T | undefined;
@@ -26,7 +26,7 @@ const text =
   (v) =>
     typeof v === 'string' && v.length <= max ? v : undefined;
 /** A channel's, a category's or a widget's name: it has to match one exactly, so it is kept as it is or not at all. */
-const name = text(1000);
+const name = text(10_000);
 /** A name shown to people: control characters and the ones that turn text around are dropped. */
 const title =
   (max: number): Read<string> =>
@@ -42,28 +42,21 @@ const one =
   <T extends string>(...of: T[]): Read<T> =>
   (v) =>
     of.includes(v as T) ? (v as T) : undefined;
-/** A list, with what doesn't read left out. */
+/** A list, with what doesn't read left out (its length is bounded by the whole layout's: see [`layoutOf`]). */
 const list =
   <T>(read: Read<T>): Read<T[]> =>
   (v) =>
-    Array.isArray(v)
-      ? v
-          .slice(0, MAX_ENTRIES)
-          .map(read)
-          .filter((x) => x !== undefined)
-      : undefined;
+    Array.isArray(v) ? v.map(read).filter((x) => x !== undefined) : undefined;
 /** Values by name, with what doesn't read left out. */
 const byName =
   <T>(read: Read<T>): Read<Record<string, T>> =>
   (v) =>
     isObject(v)
       ? Object.fromEntries(
-          Object.entries(v)
-            .slice(0, MAX_ENTRIES)
-            .flatMap(([k, x]) => {
-              const got = k === '__proto__' || name(k) == null ? undefined : read(x);
-              return got === undefined ? [] : [[k, got] as const];
-            }),
+          Object.entries(v).flatMap(([k, x]) => {
+            const got = k === '__proto__' || name(k) == null ? undefined : read(x);
+            return got === undefined ? [] : [[k, got] as const];
+          }),
         )
       : undefined;
 /** The fields of `v` that `fields` knows and that hold what they may. */
@@ -126,7 +119,7 @@ const ns = (v: unknown): bigint | null => {
 };
 /** `[file time, shared time]` pairs, both going up (none: the file's own times): a map that doesn't is left out. */
 const knots: Read<[string, string][]> = (v) => {
-  if (!Array.isArray(v) || v.length > MAX_ENTRIES) return undefined;
+  if (!Array.isArray(v)) return undefined;
   const k = v.map((p) => (Array.isArray(p) && p.length === 2 ? p.map(ns) : [null]));
   if (k.some((p, i) => p.includes(null) || (i > 0 && !(p[0]! > k[i - 1][0]! && p[1]! > k[i - 1][1]!)))) return undefined;
   return v as [string, string][];
@@ -160,10 +153,25 @@ const layout: Fields<Workspace> = {
   panes: (v) => (Array.isArray(v) && v.length <= MAX_PANES && v.every((p) => isObject(p) && Array.isArray(p.channels) && p.channels.every((c) => typeof c === 'string')) ? v.map((p) => ({ channels: [], ...some(p, pane) })) : undefined),
 };
 
+/** Whether `v` holds more than `max` values in all, at any depth (looked at one by one: a file can nest as deep as it likes). */
+function holdsMore(v: unknown, max: number): boolean {
+  const next = [v];
+  for (let n = 0; next.length; ) {
+    const x = next.pop();
+    if (typeof x !== 'object' || x === null) continue;
+    const inside = Object.values(x);
+    if ((n += inside.length) > max) return true;
+    for (const y of inside) next.push(y);
+  }
+  return false;
+}
+
 /** `v` (a parsed file) as a layout, or an error that says what is wrong with it. */
 export function layoutOf(v: unknown): Workspace {
   if (!isObject(v)) throw new Error("it isn't a layout");
   if (typeof v.schema === 'number' && v.schema > 1) throw new Error('it was made by a newer version of TelemetryBench');
+  if (holdsMore(v, MAX_ENTRIES)) throw new Error(`it holds more than ${MAX_ENTRIES.toLocaleString('en-US')} names and values, more than a layout may`);
+  if (Array.isArray(v.files) && v.files.length > MAX_SLOTS) throw new Error(`it asks for ${v.files.length} files, more than a tab holds`);
   const ws = some(v, layout);
   if (!ws.panes) throw new Error(Array.isArray(v.panes) && v.panes.length > MAX_PANES ? `it has more than ${MAX_PANES} panes` : "it isn't a layout");
   if (!ws.name) throw new Error('it has no name');
@@ -182,4 +190,24 @@ export function readLayout(t: string): Workspace {
     throw new Error("it isn't a layout file (.tlmview.json)");
   }
   return layoutOf(v);
+}
+
+/** What replacing your layout `name` asks: `unsaved` when a tab shows it with changes you haven't saved. */
+export const replaceQuestion = (name: string, unsaved: boolean): string => `Replace your layout ${name}?${unsaved ? ' Its tab has changes you haven’t saved, and they go too.' : ''}`;
+
+/** Reads layout files, each handed to `take` (false: it wasn't taken). Gives the last one taken, and what to say of the files
+ *  that couldn't be read: one bad file doesn't stop the others. */
+export async function readLayouts(files: { name: string; size: number; text(): Promise<string> }[], take: (ws: Workspace) => Promise<boolean>): Promise<{ last: Workspace | null; failed: string }> {
+  let last: Workspace | null = null;
+  const bad: string[] = [];
+  for (const f of files) {
+    try {
+      if (f.size > MAX_LAYOUT_BYTES) throw new Error('it is too big to be a layout');
+      const ws = readLayout(await f.text());
+      if (await take(ws)) last = ws;
+    } catch (e) {
+      bad.push(`${f.name}: ${(e as Error)?.message ?? e}`);
+    }
+  }
+  return { last, failed: bad.length ? `Couldn't open ${bad.join('; ')}.` : '' };
 }

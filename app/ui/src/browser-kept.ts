@@ -119,7 +119,11 @@ export function saveMap(m: Record<string, unknown>, primary: Known, file: Known)
     pairs: (m.pairs as [number, number][]) ?? [],
   };
   const others = read<KeptMap>(MAPS).filter((x) => !(x.primary_id === map.primary_id && x.file_id === map.file_id));
-  localStorage.setItem(MAPS, JSON.stringify([...others, map].slice(-MAX_MAPS)));
+  try {
+    localStorage.setItem(MAPS, JSON.stringify([...others, map].slice(-MAX_MAPS)));
+  } catch {
+    throw new Error("This browser's storage for the page is full, so how these files line up isn't kept. Delete events you no longer need, or use the app.");
+  }
 }
 
 /** How the pair was left (the app's timemap_find): yours, by what the files hold or else their names, then the folder's. */

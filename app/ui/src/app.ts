@@ -86,7 +86,7 @@ import { tabs, type TabInfo } from './tabs.svelte';
 import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
-import { LAYOUT_FILE, layoutOf, MAX_LAYOUT_BYTES, readLayout } from './layoutfile';
+import { LAYOUT_FILE, layoutOf, readLayouts, replaceQuestion } from './layoutfile';
 import { namesUsed, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
 
 interface ChannelInfo {
@@ -3358,28 +3358,25 @@ function layoutsImport(): void {
  *  that name is replaced once you say so), and the last one shows. It opens with its own files and time range when the open
  *  folder has them all, else on the file in front. */
 async function openLayoutFiles(files: File[]): Promise<void> {
-  let ws: Workspace | null = null;
-  for (const f of files) {
-    try {
-      if (f.size > MAX_LAYOUT_BYTES) throw new Error('it is too big to be a layout');
-      const got = readLayout(await f.text());
-      if (findWs(got.name) && !(await window.confirm(`Replace your layout ${got.name}?`))) continue;
-      storeWs(got);
-      ws = got;
-    } catch (e) {
-      return note(`Couldn't open ${f.name}: ${(e as Error)?.message ?? e}`);
-    }
+  /** The tab that shows your layout `name`. */
+  const showing = (name: string) => tabs.list.find((t) => t.ws === name && !t.shared);
+  const { last: ws, failed } = await readLayouts(files, async (got) => {
+    if (findWs(got.name) && !(await window.confirm(replaceQuestion(got.name, !!showing(got.name)?.dirty)))) return false;
+    storeWs(got);
+    return true;
+  });
+  let more = '';
+  if (ws) {
+    const tab = showing(ws.name);
+    const listed = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? listed(c.children ?? []) : [c.path]));
+    const here = new Set(ui.folder ? listed(ui.folder.children) : []);
+    // open in a tab already: that tab takes what the file holds
+    if (tab) revertWs(tab.key);
+    else if (ws.files?.some((x) => x.slot === 1) && ws.files.every((x) => here.has(fileIn(settings.folder, x.path)))) await openView(ws);
+    else if (state.file && !live.on) await openLayout(ws);
+    else more = `Added "${ws.name}" to your layouts. Open a recording to show it.`;
   }
-  if (!ws) return;
-  const name = ws.name;
-  // open in a tab already: that tab takes what the file holds
-  const tab = tabs.list.find((t) => t.ws === name && !t.shared);
-  if (tab) return revertWs(tab.key);
-  const listed = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? listed(c.children ?? []) : [c.path]));
-  const here = new Set(ui.folder ? listed(ui.folder.children) : []);
-  if (ws.files?.some((x) => x.slot === 1) && ws.files.every((x) => here.has(fileIn(settings.folder, x.path)))) return openView(ws);
-  if (state.file && !live.on) return openLayout(ws);
-  note(`Added "${name}" to your layouts. Open a recording to show it.`);
+  if (failed || more) note([failed, more].filter(Boolean).join(' '));
 }
 
 /** Opens `path` with layout `ws` (and `more`, the files that join it, before the layout goes on). A file that has no
@@ -5369,6 +5366,8 @@ function publishSlots(f: OpenFile | null): void {
   ui.slots = ms && ms.length > 1 ? ms.map((m, i): SlotRow => ({ slot: i + 1, file: m.id, path: m.path, key: runKey(ms, i), name: m.name || shortOf(m.path), first: m.first, count: m.count, align: { ...m.align, residuals: [...m.align.residuals], pairs: [...m.align.pairs] } })) : [];
 }
 
+/** A browser tab has said that an alignment isn't kept. */
+let mapUnsaid = false;
 /** Keeps each file's alignment against the primary in the app cache (per pair, by identity), so the pair opens aligned
  * next time and Share can write it to `.tlmbench/timemaps/`. */
 let timemapTimer = 0;
@@ -5383,7 +5382,12 @@ function saveTimemapsSoon(f: OpenFile): void {
       // the app's default isn't a choice: keeping it would win over a rule made later (owner, rc.7 14.14)
       if (m.align.auto && !m.align.locked) continue;
       const map = { folder: settings.folder, primary: ms[0].id, file: m.id, method: m.align.method, seconds: m.align.seconds, channel: m.align.channel ?? '', inTarget: m.align.inTarget ?? '', plugin: m.align.plugin ?? '', params: m.align.params ?? '', locked: m.align.locked, knots: m.knots, pairs: m.align.pairs };
-      void invoke('timemap_save', { map }).catch(() => {});
+      void invoke('timemap_save', { map }).catch((e) => {
+        // a browser tab with no room left says it, once
+        if (!ui.browserOnly || mapUnsaid) return;
+        mapUnsaid = true;
+        note(String(e).replace(/^Error:\s*/, ''));
+      });
     }
   }, 600);
 }

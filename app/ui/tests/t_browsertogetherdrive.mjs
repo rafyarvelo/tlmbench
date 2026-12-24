@@ -93,6 +93,13 @@ await q.invoke('close', { file: b2.id });
 check('a file that is closed has none', /not open/.test(await failure(() => q.invoke('timemap_find', { folder: path, primary: a2.id, file: b2.id }))));
 await q.invoke('reset_app', { kinds: ['alignments'] });
 check('Reset app forgets them', !q.store.has('tlmbench.timemaps'));
+const { setItem } = localStorage;
+localStorage.setItem = () => {
+  throw new Error('QuotaExceededError');
+};
+const b3 = await q.open(B);
+check("a browser with no room left says how they line up isn't kept", /storage for the page is full, so how these files line up isn't kept/.test(await failure(() => q.invoke('timemap_save', { map: { ...map, primary: a2.id, file: b3.id } }))));
+localStorage.setItem = setItem;
 
 // ---------- a packet file: a type is a file of its own, to be put in one tab ----------
 const DESC = { schema: 1, name: 'Two types', files: ['*.pkt'], endian: 'little', header_size: 0, packets: { sync: 'EB90', header_size: 6, length: { offset: 2, type: 'u16' }, id: { offset: 4, type: 'u8' } }, packet_types: [{ id: 1, name: 'gps', record_size: 4, time: { source: 'field', field: 't', unit: 'ms' }, fields: [{ name: 't', type: 'u16', offset: 6 }, { name: 'alt', type: 'i16', offset: 8 }] }, { id: 2, name: 'imu', record_size: 2, time: { source: 'index' }, fields: [{ name: 'ax', type: 'i16', offset: 6 }] }] };

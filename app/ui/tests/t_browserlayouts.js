@@ -67,8 +67,13 @@ await runTab('browserlayouts', { files }, async ({ p, check, until, text, settin
   check('Open file… opens a layout with its own file from the folder', (await front('Sent', 3)) && /b\.csv/.test((await p.getAttribute('#wsTabs [aria-selected=true]', 'data-tip')) ?? ''), [await tabs(), await text('#wsNote')]);
   check('at its time range', await until(() => { const v = window.__tlmApp.view(); return Math.abs(v.t0 / 1e9 - 2) < 0.01 && Math.abs(v.t1 / 1e9 - 4) < 0.01; }), await p.evaluate(() => window.__tlmApp.view()));
   check('and it is one of yours now', await until(() => !!document.querySelector('[data-lopen="Sent"]')) && (await settings()).workspaces.some((w) => w.name === 'Sent'));
+  const asked = [];
+  p.on('dialog', (d) => asked.push(d.message()));
+  await p.evaluate(() => document.querySelector('#stack [data-pane="0"] [data-pclose]').click());
+  check('a pane closed marks its tab unsaved', await until(() => !!document.querySelector('#wsTabs [aria-selected=true] [data-dirty]')), await tabs());
   await choose('sent.tlmview.json', { schema: 1, name: 'Sent', panes: [{ channels: ['temp'], h: 'javascript:1', evil: '<img>' }] });
   check('the same name again replaces it once you say so, in the tab that shows it', await front('Sent', 1), await tabs());
+  check('the question says the unsaved changes go too', asked.length === 1 && /^Replace your layout Sent\? .*haven’t saved/.test(asked[0]), asked);
   check('with only what a layout may hold', JSON.stringify((await settings()).workspaces.find((w) => w.name === 'Sent').panes) === '[{"channels":["temp"]}]', (await settings()).workspaces);
   for (const [name, body, why] of [['a.json', 'hello', /isn't a layout file/], ['b.json', { name: 'x' }, /isn't a layout/], ['c.json', { schema: 2, name: 'x', panes: [] }, /newer version/], ['d.json', { name: 'x', panes: [{ channels: ['a·4294967295'] }] }, /asks for 4294967295 files/]]) {
     await choose(name, body);
@@ -77,10 +82,12 @@ await runTab('browserlayouts', { files }, async ({ p, check, until, text, settin
   check('nothing of them is kept', !(await settings()).workspaces.some((w) => w.name === 'x'));
   await p.evaluate(() => {
     const dt = new DataTransfer();
+    dt.items.add(new File(['{ nope'], 'broken.tlmview.json'));
     dt.items.add(new File([JSON.stringify({ schema: 1, name: 'Dropped', files: [{ path: 'gone.csv', slot: 1 }], panes: [{ channels: ['temp'] }, { channels: ['temp'] }] })], 'dropped.tlmview.json'));
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
   check('one dropped on the page opens too, on the file in front when the folder lacks its own', await front('Dropped', 2), [await tabs(), await text('#wsNote')]);
+  check('a bad one dropped with it is named, and does not stop it', await until(() => /broken\.tlmview\.json: it isn't a layout file/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));
 
   // ---------- reset ----------
   await rail('settings');
