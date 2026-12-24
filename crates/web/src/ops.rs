@@ -243,6 +243,14 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
             crate::events_core::put(&mut events, arg(a, "event")?)?;
             Ok(Reply::Json(json!(events)))
         }
+        // a recording's own events as the file a folder's `.tlmbench/events/` holds: its name and its text. It has no
+        // identity: the app's holds the file's modified time to the nanosecond, which a page isn't given
+        "events_to_toml" => {
+            let recording: String = arg(a, "recording")?;
+            let file = crate::config_core::events_file(&recording, "", &arg::<Vec<Event>>(a, "events")?);
+            let text = toml::to_string(&file).map_err(|e| e.to_string())?;
+            Ok(Reply::Json(json!({ "file": crate::config_core::events_file_name(&recording), "text": text })))
+        }
         // alignment methods, run by the app's own code; a plugin runs in a Worker of the page's, which is given what it asks
         // for and whose answer is checked here
         "align_estimate" => Ok(Reply::Json(crate::group::estimate(
@@ -1260,6 +1268,15 @@ mod tests {
         assert_eq!((&two[0]["id"], &two[1]["id"], &two[0]["source"]), (&json!("b"), &json!("a"), &json!("user")));
         let moved = ask("event_put", json!({ "events": two, "event": ev("b", "9", "0") })).unwrap();
         assert_eq!((moved.as_array().map(Vec::len), &moved[1]["id"]), (Some(2), &json!("b")));
+        // as the file a folder holds: yours only, in order, and read back as the folder's
+        let mut list = moved.as_array().unwrap().clone();
+        list.push(json!({ "id": "s", "name": "s", "start": "0", "duration": "0", "source": "shared" }));
+        let out = ask("events_to_toml", json!({ "recording": "day 1/run.csv", "events": list })).unwrap();
+        assert_eq!(out["file"], "day-1-run-csv.toml");
+        let back = crate::config_core::events_from_toml(out["text"].as_str().unwrap()).unwrap();
+        assert_eq!((back.recording.as_str(), back.identity.as_str()), ("day 1/run.csv", ""));
+        let ids: Vec<_> = crate::config_core::events_of(&back.events, "shared").into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["a", "b"]);
         let mut why = |e: Value| ask("event_put", json!({ "events": [], "event": e })).unwrap_err();
         assert_eq!(why(ev("c", "1.5", "0")), "An event's start is a whole number of nanoseconds");
         assert_eq!(why(ev("c", "1", "-2")), "An event can't last a negative time");

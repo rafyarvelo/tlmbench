@@ -21,6 +21,13 @@ pub trait Tree {
     fn files(&self, rel: &str, ext: &str) -> Vec<String>;
 }
 
+/// A file name for something called `name`: lower case, letters and digits joined by dashes.
+pub fn slug(name: &str, empty: &str) -> String {
+    let s: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
+    let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
+    if s.is_empty() { empty.into() } else { s }
+}
+
 fn join(dir: &str, name: &str) -> String {
     if dir.is_empty() { name.to_owned() } else { format!("{dir}/{name}") }
 }
@@ -288,6 +295,35 @@ pub(crate) fn events_of(rows: &[EventRow], source: &str) -> Vec<Event> {
             by: r.by.clone(),
         })
         .collect()
+}
+
+/// The events you added, as an events file's rows: in start order, those from elsewhere left out.
+fn event_rows(events: &[Event]) -> Vec<EventRow> {
+    let mut v: Vec<EventRow> = events
+        .iter()
+        .filter(|e| e.source == "user")
+        .map(|e| EventRow {
+            id: e.id.clone(),
+            name: e.name.clone(),
+            start: e.start.parse().unwrap_or(0),
+            duration: e.duration.parse().unwrap_or(0),
+            category: e.category.clone(),
+            channels: e.channels.clone(),
+            by: e.by.clone(),
+        })
+        .collect();
+    v.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
+    v
+}
+
+/// A recording's own events as its events file.
+pub(crate) fn events_file(recording: &str, identity: &str, events: &[Event]) -> EventFile {
+    EventFile { schema: SCHEMA, recording: recording.into(), identity: identity.into(), events: event_rows(events) }
+}
+
+/// An events file's name in a folder's `events/`.
+pub(crate) fn events_file_name(recording: &str) -> String {
+    format!("{}.toml", slug(&recording.replace('/', " "), "recording"))
 }
 
 /// An event file's text, if this version reads it.

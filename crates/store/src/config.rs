@@ -19,11 +19,14 @@ use serde::{Deserialize, Serialize};
 use crate::events::Event;
 use crate::{Error, Result};
 
+pub use crate::config_core::slug;
 pub use crate::config_core::{
     AlignRule, Category, ChannelColor, ChannelEntry, FromFolder, Icon, RULE_METHODS, SCHEMA, TimeMapFile, Tree, Widget,
     WidgetInput, WidgetParam, from_tree, timemap_from_toml,
 };
-use crate::config_core::{AlignmentFile, ChannelsFile, EventFile, EventRow, events_from_toml, events_of};
+use crate::config_core::{
+    AlignmentFile, ChannelsFile, EventFile, EventRow, events_file, events_file_name, events_from_toml, events_of,
+};
 use crate::config_core::{CategoryFile, WidgetFile, schema_ok};
 
 /// The kinds of object a `.tlmbench/` holds.
@@ -101,13 +104,6 @@ impl Item {
             _ => self.files.first().map(|f| f.0.clone()).unwrap_or_default(),
         }
     }
-}
-
-/// A file name for something called `name`: lower case, letters and digits joined by dashes.
-pub fn slug(name: &str, empty: &str) -> String {
-    let s: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
-    if s.is_empty() { empty.into() } else { s }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -231,31 +227,8 @@ fn profile_file_name(header: &[String]) -> String {
     format!("{}-{}.toml", slug(&first.join(" "), "profile"), &key[..key.len().min(6)])
 }
 
-fn event_rows(events: &[Event]) -> Vec<EventRow> {
-    let mut v: Vec<EventRow> = events
-        .iter()
-        .filter(|e| e.source == "user")
-        .map(|e| EventRow {
-            id: e.id.clone(),
-            name: e.name.clone(),
-            start: e.start.parse().unwrap_or(0),
-            duration: e.duration.parse().unwrap_or(0),
-            category: e.category.clone(),
-            channels: e.channels.clone(),
-            by: e.by.clone(),
-        })
-        .collect();
-    v.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
-    v
-}
-
 fn event_file(rec: &Recording, events: &[Event]) -> Vec<u8> {
-    toml_of(&EventFile {
-        schema: SCHEMA,
-        recording: rec.name.clone(),
-        identity: rec.identity.clone(),
-        events: event_rows(events),
-    })
+    toml_of(&events_file(&rec.name, &rec.identity, events))
 }
 
 fn widget_files(w: &Widget) -> Vec<(String, Vec<u8>)> {
@@ -558,10 +531,7 @@ pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {
             items.push(Item {
                 kind: Kind::Events,
                 name: rec.name.clone(),
-                files: vec![(
-                    format!("events/{}.toml", slug(&rec.name.replace('/', " "), "recording")),
-                    event_file(rec, &events),
-                )],
+                files: vec![(format!("events/{}", events_file_name(&rec.name)), event_file(rec, &events))],
             });
         }
     }
