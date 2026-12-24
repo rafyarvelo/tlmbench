@@ -40,15 +40,18 @@ run('livetail', async ({ p, check, until, fake, wait }) => {
   check('following, the view asked for ends past the last poll\'s end', asked.length >= 5 && past >= 3, { asked: asked.length, past });
   check('...and is asked for about once a frame', asked.length >= 5 && gap >= 0.6 * fms && gap <= 2.5 * fms, { gapMs: gap && Math.round(gap), frameMs: Math.round(fms), asked: asked.length });
 
-  // what each pane holds is the whole view of the same data, from the view's first bucket up to the newest one it holds;
-  // read when every pane holds a reply (a pane holds nothing while a whole view it asked for is on its way: CI
-  // 46494403634 read in that gap on a loaded runner and found nothing to compare)
-  await until(() => { const n = document.querySelectorAll('#stack section.pane').length; return n > 0 && [...Array(n).keys()].every((i) => window.__tlmApp.heldPoints(i)); }, null, 5000);
-  const cmp = await p.evaluate(() => {
+  // what each pane holds is the whole view of the same data, from the view's first bucket up to the newest one it holds.
+  // A pane holds nothing while a whole view it asked for is on its way, and every pane does after a reply slower than
+  // 150 ms (the next view is a coarse one), so on a loaded runner the wait and the read are one step in the page: read
+  // apart, CI found nothing to compare twice (46494403634, 51642530954)
+  const cmp = await p.evaluate(async () => {
+    const count = document.querySelectorAll('#stack section.pane').length;
+    const end = performance.now() + 5000;
+    while (![...Array(count).keys()].every((i) => window.__tlmApp.heldPoints(i)) && performance.now() < end) await new Promise((ok) => requestAnimationFrame(ok));
     const F = window.__tlmFake;
     const id = [...F.open.entries()].find(([, o]) => o.r.path === 'tcp://127.0.0.1:9000')[0];
     const out = [];
-    for (let pane = 0; pane < document.querySelectorAll('#stack section.pane').length; pane++) {
+    for (let pane = 0; pane < count; pane++) {
       const last = F.views.filter((v) => v.id === pane && v.since != null).at(-1);
       const held = window.__tlmApp.heldPoints(pane);
       if (!last || !held) continue;
