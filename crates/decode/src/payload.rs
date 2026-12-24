@@ -117,7 +117,7 @@ pub fn open_type(path: &Path, desc: &Descriptor, part: &Part, format: &str, root
         }
     };
     cache::mark_opened(&dir, &fp);
-    let mut rec = cache::load(path, &dir, manifest, format)?;
+    let mut rec = cache::load(path, &dir, manifest, format)?.keyed_by(&dir);
     let i = rec.info_mut();
     i.part = Some(part.name.clone());
     i.notes.push(format!("Decoded by the plugin \"{}\" {}", info.name, info.version));
@@ -236,7 +236,7 @@ pub(crate) fn decode_fields<R: Recording + RecordBytes>(
         None => cache::build_entry(&dir, |tmp| write_fields(base, &fields, &plugins, &source, tmp))?,
     };
     cache::mark_opened(&dir, &fp);
-    cache::load(&path, &dir, manifest, &base.info().format)
+    Ok(cache::load(&path, &dir, manifest, &base.info().format)?.keyed_by(&dir))
 }
 
 fn write_fields<R: Recording + RecordBytes>(

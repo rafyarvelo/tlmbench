@@ -126,7 +126,7 @@ pub fn open_with(path: &Path, root: &Path, plugin: &dyn DecoderPlugin) -> Result
         None => cache::build_entry(&dir, |tmp| build(path, &source, plugin, tmp))?,
     };
     cache::mark_opened(&dir, &fp);
-    cache::load(path, &dir, manifest, &format!("{} (plugin)", info.name))
+    Ok(cache::load(path, &dir, manifest, &format!("{} (plugin)", info.name))?.keyed_by(&dir))
 }
 
 fn build(path: &Path, source: &Source, plugin: &dyn DecoderPlugin, tmp: &Path) -> Result<Manifest> {
