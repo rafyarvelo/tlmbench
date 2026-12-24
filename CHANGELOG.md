@@ -5,6 +5,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ## Unreleased
 
 ### Fixed
+- Share: import profiles of files that start with the same columns are told apart, and one with a name goes by it.
 - Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
   spectrum. The difference didn't fit in 64 bits, so the row count was wrong.
 

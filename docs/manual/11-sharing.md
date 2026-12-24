@@ -43,6 +43,8 @@ The dialog lists everything you have, grouped by kind: **Layouts**, **Events you
 | **Same** | Identical (hidden unless you tick the box at the bottom) | none |
 | **Only in the folder** | You don't have it | **Use the folder's** |
 
+An import profile goes by its own name, or by its first three columns; when several start with the same columns, the row adds what sets each apart, such as **(with temp)**.
+
 For a row that differs you pick **Share mine** or **Use the folder's**; for events, **Share (merges)** joins your events with the folder's. Nothing is shared and nothing overwrites a colleague's file unless you choose it. **Share all** picks Share on every row that can take it; **Clear** puts every row back to **Leave**.
 
 The button at the bottom says what it will do, for example **Share 3, use 1**. It writes only what changed: an object that is the same as the folder's is not touched, and nothing else in the folder is written. In a git repository, **Keep recordings out of git (adds them to .gitignore)** is ticked by default.

@@ -205,6 +205,38 @@ fn profiles_share_as_toml_and_come_back() {
     assert_eq!(profile::find(third.path(), &header).exact, Some(p));
 }
 
+/// Profiles of files that start with the same columns were all "time, altitude, speed" in Share (1.0.1's test).
+#[test]
+fn profiles_of_files_that_start_alike_are_told_apart() {
+    use tlmbench_decode::profile::{self, ImportProfile};
+    let cache = tempfile::tempdir().unwrap();
+    let save = |header: &str, name: Option<&str>| {
+        let header: Vec<String> = header.split(' ').map(Into::into).collect();
+        let p = ImportProfile { name: name.map(Into::into), ..Default::default() };
+        profile::save(cache.path(), &header, &p).unwrap();
+    };
+    let names = |folder: &[config::Item]| -> Vec<String> {
+        let rows = config::compare(&config::cache_items(cache.path(), &Own::default()), folder);
+        rows.into_iter().filter(|r| r.kind == Kind::Profiles).map(|r| r.name).collect()
+    };
+    save("time altitude speed", None);
+    save("time price volume", None);
+    assert_eq!(names(&[]), ["time, altitude, speed", "time, price, volume"], "nothing to tell apart");
+    save("time altitude speed temp", None);
+    let base = "time, altitude, speed";
+    assert_eq!(names(&[])[..2], [format!("{base} (with temp)"), format!("{base} (without temp)")]);
+    // a few columns at most; a profile with a name of its own goes by that
+    save("time altitude speed a b c d", None);
+    save("time altitude speed e", Some("Bench 2"));
+    let got = names(&[]);
+    assert_eq!(got[..2], ["Bench 2".to_string(), format!("{base} (with a, b and 2 more)")]);
+    assert!(got[3].starts_with(&format!("{base} (without ")) && got[3].ends_with(" and 3 more)"), "{}", got[3]);
+    // one of the folder's counts too: yours is told apart from it
+    let theirs = config::cache_items(cache.path(), &Own::default());
+    profile::remove(cache.path(), &["time", "altitude", "speed", "temp"].map(String::from));
+    assert_eq!(names(&theirs), got);
+}
+
 #[test]
 fn a_bad_file_is_a_problem_not_a_crash_and_validate_finds_bad_expressions() {
     let folder = tempfile::tempdir().unwrap();

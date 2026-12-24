@@ -160,6 +160,16 @@ struct ProfileFile {
     profile: tlmbench_decode::profile::ImportProfile,
 }
 
+impl ProfileFile {
+    /// What a list calls it: its own name, else the first columns.
+    fn name(&self) -> String {
+        match self.profile.name.as_deref().map(str::trim) {
+            Some(n) if !n.is_empty() => n.into(),
+            _ => self.header.iter().take(3).cloned().collect::<Vec<_>>().join(", "),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct EventFile {
     /// The file format's version: `1`.
@@ -514,7 +524,7 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
             let f: ProfileFile = toml::from_str(t).map_err(|e| e.to_string())?;
             schema_ok(f.schema, "profile")?;
             f.profile.validate()?;
-            Ok((f.header.iter().take(3).cloned().collect::<Vec<_>>().join(", "), toml_of(&f)))
+            Ok((f.name(), toml_of(&f)))
         },
         &mut problems,
     ));
@@ -649,7 +659,7 @@ pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {
         let f = ProfileFile { schema: SCHEMA, header: sp.header.clone(), profile: sp.profile.clone() };
         items.push(Item {
             kind: Kind::Profiles,
-            name: sp.header.iter().take(3).cloned().collect::<Vec<_>>().join(", "),
+            name: f.name(),
             files: vec![(format!("profiles/{}", profile_file_name(&sp.header)), toml_of(&f))],
         });
     }
@@ -789,8 +799,45 @@ pub fn compare(cache: &[Item], folder: &[Item]) -> Vec<Row> {
             rows.push(Row { kind: f.kind, key: f.key(), name: f.name.clone(), state: State::Folder, detail: None });
         }
     }
+    tell_profiles_apart(&mut rows, cache.iter().chain(folder));
     rows.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
     rows
+}
+
+/// Profiles of the same name (files that start with the same columns) get the columns only they have, or lack, after
+/// it: "time, altitude, speed (with temp)". Two profiles never have the same columns: those are what a profile is for.
+fn tell_profiles_apart<'a>(rows: &mut [Row], items: impl Iterator<Item = &'a Item>) {
+    let columns: BTreeMap<String, Vec<String>> = items
+        .filter(|i| i.kind == Kind::Profiles)
+        .filter_map(|i| {
+            let f: ProfileFile = toml::from_str(&String::from_utf8_lossy(&i.files.first()?.1)).ok()?;
+            Some((i.key(), f.header))
+        })
+        .collect();
+    let mut same: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (k, r) in rows.iter().enumerate().filter(|(_, r)| columns.contains_key(&r.key)) {
+        same.entry(r.name.clone()).or_default().push(k);
+    }
+    let some = |c: &[&String]| {
+        let first = c.iter().take(2).map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+        if c.len() > 2 { format!("{first} and {} more", c.len() - 2) } else { first }
+    };
+    for ks in same.into_values().filter(|ks| ks.len() > 1) {
+        let headers: Vec<&Vec<String>> = ks.iter().map(|&k| &columns[&rows[k].key]).collect();
+        for (h, &k) in headers.iter().zip(&ks) {
+            let own: Vec<&String> = h.iter().filter(|c| headers.iter().any(|o| !o.contains(c))).collect();
+            let mut lacks: Vec<&String> = Vec::new();
+            for c in headers.iter().flat_map(|o| o.iter()).filter(|c| !h.contains(c)) {
+                if !lacks.contains(&c) {
+                    lacks.push(c);
+                }
+            }
+            lacks.sort();
+            let apart =
+                if own.is_empty() { format!("without {}", some(&lacks)) } else { format!("with {}", some(&own)) };
+            rows[k].name = format!("{} ({apart})", rows[k].name);
+        }
+    }
 }
 
 /// "2 of yours not shared, 1 of theirs not yours" for two event files ("" when yours are all there).
