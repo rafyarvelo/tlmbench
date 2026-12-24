@@ -2104,6 +2104,7 @@ dependencies = [
  "thiserror",
  "tlmbench-core",
  "toml",
+ "windows-sys",
  "zstd",
 ]
 

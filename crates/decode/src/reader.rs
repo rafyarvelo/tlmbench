@@ -382,6 +382,7 @@ mod tests {
             ("more rows than values", |m, _| m.rows = 4),
             ("rows past any file", |m, _| m.rows = usize::MAX),
             ("a file missing", |_, d| fs::remove_file(d.join("c1.f64")).unwrap()),
+            ("a time file by another name", |_, d| fs::rename(d.join("t.i64"), d.join("t.i32")).unwrap()),
             ("a file nobody names", |_, d| fs::write(d.join("extra"), b"x").unwrap()),
             ("another file's size", |m, _| m.source_size = 1),
             ("another version's", |m, _| m.version = 1),
@@ -421,6 +422,20 @@ mod tests {
         (m.time, m.rate) = (None, Some(ManifestRate { t0: 0, hz: 50.0 }));
         let p = ImportProfile { rate: RateChoice::Assume { hz: 50.0 }, ..Default::default() };
         check(&m, &source, &tmp, Some(&p)).unwrap();
+    }
+
+    /// How a reader ended says what the person can do about it.
+    #[cfg(unix)]
+    #[test]
+    fn a_readers_end_is_told_in_words() {
+        use std::os::unix::process::ExitStatusExt;
+        let said = |code: i32| ended(ExitStatus::from_raw(code << 8));
+        assert!(said(confine::TOO_LONG).contains("took far longer"));
+        assert!(said(OTHER_VERSION).contains("was updated while it was running. Start it again"));
+        // stopped by a fault, and by the system (out of memory) with a signal
+        for s in [said(70), ended(ExitStatus::from_raw(9))] {
+            assert!(s.contains("the HDF5 library stopped"), "{s}");
+        }
     }
 
     /// The reader's errors arrive as the errors they were, so what looks at an error's kind still can.

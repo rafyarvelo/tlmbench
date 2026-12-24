@@ -89,6 +89,27 @@ fn a_reader_that_fails_fails_its_file_and_nothing_else() {
     assert_eq!(b.entries().len(), 1);
 }
 
+/// What the import dialog shows comes from the reader whole: names, units, lengths, and first values that JSON has no
+/// word for.
+#[test]
+fn an_inspection_crosses_whole() {
+    let b = Bench::new();
+    let path = b.data("odd.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    f.new_dataset_builder().with_data(&[0.0f64, 0.5, 1.0]).create("time [ms]").unwrap();
+    f.new_dataset_builder().with_data(&[f64::NAN, f64::NEG_INFINITY, 0.1]).create("v").unwrap();
+    f.new_dataset_builder().with_data(&[7u8]).create("gain").unwrap();
+    f.close().unwrap();
+    let o = b.run(&["inspect"], &[&path], &[]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}", text(&o.stderr)));
+    let col = |name: &str| v["columns"].as_array().unwrap().iter().position(|c| c["name"] == name).unwrap();
+    let (time, odd, gain) = (col("time"), col("v"), col("gain"));
+    assert_eq!((&v["columns"][time]["unit"], &v["columns"][gain]["len"]), (&"ms".into(), &1.into()));
+    let first: Vec<&str> = (0..3).map(|r| v["preview"][r][odd].as_str().unwrap()).collect();
+    assert_eq!(first, ["NaN", "-inf", "0.1"]);
+    assert_eq!((v["rate_hz"].as_f64(), v["format"].as_str()), (Some(2000.0), Some("HDF5")));
+}
+
 /// A harmless file of a few KB that says it holds 35 trillion values: no memory holds them, which ended the whole
 /// program in 1.0.1.
 #[test]
@@ -200,4 +221,30 @@ fn a_reader_of_another_version_says_so() {
     child.stdin.as_mut().unwrap().write_all(b"{\"version\":\"0.0.1\",\"asks\":\"something new\"}\n").unwrap();
     let o = child.wait_with_output().unwrap();
     assert_eq!((o.status.code(), o.stdout.len()), (Some(72), 0));
+}
+
+/// Started by hand, or by something that doesn't speak to it, the reader ends without reading anything.
+#[test]
+fn a_reader_nobody_asked_ends() {
+    use std::io::Write;
+    let b = Bench::new();
+    let file = b.data("good.h5");
+    for (args, said) in [
+        (vec![], &b""[..]),
+        (vec![file.as_path()], b""),
+        (vec![file.as_path()], b"hello\n"),
+        (vec![file.as_path()], b"\xff\xfe\n"),
+        (vec![file.as_path()], concat!("{\"version\":\"", env!("CARGO_PKG_VERSION"), "\"}\n").as_bytes()),
+    ] {
+        let mut child = Command::new(BIN)
+            .arg("__read-hdf5")
+            .args(&args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let _ = child.stdin.as_mut().unwrap().write_all(said);
+        let o = child.wait_with_output().unwrap();
+        assert_eq!((o.status.code(), o.stdout.len()), (Some(2), 0), "{args:?} {}", text(said));
+    }
 }
