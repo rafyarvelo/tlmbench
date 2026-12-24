@@ -75,7 +75,8 @@ Under the cache root (`--cache`, `$TLMBENCH_CACHE`, or the OS cache folder), nev
   file's fingerprint with its import profile, so another profile decodes into its own entry. Written to a temporary folder and renamed into place, so a
   failed build leaves nothing. An `hdf5/` entry's manifest lists under `outside` every place where the reader looked for
   another file (a virtual array's, a link's, external storage) with the size and time of what was there; when one
-  differs, or the list is missing (1.0.1), the entry is made again under the same name. The list is part of the keys
+  differs, or the list is missing (1.0.1), the entry is made again under the same name, with another `mark`: a program that opens it reads the mark
+  again once the files are open, and starts over when it isn't the one it began with. The list is part of the keys
   below, so summaries, derived channels and check results follow, while events and alignments stay with the file.
 - `pyr/v3/<key>/`: the pyramid: `manifest.json`, `levels.pyr` (every channel in one file, channel after channel; each
   channel's levels back to back, level 4 first, 88-byte little-endian summaries: first and last times, min and max with

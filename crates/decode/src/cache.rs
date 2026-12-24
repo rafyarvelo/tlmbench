@@ -162,6 +162,9 @@ pub(crate) struct Manifest {
     /// The other files it was made from (HDF5). None: an entry of 1.0.1, which didn't look (or another format's).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) outside: Option<Outside>,
+    /// Another one each time an entry that can be replaced is made (see [`open_with_outside`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) mark: Option<String>,
 }
 
 /// The other files that an entry's values came from: every place looked in for one, and what was there. The entry's name
@@ -305,18 +308,38 @@ pub(crate) fn build_entry(dir: &Path, write: impl FnOnce(&Path) -> Result<Manife
     replace_entry(dir, |_| true, write)
 }
 
-/// The entry `dir` for the recording at `path`, whose values may come from other files too: made again when one of them
-/// has changed, and when it is one that 1.0.1 made, which could hold zeros for a file that it couldn't read.
-pub(crate) fn entry_with_outside(
+/// How often to begin again when others keep replacing the same entry. Once is rare: it takes two copies of a recording
+/// beside different files, opened at the same moment.
+const TRIES: usize = 20;
+
+/// Opens the recording at `path` through its entry `dir`, whose values may come from other files too: made again when
+/// one of them has changed, and when it is one that 1.0.1 made, which could hold zeros for a file it couldn't read.
+pub(crate) fn open_with_outside(
     path: &Path,
     dir: &Path,
-    write: impl FnOnce(&Path) -> Result<Manifest>,
-) -> Result<Manifest> {
-    let holds = |m: &Manifest| m.outside.as_ref().is_some_and(|o| o.holds(path));
-    match read_manifest(dir).filter(holds) {
-        Some(m) => Ok(m),
-        None => replace_entry(dir, holds, write),
+    format: &str,
+    write: impl Fn(&Path) -> Result<Manifest>,
+) -> Result<CachedRecording> {
+    let good = |m: &Manifest| m.mark.is_some() && m.outside.as_ref().is_some_and(|o| o.holds(path));
+    for _ in 0..TRIES {
+        let manifest = match read_manifest(dir).filter(good) {
+            Some(m) => m,
+            None => replace_entry(dir, good, |tmp| Ok(Manifest { mark: Some(new_mark()), ..write(tmp)? }))?,
+        };
+        let mark = manifest.mark.clone();
+        let opened = load(path, dir, manifest, format);
+        // the files just opened are this manifest's only if the entry is still the one it was read from
+        if read_manifest(dir).is_some_and(|now| now.mark == mark) {
+            return opened;
+        }
     }
+    Err(format_err(path, "its cache entry kept changing while it was being opened. Open the file again."))
+}
+
+/// A mark that no other entry has.
+fn new_mark() -> String {
+    let now = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    format!("{now:x}-{}", unique_suffix())
 }
 
 /// [`build_entry`], in place of an entry that isn't `good` any more. A program that has the old one open keeps it.
@@ -340,28 +363,25 @@ fn replace_entry(
     };
     let json = serde_json::to_vec_pretty(&manifest).expect("manifests serialize");
     fs::write(tmp.join("manifest.json"), json).map_err(io_err(&tmp))?;
-    if fs::rename(&tmp, dir).is_ok() {
-        return Ok(manifest);
+    for _ in 0..TRIES {
+        if fs::rename(&tmp, dir).is_ok() {
+            return Ok(manifest);
+        }
+        // another process built it first: use theirs
+        if let Some(theirs) = read_manifest(dir).filter(&good) {
+            let _ = fs::remove_dir_all(&tmp);
+            return Ok(theirs);
+        }
+        // out of date: moved aside in one step, so that nobody finds half of it
+        let old = tmp.with_extension(format!("old-{}", unique_suffix()));
+        if fs::rename(dir, &old).is_ok() {
+            let _ = fs::remove_dir_all(&old);
+        }
     }
-    // another process built it first: use theirs
-    if let Some(theirs) = read_manifest(dir).filter(&good) {
-        let _ = fs::remove_dir_all(&tmp);
-        return Ok(theirs);
-    }
-    let old = tmp.with_extension(format!("old-{}", unique_suffix()));
-    let moved = fs::rename(dir, &old).and_then(|()| fs::rename(&tmp, dir));
-    for left in [&old, &tmp] {
-        let _ = fs::remove_dir_all(left);
-    }
-    if moved.is_ok() {
-        return Ok(manifest);
-    }
-    // another process put theirs there meanwhile, or Windows, which moves no folder with an open file in it
-    read_manifest(dir).filter(good).ok_or_else(|| {
-        let why =
-            "this cache entry is out of date and in use. Close the recording where it is open, and open it again.";
-        format_err(dir, why)
-    })
+    let _ = fs::remove_dir_all(&tmp);
+    // Windows moves no folder with an open file in it
+    let why = "this cache entry is out of date and in use. Close the recording where it is open, and open it again.";
+    Err(format_err(dir, why))
 }
 
 fn build(source: &Source, tmp: &Path, profile: Option<&ImportProfile>) -> Result<Manifest> {
@@ -620,6 +640,7 @@ fn write_columns(
         backwards,
         notes,
         outside: None,
+        mark: None,
     }))
 }
 
@@ -1126,6 +1147,7 @@ pub fn open_derived(
                 backwards: Default::default(),
                 notes: Vec::new(),
                 outside: None,
+                mark: None,
             })
         })?,
     };

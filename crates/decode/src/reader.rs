@@ -369,6 +369,7 @@ mod tests {
             backwards: Default::default(),
             notes: Vec::new(),
             outside: Some(Outside::of(&src)),
+            mark: None,
         };
         (Source::open(&src).unwrap(), tmp, m)
     }

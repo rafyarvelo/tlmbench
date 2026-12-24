@@ -148,6 +148,7 @@ fn build(source: &Source, tmp: &Path) -> Result<Manifest> {
         backwards,
         notes: Vec::new(),
         outside: None,
+        mark: None,
     })
 }
 

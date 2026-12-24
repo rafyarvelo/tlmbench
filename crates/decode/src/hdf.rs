@@ -26,8 +26,8 @@ use crate::sources::{Lost, Sources};
 pub fn open_hdf5(path: &Path, root: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<CachedRecording> {
     let source = Source::open(path)?;
     let dir = root.join("hdf5").join(cache::profiled_key(source.fingerprint()?, profile));
-    let manifest = cache::entry_with_outside(path, &dir, |tmp| reader::build(&source, tmp, mat, profile))?;
-    cache::load(path, &dir, manifest, if mat { "MAT" } else { "HDF5" })
+    let format = if mat { "MAT" } else { "HDF5" };
+    cache::open_with_outside(path, &dir, format, |tmp| reader::build(&source, tmp, mat, profile))
 }
 
 /// Opens a MAT v5/v7 file through the cache under `root`, with an import profile's choices.
@@ -384,6 +384,7 @@ fn write(
         backwards,
         notes: arrays::left_out_note(&skipped).into_iter().collect(),
         outside: None,
+        mark: None,
     };
     match pick.resample {
         Some(hz) => cache::resample(manifest, hz, tmp, &source.path),
@@ -770,6 +771,45 @@ mod tests {
         let e = open_hdf5(&there.join("main.h5"), &cache, false, None).unwrap_err().to_string();
         assert!(e.contains("raw.h5, which isn't there"), "{e}");
         assert_eq!(entries().len(), 1, "nothing is left beside the entry");
+    }
+
+    /// Two copies of a recording beside different files share an entry's name, and each replaces the other's: opened at the
+    /// same moment, again and again, each gives its own values under its own key, and no error (but on Windows, where one
+    /// that is open can't be replaced).
+    #[test]
+    fn copies_opened_at_the_same_moment_keep_their_own_values() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache");
+        let copies = [1.0, 2.0].map(|x| {
+            let dir = tmp.path().join(format!("day{x}"));
+            std::fs::create_dir(&dir).unwrap();
+            let f = hdf5::File::create(dir.join("raw.h5")).unwrap();
+            f.new_dataset_builder().with_data(&[x; 10]).create("v").unwrap();
+            (dir.join("main.h5"), x)
+        });
+        virtually(&hdf5::File::create(&copies[0].0).unwrap(), "v", "raw.h5", "v", 10);
+        std::fs::copy(&copies[0].0, &copies[1].0).unwrap();
+        let at = std::fs::metadata(&copies[0].0).unwrap().modified().unwrap();
+        File::options().write(true).open(&copies[1].0).unwrap().set_modified(at).unwrap();
+        let key = |path: &Path| Recording::layout_id(&open_hdf5(path, &cache, false, None).unwrap());
+        let keys = [key(&copies[0].0), key(&copies[1].0)];
+        assert_ne!(keys[0], keys[1]);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        std::thread::scope(|s| {
+            for k in 0..4 {
+                let ((path, x), key, cache) = (&copies[k % 2], &keys[k % 2], &cache);
+                s.spawn(move || {
+                    while std::time::Instant::now() < end {
+                        let rec = match open_hdf5(path, cache, false, None) {
+                            Err(e) if cfg!(windows) && e.to_string().contains("in use") => continue,
+                            rec => rec.unwrap(),
+                        };
+                        assert_eq!((rec.value_at(0, 9, &Held::default()), &Recording::layout_id(&rec)), (*x, key));
+                    }
+                });
+            }
+        });
+        assert_eq!(std::fs::read_dir(cache.join("hdf5")).unwrap().count(), 1);
     }
 
     /// An entry from 1.0.1 may hold zeros for a file it couldn't read, and doesn't say: it is made again, once. A plain
