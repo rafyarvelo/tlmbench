@@ -361,13 +361,15 @@ scene('gauges-pane', { viewport: { width: 1440, height: 560 }, files: { [`${DIR}
   await p.evaluate((widgets) => {
     // samples of 10 ms, the view's end is what the cards read
     Object.assign(window.__tlmFake.frameValue, { altitude: (i) => 130 + 32 * Math.sin(i / 1500), speed: (i) => 21 + 7 * Math.sin(i / 1100), battery_v: (i) => 16.4 - i / 2700, temp: (i) => 28 + i / 260, armed: () => 1, heading: () => 72 });
-    window.__tlmApp.setPanes([{ channels: [0, 1, 2, 3, 4, 5], mode: 'gauges', widgets }]);
+    window.__tlmApp.setPanes([{ channels: [0, 1, 2, 3, 4, 5], widgets }]);
   }, GAUGES);
+  // from the menu, as a person does: the app then learns every channel's decimals, which the hook above doesn't ask for
+  await viewMenu(p, 0, 'gauges');
   await park(p);
-  // the picture is right only with all six and one of them in warn colour
+  // the picture is right only with all six, one of them in warn colour, and temp in its own three decimals
   await p.waitForFunction((widgets) => {
     const cards = [...document.querySelectorAll('#stack [data-gw]')];
-    return cards.length === 6 && cards.every((c) => c.dataset.gtype === widgets[c.dataset.gw].type) && cards.filter((c) => c.classList.contains('warn')).map((c) => c.dataset.gw).join() === 'battery_v';
+    return cards.length === 6 && cards.every((c) => c.dataset.gtype === widgets[c.dataset.gw].type) && cards.filter((c) => c.classList.contains('warn')).map((c) => c.dataset.gw).join() === 'battery_v' && /51\.073(?!\d)/.test(cards.find((c) => c.dataset.gw === 'temp').textContent);
   }, GAUGES);
   await p.waitForTimeout(500);
 });
