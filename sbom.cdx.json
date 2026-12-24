@@ -11252,10 +11252,10 @@
   },
   {
    "type": "library",
-   "bom-ref": "pkg:npm/vite@8.3.5",
+   "bom-ref": "pkg:npm/vite@8.3.8",
    "name": "vite",
-   "version": "8.3.5",
-   "purl": "pkg:npm/vite@8.3.5",
+   "version": "8.3.8",
+   "purl": "pkg:npm/vite@8.3.8",
    "licenses": [
     {
      "expression": "MIT"

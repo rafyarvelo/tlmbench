@@ -46,8 +46,9 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   problem); `alignment.toml`'s method is one of six names; profiles and value labels reach the page only as escaped
   text.
 - **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader included.
-- **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file,
-  `npm audit --omit=dev`) on each push and weekly; a vulnerability fails it.
+- **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file, the
+  plugin templates' too since the app ships them, `npm audit --omit=dev`, and `npm audit` of the build tools for critical
+  ones) on each push and weekly; a vulnerability fails it.
 
 ## Risks that stand (accepted for v1)
 

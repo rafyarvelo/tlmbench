@@ -174,11 +174,13 @@ fuzz-smoke secs="30":
       done
     done
 
-# Security advisories for what ships (.github/workflows/advisories.yml runs it on every push and weekly): cargo audit on
-# each lock file, npm audit on the UI's shipped dependencies. A vulnerability fails; warnings are printed
+# Security advisories (.github/workflows/advisories.yml runs it on every push and weekly): cargo audit on every lock file in the
+# repository, the plugin templates that ship in the app and the example decoders included, and npm audit on the UI's shipped
+# dependencies. A vulnerability fails; warnings are printed. The tools that build and test the UI fail it when critical
 advisories:
-    for lock in Cargo.lock crates/web/Cargo.lock crates/web-parquet/Cargo.lock python/Cargo.lock; do echo "== $lock"; cargo audit -f "$lock" || exit 1; done
+    for lock in $(git ls-files '*Cargo.lock'); do echo "== $lock"; cargo audit -f "$lock" || exit 1; done
     cd app/ui && npm audit --omit=dev --package-lock-only
+    for d in app/ui tools/manual prototype/tests; do echo "== $d"; (cd $d && npm audit --package-lock-only --audit-level=critical) || exit 1; done
 
 # Unused dependencies and files: cargo machete (a Rust crate's unused dependency), knip in app/ui (unused files, dependencies and
 # imports; `npx` fetches it). Run before a release; not part of CI.
