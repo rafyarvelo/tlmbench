@@ -5054,6 +5054,26 @@ mod file_stats_tests {
         assert!(stats_of(&store, &dir.path().join("gone.csv"), &want, vec![], &[], &|| false).is_err());
     }
 
+    /// The command itself: rows for a file no tab has open, an error for one that isn't there, and
+    /// nothing left open or in the list of what can be stopped.
+    #[test]
+    fn the_command_reads_a_file_no_tab_has_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.csv");
+        std::fs::write(&path, "time,v\n0,1\n1,5\n2,3\n").unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(Files { store: Store::new(Some(&dir.path().join("cache"))), ..new_files() });
+        let ask = |path: &Path| {
+            let (path, channels) = (path.display().to_string(), vec!["v".to_string()]);
+            tauri::async_runtime::block_on(file_stats(path, channels, None, None, None, 9, app.state::<Files>()))
+        };
+        let rows = ask(&path).unwrap().unwrap();
+        assert_eq!((rows[0].stats[0].min, rows[0].stats[0].max, rows[0].samples), (Some(1.0), Some(5.0), 3));
+        assert!(ask(&dir.path().join("gone.csv")).is_err());
+        assert!(app.state::<Files>().cancels.lock().unwrap().is_empty());
+        assert!(app.state::<Files>().open.lock().unwrap().is_empty(), "no tab holds it");
+    }
+
     #[test]
     fn each_column_is_judged_on_its_own() {
         let far = vec![Some(1.0), Some(1.1), Some(0.9), Some(1.0), Some(40.0), None];
