@@ -426,7 +426,7 @@ fn needs() -> Needs {
             help: Some("Off: a channel has a value only where its own message came.".into()),
             kind: SettingKind::Toggle,         // or Text, Number, Choice(list)
             default: "true".into(),
-            personal: false,                   // true: a password, an account, a path, a taste: never shared with a folder
+            personal: false,                   // true: a name, a path, a taste of each person's: never shared with a folder
         }],
     }
 }
@@ -458,7 +458,7 @@ to the first finds the first still cached. Copying or touching a file changes no
 - A name is a plain file name, never a path: `/`, `\`, `:` and a leading dot are refused.
 - A link that leads out of its folder isn't followed, except in your own folder or for the file you chose yourself.
 - One file per name. A pattern that two files in a folder match is an error that names both.
-- At most 64 MB each. The plugin gets bytes and a name, never where the file is.
+- At most 64 MB each, read once for a recording however many fields and packet types use it. The plugin gets bytes and a name, never where the file is.
 - Settings and chosen files are kept in `settings.toml` in your plugins folder. A folder's shared plugin has choices of
   its own, never the ones you made for yours, and a `settings.toml` that a folder brings is ignored.
 
@@ -477,7 +477,9 @@ hold = "false"
   instead** for that plugin and folder. It is a value like any other in the cache key: the same value is the same
   decode, whoever set it, and a changed one decodes again at the next open.
 - Only values are shared, never a chosen file or where it is. Mark a setting `personal: true` when each person has their
-  own (a password, an account, a path, a colour they like): Share leaves it out and a folder's value for it is ignored.
+  own (an operator's name, a path, a colour they like): Share leaves it out and a folder's value for it is ignored.
+- Settings aren't for secrets. They are kept as plain text in `settings.toml` and shown in Settings and by
+  `tlmbench plugins --check`, so don't ask for a password or a key.
 - A value is checked against the kind you declared before your plugin sees it. One that doesn't fit stops the open and
   names the file; a key you don't declare is left out, and the recording's notes say so.
 - No trust question is asked, as values run nothing. They reach the plugin of that name, yours or the folder's.

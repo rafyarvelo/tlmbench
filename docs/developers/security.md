@@ -31,16 +31,17 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
 - **Companion files** (`crates/decode/src/companion.rs`): a folder's descriptor or plugin can name a file, so the name is
   a plain file name (no separators, `:`, control characters or leading dot), looked for only in the recording's folder,
   the descriptor's, the folder's `.tlmbench/decoders/` and the person's own; a link leading out of a shared folder isn't
-  followed, only regular files are read, at most 64 MB, and the plugin gets bytes and a name, never a path. A folder's
+  followed, only regular files are read, at most 64 MB and once for an open (a descriptor's fields and types share the
+  copy, so many fields don't use up the memory), and the plugin gets bytes and a name, never a path. A folder's
   plugin never gets the settings or files chosen for the person's own plugin of the same name, and a `settings.toml` in
   a folder is ignored. The plugin has no way out of the sandbox for what it reads but the channels it returns. Tests:
   `companion.rs`, `crates/plugin/tests/asking.rs`.
 - **A folder's plugin settings** (`crates/decode/src/plugin_settings.rs`, `companion.rs`): values only, checked against
   the kinds the plugin declares, so they ask for no trust; they reach a sandboxed plugin and nothing else, and the
-  recording's notes say what came from the folder. A setting its plugin calls personal (a password, a path) is never
+  recording's notes say what came from the folder. A setting its plugin calls personal (a name, a path) is never
   written by Share and never taken from a folder; a chosen file's path is never written either. A link leading out of
-  the folder isn't followed. A plugin whose author doesn't mark a password as personal would let a person share it: Share
-  shows the values before it writes them. Tests: `companion.rs`, `asking.rs`, `t_plugins`, `t_companion`.
+  the folder isn't followed, and at most 1 MB of a file is read. Settings aren't for secrets: they are plain text in
+  `settings.toml`, and the guide tells plugin authors so. Share shows the values before it writes them. Tests: `companion.rs`, `asking.rs`, `t_plugins`, `t_companion`.
 - **A folder's configuration**: colours must be `#rrggbb` or a palette slot 1 to 8 (anything else makes the file a
   problem); `alignment.toml`'s method is one of six names; profiles and value labels reach the page only as escaped
   text.
