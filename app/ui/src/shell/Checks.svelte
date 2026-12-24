@@ -12,7 +12,7 @@
   import { tabs } from '../tabs.svelte';
   import { actions, ui } from '../ui.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
-  import PdfMenu from './PdfMenu.svelte';
+  import ReportMenu from './ReportMenu.svelte';
 
   const closed = $derived(settings.panelsClosed.includes('checks'));
   const other = $derived(sideOf('checks') === 'left' ? 'right' : 'left');
@@ -30,8 +30,8 @@
   const span = $derived(Math.max(1, Number(BigInt(ui.view.t1) - BigInt(ui.view.t0))));
   const at = (ns: string) => readoutTime(BigInt(ns), span);
   const secs = (s: number) => duration(s * 1e9);
-  /** Report as PDF…'s menu, under the panel's ⋯. A live tab's results still change: its recording has the report. */
-  let pdf = $state<HTMLElement | null>(null);
+  /** Save report…'s menu, under the panel's ⋯. A live tab's results still change: its recording has the report. */
+  let saving = $state<HTMLElement | null>(null);
   const live = $derived(!!tabs.list.find((t) => t.key === tabs.active)?.live);
 
   const key = (set: string, i: number) => `${set}/${i}`;
@@ -242,10 +242,10 @@
     <button class="phtog" aria-expanded={!closed} data-tip="Collapse or expand. Drag the title to move this panel." onclick={() => setPanelOpen('checks', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Rules & checks</button>
     {#if sum && !closed}<span class="cbadge" class:bad={sum.failed > 0} data-cn="{sum.failed ? '✗ ' + sum.failed : sum.warned ? '! ' + sum.warned : '✓ ' + sum.passed}">{sum.failed ? `✗ ${sum.failed}` : sum.warned ? `! ${sum.warned}` : `✓ ${sum.passed}`}</span>{/if}
     <span class="spacer"></span>
-    {#if !closed}<button class="ibtn" data-cmore aria-label="More set actions" aria-haspopup="menu" data-tip="Check against limits, report as PDF" onclick={(e) => {
+    {#if !closed}<button class="ibtn" data-cmore aria-label="More set actions" aria-haspopup="menu" data-tip="Check against limits, save a report" onclick={(e) => {
           const anchor = e.currentTarget as HTMLElement;
           const items: MenuItem[] = [{ label: 'Check against limits…', data: { cm: 'limits' }, disabled: !ui.path, run: () => actions.checkEditor(null, -1, false, true) }];
-          if (!ui.browserOnly && !ui.viewer) items.push({ label: 'Report as PDF…', data: { cm: 'pdf' }, disabled: !sum || live || !!ui.task, tip: live ? 'Open the recording when the source has ended' : undefined, run: () => (pdf = anchor) });
+          if (!ui.browserOnly && !ui.viewer) items.push({ label: 'Save report…', data: { cm: 'report' }, disabled: !sum || live || !!ui.task, tip: live ? 'Open the recording when the source has ended' : undefined, run: () => (saving = anchor) });
           menu = { anchor, label: 'Sets', items };
         }}>{@html ICON.more}</button>{/if}
     <button class="ibtn pmove" data-pmove aria-label="Move Rules & checks to the {other} sidebar" data-tip="Move to the {other} sidebar" onclick={() => movePanel('checks', other)}>{@html ICON.swap}</button>
@@ -285,7 +285,7 @@
   {/if}
 </div>
 {#if menu}<Menu class="chmenu" label={menu?.label} anchor={menu?.anchor} at={menu?.at} items={menu?.items} onclose={() => (menu = null)} />{/if}
-{#if pdf}<PdfMenu of="tab" anchor={pdf} onclose={() => (pdf = null)} />{/if}
+{#if saving}<ReportMenu of="tab" anchor={saving} onclose={() => (saving = null)} />{/if}
 
 <style>
   .ckin {

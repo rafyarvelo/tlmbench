@@ -1,4 +1,4 @@
-<!-- Report as PDF…: which checks the report charts and its page size, kept in settings, then Save. Opened from the
+<!-- Save report…: PDF or HTML, which checks it charts and the PDF's page size, kept in settings, then Save. Opened from the
      Report tab (a folder's files) and from the Rules & checks panel (the files of the tab in front). -->
 <script lang="ts">
   import { setSetting, settings } from '../settings.svelte';
@@ -7,17 +7,21 @@
 
   let { of, anchor, onclose }: { of: 'folder' | 'tab'; anchor: HTMLElement; onclose: () => void } = $props();
 
+  const formats = { pdf: 'PDF, to print and sign', html: 'HTML, to open in a browser' } as const;
   const charts = { failing: 'Checks that failed or warned', all: 'Every check', none: 'None' } as const;
   const papers = { letter: 'Letter', a4: 'A4' } as const;
-  const pick = (kv: Partial<typeof settings.exportReport>) => setSetting('exportReport', { ...settings.exportReport, ...kv });
+  type Kept = typeof settings.exportReport;
+  const pick = <K extends keyof Kept>(key: K, of: Record<string, string>): MenuItem[] =>
+    Object.entries(of).map(([k, label]) => ({ label, radio: true, checked: settings.exportReport[key] === k, keep: true, data: { ['r' + key]: k }, run: () => setSetting('exportReport', { ...settings.exportReport, [key]: k as Kept[K] }) }));
   const items = $derived<MenuItem[]>([
+    { heading: 'Save as' },
+    ...pick('format', formats),
     { heading: 'Charts of' },
-    ...Object.entries(charts).map(([k, label]) => ({ label, radio: true, checked: settings.exportReport.charts === k, keep: true, data: { pdfcharts: k }, run: () => pick({ charts: k as keyof typeof charts }) })),
-    { heading: 'Page' },
-    ...Object.entries(papers).map(([k, label]) => ({ label, radio: true, checked: settings.exportReport.paper === k, keep: true, data: { pdfpaper: k }, run: () => pick({ paper: k as keyof typeof papers }) })),
+    ...pick('charts', charts),
+    ...(settings.exportReport.format === 'pdf' ? [{ heading: 'Page' }, ...pick('paper', papers)] : []),
     { sep: true },
-    { label: 'Save as PDF…', data: { pdfsave: '' }, run: () => actions.checkReportPdf(of) },
+    { label: 'Save report…', data: { rsave: '' }, run: () => actions.saveCheckReport(of) },
   ]);
 </script>
 
-<Menu class="pdfmenu" label="Report as PDF" {anchor} {items} {onclose} />
+<Menu class="reportmenu" label="Save report" {anchor} {items} {onclose} />

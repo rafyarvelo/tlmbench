@@ -1509,8 +1509,8 @@
       if (fake.exportFails) throw fake.exportFails;
       return { out: req.out, viewer: true, report: { mode: req.mode === 'light' ? 'light' : 'full', bytes: 4_200_000, trimmed: false }, bytes: req.single ? 5_600_000 : 4_200_000 };
     },
-    // Report as PDF…: what the page asked the core to write
-    async check_report_pdf(req) {
+    // Save report…: what the page asked the core to write
+    async save_check_report(req) {
       (fake.pdfReports ??= []).push(req);
       emit('check-report-progress', { done: 1, total: 2 });
       if (fake.holdPdf) await new Promise((r) => (fake.releasePdf = r));

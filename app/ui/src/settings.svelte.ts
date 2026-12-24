@@ -262,8 +262,8 @@ export interface Settings {
   exportData: ExportOpts;
   exportImage: ImageOpts;
   exportHtml: HtmlOpts;
-  /** Report as PDF…: which checks get a chart, and the page size. */
-  exportReport: { charts: 'failing' | 'all' | 'none'; paper: 'letter' | 'a4' };
+  /** Save report…: PDF or HTML, which checks get a chart, and the PDF's page size. */
+  exportReport: { format: 'pdf' | 'html'; charts: 'failing' | 'all' | 'none'; paper: 'letter' | 'a4' };
   /** Derived channels: the recipes added to one file (by path, in the order they were added), and the automatic ones left out of it. */
   fileRecipes: Record<string, string[]>;
   fileRecipesOff: Record<string, string[]>;
@@ -403,7 +403,7 @@ export const DEFAULTS: Settings = {
   exportData: { format: 'csv', range: 'view', channels: 'tab', layout: 'wide', resample: false, hz: 100, time: 'auto', raw: false },
   exportImage: { format: 'png', what: 'all', scale: 2 },
   exportHtml: { format: 'folder', limit: 25, budget: 250, mode: 'auto', range: 'all', channels: 'layout', checks: true, detail: { ...DEFAULT_DETAIL } },
-  exportReport: { charts: 'failing', paper: 'letter' },
+  exportReport: { format: 'pdf', charts: 'failing', paper: 'letter' },
   fileRecipes: {},
   fileRecipesOff: {},
   filePrefix: {},
