@@ -15,6 +15,7 @@ use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport};
 use crate::Reply;
 use crate::checks_core::{Check, CheckSet};
 use crate::data::{Ds, State, Tm, dtype};
+use crate::events_core::Event;
 use crate::group::{Slot, route, slots};
 
 const RAW_MAX: u32 = 10_000_000;
@@ -226,6 +227,22 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
             arg(a, "slot")?,
             a.get("knots").unwrap_or(&Value::Null),
         )?)),
+        // the events a file's marked columns make (the app's file_events), and an event put among a file's own, which the page
+        // keeps (event_save)
+        "file_events" => {
+            let d = ds(st, arg(a, "file")?)?;
+            let own = &d.info.channels[..d.base];
+            let idx: Vec<usize> = arg::<Vec<String>>(a, "channels")?
+                .iter()
+                .filter_map(|n| own.iter().position(|c| &c.name == n))
+                .collect();
+            Ok(Reply::Json(json!(crate::events_core::from_channels(d, &idx))))
+        }
+        "event_put" => {
+            let mut events: Vec<Event> = arg(a, "events")?;
+            crate::events_core::put(&mut events, arg(a, "event")?)?;
+            Ok(Reply::Json(json!(events)))
+        }
         // alignment methods, run by the app's own code; a plugin runs in a Worker of the page's, which is given what it asks
         // for and whose answer is checked here
         "align_estimate" => Ok(Reply::Json(crate::group::estimate(
@@ -1214,6 +1231,38 @@ mod tests {
         let Reply::Bytes(b) = view(&st2, &a).unwrap() else { unreachable!() };
         let tr = &tlmbench_core::wire::decode_batch(&b).unwrap().entries[0].1.traces[0];
         assert!(tr.x.is_empty() && !tr.coarse);
+    }
+
+    #[test]
+    fn a_marked_channel_makes_events_and_yours_are_put_in_order() {
+        let mut st = State::default();
+        let mut f = trimmed(0, &[(0, N)]);
+        let mut stage = vec![0.0; N];
+        stage[50..].fill(2.0);
+        stage[60] = f64::NAN;
+        f.cols[0].raw = crate::data::Raw::whole(stage);
+        st.files.push(Some(f));
+        let name = st.files[0].as_ref().unwrap().info.channels[0].name.clone();
+        let mut ask = |cmd: &str, a: Value| -> Result<Value, String> {
+            match dispatch(&mut st, cmd, &a, &[])? {
+                Reply::Json(v) => Ok(v),
+                Reply::Bytes(_) => unreachable!(),
+            }
+        };
+        let made = ask("file_events", json!({ "file": 0, "channels": [name, "gone"] })).unwrap();
+        assert_eq!(made.as_array().map(Vec::len), Some(1), "one change; a missing value is none: {made}");
+        assert_eq!(
+            (&made[0]["name"], &made[0]["start"], &made[0]["source"]),
+            (&json!("2"), &json!("50000000"), &json!("file"))
+        );
+        let ev = |id: &str, start: &str, duration: &str| json!({ "id": id, "name": id, "start": start, "duration": duration });
+        let two = ask("event_put", json!({ "events": [ev("a", "5", "0")], "event": ev("b", "-1", "3") })).unwrap();
+        assert_eq!((&two[0]["id"], &two[1]["id"], &two[0]["source"]), (&json!("b"), &json!("a"), &json!("user")));
+        let moved = ask("event_put", json!({ "events": two, "event": ev("b", "9", "0") })).unwrap();
+        assert_eq!((moved.as_array().map(Vec::len), &moved[1]["id"]), (Some(2), &json!("b")));
+        let mut why = |e: Value| ask("event_put", json!({ "events": [], "event": e })).unwrap_err();
+        assert_eq!(why(ev("c", "1.5", "0")), "An event's start is a whole number of nanoseconds");
+        assert_eq!(why(ev("c", "1", "-2")), "An event can't last a negative time");
     }
 
     /// Two files on one timeline: the second is logged 10 s after the first starts.

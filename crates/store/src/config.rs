@@ -23,7 +23,7 @@ pub use crate::config_core::{
     AlignRule, Category, ChannelColor, ChannelEntry, FromFolder, Icon, RULE_METHODS, SCHEMA, TimeMapFile, Tree, Widget,
     WidgetInput, WidgetParam, from_tree, timemap_from_toml,
 };
-use crate::config_core::{AlignmentFile, ChannelsFile};
+use crate::config_core::{AlignmentFile, ChannelsFile, EventFile, EventRow, events_from_toml, events_of};
 use crate::config_core::{CategoryFile, WidgetFile, schema_ok};
 
 /// The kinds of object a `.tlmbench/` holds.
@@ -160,42 +160,6 @@ struct ProfileFile {
     profile: tlmbench_decode::profile::ImportProfile,
 }
 
-#[derive(Serialize, Deserialize)]
-struct EventFile {
-    /// The file format's version: `1`.
-    schema: u32,
-    /// The recording's path, relative to the folder.
-    recording: String,
-    /// The recording's identity (size and content hash), to find it again when renamed or moved.
-    identity: String,
-    /// The events.
-    #[serde(default, rename = "event")]
-    events: Vec<EventRow>,
-}
-
-/// One event in a file: times are whole nanoseconds (TOML integers are 64-bit), and who added it.
-#[derive(Clone, Serialize, Deserialize)]
-struct EventRow {
-    /// Stable, so a shared event can be merged and edited by id.
-    id: String,
-    /// The event's name.
-    name: String,
-    /// When it starts: nanoseconds on the recording's own clock.
-    start: i64,
-    /// Nanoseconds; `0` is an instant.
-    #[serde(default)]
-    duration: i64,
-    /// A category's `id` (empty: uncategorized).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    category: String,
-    /// Channels it concerns, by name.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    channels: Vec<String>,
-    /// Who added it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    by: Option<String>,
-}
-
 impl TimeMapFile {
     /// The name its file has: both files' names.
     pub fn file_name(&self) -> String {
@@ -283,21 +247,6 @@ fn event_rows(events: &[Event]) -> Vec<EventRow> {
         .collect();
     v.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
     v
-}
-
-fn events_of(rows: &[EventRow]) -> Vec<Event> {
-    rows.iter()
-        .map(|r| Event {
-            id: r.id.clone(),
-            name: r.name.clone(),
-            start: r.start.to_string(),
-            duration: r.duration.to_string(),
-            category: r.category.clone(),
-            source: "user".into(),
-            channels: r.channels.clone(),
-            by: r.by.clone(),
-        })
-        .collect()
 }
 
 fn event_file(rec: &Recording, events: &[Event]) -> Vec<u8> {
@@ -429,8 +378,7 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
         Kind::Events,
         ".toml",
         &|t| {
-            let f: EventFile = toml::from_str(t).map_err(|e| e.to_string())?;
-            schema_ok(f.schema, "event file")?;
+            let f = events_from_toml(t)?;
             Ok((f.recording.clone(), toml_of(&EventFile { events: sorted_rows(f.events), ..f })))
         },
         &mut problems,
@@ -875,7 +823,7 @@ pub fn pull(root: &Path, items: &[Item], own: &Own) -> Result<Vec<String>> {
                     .or_else(|| own.recordings.iter().find(|r| r.name == f.recording))
                     .map(|r| r.identity.clone())
                     .unwrap_or(f.identity);
-                for e in events_of(&f.events) {
+                for e in events_of(&f.events, "user") {
                     crate::events::save(root, &id, e)?;
                 }
             }
@@ -1054,17 +1002,13 @@ pub fn shared_events(dirs: &[PathBuf], identity: &str, name: &str) -> Vec<Event>
     let mut out: Vec<Event> = Vec::new();
     for d in dirs {
         for p in files_in(&d.join("events"), ".toml") {
-            let Ok(f) = fs::read_to_string(&p)
-                .map_err(|e| e.to_string())
-                .and_then(|t| toml::from_str::<EventFile>(&t).map_err(|e| e.to_string()))
-            else {
+            let Ok(f) = fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| events_from_toml(&t)) else {
                 continue;
             };
-            if f.schema != SCHEMA || !(f.identity == identity || (!name.is_empty() && f.recording == name)) {
+            if !(f.identity == identity || (!name.is_empty() && f.recording == name)) {
                 continue;
             }
-            for mut e in events_of(&f.events) {
-                e.source = "shared".into();
+            for e in events_of(&f.events, "shared") {
                 if !out.iter().any(|o| o.id == e.id) {
                     out.push(e);
                 }

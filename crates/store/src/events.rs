@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::events_core::put;
 pub use crate::events_core::{Event, MAX_FILE_EVENTS, from_channels};
 use crate::{Error, Opened, Result};
 
@@ -38,18 +39,8 @@ fn write(root: &Path, fingerprint: &str, events: &[Event]) -> Result<()> {
 
 /// Adds `event` or replaces the one with its id; the events now.
 pub fn save(root: &Path, fingerprint: &str, event: Event) -> Result<Vec<Event>> {
-    for (what, t) in [("start", &event.start), ("duration", &event.duration)] {
-        t.parse::<i64>().map_err(|_| Error::Invalid(format!("An event's {what} is a whole number of nanoseconds")))?;
-    }
-    if event.duration.starts_with('-') {
-        return Err(Error::Invalid("An event can't last a negative time".into()));
-    }
     let mut all = list(root, fingerprint)?;
-    match all.iter_mut().find(|e| e.id == event.id) {
-        Some(e) => *e = event,
-        None => all.push(event),
-    }
-    all.sort_by_key(|e| e.start.parse::<i64>().unwrap_or(0));
+    put(&mut all, event).map_err(Error::Invalid)?;
     write(root, fingerprint, &all)?;
     Ok(all)
 }

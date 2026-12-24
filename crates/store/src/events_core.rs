@@ -31,13 +31,30 @@ fn user() -> String {
     "user".into()
 }
 
+/// Adds `event` to a recording's own events or replaces the one with its id, keeping them in start order; an event with
+/// times that aren't is refused.
+pub fn put(events: &mut Vec<Event>, event: Event) -> Result<(), String> {
+    for (what, t) in [("start", &event.start), ("duration", &event.duration)] {
+        t.parse::<i64>().map_err(|_| format!("An event's {what} is a whole number of nanoseconds"))?;
+    }
+    if event.duration.starts_with('-') {
+        return Err("An event can't last a negative time".into());
+    }
+    match events.iter_mut().find(|e| e.id == event.id) {
+        Some(e) => *e = event,
+        None => events.push(event),
+    }
+    events.sort_by_key(|e| e.start.parse::<i64>().unwrap_or(0));
+    Ok(())
+}
+
 /// The most events one recording's marked columns make: a noisy column can't flood the list.
 pub const MAX_FILE_EVENTS: usize = 20_000;
 
 /// The events a recording's marked channels make: one at each change of the shown value, named for the new value (its
 /// text for a text channel) and listing the channel. Read-only, source `file`, in the `mode` category; the first sample
 /// is the starting state, not a change. Missing values are skipped.
-pub fn from_channels(rec: &dyn tlmbench_core::Recording, channels: &[usize]) -> Vec<Event> {
+pub fn from_channels<R: tlmbench_core::Recording + ?Sized>(rec: &R, channels: &[usize]) -> Vec<Event> {
     let info = rec.info();
     let held = tlmbench_core::chunks::Held::default();
     let mut out = Vec::new();

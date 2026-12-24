@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::events_core::Event;
+
 pub const SCHEMA: u32 = 1;
 
 /// A folder to read: files by their path inside it (`/`-separated, `widgets/dial/widget.toml`).
@@ -234,6 +236,65 @@ pub(crate) struct WidgetFile {
     /// A code widget's parameters.
     #[serde(default, rename = "param", skip_serializing_if = "Vec::is_empty")]
     pub(crate) params: Vec<WidgetParam>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct EventFile {
+    /// The file format's version: `1`.
+    pub(crate) schema: u32,
+    /// The recording's path, relative to the folder.
+    pub(crate) recording: String,
+    /// The recording's identity (size and content hash), to find it again when renamed or moved.
+    pub(crate) identity: String,
+    /// The events.
+    #[serde(default, rename = "event")]
+    pub(crate) events: Vec<EventRow>,
+}
+
+/// One event in a file: times are whole nanoseconds (TOML integers are 64-bit), and who added it.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct EventRow {
+    /// Stable, so a shared event can be merged and edited by id.
+    pub(crate) id: String,
+    /// The event's name.
+    pub(crate) name: String,
+    /// When it starts: nanoseconds on the recording's own clock.
+    pub(crate) start: i64,
+    /// Nanoseconds; `0` is an instant.
+    #[serde(default)]
+    pub(crate) duration: i64,
+    /// A category's `id` (empty: uncategorized).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) category: String,
+    /// Channels it concerns, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) channels: Vec<String>,
+    /// Who added it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) by: Option<String>,
+}
+
+/// A file's events, as events of `source` (`shared`: read-only; `user`: taken into yours).
+pub(crate) fn events_of(rows: &[EventRow], source: &str) -> Vec<Event> {
+    rows.iter()
+        .map(|r| Event {
+            id: r.id.clone(),
+            name: r.name.clone(),
+            start: r.start.to_string(),
+            duration: r.duration.to_string(),
+            category: r.category.clone(),
+            source: source.into(),
+            channels: r.channels.clone(),
+            by: r.by.clone(),
+        })
+        .collect()
+}
+
+/// An event file's text, if this version reads it.
+pub(crate) fn events_from_toml(text: &str) -> std::result::Result<EventFile, String> {
+    let f: EventFile = toml::from_str(text).map_err(|e| e.to_string())?;
+    schema_ok(f.schema, "event file")?;
+    Ok(f)
 }
 
 /// The alignment of one file against a tab's primary: the method and what it found, so it opens exactly as it was
