@@ -262,6 +262,8 @@ export interface Settings {
   exportData: ExportOpts;
   exportImage: ImageOpts;
   exportHtml: HtmlOpts;
+  /** Report as PDF…: which checks get a chart, and the page size. */
+  exportReport: { charts: 'failing' | 'all' | 'none'; paper: 'letter' | 'a4' };
   /** Derived channels: the recipes added to one file (by path, in the order they were added), and the automatic ones left out of it. */
   fileRecipes: Record<string, string[]>;
   fileRecipesOff: Record<string, string[]>;
@@ -401,6 +403,7 @@ export const DEFAULTS: Settings = {
   exportData: { format: 'csv', range: 'view', channels: 'tab', layout: 'wide', resample: false, hz: 100, time: 'auto', raw: false },
   exportImage: { format: 'png', what: 'all', scale: 2 },
   exportHtml: { format: 'folder', limit: 25, budget: 250, mode: 'auto', range: 'all', channels: 'layout', checks: true, detail: { ...DEFAULT_DETAIL } },
+  exportReport: { charts: 'failing', paper: 'letter' },
   fileRecipes: {},
   fileRecipesOff: {},
   filePrefix: {},
@@ -591,7 +594,7 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 /** What the app remembers as it is used, not set on Settings: recent files, each file's panes, channel display and gap
  * factors, the sidebars, the export dialogs' choices, sessions, windows, saved connections. Reset app… resets these only
  * with "Things the app remembers" ticked (sheet R3). */
-export const REMEMBERED: (keyof Settings)[] = ['linkView', 'linkCursors', 'catOverride', 'tipsSeen', 'recent', 'recentFolders', 'recentInfo', 'importWhere', 'exportData', 'exportImage', 'exportHtml', 'fileRecipes', 'fileRecipesOff', 'filePrefix', 'chdisp', 'limits', 'customWidgets', 'folderReports', 'userIcons', 'pins', 'trustedWidgetSources', 'trustedPluginFolders', 'valueMaps', 'eventCats', 'checkAttach', 'leftWidth', 'measureWidth', 'measureCols', 'measureRowsH', 'panelsClosed', 'panelLayout', 'layouts', 'layoutNames', 'workspaces', 'gapFactors', 'leftPanel', 'measureOpen', 'settingsAll', 'folder', 'exExpanded', 'sessions', 'windows', 'recordTo', 'savedConnections', 'liveForm', 'liveTrigger'];
+export const REMEMBERED: (keyof Settings)[] = ['linkView', 'linkCursors', 'catOverride', 'tipsSeen', 'recent', 'recentFolders', 'recentInfo', 'importWhere', 'exportData', 'exportImage', 'exportHtml', 'exportReport', 'fileRecipes', 'fileRecipesOff', 'filePrefix', 'chdisp', 'limits', 'customWidgets', 'folderReports', 'userIcons', 'pins', 'trustedWidgetSources', 'trustedPluginFolders', 'valueMaps', 'eventCats', 'checkAttach', 'leftWidth', 'measureWidth', 'measureCols', 'measureRowsH', 'panelsClosed', 'panelLayout', 'layouts', 'layoutNames', 'workspaces', 'gapFactors', 'leftPanel', 'measureOpen', 'settingsAll', 'folder', 'exExpanded', 'sessions', 'windows', 'recordTo', 'savedConnections', 'liveForm', 'liveTrigger'];
 
 /** Every setting back to its default, but `keep` (Reset app…, which asks about layouts and widgets on their own). */
 export function resetAllSettings(keep: (keyof Settings)[] = []): void {
