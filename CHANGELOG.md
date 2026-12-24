@@ -10,6 +10,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   PDF…** in the Report tab and in the Rules & checks panel's ⋯ menu; `tlmbench check --pdf report.pdf` (or
   `--report pdf`), with `--paper` and `--charts`.
 
+### Fixed
+- Checking a recording with no samples (a CSV with only its header) no longer crashes: its checks say that there is
+  nothing to check.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;
