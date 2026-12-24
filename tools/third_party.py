@@ -7,8 +7,9 @@ materials (CycloneDX 1.6 JSON: package URLs, versions, SPDX licence expressions,
     python3 tools/third_party.py           write them
     python3 tools/third_party.py --check   fail if either is out of date (a dependency changed)
 
-It also keeps copies of the licences and the notices in python/, which the wheels and the sdist ship (PEP 639's
-license-files can't name a file outside the package's folder).
+It also keeps copies in python/ of the licences and the notices, which the wheels and the sdist ship, and of the bill of
+materials, which python.yml puts in the wheels (neither PEP 639's license-files nor maturin takes a file from outside the
+package's folder).
 
 Crates: what the workspace's members (the app, the CLI, the core crates) and the WASM crates (crates/web,
 crates/web-parquet: the viewer and browser-only mode) and the Python extension reach through normal dependencies, on any
@@ -192,7 +193,8 @@ def render(rust: dict, js: dict) -> str:
 def main() -> int:
     rust, js = shipped()
     notices = render(rust, js)
-    files = {OUT: notices, SBOM: sbom(rust, js), ROOT / "python" / OUT.name: notices}
+    bom = sbom(rust, js)
+    files = {OUT: notices, SBOM: bom, ROOT / "python" / OUT.name: notices, ROOT / "python" / SBOM.name: bom}
     for name in ("LICENSE-MIT", "LICENSE-APACHE"):
         files[ROOT / "python" / name] = (ROOT / name).read_bytes().decode("utf-8")
     if "--check" in sys.argv:

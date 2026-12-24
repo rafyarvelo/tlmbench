@@ -34,8 +34,35 @@ permissions:
   contents: read
 
 jobs:
+  # The viewer an HTML export holds, once for every platform: `show()` and `export_html` need it in the package. An
+  # artifact, so release.yml's draft job, which takes every artifact, leaves the .pack files out
+  viewer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pinned versions
+        run: grep -E '^[A-Z_]+=' ci/versions.env >> "$GITHUB_ENV"
+      - run: rustup toolchain install
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/ui/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: app/ui
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@${{ env.JUST_VERSION }}
+      - run: just viewer
+      - uses: actions/upload-artifact@v7
+        with:
+          name: viewer-packs
+          path: app/viewer/*.pack
+          if-no-files-found: error
+
   wheel:
     name: wheel (${{ matrix.os }})
+    needs: viewer
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +83,11 @@ jobs:
       - name: Pinned versions
         shell: bash
         run: grep -E '^[A-Z_]+=' ci/versions.env >> "$GITHUB_ENV"
+      - name: The viewer (the package embeds it)
+        uses: actions/download-artifact@v8
+        with:
+          name: viewer-packs
+          path: app/viewer
       - name: Build the wheel
         uses: PyO3/maturin-action@v1
         with:
@@ -63,12 +95,16 @@ jobs:
           working-directory: python
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux || 'auto' }}
-          args: --release --out dist
+          # maturin's own SBOM lists the Rust crates only: the repository's has the viewer's packages too
+          args: --release --out dist --sbom-include sbom.cdx.json
           # hdf5 builds from source (static): the manylinux image needs cmake
           before-script-linux: |
             yum install -y cmake perl-IPC-Cmd || true
       - name: Install it into a clean environment and run the package's tests
         shell: bash
+        env:
+          # a wheel without the viewer fails here instead of skipping the tests of show()
+          TLMBENCH_NEED_VIEWER: "1"
         run: |
           # the plugin tests build the plugin templates for wasm32-wasip2: rust-toolchain.toml names the target, but a
           # toolchain the maturin step already installed doesn't get it on macOS and Windows (rc.5 CI)
