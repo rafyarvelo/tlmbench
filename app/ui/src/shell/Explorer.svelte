@@ -34,7 +34,7 @@
   /** The system's file manager, by name (the app has one to show a file or folder in; a browser tab and an export don't). */
   const SHOW_FOLDER = /Mac/.test(navigator.platform) ? 'Show in Finder' : /Win/.test(navigator.platform) ? 'Show in File Explorer' : 'Open in file manager';
   const canReveal = !ui.browserOnly && !ui.viewer;
-  const dirItems = (path: string): MenuItem[] => [{ label: SHOW_FOLDER, data: { dm: 'reveal' }, run: () => actions.revealPath(path) }];
+  const dirItems = (path: string): MenuItem[] => [{ label: 'File stats', note: 'every file in it, side by side', data: { dm: 'stats' }, run: () => actions.openFileStats('folder', [path]) }, { label: SHOW_FOLDER, data: { dm: 'reveal' }, run: () => actions.revealPath(path) }];
   function dirMenu(e: MouseEvent, path: string) {
     if (!canReveal) return;
     e.preventDefault();
@@ -160,7 +160,7 @@
   /** The open files, each with the tab a click brings forward (its file tab, else a layout shown on it). */
   const openFiles = $derived.by(() => {
     const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
-    const out = [...new Set(tabs.list.map((t) => t.path))].map((path) => {
+    const out = [...new Set(tabs.list.filter((t) => !t.report && !t.stats).map((t) => t.path))].map((path) => {
       const on = tabs.list.filter((t) => t.path === path);
       const tab = on.find((t) => !t.ws) ?? on[0];
       return { path, name: tab.live ? tab.name : name(path), tab, front: on.some((t) => t.key === tabs.active) };
@@ -474,6 +474,7 @@
       ...(ui.browserOnly ? [] : [
         { label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) } as MenuItem,
         { label: 'Open each with layout ▸', data: { fm: 'many-withlayout' }, disabled: !any, keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) } as MenuItem,
+        { label: 'File stats', note: 'these files, side by side', data: { fm: 'many-stats' }, run: done(() => actions.openFileStats('files', paths)) } as MenuItem,
       ]),
     ];
   };
@@ -721,6 +722,7 @@
       { label: 'Open recording…', kbd: '⌘O', data: { ex: 'open-file' }, run: actions.open },
       { sep: true },
       { label: `Import all ${csvFiles.length} file${csvFiles.length === 1 ? '' : 's'}…`, data: { ex: 'import-all' }, disabled: !csvFiles.length, run: () => actions.importAll(csvFiles) },
+      ...(ui.browserOnly || ui.viewer ? [] : [{ label: 'File stats', note: 'every file, side by side', data: { ex: 'stats' }, disabled: !ui.folder, run: () => actions.openFileStats('folder') }]),
       { sep: true },
       // Share is not in a browser tab: a tab writes nothing beside the data
       { label: 'Recipes and profiles…', data: { ex: 'recipes-f' }, run: actions.recipesOpen },

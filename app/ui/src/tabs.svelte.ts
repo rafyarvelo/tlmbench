@@ -2,6 +2,8 @@
 // cursors and history while another tab is in front).
 // The strip shows `tabs.list`; app.ts keeps each tab's state and switches between them (`actions` in ui.svelte.ts).
 
+import type { StatsSpec } from './filestats.svelte';
+
 export interface TabInfo {
   key: number;
   path: string;
@@ -24,6 +26,8 @@ export interface TabInfo {
   dirty?: boolean;
   /** A folder report's tab (S5.3-15): the check set it reports; `path` is the folder. */
   report?: string;
+  /** A File stats tab: the files it lists and what it shows of them; `path` is the folder. */
+  stats?: StatsSpec;
 }
 
 export const tabs = $state({

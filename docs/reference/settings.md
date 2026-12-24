@@ -63,6 +63,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `userIcons` | `UserIcon[]` | `[]` | Your icons, and what is pinned to the top bar (at most 8). |
 | `pins` | `Pin[]` | `[]` |  |
 | `folderReports` | `Record<string, { folder: string; at: number; files: string[]; rows: Record<string, unknown>; stopped?: boolean }>` | `{}` | The report of each set's last folder run: the folder, when, its files and each file's result. |
+| `fileStatsShow` | `StatKey[]` | `['min', 'max', 'mean']` | The numbers a new File stats tab shows of each channel. |
 | `stopAt` | `string` | `'off'` | Play pauses at an event: 'off', 'any', or 'cat:<id>' for one category's events. |
 | `eventsOn` | `boolean` | `true` | Event markers show on charts and the overview (E); the Events panel's chips decide too unless unlinked. |
 | `evChartsFollow` | `boolean` | `true` |  |

@@ -29,6 +29,7 @@ const LABELS: Record<string, (a: Args) => string> = {
   align_estimate: () => 'Aligning',
   checks_run: () => 'Running checks',
   checks_run_path: (a) => `Checking ${base(a.path)}`,
+  file_stats: (a) => `Reading ${base(a.path)}`,
   check_preview: () => 'Checking',
   export_data: () => 'Exporting',
   export_view: () => 'Exporting',

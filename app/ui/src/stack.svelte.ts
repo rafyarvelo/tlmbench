@@ -163,19 +163,26 @@ export const decs: Record<string, number> = $state({});
 /** The `file:channel`s whose decimals came from the whole file's range: they no longer change. */
 const wholeDecs = new Set<string>();
 
-/** Learns channel `ch`'s decimals from a range it was drawn over: four digits at its largest magnitude, and enough to
- * tell values three digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9 decimals. The
- * whole file's range (`whole`) replaces one learned from a view: decimals learned from whichever view drew first
- * changed when the same file was opened again (2 decimals, then 3; owner's macOS pass, Dec 21). */
+/** The decimals for values from `lo` to `hi`: four digits at the largest magnitude, and enough to tell values three
+ * digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9; null when the range says nothing. */
+export function decimalsOver(lo: number, hi: number): number | null {
+  const m = Math.max(Math.abs(lo), Math.abs(hi));
+  if (!Number.isFinite(m) || m === 0) return null;
+  const span = Math.abs(hi - lo);
+  const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
+  return Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+}
+
+/** Learns channel `ch`'s decimals from a range it was drawn over (`decimalsOver`). The whole file's range (`whole`)
+ * replaces one learned from a view: decimals learned from whichever view drew first changed when the same file was
+ * opened again (2 decimals, then 3; owner's macOS pass, Dec 21). */
 export function learnDecimals(file: number, ch: number, lo: number, hi: number, whole = false): void {
   const k = `${file}:${ch}`;
   const m = Math.max(Math.abs(lo), Math.abs(hi));
   if (wholeDecs.has(k) || (!whole && k in decs) || !Number.isFinite(m)) return;
   if (whole) wholeDecs.add(k);
-  if (m === 0) return;
-  const span = Math.abs(hi - lo);
-  const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
-  decs[k] = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+  const d = decimalsOver(lo, hi);
+  if (d != null) decs[k] = d;
 }
 
 /** Whether channel `ch`'s decimals came from its whole file. */
@@ -206,7 +213,11 @@ export function fmtCh(file: number | null, ch: number, v: number | null | undefi
  * three significant digits (a std dev of 0.000004 on a channel shown to 3 decimals read 0.000 in rc.4); exponent form
  * below 1e-9. */
 export function fmtMeasure(file: number | null, ch: number, v: number | null | undefined): string {
-  const out = fmtCh(file, ch, v);
+  return enoughDigits(fmtCh(file, ch, v), v);
+}
+
+/** `out`, how `v` reads in its channel's decimals, with more of them when those would hide it. */
+export function enoughDigits(out: string, v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v) || v === 0 || !/^-?\d+\.?\d*$/.test(out)) return out;
   const need = 2 - Math.floor(Math.log10(Math.abs(v)));
   const have = out.includes('.') ? out.length - out.indexOf('.') - 1 : 0;

@@ -1154,6 +1154,58 @@ async fn checks_run_path(
     .map_err(|e| e.to_string())?
 }
 
+/// The File stats tab's row of a file that isn't open (one per packet type): what `Store::file_stats` gives for the
+/// channels named, the file read as `open` would read it (its import profile, your adjustments, the recipes it has).
+/// `table_cancel` with its token stops it: None then.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn file_stats(
+    path: String,
+    channels: Vec<String>,
+    recipes: Option<Vec<String>>,
+    exclude: Option<Vec<String>>,
+    adjust: Option<Vec<AdjustIn>>,
+    token: u32,
+    files: State<'_, Files>,
+) -> Result<Option<Vec<tlmbench_store::filestats::FileStats>>, String> {
+    let store = files.store.clone().with_adjust(adjusts(adjust));
+    let stop = Arc::new(AtomicBool::new(false));
+    files.cancels.lock().unwrap().insert(token, stop.clone());
+    let got = spawn_blocking(move || {
+        let (attached, exclude) = (recipes.unwrap_or_default(), exclude.unwrap_or_default());
+        stats_of(&store, Path::new(&path), &channels, attached, &exclude, &|| stop.load(Ordering::Relaxed))
+    })
+    .await
+    .map_err(|e| e.to_string());
+    files.cancels.lock().unwrap().remove(&token);
+    got?
+}
+
+/// The rows of the file at `path`, read as `open` reads it: with its header's import profile, and the recipes attached to
+/// it, picked by the profile or automatic, but not those turned off for it.
+fn stats_of(
+    store: &Store,
+    path: &Path,
+    channels: &[String],
+    mut attached: Vec<String>,
+    exclude: &[String],
+    stop: &(dyn Fn() -> bool + Sync),
+) -> Result<Option<Vec<tlmbench_store::filestats::FileStats>>, String> {
+    use tlmbench_store::filestats::{Ask, Want};
+    let profile = saved_profile(store.root(), path);
+    attached.extend(profile.iter().flat_map(|p| &p.recipes).filter(|r| !exclude.contains(r)).cloned());
+    let (library, _) = pick_recipes(store, &attached, exclude);
+    let ask = Ask { channels: Want::Named(channels), recipes: &library, ..Ask::default() };
+    store.clone().with_profile(profile).file_stats(path, &ask, stop).map_err(|e| e.to_string())
+}
+
+/// How far each number of each column is from its column's middle one, for those that stand out (0 for the rest): the
+/// rule `tlmbench stats` marks files by.
+#[tauri::command]
+fn stand_out(columns: Vec<Vec<Option<f64>>>) -> Vec<Vec<f64>> {
+    columns.iter().map(|c| tlmbench_core::odd::stand_out(c)).collect()
+}
+
 /// Writes text to a file the person chose in a save dialog (a report, a CSV).
 #[tauri::command]
 fn write_text_file(path: String, text: String) -> Result<(), String> {
@@ -2486,7 +2538,7 @@ fn table_unmask<R: tauri::Runtime>(
     Ok(())
 }
 
-/// Stops a running `table_query`.
+/// Stops a running `table_query` or `file_stats`.
 #[tauri::command]
 fn table_cancel(token: u32, files: State<'_, Files>) {
     if let Some(c) = files.cancels.lock().unwrap().get(&token) {
@@ -4415,6 +4467,8 @@ macro_rules! commands {
             check_set_delete,
             checks_run,
             checks_run_path,
+            file_stats,
+            stand_out,
             write_text_file,
             check_preview,
             events_list,
@@ -4943,6 +4997,70 @@ mod group_tests {
         let prim = channel_spectrum(&a, Some(&g), 1, t0, t1).unwrap();
         assert_eq!(prim.peak_hz, a.spectrum(1, t0, t1, tlmbench_expr::fft::MAX_POINTS).unwrap().peak_hz);
         assert!(channel_spectrum(&a, Some(&g), 4, t0, t1).is_none());
+    }
+}
+
+#[cfg(test)]
+mod file_stats_tests {
+    use super::*;
+
+    /// A row is the file as the app opens it: its adjustments, its profile's names and recipes, the ones attached to it
+    /// and the automatic ones, but not one turned off for it.
+    #[test]
+    fn a_row_reads_the_file_as_open_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.csv");
+        let body: String = (0..200).map(|i| format!("{},{}\n", i as f64 / 10.0, i % 10)).collect();
+        std::fs::write(&path, format!("time,v\n{body}")).unwrap();
+        let root = dir.path().join("cache");
+        let double = tlmbench_store::Adjust { scale: 2.0, ..Default::default() };
+        let store = Store::new(Some(&root)).with_adjust(vec![("volts".into(), double)]);
+        let lib = tlmbench_store::Library::new(store.root());
+        for (name, automatic) in [("auto", true), ("attached", false), ("picked", false), ("other", false)] {
+            let expr = "volts + 1".to_string();
+            let r = tlmbench_expr::Recipe {
+                name: name.into(),
+                expr,
+                unit: None,
+                category: None,
+                decimals: None,
+                automatic,
+            };
+            lib.save(&r, None).unwrap();
+        }
+        let header = ["time".to_string(), "v".to_string()];
+        let profile: ImportProfile = serde_json::from_value(serde_json::json!({
+            "columns": [{ "source": "v", "name": "volts" }],
+            "recipes": ["picked"],
+        }))
+        .unwrap();
+        tlmbench_decode::profile::save(store.root(), &header, &profile).unwrap();
+
+        let want: Vec<String> = ["volts", "auto"].map(String::from).to_vec();
+        let row = |exclude: &[String]| {
+            stats_of(&store, &path, &want, vec!["attached".into()], exclude, &|| false).unwrap().unwrap().remove(0)
+        };
+        let r = row(&[]);
+        let derived: Vec<_> = r.channels.iter().filter(|c| c.derived).map(|c| c.name.as_str()).collect();
+        assert_eq!(derived, ["attached", "picked", "auto"]);
+        assert_eq!(
+            r.stats.iter().map(|s| (s.channel.as_str(), s.max)).collect::<Vec<_>>(),
+            [("volts", Some(18.0)), ("auto", Some(19.0))]
+        );
+        let r = row(&["auto".into(), "picked".into()]);
+        let derived: Vec<_> = r.channels.iter().filter(|c| c.derived).map(|c| c.name.as_str()).collect();
+        assert_eq!(derived, ["attached"]);
+        assert_eq!(r.stats.len(), 1);
+        assert!(stats_of(&store, &dir.path().join("gone.csv"), &want, vec![], &[], &|| false).is_err());
+    }
+
+    #[test]
+    fn each_column_is_judged_on_its_own() {
+        let far = vec![Some(1.0), Some(1.1), Some(0.9), Some(1.0), Some(40.0), None];
+        let flat = vec![Some(1.0); 6];
+        let got = stand_out(vec![far, flat]);
+        assert!(got[0][4] > 6.0 && got[0][..4].iter().all(|s| *s == 0.0) && got[0][5] == 0.0, "{got:?}");
+        assert_eq!(got[1], [0.0; 6]);
     }
 }
 

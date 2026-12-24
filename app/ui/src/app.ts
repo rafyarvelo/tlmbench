@@ -30,6 +30,7 @@ import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type Chann
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
+import { fileStatsStale, recordingsIn, statsFiles, statsKey, statsName, type StatsSpec, stopFileStats } from './filestats.svelte';
 import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, places, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chBase, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
@@ -58,6 +59,7 @@ import {
   paneTitle,
   swapChannel,
   addChannelsTo,
+  newPaneBelowSelected,
   onStackChange,
   type Pane,
   redoLayout,
@@ -2174,10 +2176,12 @@ function freeLayers(): void {
 async function showTab(key: number): Promise<void> {
   const rt = tabs.list.find((t) => t.key === key);
   if (rt?.report) return showReport(rt);
+  if (rt?.stats) return showFileStats(rt);
   const d = tabData.get(key);
   if (!d || (key === tabs.active && state.file)) return;
   stashTab();
   ui.report = null;
+  ui.fileStats = false;
   tabs.active = key;
   freeLayers();
   setGutter(GUTTER_MIN);
@@ -2779,22 +2783,28 @@ function scheduleSessionSave(): void {
   sessionTimer = window.setTimeout(saveSession, 400);
 }
 
+/** A tab with no file of its own: a folder report's or a File stats table's (its `path` is a folder). */
+const noFile = (t: TabInfo): boolean => !!(t.report || t.stats);
+
 /** The session of these tabs (their files, each file's view and cursors, workspaces and aligned groups); `front` is the
  *  one in front. */
 function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
-  const active = front?.report ? null : (front?.path ?? null);
-  const files = [...new Set(kept.filter((t) => !t.report).map((t) => t.path))];
+  const active = front && !noFile(front) ? front.path : null;
+  const files = [...new Set(kept.filter((t) => !noFile(t)).map((t) => t.path))];
   const session: Session = { files, active: active && files.includes(active) ? active : null };
   const reports = kept.flatMap((t, at) => (t.report ? [{ set: t.report, at }] : []));
   if (reports.length) session.reports = reports;
   if (front?.report) session.activeReport = front.report;
+  const fstats = kept.flatMap((t, at) => (t.stats ? [{ spec: plain(t.stats), at }] : []));
+  if (fstats.length) session.stats = fstats;
+  if (front?.stats) session.activeStats = statsKey(front.stats);
   const ws = kept.flatMap((t, at) => (t.ws ? [{ path: t.path, name: t.ws, at, ...(t.shared ? { shared: t.shared } : {}) }] : []));
   if (ws.length) session.ws = ws;
   if (front?.ws) session.activeWs = front.ws;
   // each file tab's time range and cursors
   const views: NonNullable<Session['views']> = {};
   for (const t of kept) {
-    if (t.ws || t.report) continue;
+    if (t.ws || noFile(t)) continue;
     const d = t.key === tabs.active ? state : tabData.get(t.key);
     if (!d || !d.t1) continue;
     views[t.path] = { t0: String(d.t0), t1: String(d.t1), ...(d.A != null ? { A: String(d.A) } : {}), ...(d.B != null ? { B: String(d.B) } : {}) };
@@ -2802,7 +2812,7 @@ function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
   if (Object.keys(views).length) session.views = views;
   const evf: NonNullable<Session['events']> = {};
   for (const t of kept) {
-    if (t.ws || t.report) continue;
+    if (t.ws || noFile(t)) continue;
     const f = t.key === tabs.active ? { hidden: [...events.hidden], follow: events.follow, files: [...events.hiddenFiles] } : tabData.get(t.key)?.evFilter;
     if (f && (f.hidden.length || f.files?.length || f.follow !== settings.evChartsFollow)) evf[t.path] = { hidden: [...f.hidden], follow: f.follow, ...(f.files?.length ? { files: [...f.files] } : {}) };
   }
@@ -2931,7 +2941,7 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
   sessionBusy = true;
   let told: (() => void) | null = null;
   try {
-    const { files = [], active = null, ws, activeWs, views, events: evf, reports, activeReport } = s ?? {};
+    const { files = [], active = null, ws, activeWs, views, events: evf, reports, activeReport, stats: fstats, activeStats } = s ?? {};
     const at = (path: string) => {
       const v = views?.[path];
       if (state.file?.info.path === path && evf?.[path]) {
@@ -3003,10 +3013,17 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       const k = tabs.list.findIndex((t) => t.key === key);
       if (k >= 0 && k !== r.at) tabs.list.splice(r.at, 0, ...tabs.list.splice(k, 1));
     }
+    for (const f of fstats ?? []) {
+      const key = addFileStatsTab(f.spec);
+      const k = tabs.list.findIndex((t) => t.key === key);
+      if (k >= 0 && k !== f.at) tabs.list.splice(f.at, 0, ...tabs.list.splice(k, 1));
+    }
+    const statsFront = !front && activeStats ? tabs.list.find((t) => t.stats && statsKey(t.stats) === activeStats) : null;
     const wsFront = !front && activeWs ? tabs.list.find((t) => t.ws === activeWs) : null;
     const repFront = !front && activeReport ? tabs.list.find((t) => t.report === reportKey(reportSets(activeReport).filter((n) => checks.sets.some((x) => x.name === n)))) : null;
     if (wsFront) await showTab(wsFront.key);
     else if (repFront) await showTab(repFront.key);
+    else if (statsFront) await showTab(statsFront.key);
     else if (front) await openPath(front);
     else if (active && !missing.has(active)) await openPath(active);
   } finally {
@@ -3902,7 +3919,7 @@ async function listFolder(path: string): Promise<void> {
 
 /** Closes every tab and its file: the panes empty, the folder stays listed. */
 async function closeAll(): Promise<void> {
-  const files = [...new Set(tabs.list.filter((t) => !t.ws && !t.live).map((t) => t.path))];
+  const files = [...new Set(tabs.list.filter((t) => !t.ws && !t.live && !noFile(t)).map((t) => t.path))];
   const front = frontTab()?.path;
   for (const t of [...tabs.list]) await closeTab(t.key);
   if (files.length)
@@ -3917,6 +3934,7 @@ async function closeAll(): Promise<void> {
 /** No tab: the window as at launch. */
 function emptyWindow(): void {
   ui.report = null;
+  ui.fileStats = false;
   closePlay();
   freeLayers();
   Object.assign(state, { file: null, building: null, A: null, B: null, history: [], future: [] });
@@ -4026,6 +4044,7 @@ async function importGo(): Promise<void> {
   imp.error = '';
   try {
     for (const job of imp.jobs) await invoke('profile_save', { header: headerOf(job), profile: toProfile(job) });
+    fileStatsStale();
   } catch (e) {
     imp.busy = false;
     imp.error = `Couldn't save the settings: ${e}`;
@@ -4769,9 +4788,7 @@ async function checkFolderRun(sets: string[]): Promise<void> {
   const root = ui.folder;
   if (!root || folderRun.busy || !sets.length) return;
   const id = ++folderRunId;
-  // every recording under the folder, sub-folders included, in the tree's order
-  const walk = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? walk(c.children ?? []) : c.openable !== false && !c.needsDescriptor && !c.sniff ? [c.path] : []));
-  const paths = walk(root.children);
+  const paths = recordingsIn(root.children).map((c) => c.path);
   Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files: paths, busy: true, done: 0, rows: {}, at: 0, stopped: false });
   let next = 0;
   const work = async () => {
@@ -4938,6 +4955,81 @@ function reportSetsPick(sets: string[]): void {
   folderRun.group = '';
   showReportSets(key);
   saveSession();
+}
+
+// ---------- The File stats tab (owner, Dec 12): every file's statistics side by side; what it reads is filestats.svelte.ts ----------
+
+/** The files open in tabs, each once: every file of a tab of several, live sources aside. */
+const openFilePaths = (): string[] => [...new Set(tabs.list.filter((t) => !t.live && !noFile(t)).flatMap((t) => fileOf(t.key)?.members?.map((m) => m.path) ?? [t.path]))];
+
+/** A File stats tab for `spec` at the end of the strip (not shown); its key. One per list of files. */
+function addFileStatsTab(spec: StatsSpec): number {
+  const had = tabs.list.find((t) => t.stats && statsKey(t.stats) === statsKey(spec));
+  if (had) return had.key;
+  const key = nextTab++;
+  tabs.list.push({ key, path: spec.path ?? '', name: statsName(spec), stats: spec, tip: statsTip(spec) });
+  return key;
+}
+const statsTip = (s: StatsSpec) => (s.from === 'folder' ? `Every file's statistics in ${s.path}` : s.from === 'tabs' ? 'The statistics of every file open in a tab' : `The statistics of ${(s.paths ?? []).map(nameOf).join(', ')}`);
+
+/** Opens the File stats of a folder (Explorer's unless one is named), of the files in tabs or of some files. With `here`
+ *  the tab in front lists them instead, with its channels, numbers and order. */
+async function openFileStats(from: StatsSpec['from'], paths?: string[], here = false): Promise<void> {
+  const files: Pick<StatsSpec, 'from' | 'path' | 'paths'> = from === 'folder' ? { from, path: paths?.[0] ?? ui.folder?.path } : from === 'files' ? { from, paths } : { from };
+  if (from === 'folder' && !files.path) return;
+  const spec: StatsSpec = { ...files, channels: null, stats: [...settings.fileStatsShow], sort: { by: 'file', desc: false } };
+  const t = here ? frontTab() : undefined;
+  if (t?.stats) {
+    if (statsKey(t.stats) === statsKey(spec)) return;
+    const other = tabs.list.find((x) => x.stats && statsKey(x.stats) === statsKey(spec));
+    if (other) return showTab(other.key);
+    const { channels, stats, sort } = plain(t.stats);
+    const next = { ...spec, channels, stats, sort };
+    Object.assign(t, { stats: next, path: next.path ?? '', name: statsName(next), tip: statsTip(next) });
+    return saveSession();
+  }
+  // it starts with the channels of the selected pane, when the file in front is one of the files
+  const at = state.file ? stack.panes[stack.sel]?.channels ?? [] : [];
+  if (at.length && statsFiles(spec, openFilePaths()).includes(state.file!.info.path)) spec.channels = [...new Set(at.map(chBase))].slice(0, 4);
+  await showTab(addFileStatsTab(spec));
+}
+
+/** Brings a File stats tab to the front: no file is in front, the table fills the centre and reads what it lacks. */
+async function showFileStats(t: TabInfo): Promise<void> {
+  if (tabs.active === t.key && ui.fileStats) return;
+  stashTab();
+  tabs.active = t.key;
+  live.on = false;
+  // value labels and limits, for derived channels that name them
+  await syncExprEnv();
+  emptyWindow();
+  $('empty').hidden = true;
+  ui.fileStats = true;
+  saveSession();
+}
+
+/** A min or max in the table: its file, with cursor A there and the channel charted. */
+async function openFileAt(path: string, channel: string, t: string): Promise<void> {
+  await openWithImport([path]);
+  const f = state.file;
+  // the import dialog came up instead (a CSV with a new header)
+  if (f?.info.path !== path) return;
+  const ch = f.info.channels.findIndex((c) => c.name === channel);
+  if (ch >= 0 && !stack.panes.some((p) => p.channels.includes(ch)) && !viewLocked()) newPaneBelowSelected([ch]);
+  const at = BigInt(t);
+  if (at < state.t0 || at >= state.t1) setView(f.first, f.last + 1n, true);
+  placeCursor('A', at);
+}
+
+async function saveFileStats(text: string): Promise<void> {
+  const path = await saveDialog({ defaultPath: 'file-stats.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  if (!path) return;
+  try {
+    await invoke('write_text_file', { path, text });
+    note(`Wrote ${nameOf(path)}.`);
+  } catch (e) {
+    note(`Couldn't write the table: ${e}`);
+  }
 }
 
 /** A grid cell: open that file and go to its first violation in that set's group. */
@@ -5922,6 +6014,7 @@ async function profileChange(header: string[], patch: Record<string, unknown>): 
   for (const k of Object.keys(next)) if (next[k] == null || next[k] === '' || (Array.isArray(next[k]) && k !== 'columns' && !(next[k] as unknown[]).length)) delete next[k];
   try {
     await invoke('profile_save', { header, profile: next });
+    fileStatsStale();
   } catch (e) {
     manager.error = `Couldn't save the profile: ${e}`;
     return;
@@ -7188,6 +7281,11 @@ Object.assign(actions, {
   checkFolderLoad,
   openReport: (set?: string) => void openReport(set),
   reportSets: reportSetsPick,
+  openFileStats: (from: StatsSpec['from'], paths?: string[], here?: boolean) => void openFileStats(from, paths, here),
+  stopFileStats,
+  saveFileStats: (csv: string) => void saveFileStats(csv),
+  openFilePaths,
+  openFileAt: (path: string, channel: string, t: string) => void openFileAt(path, channel, t),
   checkRun: () => scheduleChecks(0),
   checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
   checkFolderStop,

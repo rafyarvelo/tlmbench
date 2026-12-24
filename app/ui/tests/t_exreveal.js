@@ -20,8 +20,8 @@ run(
 
     await p.click('#explorer .row.dir[data-path$="bench"]', { button: 'right' });
     const items = await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent.trim()));
-    check("a folder's right-click menu names the system's file manager", items.length === 1 && WORD.test(items[0]), items);
-    check('…as this platform calls it', items[0] === ({ darwin: 'Show in Finder', win32: 'Show in File Explorer' }[process.platform] ?? 'Open in file manager'), items);
+    check("a folder's right-click menu names the system's file manager", items.length === 2 && /^File stats/.test(items[0]) && WORD.test(items[1]), items);
+    check('…as this platform calls it', items[1] === ({ darwin: 'Show in Finder', win32: 'Show in File Explorer' }[process.platform] ?? 'Open in file manager'), items);
     check('the right-click left the folder as it was (still open)', (await p.getAttribute('#explorer .row.dir[data-path$="bench"]', 'aria-expanded')) === 'true');
     await p.click('.filemenu [data-dm="reveal"]');
     check('it shows that folder in the file manager', await until(() => (window.__tlmFake.revealedPaths ?? []).includes('/data/flights/bench')), await p.evaluate(() => window.__tlmFake.revealedPaths));
