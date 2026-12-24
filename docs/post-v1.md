@@ -49,9 +49,6 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 - **Several files:** two tabs aligning the same pair differently overwrite one pair's saved time map (the last wins); an XY
   plot across files needs interpolation.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
-- **A folder that answers late:** its listing makes it the open folder again even when another was opened since, and that one's
-  tabs are then saved as its own: `listFolder` in `app/ui/src/app.ts` doesn't ask whether it is still wanted (review, Dec 24;
-  in 1.0.1 too).
 - **Damaged times over 292 years apart:** resampling a CSV on import (`crates/decode/src/cache.rs`, `crates/web/src/import.rs`)
   and the spectrum (`crates/store/src/derived.rs`, `crates/web/src/ops.rs`) subtract the first time from the last
   unguarded, so such a file gives a wrong row count there. Opening it as recorded is guarded (Dec 22).

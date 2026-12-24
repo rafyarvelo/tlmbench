@@ -250,6 +250,54 @@ run(
     await p.waitForTimeout(600);
     check('...and each folder keeps its session', (await session(B)).files.join() === `${B}/esc.csv` && !(await session(B)).reports && (await session()).reports?.length === kept0.reports.length && (await session()).files.length === kept0.files.length, [await session(B), await session()]);
 
+    // the first folder answers after all: the one opened since stays open, with its tabs, and what is saved for each stays
+    const names = () => p.evaluate(() => [document.querySelector('#exFolder')?.textContent.trim(), window.__tlmSettings.get('folder'), [...document.querySelectorAll('#wsTabs .wstab .nm')].map((t) => t.textContent).join()]);
+    const files0 = async () => JSON.stringify([(await session()).files, (await session()).reports, (await session(B)).files]);
+    const saved = await files0();
+    const stays = async (what) => {
+      await p.waitForTimeout(800);
+      const now = await names();
+      check(what, /bench/.test(now[0]) && now[1] === B && now[2] === 'esc.csv' && (await files0()) === saved && !/Couldn't list/.test((await text('#wsNote').catch(() => '')) ?? ''), [now, saved, await files0()]);
+    };
+    await answer();
+    await stays('a first folder that answers after another was opened changes nothing: the open folder, its tabs and both sessions stay');
+    check('...and no notice says it is still being read', !(await p.$('#explorer [data-listing]')));
+
+    // the same while the app runs: a slow folder chosen, then another before it answers (and a change on disk in between)
+    const choose = async (d, hold) => {
+      await fake(([d, hold]) => Object.assign(window.__tlmFake, { pickFolder: d, holdListing: hold }), [d, hold]);
+      await p.click('#exFolder');
+      await p.click('.exmenu [data-ex="open-folder"]');
+    };
+    await choose(DIR, true);
+    check('a slow folder chosen puts the tabs away', await until(() => !document.querySelector('#wsTabs .wstab') && /flights/.test(document.querySelector('#explorer [data-listing]')?.textContent ?? '')), await names());
+    await fake((d) => ((window.__tlmFake.holdListing = false), window.__tlmFake.folderChanged(d)), B);
+    await answer();
+    check('a change in the folder still shown meanwhile does not call it off', await until((n) => /flights/.test(document.querySelector('#exFolder')?.textContent ?? '') && document.querySelectorAll('#wsTabs .wstab').length === n, was.length), await names());
+    await p.waitForTimeout(600);
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await p.waitForTimeout(600);
+    await choose(DIR, true);
+    await until(() => !document.querySelector('#wsTabs .wstab') && !!document.querySelector('#explorer [data-listing]'));
+    await choose(B, false);
+    check('another chosen before the slow one answers opens with its own tabs', await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv'), await names());
+    await answer();
+    await stays('...and stays open when the slow one answers');
+    // one that fails late says nothing either
+    await choose(DIR, true);
+    await until(() => !!document.querySelector('#explorer [data-listing]'));
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await fake((d) => {
+      const F = window.__tlmFake;
+      window.__files = F.files;
+      F.files = Object.fromEntries(Object.entries(F.files).filter(([f]) => !f.startsWith(d)));
+      F.releaseListing();
+    }, DIR);
+    await stays('...and when it fails instead');
+    await fake(() => (window.__tlmFake.files = window.__files));
+
     // a folder that is gone: the files' tabs stay, and its session keeps the Report for when it is back
     await p.evaluate((d) => window.__tlmSettings.set('folder', d), DIR);
     await relaunch();

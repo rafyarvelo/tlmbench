@@ -3052,17 +3052,23 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
   return told;
 }
 
+/** The switch waiting for its folder's listing (0: none), and how many there were: a folder opened during the wait takes over. */
+let switching = 0;
+let switches = 0;
+
 /** Puts the folder's session away (its tabs close quietly; live sources keep going), then opens folder `path`'s. */
 async function switchSession(path: string, list: () => Promise<void>): Promise<void> {
   saveSession();
   late = null;
+  const mine = (switching = ++switches);
   sessionBusy = true;
   try {
     for (const t of tabs.list.filter((t) => !t.live)) await closeTab(t.key);
     await list();
   } finally {
-    sessionBusy = false;
+    if (switching === mine) (switching = 0), (sessionBusy = false);
   }
+  if (switches !== mine) return;
   const told = await restoreSession(settings.sessions[path]);
   ui.note = '';
   told?.();
@@ -3838,7 +3844,8 @@ async function chooseFolder(): Promise<void> {
 
 /** Lists folder `path` in Explorer; a different folder brings its own session (the current one is kept for later). */
 async function showFolder(path: string): Promise<void> {
-  if (settings.folder !== path && !sessionBusy) return switchSession(path, () => listFolder(path));
+  asked = path;
+  if (switching || (settings.folder !== path && !sessionBusy)) return switchSession(path, () => listFolder(path));
   await listFolder(path);
 }
 
@@ -3905,14 +3912,29 @@ async function sniffFiles(paths: string[]): Promise<void> {
 
 /** The folder that is listed and whose `.tlmbench/` is read ('': none yet). */
 let folderRead = '';
+/** The folder last asked for: an earlier one that answers after it (a slow drive) isn't wanted any more. */
+let asked = '';
+
+/** A browser tab holds the files and `.tlmbench/` of the folder it read last: after one that isn't wanted, the open one's again. */
+async function listAgain(): Promise<void> {
+  if (ui.browserOnly && ui.folder?.path === asked) await listFolder(asked);
+}
 
 async function listFolder(path: string): Promise<void> {
   if (ui.folder?.path !== path) folderRead = '';
+  // a refresh of the folder shown, while another is on its way, doesn't call that one off
+  if (!switching) asked = path;
+  if (ui.listing?.path !== asked) ui.listing = null;
+  const open = settings.folder === path;
+  // another folder was opened since, or this one was taken out of Explorer
+  const unwanted = () => asked !== path || (open && settings.folder !== path);
   // only a listing that takes a moment shows (a quick one, or a refresh, would flash)
-  Object.assign(found, { path, files: 0 });
-  const said = setTimeout(() => (ui.listing = { path, name: baseName(path), files: found.files }), 250);
+  if (asked === path) Object.assign(found, { path, files: 0 });
+  const said = setTimeout(() => unwanted() || (ui.listing = { path, name: baseName(path), files: found.files }), 250);
   try {
-    ui.folder = await invoke<FolderEntry>('list_folder', { path });
+    const got = await invoke<FolderEntry>('list_folder', { path });
+    if (unwanted()) return await listAgain();
+    ui.folder = got;
     // what was learnt of a file's bytes holds while its size does (a refresh doesn't look again)
     forFiles(ui.folder, (e) => {
       const known = e.sniff ? sniffed.get(e.path) : undefined;
@@ -3938,6 +3960,7 @@ async function listFolder(path: string): Promise<void> {
       return lateReports();
     });
   } catch (e) {
+    if (unwanted()) return await listAgain();
     ui.folder = null;
     setSetting('folder', '');
     note(`Couldn't list ${path}: ${e}`);
@@ -7401,10 +7424,11 @@ Object.assign(actions, {
       setSetting('sessions', rest);
     })(),
   openSession: (folder: string) => {
-    if (folder === settings.folder) return;
+    if (folder === settings.folder && !switching) return;
     if (folder) void showFolder(folder);
     else
       void switchSession('', async () => {
+        asked = '';
         setSetting('folder', '');
         ui.folder = null;
       });
