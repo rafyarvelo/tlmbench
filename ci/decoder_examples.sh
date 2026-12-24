@@ -22,6 +22,20 @@ python3 "$ex/make_samples.py" "$samples"
 "$cli" plugins --check "$ex/payload-burst/target/wasm32-wasip2/release/burst_payload.wasm" "$samples/bench.pkt" \
   --descriptor "$ex/descriptor/bench-packets-burst.toml"
 
+# Tier 2 with a companion file: the definition is found beside the recording by the descriptor's pattern, and without it
+# the recording doesn't open
+(cd "$ex/payload-messages" && cargo test --locked -q && cargo build --locked -q --release --target wasm32-wasip2)
+"$cli" plugins --check "$ex/payload-messages/target/wasm32-wasip2/release/payload_messages.wasm" "$samples/bench.msg" \
+  --descriptor "$ex/descriptor/bench-messages.toml" | tee "$tmp/messages.txt"
+grep -q 'Read with bench.msgdef' "$tmp/messages.txt"
+mkdir -p "$tmp/alone"
+cp "$samples/bench.msg" "$tmp/alone/"
+if "$cli" info "$tmp/alone/bench.msg" --descriptor "$ex/descriptor/bench-messages.toml" \
+  --plugins "$ex/payload-messages/target/wasm32-wasip2/release" > "$tmp/alone.txt" 2>&1; then
+  echo "decoder-examples: bench.msg opened without its definition" >&2; exit 1
+fi
+grep -q 'msgdef' "$tmp/alone.txt"
+
 # Tier 3, a decoder plugin
 (cd "$ex/decoder-blog" && cargo test --locked -q && cargo build --locked -q --release --target wasm32-wasip2)
 "$cli" plugins --check "$ex/decoder-blog/target/wasm32-wasip2/release/blog_decoder.wasm" "$samples/bench.blog"
