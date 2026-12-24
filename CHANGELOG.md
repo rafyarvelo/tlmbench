@@ -12,6 +12,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   results as CSV. A set's last report is there after a reload.
 - Settings a browser has no room to keep are said once, where they were lost without a word.
 
+### Fixed
+- A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
+  the session's files. It could be left out, or come back empty.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

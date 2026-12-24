@@ -2995,20 +2995,26 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       const k = tabs.list.findIndex((t) => t.ws === w.name && t.shared === w.shared);
       if (k >= 0 && k !== w.at) tabs.list.splice(w.at, 0, ...tabs.list.splice(k, 1));
     }
-    for (const r of reports ?? []) {
-      // the sets that still exist (a report's key is its sets, one per line)
-      const sets = reportSets(r.set).filter((n) => checks.sets.some((x) => x.name === n));
-      if (!sets.length) continue;
-      const key = addReportTab(reportKey(sets));
-      const k = tabs.list.findIndex((t) => t.key === key);
-      if (k >= 0 && k !== r.at) tabs.list.splice(r.at, 0, ...tabs.list.splice(k, 1));
-    }
     const wsFront = !front && activeWs ? tabs.list.find((t) => t.ws === activeWs) : null;
-    const repFront = !front && activeReport ? tabs.list.find((t) => t.report === reportKey(reportSets(activeReport).filter((n) => checks.sets.some((x) => x.name === n)))) : null;
     if (wsFront) await showTab(wsFront.key);
-    else if (repFront) await showTab(repFront.key);
     else if (front) await openPath(front);
     else if (active && !missing.has(active)) await openPath(active);
+    if (reports?.length) {
+      // a report needs its folder's listing and sets, which may still be on their way (a drive that doesn't answer isn't
+      // waited for); the tab in front changes only if nothing was opened meanwhile
+      const shown = tabs.active;
+      await Promise.race([folderReady, new Promise((r) => setTimeout(r, 10_000))]);
+      // the sets that still exist (a report's key is its sets, one per line)
+      const keyOf = (set: string) => reportKey(reportSets(set).filter((n) => checks.sets.some((x) => x.name === n)));
+      for (const r of reports) {
+        if (!keyOf(r.set)) continue;
+        const key = addReportTab(keyOf(r.set));
+        const k = tabs.list.findIndex((t) => t.key === key);
+        if (k >= 0 && k !== r.at) tabs.list.splice(r.at, 0, ...tabs.list.splice(k, 1));
+      }
+      const repFront = !front && activeReport ? tabs.list.find((t) => t.report === keyOf(activeReport)) : null;
+      if (repFront && tabs.active === shown) await showTab(repFront.key);
+    }
   } finally {
     sessionBusy = false;
   }
@@ -3864,7 +3870,12 @@ async function sniffFiles(paths: string[]): Promise<void> {
   }
 }
 
+/** Settled once the folder last asked for is listed and what it shares is read (or it couldn't be). */
+let folderReady: Promise<void> = Promise.resolve();
+
 async function listFolder(path: string): Promise<void> {
+  let ready = () => {};
+  folderReady = new Promise((r) => (ready = r));
   // only a listing that takes a moment shows (a quick one, or a refresh, would flash)
   Object.assign(found, { path, files: 0 });
   const said = setTimeout(() => (ui.listing = { path, name: baseName(path), files: found.files }), 250);
@@ -3889,8 +3900,9 @@ async function listFolder(path: string): Promise<void> {
     }
     // the views shared in it count under Explorer's .tlmbench row and fill Layouts; its other shared objects are read too
     void loadShared().catch(() => (ui.shared = []));
-    void configUse();
+    void configUse().finally(ready);
   } catch (e) {
+    ready();
     ui.folder = null;
     setSetting('folder', '');
     note(`Couldn't list ${path}: ${e}`);

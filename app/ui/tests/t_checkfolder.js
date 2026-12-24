@@ -198,6 +198,20 @@ run(
     check('it is attached to the file, and a note says so', (await p.evaluate(() => window.__tlmSettings.get('checkAttach').files['/data/flights/flight_0418.tlm'] ?? [])).includes('Power check') && /Power check runs on flight_0418\.tlm now/.test(await text('#wsNote')), await text('#wsNote'));
     await p.click('#wsNote .tbtn');
     check("the note's Undo takes it off the file", await until(() => !!document.querySelector('#checksBody [data-cother="Power check"]')) && !(await p.evaluate(() => window.__tlmSettings.get('checkAttach').files['/data/flights/flight_0418.tlm'] ?? [])).includes('Power check'), await side());
+
+    // the next launch: the Report tab comes back in front with its results, also when the folder (and the sets it shares) is
+    // read only after the session's files are
+    await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /Report · /.test(t.textContent)).querySelector('.nm').click());
+    await until(() => !!document.querySelector('#reportTab .cgrid'));
+    const was = await p.evaluate(() => [document.querySelector('#wsTabs [aria-selected="true"]').textContent.trim(), document.querySelectorAll('#reportTab .cgrid tbody tr').length]);
+    await until((d) => !!window.__tlmSettings.get('sessions')?.[d]?.activeReport, DIR);
+    await p.evaluate(() => sessionStorage.setItem('late', '1'));
+    await p.reload();
+    await until(() => !!window.__tlmFake?.releaseListing && document.querySelectorAll('#wsTabs .wstab').length > 0);
+    await fake((l) => ((window.__tlmFake.checkSets = l), window.__tlmFake.releaseListing()), [SET, SET2]);
+    const now = () => p.evaluate(() => [document.querySelector('#wsTabs [aria-selected="true"]')?.textContent.trim(), document.querySelectorAll('#reportTab .cgrid tbody tr').length]);
+    check('at the next launch the Report tab is back in front, as it was, once a slow folder is read', !!(await until((w) => document.querySelector('#wsTabs [aria-selected="true"]')?.textContent.trim() === w[0] && document.querySelectorAll('#reportTab .cgrid tbody tr').length === w[1], was)), [was, await now()]);
+    check('...without running again', (await fake(() => window.__tlmFake.checkRuns.filter((r) => r.folder).length)) === 0);
   },
   {
     files,
@@ -206,6 +220,8 @@ run(
     setup: (fake, [SET, DIR, d12, d15, d18, d16, SET2]) => {
       fake.checkSets = [SET, SET2];
       fake.checkOutcomes = {};
+      // the test's second launch: no file asked for, and the folder with its sets is read late
+      if (sessionStorage.getItem('late')) Object.assign(fake, { launch: null, holdListing: true, checkSets: [] });
       fake.checkFileTimes = { [`${DIR}/archive/flight_0301.tlm`]: d12, [`${DIR}/flight_0412.tlm`]: d12, [`${DIR}/flight_0415.tlm`]: d15, [`${DIR}/flight_0418.tlm`]: d18, [`${DIR}/gps_logger.csv`]: d16 };
       const cant = (c) => ({ verdict: 'cant', message: `There's no channel called ${c}` });
       fake.checkFileOutcomes = {
