@@ -16,6 +16,7 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [pointer-values.png](pointer-values.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [cursors-measure.png](cursors-measure.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [table-pane.png](table-pane.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
+| [table-summary.png](table-summary.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [transport.png](transport.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [channel-editor.png](channel-editor.png) | [05-channels.md](../../manual/05-channels.md) |
 | [derive-dialog.png](derive-dialog.png) | [05-channels.md](../../manual/05-channels.md) |

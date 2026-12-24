@@ -98,7 +98,7 @@ Point at a min or max for its time. Click any number for its menu:
 - **Check this…** turns the number into a check: a max of 81.23 becomes `max(temp) < 81.24`, a limit just past today's number, so the check passes now and fails when a recording goes beyond it. The set editor opens on it, in the set named for the channel, to change the limit before you save. With a filter on, the filter goes into the check's **When** (a filter on the time or on blanks can't; the app says so). The check covers the whole file, whatever the summary covers.
 - **Put cursor A there** (a min or a max) and **Copy the number**.
 
-<!-- Picture to add here once it is taken on a machine with a browser: scene table-summary of app/ui/tests/shots-manual.js, "A table's summary over the whole file, with the menu of a column's maximum open." -->
+![A table's summary over the whole file, with the menu of temp's maximum open.](../images/manual/table-summary.png)
 
 **Rows and cursors.** Point at a row and press **A** or **B** to put a cursor at its time (a click on a row places nothing, as in other panes). Right-click a row for **Set cursor A here**, **Set cursor B here**, **Clear cursors**, **Copy the rows as CSV** (⌘C / Ctrl+C), and **Centre the charts on this row**. **Go to A** and **Go to B** scroll the table to a cursor.
 
