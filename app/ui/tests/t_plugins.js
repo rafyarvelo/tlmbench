@@ -62,6 +62,12 @@ run(
     await fake(() => (window.__tlmFake.chooseFails = 'settings.toml: not saved'));
     await p.selectOption(`${ask} [data-plugset="unit"] select`, 'V');
     check("a choice the core can't keep says why", await until(() => /not saved/.test(document.querySelector('[data-plugasknote]')?.textContent ?? '')), await text(ask));
+    check('and the list shows the value kept', await until(() => document.querySelector('[data-plugask="my_payload.wasm"] [data-plugset="unit"] select').value === 'mV'), await p.inputValue(`${ask} [data-plugset="unit"] select`));
+    await p.click(`${ask} [data-plugset="hold"] input`);
+    check('so does a switch', await until(() => document.querySelector('[data-plugask="my_payload.wasm"] [data-plugset="hold"] input').checked));
+    await p.fill(`${ask} [data-plugset="scale"] input`, '8');
+    await p.press(`${ask} [data-plugset="scale"] input`, 'Tab');
+    check('and a number', await until(() => document.querySelector('[data-plugask="my_payload.wasm"] [data-plugset="scale"] input').value === '2.5'), await p.inputValue(`${ask} [data-plugset="scale"] input`));
     await fake(() => (window.__tlmFake.chooseFails = null));
 
     // two changes made before the first is kept both count
@@ -71,6 +77,17 @@ run(
       set('scale', (e) => ((e.value = '7'), e.dispatchEvent(new Event('change', { bubbles: true }))));
     });
     check('two quick changes both count', await until(() => ((s) => s.hold === 'false' && s.scale === '7')(window.__tlmFake.choices.at(-1).choice.settings)), await chosen());
+
+    // another window's Settings
+    await fake(() => window.__tlmFake.chosenElsewhere('demo-payload', { settings: { hold: 'false', scale: '9', unit: 'mV' }, files: {} }));
+    check("another window's change shows here", await until(() => document.querySelector('[data-plugask="my_payload.wasm"] [data-plugset="scale"] input').value === '9'));
+    await p.fill(`${ask} [data-plugset="scale"] input`, '7');
+    await p.press(`${ask} [data-plugset="scale"] input`, 'Tab');
+    await until(() => window.__tlmFake.choices.at(-1).choice.settings.scale === '7');
+    await fake(() => window.__tlmFake.chosenElsewhere('demo-payload', { settings: { hold: 'true', scale: '7', unit: 'mV' }, files: {} }));
+    await until(() => document.querySelector('[data-plugask="my_payload.wasm"] [data-plugset="hold"] input').checked);
+    await p.uncheck(`${ask} [data-plugset="hold"] input`);
+    check("and a change here keeps the other window's", await until(() => ((s) => s.hold === 'false' && s.scale === '7' && s.unit === 'mV')(window.__tlmFake.choices.at(-1).choice.settings)), await chosen());
 
     // sharing them with a folder (owner, Dec 23)
     check('with no folder open there is nothing to share them with', !(await p.$('[data-plugfoldersets]')));
@@ -104,7 +121,7 @@ run(
 
     await openFolder({ plugin_settings: { 'demo-payload': { scale: '40', label: 'theirs' }, gone: { x: '1' } } });
     const off = (k) => p.$eval(`${ask} [data-plugset="${k}"] :is(input, select)`, (e) => [e.disabled, e.type === 'checkbox' ? String(e.checked) : e.value].join());
-    check("a folder's value shows greyed, as the folder's; what it doesn't set stays yours", (await until((a) => document.querySelector(`${a} [data-plugset="scale"] input`)?.disabled, ask)) && (await off('scale')) === 'true,40' && (await off('unit')) === 'false,mV' && /From the folder/.test(await text(`${ask} [data-plugset="scale"]`)), await off('scale'));
+    check("a folder's value shows greyed, as the folder's; what it doesn't set stays yours", (await until((a) => document.querySelector(`${a} [data-plugset="scale"] input`)?.disabled, ask)) && (await off('scale')) === 'true,40' && (await off('unit')) === 'false,mV' && /From the folder/.test(await text(`${ask} [data-plugset="scale"]`)), { scale: await off('scale'), unit: await off('unit'), line: await text(`${ask} [data-plugset="scale"]`) });
     check('a personal setting is never taken from a folder', (await off('label')) === 'false,my rig', await off('label'));
     await p.click(`${ask} [data-plugmine]`);
     check('Use mine instead brings yours back, for this folder alone', (await until((a) => document.querySelector(`${a} [data-plugset="scale"] input`)?.disabled === false, ask)) && (await off('scale')) === 'false,7' && (await chosen()).choice.mine.join() === `${DIR}/.tlmbench` && (await chosen()).choice.settings.scale === '7', await chosen());

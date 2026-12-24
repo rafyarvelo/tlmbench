@@ -78,6 +78,12 @@ export function choosePlugin(path: string, change: (was: PluginChoice) => Plugin
   return mine;
 }
 
+/** Another window changed what is chosen for a plugin: read again, in turn with this window's own changes, so the next one
+ *  starts from it. */
+export function choicesChanged(): void {
+  choosing = choosing.then(readPlugins).catch(() => {});
+}
+
 // ---------- the settings a folder shares (`.tlmbench/plugin-settings/`) ----------
 
 const shareable = (p: PluginRow): PluginField[] => (p.needs?.settings ?? []).filter((s) => !s.personal);

@@ -510,6 +510,12 @@
     folderChanged(path) {
       emit('folder-changed', { path: path ?? fake.watched });
     },
+    /** Another window's Settings chose `choice` for the plugin under `key`: kept, and every window hears of it. */
+    chosenElsewhere(key, choice) {
+      const put = (list) => (list ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      [fake.pluginFiles, fake.plugins] = [put(fake.pluginFiles), put(fake.plugins)];
+      emit('plugin-choices', { from: 'w2' });
+    },
     /** A plugins folder changed and the core read it again (hot reload): the event it sends every window. */
     pluginsChanged() {
       emit('plugins-changed', (fake.plugins ?? []).length);

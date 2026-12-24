@@ -80,7 +80,7 @@ import { SvgContext, svg } from './svgctx';
 import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
-import { pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
+import { choicesChanged, pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
 import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
@@ -3812,6 +3812,11 @@ let watching = '';
 // a plugin built again, added or removed in a plugins folder: the core read them again (hot reload); Settings follows
 void listen('plugins-changed', () => {
   void readPlugins().then(() => note('Plugins changed on disk: read them again.'));
+});
+
+// another window's Settings chose something for a plugin
+void listen<{ from: string }>('plugin-choices', (e) => {
+  if (e.payload.from !== WINDOW) choicesChanged();
 });
 
 void listen<{ path: string }>('folder-changed', (e) => {

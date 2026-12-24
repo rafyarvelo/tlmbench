@@ -13,12 +13,16 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::Mutex;
 
 use tlmbench_decode::companion::Choice;
 
 pub const FILE: &str = "settings.toml";
 
 type Choices = BTreeMap<String, Choice>;
+
+/// One change at a time: each reads the file, puts its choice in and writes it back.
+static WRITING: Mutex<()> = Mutex::new(());
 
 /// The table a plugin's choices are under.
 pub(crate) fn key(name: &str, shared: Option<&Path>) -> String {
@@ -48,6 +52,7 @@ pub(crate) fn read(dir: &Path, key: &str) -> Result<Choice, String> {
 
 /// Writes the choice under `key` (an empty one is taken out). A file that doesn't parse is left as it is.
 pub fn write(dir: &Path, key: &str, choice: Choice) -> Result<(), String> {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = load(dir)?;
     if choice == Choice::default() {
         all.remove(key);
@@ -65,6 +70,21 @@ pub fn write(dir: &Path, key: &str, choice: Choice) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changes_made_at_the_same_moment_are_all_kept() {
+        let t = tempfile::tempdir().unwrap();
+        std::thread::scope(|s| {
+            for i in 0..16 {
+                let dir = t.path();
+                let settings = BTreeMap::from([("n".to_owned(), i.to_string())]);
+                s.spawn(move || write(dir, &format!("p{i}"), Choice { settings, ..Choice::default() }).unwrap());
+            }
+        });
+        for i in 0..16 {
+            assert_eq!(read(t.path(), &format!("p{i}")).unwrap().settings["n"], i.to_string());
+        }
+    }
 
     #[test]
     fn choices_are_kept_by_plugin_and_a_damaged_file_is_left_alone() {

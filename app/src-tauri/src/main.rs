@@ -4267,11 +4267,13 @@ async fn plugins_scan<R: tauri::Runtime>(
 }
 
 /// Settings › Plugins: keeps what was chosen for a plugin's files and settings (`key`, its `choice_key`) in your
-/// plugins folder and reads the plugins again. Files opened from then on use it.
+/// plugins folder and reads the plugins again. Files opened from then on use it, and the other windows hear of it
+/// (`plugin-choices`), so what they change next starts from it.
 #[tauri::command]
 async fn plugin_choose<R: tauri::Runtime>(
     key: String,
     choice: tlmbench_decode::companion::Choice,
+    window: tauri::Window<R>,
     app: AppHandle<R>,
 ) -> Result<Vec<tlmbench_plugin::Found>, String> {
     spawn_blocking(move || {
@@ -4283,8 +4285,9 @@ async fn plugin_choose<R: tauri::Runtime>(
             let f = p.needs.settings.iter().find(|f| &f.key == k).ok_or("The plugin has no such setting")?;
             f.kind.check(v)?;
         }
-        tlmbench_plugin::choices::write(&own, &key, choice)?;
-        Ok(files.plugins.scan(Some(own)))
+        let list = files.plugins.choose(own, &key, choice)?;
+        let _ = app.emit("plugin-choices", serde_json::json!({ "from": window.label() }));
+        Ok(list)
     })
     .await
     .map_err(|e| e.to_string())?

@@ -151,7 +151,7 @@
   /** The files and settings a plugin asks for: each change is kept at once and used by files opened from then on. */
   let askNote = $state({ path: '', text: '', bad: false });
   const fileName = (path: string) => path.split(/[/\\]/).at(-1) ?? path;
-  async function chooseFor(p: PluginRow, patch: { settings?: Record<string, string>; files?: Record<string, string | null> }): Promise<void> {
+  async function chooseFor(p: PluginRow, patch: { settings?: Record<string, string>; files?: Record<string, string | null> }): Promise<boolean> {
     try {
       await choosePlugin(p.path, (was) => {
         const files = Object.fromEntries(Object.entries({ ...was.files, ...patch.files }).filter((e): e is [string, string] => e[1] != null));
@@ -161,10 +161,21 @@
         return { ...was, settings, files };
       });
       askNote = { path: p.path, text: 'Used by files you open from now on.', bad: false };
+      return true;
     } catch (e) {
       askNote = { path: p.path, text: String(e).replace(/^Error: /, ''), bad: true };
       await readPlugins();
+      return false;
     }
+  }
+  /** A setting's control changed. One that couldn't be kept goes back to the kept value: it is the value the page drew
+   *  last, so nothing would redraw the control. */
+  async function setFor(p: PluginRow, s: PluginField, el: HTMLInputElement | HTMLSelectElement): Promise<void> {
+    const box = el instanceof HTMLInputElement && el.type === 'checkbox' ? el : null;
+    if (await chooseFor(p, { settings: { [s.key]: box ? String(box.checked) : el.value } })) return;
+    const kept = pluginsState.list.find((x) => x.path === p.path)?.choice?.settings?.[s.key] ?? s.default;
+    if (box) box.checked = kept === 'true';
+    else el.value = kept;
   }
   /** "Use mine instead" and "Use the folder's", for the settings the open folder shares. */
   async function setAside(p: PluginRow, mine: boolean): Promise<void> {
@@ -185,7 +196,7 @@
       return;
     }
     el.value = v;
-    await chooseFor(p, { settings: { [s.key]: v } });
+    await setFor(p, s, el);
   }
   /** The open folder's shared plugins and whether you trust them. */
   const sharedFolders = $derived([...new Set(pluginsState.list.filter((p) => p.shared && p.folder).map((p) => p.folder!))].map((f) => ({ folder: f, trusted: settings.trustedPluginFolders.includes(f), count: pluginsState.list.filter((p) => p.folder === f && p.path.endsWith('.wasm')).length })));
@@ -403,9 +414,9 @@
             <div class="urow" data-plugset={s.key}>
               <span data-tip={s.personal ? 'Yours alone: never shared with a folder' : undefined}>{s.label}{#if s.help}<br /><small class="muted">{s.help}</small>{/if}{#if theirs != null}<br /><small class="muted" data-plugfrom>From the folder's .tlmbench/</small>{/if}</span>
               {#if s.kind === 'toggle'}
-                <label class="catchart"><input type="checkbox" aria-label={s.label} disabled={theirs != null} checked={v === 'true'} onchange={(e) => void chooseFor(p, { settings: { [s.key]: String(e.currentTarget.checked) } })} />On</label>
+                <label class="catchart"><input type="checkbox" aria-label={s.label} disabled={theirs != null} checked={v === 'true'} onchange={(e) => void setFor(p, s, e.currentTarget)} />On</label>
               {:else if s.kind === 'choice'}
-                <select class="sel" aria-label={s.label} disabled={theirs != null} value={v} onchange={(e) => void chooseFor(p, { settings: { [s.key]: e.currentTarget.value } })}>{#each s.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select>
+                <select class="sel" aria-label={s.label} disabled={theirs != null} value={v} onchange={(e) => void setFor(p, s, e.currentTarget)}>{#each s.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select>
               {:else}
                 <input class="sel plugval" aria-label={s.label} disabled={theirs != null} inputmode={s.kind === 'number' ? 'decimal' : undefined} value={v} placeholder={s.default} spellcheck="false" autocomplete="off" onchange={(e) => void typedFor(p, s, e.currentTarget)} />
               {/if}
