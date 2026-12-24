@@ -521,7 +521,7 @@ def config() -> tuple[str, list[str]]:
         "",
         "Written by Share from the Alignment section; it is rarely written by hand.",
         "",
-        *top("TimeMapFile", f"{store}/config.rs"),
+        *top("TimeMapFile", f"{store}/config_core.rs"),
         "",
         *layouts(p),
         "",

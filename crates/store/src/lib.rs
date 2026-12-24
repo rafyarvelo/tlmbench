@@ -35,6 +35,7 @@ mod seq {
     }
 }
 pub mod align;
+mod align_core;
 pub mod checks;
 mod checks_core;
 mod chunks;

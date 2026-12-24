@@ -20,8 +20,8 @@ use crate::events::Event;
 use crate::{Error, Result};
 
 pub use crate::config_core::{
-    AlignRule, Category, ChannelColor, ChannelEntry, FromFolder, Icon, RULE_METHODS, SCHEMA, Tree, Widget, WidgetInput,
-    WidgetParam, from_tree,
+    AlignRule, Category, ChannelColor, ChannelEntry, FromFolder, Icon, RULE_METHODS, SCHEMA, TimeMapFile, Tree, Widget,
+    WidgetInput, WidgetParam, from_tree, timemap_from_toml,
 };
 use crate::config_core::{AlignmentFile, ChannelsFile};
 use crate::config_core::{CategoryFile, WidgetFile, schema_ok};
@@ -196,51 +196,6 @@ struct EventRow {
     by: Option<String>,
 }
 
-/// The alignment of one file against a tab's primary: the method and what it found, so it opens exactly as it was
-/// left. `knots` are `[file time, shared time]` in nanoseconds (the map itself); the rest says how they were made
-/// and lets the method run again.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct TimeMapFile {
-    /// The file format's version: `1`.
-    pub schema: u32,
-    /// The tab's primary file and this one: paths relative to the folder.
-    pub primary: String,
-    /// This file, relative to the folder.
-    pub file: String,
-    /// Their identities (size and content hash), to find them again when renamed or moved.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub primary_id: String,
-    /// This file's identity.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub file_id: String,
-    /// How it was aligned: `starts`, `clock`, `manual`, `sync`, `timesrc`, `xcorr`, `events` or `plugin`.
-    pub method: String,
-    /// For `manual`: the offset in seconds.
-    #[serde(default)]
-    pub seconds: f64,
-    /// The channel matched on (the time channel, the cross-correlation's, the events' name).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub channel: String,
-    /// Time channel: the other file's own name for it, when it differs from `channel` (`GPS_TOW` against `gps_time`).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub in_target: String,
-    /// For the `plugin` method: the estimator plugin's name and the parameters it was given (JSON text).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub plugin: String,
-    /// For the `plugin` method: the parameters handed to it (JSON text).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub params: String,
-    /// Locked in the Alignment section: nothing realigns it.
-    #[serde(default)]
-    pub locked: bool,
-    /// The map: `[file time, shared time]` pairs in nanoseconds.
-    #[serde(default)]
-    pub knots: Vec<[i64; 2]>,
-    /// Sync points as seconds from each file's first sample.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pairs: Vec<[f64; 2]>,
-}
-
 impl TimeMapFile {
     /// The name its file has: both files' names.
     pub fn file_name(&self) -> String {
@@ -254,14 +209,6 @@ impl TimeMapFile {
 
 pub fn timemap_to_toml(t: &TimeMapFile) -> String {
     toml::to_string(&TimeMapFile { schema: SCHEMA, ..t.clone() }).expect("time maps serialize")
-}
-
-pub fn timemap_from_toml(text: &str) -> std::result::Result<TimeMapFile, String> {
-    let t: TimeMapFile = toml::from_str(text).map_err(|e| e.to_string())?;
-    if t.schema != SCHEMA {
-        return Err(format!("time map schema {} isn't supported (this version reads {SCHEMA})", t.schema));
-    }
-    Ok(t)
 }
 
 fn toml_of<T: Serialize>(v: &T) -> Vec<u8> {
