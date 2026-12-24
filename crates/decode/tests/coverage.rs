@@ -253,6 +253,13 @@ fn packets(dir: &Path, name: &str, toml: &str, bytes: &[u8]) -> Box<dyn Recordin
     let (desc, file) = (dir.join(format!("{name}.toml")), dir.join(format!("{name}.bin")));
     std::fs::write(&desc, toml).unwrap();
     std::fs::write(&file, bytes).unwrap();
+    open_packets(dir, name)
+}
+
+/// Opens what `packets` wrote. It isn't written again: a recording keeps its file mapped, and Windows refuses to write one
+/// that is; it would also be a new file to the cache, whose kept index would then not be read.
+fn open_packets(dir: &Path, name: &str) -> Box<dyn Recording> {
+    let (desc, file) = (dir.join(format!("{name}.toml")), dir.join(format!("{name}.bin")));
     open(&file, &OpenOptions { descriptor: Some(desc), cache_dir: Some(dir.join("cache")), ..Default::default() })
         .unwrap()
 }
@@ -296,7 +303,7 @@ fn a_packet_logger_that_starts_its_time_over_goes_on_after_and_is_laid_out_apart
     assert_eq!(twice.lower_bound(t[99] + 1), 100);
     assert_ne!(once.layout_id(), twice.layout_id(), "its summaries aren't the ones of a file read without a restart");
     // read again, from its kept index
-    let again = packets(dir.path(), "twice", TIMED, &[run(1000), run(0)].concat());
+    let again = open_packets(dir.path(), "twice");
     assert_eq!(times(again.as_ref()), t);
     assert!(again.info().notes.iter().any(|n| n.contains("back")), "{:?}", again.info().notes);
 }
