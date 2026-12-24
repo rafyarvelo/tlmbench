@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Worker as Thread } from 'node:worker_threads';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const TARGET = 'target/wasm32-unknown-unknown/release';
@@ -56,11 +57,24 @@ class Leaf {
   };
 }
 
+/** A plugin's Worker, as a Node thread. The page's other Workers aren't here: it reads files and checks them on its own thread. */
+class PluginWorker {
+  constructor(url) {
+    if (!String(url).includes('browser-plugin-worker')) throw new Error('no Worker here');
+    this.thread = new Thread(new URL('./pluginthread.mjs', import.meta.url));
+    this.thread.on('message', (data) => this.onmessage({ data }));
+    this.thread.on('error', (e) => this.onerror({ message: e.message }));
+  }
+  postMessage = (m, move) => this.thread.postMessage(m, move);
+  terminate = () => void this.thread.terminate();
+}
+
 /** Starts the page; `folder` (a Dir) is what its folder picker gives. What it keeps (`store`, `opfs`) outlives it, so a
  *  second `boot` on the same ones is a reload, in a module of its own. */
+// the page's sources name each other without `.ts`, as Vite resolves them; each boot has its own copy of them
+registerHooks({ resolve: (s, c, next) => (s.startsWith('./') && !/\.\w+$/.test(s) ? next(`${s}.ts${c.parentURL?.match(/\?boot=\d+$/)?.[0] ?? ''}`, c) : next(s, c)) });
 let boots = 0;
 export async function boot({ store = new Map(), opfs = new Dir(''), folder = null } = {}) {
-  if (!boots) registerHooks({ resolve: (s, c, next) => (s.startsWith('./') && !/\.\w+$/.test(s) ? next(`${s}.ts${c.parentURL?.match(/\?boot=\d+$/)?.[0] ?? ''}`, c) : next(s, c)) });
   const g = globalThis;
   g.window = g;
   g.addEventListener = () => {};
@@ -70,6 +84,7 @@ export async function boot({ store = new Map(), opfs = new Dir(''), folder = nul
   Object.defineProperty(g, 'navigator', { value: { storage: { getDirectory: async () => opfs }, platform: 'Linux' }, configurable: true });
   g.showDirectoryPicker = async () => folder;
   g.confirm = () => true;
+  g.Worker = PluginWorker;
   g.fetch = async (u) => new Response(readFileSync(WASM[String(u).split('/').pop()]), { headers: { 'content-type': 'application/wasm' } });
   const { installBrowserOnly } = await import(`../src/browser-only.ts?boot=${++boots}`);
   await installBrowserOnly();

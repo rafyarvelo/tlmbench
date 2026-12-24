@@ -490,6 +490,20 @@ custom('browser-layouts', (out) =>
     await p.waitForTimeout(500);
     await p.screenshot({ path: join(out, 'browser-layouts.png') });
   }, ['.tlmbench/views/altitude-and-battery.tlmview.json']));
+custom('browser-together', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.click('#explorer .row.file[data-path$="flight-2.csv"]', { button: 'right' });
+    await p.click('.filemenu [data-fm="add"]');
+    await p.waitForSelector('#explorer .row.slot[data-slot="2"]');
+    await p.click('#explorer .row.slot[data-slot="2"]');
+    await p.waitForSelector('.align[data-align="2"]');
+    // file 2's copy of what the first pane shows, over file 1's
+    await p.click('#stack [data-pane="0"] .chip', { button: 'right' });
+    await p.click('.chanmenu [data-cm="every"]');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: join(out, 'browser-together.png') });
+  }));
 custom('browser-report', (out) =>
   browserFlights('flight-1.csv', async (p) => {
     await p.click('[data-rail="checks"]');

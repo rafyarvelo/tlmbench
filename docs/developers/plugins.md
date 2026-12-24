@@ -73,7 +73,7 @@ A native decoder says the same with the optional `tlm_follows_growth` (returning
 | CPU | a budget per call: 30 s for a decoder's chunk, 2 s for an estimator | none |
 | Memory | a cap: 1 GB for a decoder, 256 MB for an estimator | none |
 | Where it is read from | your plugins folder, the open folder's `.tlmbench/plugins/` once you trust it; the CLI's `--plugins DIR` and the `plugins/` of each `--config`; Python's `plugins=` (a folder or a list) and the `plugins/` of each folder in `config=` | your plugins folder only, and only after you turn each one on: in Settings, with the CLI's `--native-plugin FILE`, or Python's `native_plugins=[FILE]` |
-| In browser-only mode | decoders and payload decoders run, in a Worker of their own (estimators don't: a tab has no alignment) | never |
+| In browser-only mode | all three kinds run, in a Worker of their own | never |
 
 Where the plugins folder is: `plugins/` in the app's data folder; `tlmbench plugins` and Settings › Plugins show the path. The CLI and Python load through the same function (`tlmbench_plugin::install_for_tools`), so they find, sandbox and list plugins alike; `tlmbench.plugins()` returns what `tlmbench plugins --json` prints.
 

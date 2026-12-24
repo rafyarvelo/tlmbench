@@ -124,19 +124,16 @@ try {
   await p.click('[data-rail="explorer"]');
 
   await drop('run.ppk', file);
-  check('a file with a plugin packet type and a plugin field opens a tab per type', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].filter((x) => /^run\.ppk · /.test(x.textContent)).length === 2, null, 60000), [await tabs(), await noteText()]);
+  const slot = (name) => `#explorer .row.slot:has(.nm:text-is("${name}"))`;
+  const slotNames = () => p.$$eval('#explorer .row.slot .nm', (r) => r.map((x) => x.textContent).sort());
+  check('a file with a plugin packet type and a plugin field opens one tab, a slot per type', await until(() => [...document.querySelectorAll('#explorer .row.slot .nm')].map((x) => x.textContent).sort().join() === 'run.ppk · imu,run.ppk · status', null, 60000) && (await tabs()).filter((n) => /^run\.ppk/.test(n)).length === 1, [await tabs(), await slotNames(), await noteText()]);
   check('read through the payload plugin', (await p.evaluate(() => window.__tlmParse)) === 'payload', await p.evaluate(() => window.__tlmParse));
-  const names = await tabs();
-  const statusTab = names.findIndex((n) => n === 'run.ppk · status');
-  await p.click(`#wsTabs .wstab:nth-child(${statusTab + 1})`);
-  check("the plugin type's channels are the plugin's (mode, fault, temp)", await until(() => [...document.querySelectorAll('#explorer .row.chan .nm')].map((x) => x.textContent).join() === 'mode,fault,temp'), await chans());
+  check('both types can be reached', !!(await p.$(slot('run.ppk · status'))) && !!(await p.$(slot('run.ppk · imu'))));
+  check("the plugin type's channels are the plugin's (mode, fault, temp), and the field's plugin values join the descriptor's (ax, packed)", (await chans()).sort().join() === 'ax,fault,mode,packed,temp', await chans());
   check('its time is the plugin\'s: three rows over 1 s', await until(() => /00:00:01\.0|1\.000/.test(document.querySelector('#rangeTxt')?.textContent ?? '')), await p.$eval('#rangeTxt', (e) => e.textContent));
-  const imuTab = names.findIndex((n) => n === 'run.ppk · imu');
-  await p.click(`#wsTabs .wstab:nth-child(${imuTab + 1})`);
-  check("the field's plugin values join the descriptor's channels (ax, packed)", await until(() => [...document.querySelectorAll('#explorer .row.chan .nm')].map((x) => x.textContent).join() === 'ax,packed'), await chans());
   // the values the page's core answers: the packed field is the plugin's (1000 and -2, times the descriptor's scale 0.5)
   const got = [];
-  for (let id = 0; id < 8; id++) {
+  for (let id = 0; id < 12; id++) {
     const v0 = await values(id, '0');
     const v1 = await values(id, '1000000000');
     if (Array.isArray(v0) && v0.length === 2) got.push([v0.map((x) => x.value), v1.map((x) => x.value)]);
@@ -144,7 +141,7 @@ try {
   const imuVals = got.find(([a]) => a[0] === 7);
   check('packed reads 500 then -1 (the plugin scaled them)', imuVals && imuVals[0][1] === 500 && imuVals[1][1] === -1, got);
   const statusVals = [];
-  for (let id = 0; id < 8; id++) {
+  for (let id = 0; id < 12; id++) {
     const v = await values(id, String(500_000_000));
     if (Array.isArray(v) && v.length === 3) statusVals.push(v.map((x) => x.value));
   }

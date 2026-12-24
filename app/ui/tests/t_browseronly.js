@@ -239,8 +239,8 @@ try {
   check('from the stored columns, with no parse', how === 'restored', how);
   check('with its channels listed again', await until(() => document.querySelectorAll('#explorer .tree .row.chan').length === 3 && /Speed/.test(document.querySelector('#explorer .tree')?.textContent ?? '')));
 
-  // what a tab doesn't have is hidden, not greyed (D-brow-05): several files in a tab, editing events (owner's scope, Nov 15;
-  // rules and checks, and layouts, came to it after 1.0.1: t_browserchecks, t_browserlayouts)
+  // what a tab doesn't have is hidden, not greyed (D-brow-05): editing events (owner's scope, Nov 15; rules and checks,
+  // layouts and several files came to it after 1.0.1: t_browserchecks, t_browserlayouts, t_browsertogether)
   const none = async (sel) => (await p.$$(sel)).length === 0;
   // the start page shows over the restored tabs at launch
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
@@ -260,7 +260,7 @@ try {
   await p.keyboard.press('Escape');
   await p.click('#explorer .row.file', { button: 'right' });
   const fm = await p.$$eval('.filemenu .mi', (e) => e.map((x) => x.textContent ?? ''));
-  check('a file\'s menu has Open with layout ▸ and no Compare, Add to this tab, Make primary or Alignment', fm.some((t) => /^Open with layout/.test(t)) && !fm.some((t) => /Compare|Add to this tab|primary|Alignment/i.test(t)) && fm.some((t) => /Close this file/.test(t)), fm);
+  check('a file\'s menu has Open with layout ▸, Compare, Add to this tab, Make primary and Alignment, and not Show in Finder', ['Open with layout', 'Compare', 'Add to this tab', 'Make primary', 'Alignment'].every((n) => fm.some((t) => t.startsWith(n))) && !fm.some((t) => /Finder|Explorer|file manager/.test(t)) && fm.some((t) => /Close this file/.test(t)), fm);
   await p.keyboard.press('Escape');
   await p.click('#exMore');
   check('Explorer\'s ⋯ has Recipes and profiles…', (await p.$$eval('.exmenu .mi', (e) => e.map((x) => x.textContent ?? ''))).some((t) => /Recipes and profiles/.test(t)));
@@ -294,7 +294,7 @@ try {
   await p.click('[data-rail="settings"]');
   await p.click('#setResetApp');
   const rs = await p.$$eval('.rrow', (e) => e.map((x) => x.textContent ?? ''));
-  check('Reset app lists none of what a tab lacks, and the import profiles, recipes, sets and layouts this browser keeps (D-brow-12, owner Dec 14)', !rs.some((t) => /Your events|Alignments/.test(t)) && ['Import profiles', 'Recipes', 'Rules and checks', 'Layouts'].every((n) => rs.some((t) => t.startsWith(n))), rs);
+  check('Reset app lists none of what a tab lacks, and the import profiles, recipes, sets and layouts this browser keeps (D-brow-12, owner Dec 14)', !rs.some((t) => /Your events/.test(t)) && ['Import profiles', 'Recipes', 'Rules and checks', 'Layouts', 'Alignments'].every((n) => rs.some((t) => t.startsWith(n))), rs);
   // what it starts with ticked resets with no error (rc.4 browser plan A1.2: "reset_app is not available here"); settings and
   // the cache left as they are for the rest of this test
   await p.click('#resetDlg [data-reset="settings"]');

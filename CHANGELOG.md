@@ -12,6 +12,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   results as CSV.
 - Saved layouts in a tab: **Layouts** in the rail, **Save as…**, the **+** menu and **Open with layout ▸**, kept in the browser.
   A folder's shared views open with their files, and **Export file…** downloads a layout.
+- Several files in one tab: **Open together**, **Compare**, **Add to this tab**, a packet file's types, and every alignment
+  method, alignment plugins included. How a pair was left is kept in the browser; a folder's shared alignments are used.
 
 ## 1.0.1
 
