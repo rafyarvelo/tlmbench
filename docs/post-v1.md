@@ -80,7 +80,9 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 - **More from a table's summary (Dec 23, while building it).** The summary row, the one-number percentiles and Check
   this… are built (the manual's chapters 4 and 5). Left: median and percentiles in the Stats pane and panel, which would
   read the file as the summary does; Check this… there too; a percentile of your own in the summary (`p99.9`; a check
-  takes any).
+  takes any). Two small ones where its lines step (Dec 24, its review): a scroll that began over the rows and turns
+  round over the summary moves both (`wheel` should return when `!e.cancelable`), and ▼ pressed by keyboard up to the
+  last line turns off while it has the focus.
 
 ## Security and accessibility (Dec 11)
 

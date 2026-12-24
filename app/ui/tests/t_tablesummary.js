@@ -143,6 +143,48 @@ run('tablesummary', async ({ p, check, text, until, settingsLS, wait, fake }) =>
   await wait(100);
   const both = await sight();
   check('under a chart: six lines, and no row fewer', both.lines.length === 6 && both.whole && both.rows >= 3 && both.rows >= bare.rows, [bare, both]);
+
+  // ---- going to a row: in sight between the header and the summary ----
+  /** Where the row at time `t` is, once it is drawn whole between the two (else the last place seen). */
+  const inSight = async (t) => {
+    const at = (t) => {
+      const e = document.querySelector(`[data-table] [data-row][data-t="${t}"]`)?.getBoundingClientRect();
+      const top = document.querySelector('[data-table] .thead').getBoundingClientRect().bottom;
+      const end = document.querySelector('[data-table] [data-sum]').getBoundingClientRect().top;
+      return { row: e && [e.top, e.bottom], top, end, ok: !!e && e.top >= top - 1 && e.bottom <= end + 1 };
+    };
+    await until(`(${at})(${JSON.stringify(t)}).ok`);
+    return p.evaluate(at, t);
+  };
+  for (const mode of ['table', 'both']) {
+    for (const n of [4, 6]) {
+      const name = `${mode === 'both' ? 'chart and table' : 'table'}, ${n} lines`;
+      await p.evaluate((mode) => window.__tlmApp.setPanes([{ channels: [0, 1], mode }]), mode);
+      await until(() => !!document.querySelector('[data-table] [data-row="0"]'));
+      await openMenu();
+      for (const k of n === 6 ? ['on', 'median', 'p95'] : ['on']) await p.click(`[data-ts="${k}"]`);
+      await p.keyboard.press('Escape');
+      await until((n) => document.querySelectorAll('[data-table] [data-sumrow]').length === n, n);
+      for (const [c, s] of [['A', 15], ['B', 17]]) {
+        const t = String(T0 + BigInt(s) * 1000000000n);
+        await p.evaluate(([c, t]) => window.__tlmApp.setCursor(c, t), [c, t]);
+        await wait(150);
+        await p.click(`${T} [data-go="${c}"]`);
+        const got = await inSight(t);
+        check(`${name}: Go to ${c} shows its row`, got.ok, got);
+      }
+      // 10 to 20 s holds three stretches over 0.7: ▼ twice goes to the second, in the middle of the rows kept
+      await p.fill(`${T} [data-filter="c0"]`, '> 0.7');
+      await until(() => /^3 matches$/.test(document.querySelector('[data-table] [data-fpos]')?.textContent ?? ''));
+      for (const k of [1, 2]) {
+        await p.click(`${T} [data-fstep="1"]`);
+        await until((k) => document.querySelector('[data-table] [data-fpos]')?.textContent === `${k} of 3`, k);
+      }
+      const hit = String(T0 + BigInt(Array.from({ length: 10 * RATE }, (_, i) => i + 10 * RATE).filter((i) => v(0, i) > 0.7 && v(0, i - 1) <= 0.7)[1]) * 1000000n);
+      const got = await inSight(hit);
+      check(`${name}: a filter's ▼ shows its match`, got.ok, [got, await text(`${T} [data-fpos]`)]);
+    }
+  }
   await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1], mode: 'table' }]));
   await until(() => !!document.querySelector('[data-table] [data-row="0"]'));
   await openMenu();

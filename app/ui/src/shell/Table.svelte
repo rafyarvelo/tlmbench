@@ -26,7 +26,7 @@
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeRows, type Rows } from '../wire';
-  import { linesThatFit, shownStats, SUM_STATS, sumHeight, type TableSum, toggleStat } from '../tablesum';
+  import { linesThatFit, rowToMiddle, shownStats, SUM_STATS, sumHeight, type TableSum, toggleStat } from '../tablesum';
   import Menu, { type MenuItem } from './Menu.svelte';
   import TableSummary from './TableSummary.svelte';
 
@@ -702,9 +702,9 @@
     e.stopPropagation();
   }
 
-  /** Scrolls row `r` to the middle of the table. */
+  /** Scrolls row `r` to the middle of the rows in sight, between the header and the summary. */
   function scrollToRow(r: number) {
-    if (scroller) scroller.scrollTop = Math.max(0, r * ROW_H - viewH / 2);
+    if (scroller) scroller.scrollTop = rowToMiddle(r, ROW_H, viewH - HEAD_H - sumH);
   }
   async function goTo(which: 'A' | 'B') {
     const c = ui.view[which];

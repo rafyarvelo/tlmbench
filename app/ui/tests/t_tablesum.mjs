@@ -15,7 +15,7 @@ const is = (label, got, want) => check(label, JSON.stringify(got) === JSON.strin
 
 const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), logLevel: 'error', appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true } });
 try {
-  const { shownStats, sumOf, toggleStat, statOf, justPast, sumCheck, sumHeight, linesThatFit, lineAfter } = await server.ssrLoadModule('/src/tablesum.ts');
+  const { shownStats, sumOf, toggleStat, statOf, justPast, sumCheck, sumHeight, linesThatFit, lineAfter, rowToMiddle } = await server.ssrLoadModule('/src/tablesum.ts');
   const { parsePick, buildPick } = await server.ssrLoadModule('/src/checkexpr.ts');
   const { toWorkspace, fromWorkspace } = await server.ssrLoadModule('/src/workspaces.ts');
   const ids = (sum) => shownStats(sum).map((s) => s.id);
@@ -48,6 +48,15 @@ try {
     if (n && room - sumHeight(n) < 78) check(`three rows left at ${room} px`, false, n);
   }
   is('steps stop at the ends', [lineAfter(0, 1, 6, 2), lineAfter(4, 1, 6, 2), lineAfter(1, -3, 6, 2), lineAfter(3, 0, 6, 6)], [1, 4, 0, 0]);
+
+  // the row is whole between the header (60 px) and the summary: the usual table pane, chart and table, the opening table,
+  // a short one with no summary
+  for (const [view, lines] of [[202, 0], [291, 4], [335, 6], [166, 0], [255, 4], [299, 6], [448, 6], [130, 0]]) {
+    const top = 60 + 5000 * 26 - rowToMiddle(5000, 26, view - 60 - sumHeight(lines));
+    check(`a row gone to is in sight: ${view} px, ${lines} lines`, top >= 60 && top + 26 <= view - sumHeight(lines), top);
+  }
+  is('a row near the start: no further than the top', rowToMiddle(1, 26, 142), 0);
+  is('no room for a row: it starts under the header', rowToMiddle(5000, 26, -10), 130000);
 
   // ---- a column's numbers ----
   const n = { count: 100, min: -3.14159, minT: '1', max: 81.234, maxT: '2', mean: 20.5, std: 2, p: { 0.5: 19.25, 0.95: null } };

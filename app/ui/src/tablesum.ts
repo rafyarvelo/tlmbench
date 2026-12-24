@@ -50,6 +50,8 @@ export const SUM_LINE = 22;
 export const sumHeight = (lines: number) => (lines ? lines * SUM_LINE + 1 : 0);
 /** How many of `lines` summary lines fit under a table's rows with `room` px for both: three rows of `row` px come first. */
 export const linesThatFit = (lines: number, room: number, row: number) => Math.max(0, Math.min(lines, Math.floor((room - 3 * row - 1) / SUM_LINE)));
+/** How far a table scrolls to show row `r` in the middle of `room` px, what the header and the summary leave of it. */
+export const rowToMiddle = (r: number, row: number, room: number) => Math.max(0, r * row + row / 2 - Math.max(row, room) / 2);
 /** The first line shown after `by` steps from `first`, with `fit` of `lines` on screen. */
 export const lineAfter = (first: number, by: number, lines: number, fit: number) => Math.max(0, Math.min(lines - fit, first + by));
 
