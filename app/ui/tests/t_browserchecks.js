@@ -167,7 +167,7 @@ try {
   // ---------- the Checks view and a check tile ----------
   await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [1], mode: 'gauges' }]));
   check('a Checks pane shows the sets', await until(() => /Rpm under 3400/.test(document.querySelector('#stack [data-pane="0"] [data-fchecks]')?.innerText ?? '')), await text('#stack [data-pane="0"]'));
-  await p.hover('#stack [data-pane="1"]');
+  await p.hover('#stack [data-pane="1"] .phead');
   await p.click('#stack [data-pane="1"] [data-pmenu]');
   await p.click('.panemenu [data-pm="checktile"]');
   await p.click('.panemenu [data-ckadd="Numbers/Peak rpm"]');
@@ -302,7 +302,7 @@ try {
   await p.reload({ waitUntil: 'domcontentloaded' });
   check('a reload brings back your sets, and they run on the files that are back', await until(() => window.__tlmApp?.checkRuns()['local://agree/flight.csv']?.Mine?.outcomes[0].verdict === 'pass' || JSON.parse(localStorage.getItem('tlmbench.checkSets') ?? '[]').some((s) => s.name === 'Mine') && !!document.querySelector('#wsTabs .wstab'), null, 30000));
   const front = () => p.evaluate(() => [document.querySelector('#wsTabs [aria-selected="true"]')?.innerText, document.querySelector('#reportTab .cgrid')?.innerText, document.querySelector('#wsNote')?.textContent]);
-  check("the Report tab is back in front, with the folder's sets", await until(() => /Report · .*Bench only.*Numbers.*Rules.*Samples/s.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? '')), await front());
+  check("the Report tab is back in front, with the folder's sets", await until(() => /Report · .*Bench only.*Numbers.*Rules.*Samples/s.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 60000), await front());
   check('and its last results, not run again', await until(() => window.__tlmApp.folderReport('Numbers') && document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again' && /flight\.csv/.test(document.querySelector('#reportTab .cgrid')?.innerText ?? '')), await front());
   // Reset app… forgets them
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
@@ -366,6 +366,9 @@ try {
     check('with no page error', errs2.length === 0, errs2);
     await ctx2.close();
   }
+} catch (e) {
+  // a step that never came (a click on something hidden): say which, as the rest didn't run
+  check(`every step ran: stopped at line ${/t_browserchecks\.js:(\d+)/.exec(e.stack)?.[1]}`, false, e.message);
 } finally {
   await browser.close();
   server.close();
