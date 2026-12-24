@@ -14,7 +14,10 @@ struct Bench {
 impl Bench {
     /// A folder with `good.h5` (`time`, `v`) and `good.csv` in `data/`, and room for a cache.
     fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::at(tempfile::tempdir().unwrap())
+    }
+
+    fn at(dir: tempfile::TempDir) -> Self {
         std::fs::create_dir(dir.path().join("data")).unwrap();
         let b = Self { dir };
         let f = hdf5::File::create(b.data("good.h5")).unwrap();
@@ -50,6 +53,13 @@ impl Bench {
         let dir = std::fs::read_dir(self.cache().join("hdf5"));
         dir.into_iter().flatten().map(|e| e.unwrap().path()).collect()
     }
+}
+
+/// A folder where people keep files: on macOS that is what is out of the reader's reach, so one in the home folder, not
+/// the temporary one.
+fn among_peoples_files() -> tempfile::TempDir {
+    let home = std::env::var_os("HOME").filter(|_| cfg!(target_os = "macos"));
+    home.map_or_else(tempfile::tempdir, tempfile::tempdir_in).unwrap()
 }
 
 fn text(b: &[u8]) -> String {
@@ -187,9 +197,7 @@ fn a_file_larger_than_any_memory_fails_alone() {
 #[test]
 fn the_reader_reaches_the_file_and_its_cache_entry_only() {
     let b = Bench::new();
-    // outside on macOS is people's folders: a place in the home folder, not the temporary one
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-    let outside = if cfg!(target_os = "macos") { tempfile::tempdir_in(home) } else { tempfile::tempdir() }.unwrap();
+    let outside = among_peoples_files();
     std::fs::write(outside.path().join("there"), b"private").unwrap();
     let env = [("TLMBENCH_READER_FAULT", "escape"), ("TLMBENCH_READER_OUTSIDE", outside.path().to_str().unwrap())];
     let o = b.run(&["info"], &[&b.data("good.h5")], &env);
@@ -220,6 +228,73 @@ fn a_link_to_a_file_in_the_same_folder_is_read() {
         assert!(text(&o.stdout).contains("linked"), "{p:?}: {}{}", text(&o.stdout), text(&o.stderr));
         let _ = std::fs::remove_dir_all(b.cache());
     }
+}
+
+/// A recording whose values are in a file elsewhere, where the reader may not look, says so and is never shown as zeros;
+/// skipped, the rest opens, and the values are read once the file is in the recording's folder. (On Windows the reader
+/// may look anywhere, so there they are read.)
+#[test]
+fn values_in_a_file_elsewhere_are_never_zeros() {
+    let b = Bench::at(among_peoples_files());
+    std::fs::create_dir(b.dir.path().join("raw")).unwrap();
+    let away = b.dir.path().join("raw/src.h5");
+    std::fs::copy(b.data("good.h5"), &away).unwrap();
+    let path = b.data("main.h5");
+    let stats = |env: &[(&str, &str)]| {
+        let o = b.run(&["query", "stats"], &[&path], env);
+        (text(&o.stdout), text(&o.stderr))
+    };
+    for from in ["../raw/src.h5", away.to_str().unwrap()] {
+        let f = hdf5::File::create(&path).unwrap();
+        f.link_external("good.h5", "/time", "time").unwrap();
+        let v = f.new_dataset_builder().empty::<f64>().shape(100);
+        v.virtual_map(from, "/v", 100, 0..100, 100, 0..100).create("v").unwrap();
+        f.close().unwrap();
+        let (out, err) = stats(&[]);
+        if cfg!(windows) {
+            assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
+            continue;
+        }
+        let why = format!(
+            "main.h5: HDF5: v takes its values from {from}, which is outside this file's folder, where TelemetryBench \
+             doesn't read. To open the rest, skip it in the import settings."
+        );
+        assert!(err.contains(&why) && !out.contains("v,100"), "{out}{err}");
+        assert!(b.entries().is_empty(), "{:?}", b.entries());
+    }
+    // as the message says
+    let skip = b.dir.path().join("skip.json");
+    std::fs::write(&skip, r#"{"columns":[{"source":"v","kind":"skip"}]}"#).unwrap();
+    let o = b.run(&["query", "stats", "--profile", skip.to_str().unwrap()], &[&path], &[]);
+    let out = text(&o.stdout);
+    assert!(out.contains("time,100,0,0,49.5") && !out.contains("v,100"), "{out}{}", text(&o.stderr));
+    // below the recording's folder, where HDF5's own setting says to look: then beside it, where the library looks by itself
+    std::fs::create_dir(b.data("parts")).unwrap();
+    std::fs::copy(&away, b.data("parts/src.h5")).unwrap();
+    let (out, err) = stats(&[("HDF5_VDS_PREFIX", "${ORIGIN}/parts")]);
+    assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
+    std::fs::remove_dir_all(b.cache()).unwrap();
+    std::fs::rename(b.data("parts/src.h5"), b.data("src.h5")).unwrap();
+    let (out, err) = stats(&[]);
+    assert!(out.contains("v,100,0,0,49.5"), "{out}{err}");
+}
+
+/// A link to a file elsewhere can't be followed either: it is listed with why, and the recording's own arrays open. (On
+/// Windows it is followed.)
+#[test]
+fn a_link_to_a_file_elsewhere_is_listed_with_why() {
+    let b = Bench::at(among_peoples_files());
+    std::fs::create_dir(b.dir.path().join("raw")).unwrap();
+    std::fs::copy(b.data("good.h5"), b.dir.path().join("raw/src.h5")).unwrap();
+    let path = b.data("main.h5");
+    std::fs::copy(b.data("good.h5"), &path).unwrap();
+    let f = hdf5::File::append(&path).unwrap();
+    f.link_external("../raw/src.h5", "/v", "far").unwrap();
+    f.close().unwrap();
+    let o = b.run(&["info"], &[&path], &[]);
+    let out = text(&o.stdout);
+    let why = "far (a link to ../raw/src.h5, which is outside this file's folder, where TelemetryBench doesn't read)";
+    assert!(out.contains("Samples   100") && out.contains(why) != cfg!(windows), "{out}{}", text(&o.stderr));
 }
 
 /// A file named without its folder, from the folder it is in.

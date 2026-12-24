@@ -8,7 +8,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 - HDF5 files (and MATLAB v7.3 `.mat`) are read in a process of their own, by the app and the command line: a damaged file
   that crashes the HDF5 library, or never lets it finish, fails to open with a message, and the app carries on. On Linux
-  and macOS that process has no network and reaches only the file's folder and its own cache entry.
+  and macOS that process has no network and writes only its own cache entry. On Linux it reads only the file's folder; on
+  macOS nothing else in people's folders or on other disks.
+- An HDF5 file whose values are in other files (a virtual dataset) reads them from its own folder and below it. A file
+  that is elsewhere or missing is named in an error; one that is missing read as zeros before. A link to such a file is
+  listed with why.
 - HDF5's own filter plugins (native libraries in a system folder, for compressions such as Blosc) are no longer loaded
   because a file names one; the message says which array is compressed that way.
 
@@ -16,6 +20,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 - An HDF5 file with a group that links back to itself, or to a group it is in, opens: it crashed the app.
 - An HDF5 file that says it holds more values than memory can is an error, not a crash.
+- An HDF5 file whose groups link to each other in more ways than can be followed is refused; it never finished opening.
+- An array reached through a link to a group in another HDF5 file shows its own values. It was left out, or showed the
+  values of an array with the same name in the file itself.
 
 **For developers**
 

@@ -35,8 +35,10 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   the reader, for each file they list for the import dialog or decode; it fills one cache entry and exits. A crash, an
   endless loop or running out of memory fails that file, with a message, and nothing else. Before it opens the file the
   reader gives up what it doesn't need (`confine.rs` has the table by system): on Linux and macOS the network, starting
-  programs, reading elsewhere (the file's folder stays readable, since HDF5 files link to each other) and writing
-  anywhere but its cache entry; on every system its processor time is bounded. On Windows it can start no program, and
+  programs and writing anywhere but its cache entry; on Linux reading anywhere but the file's folder (HDF5 files link to
+  each other there), on macOS reading elsewhere under `/Users` and `/Volumes` (`/etc`, `/tmp` and `/Library` stay
+  readable); on every system its processor time is bounded. The library takes a file it may not open for a missing one
+  and fills in zeros, so `sources.rs` tries every file that an array's values come from first and refuses the array. On Windows it can start no program, and
   the network and the person's files stay in reach. Its answer is checked against the files it wrote before the entry is
   kept. Filter plugins that HDF5 would load from a system folder are off. Tests: `cli/tests/hdf5_reader.rs`,
   `crates/decode` `an_answer_that_doesnt_match_the_files_is_refused`.

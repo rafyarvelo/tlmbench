@@ -23,6 +23,7 @@ A note also says when rows were left out because their time is missing or doesn'
 - A binary file the app doesn't know opens the **descriptor form** on its first bytes. Describe the framing, byte order, header, time and fields, check the preview, and press **Open**. **Find frames** proposes a sync word.
 - A CSV, HDF5 or MAT file opens the import dialog the first time: check the time column (or array) and the rate. An HDF5 or MAT array of another length than the time array is left out; the dialog says so beside it.
 - *The HDF5 library stopped while reading it*: an HDF5 or MATLAB v7.3 file is read in a process of its own, so a damaged one fails to open and the rest of the app carries on. If other tools open the file, it holds an array too large for this computer's memory. *Gave up reading it* means the file kept the library busy far longer than its size explains.
+- *Takes its values from … which isn't there*, or *which is outside this file's folder*: an HDF5 array can have its values in other files. TelemetryBench reads those from the recording's folder and below it only. Move or copy the file it names there, or right-click the recording, choose **Import settings…** and set that array's **Type** to **Skip**.
 - A file in a format with a plugin needs the plugin in your plugins folder (**Settings › Plugins** lists them and says why one didn't load).
 - On the command line, exit code 2 means a file couldn't be read, and 3 a bad descriptor or argument.
 

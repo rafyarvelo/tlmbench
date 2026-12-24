@@ -5383,6 +5383,7 @@ dependencies = [
  "dirs",
  "flate2",
  "hdf5-metno",
+ "hdf5-metno-sys",
  "lexical-core",
  "libc",
  "lz4_flex",

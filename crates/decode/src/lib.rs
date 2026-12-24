@@ -34,6 +34,7 @@ pub mod preview;
 pub mod profile;
 pub mod reader;
 pub mod reference;
+mod sources;
 mod strided;
 
 use std::path::{Path, PathBuf};

@@ -28,6 +28,7 @@ flate2.workspace = true
 crc32fast.workspace = true
 parquet.workspace = true
 hdf5.workspace = true
+hdf5-sys.workspace = true
 ndarray.workspace = true
 arrow-array.workspace = true
 arrow-schema.workspace = true
