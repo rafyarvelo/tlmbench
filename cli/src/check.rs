@@ -88,7 +88,8 @@ struct FileRes {
     t_first: i64,
 }
 
-fn discover(paths: &[PathBuf], common: &Common) -> Result<Vec<PathBuf>, Fail> {
+/// The recordings among `paths`: the files, and those directly in the folders.
+pub fn discover(paths: &[PathBuf], common: &Common) -> Result<Vec<PathBuf>, Fail> {
     let mut out = Vec::new();
     for p in paths {
         if p.is_dir() {
