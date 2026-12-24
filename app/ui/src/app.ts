@@ -7741,6 +7741,8 @@ interface ExportDisplay {
   limits?: Record<string, Limits>;
   channels?: Record<string, ChannelDisplay>;
   labels?: Record<string, Record<string, string>>;
+  /** false: open unlocked (Python's `show()`: the person who made the page is the one looking). */
+  locked?: boolean;
 }
 
 // A viewer (an HTML export): open the export's files and show the layout it was exported with.
@@ -7770,5 +7772,6 @@ if ((window as unknown as { __tlmViewer?: boolean }).__tlmViewer) {
   // export too: the link is the sender's choice of view, not a gesture)
   const show = /^#show=(-?\d+),(-?\d+)$/.exec(location.hash);
   if (show && state.file) checkShow(show[1], show[2], true);
+  if (boot.display?.locked === false) ui.locked = false;
   ui.start = false;
 }
