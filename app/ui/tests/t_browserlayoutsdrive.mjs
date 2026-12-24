@@ -37,5 +37,7 @@ folder.all.get('.tlmbench').all.get('views').all.set('new.tlmview.json', new Dir
 folder.all.get('.tlmbench').all.get('views').all.get('new.tlmview.json').name = 'new.tlmview.json';
 check('one shared since shows when they are read again', (await p.invoke('shared_views', { folder: path })).length === 3);
 check('no folder, and a folder with none: no views', (await p.invoke('shared_views', { folder: '' })).length === 0 && (await p.invoke('shared_views', { folder: 'local-folder://elsewhere' })).length === 0);
+const [dropped] = p.add({ 'Climb.tlmview.json': JSON.stringify(view) });
+check('a layout file dropped on the page is read by its path', (await (await p.invoke('dropped_file', { path: dropped })).text()) === JSON.stringify(view));
 check('a tab offers no Share', (await p.invoke('config_use', { folder: path })).writable === false);
 done();

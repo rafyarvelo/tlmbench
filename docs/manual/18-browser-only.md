@@ -31,6 +31,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 - **Your layouts are kept in this browser**, with the tabs you had open, and **Reset app…** forgets them. They aren't the app's own list: another browser, and the app on the same computer, have theirs.
 - **An open folder's shared views** (its `.tlmbench/views/`) are listed beside yours and open their files, panes and time range. They are read-only here: **Save as…** keeps your own copy of one you changed.
 - **Export file…** in the tab's **⌄** menu downloads the layout as a `.tlmview.json`. Put it in a folder's `.tlmbench/views/` and everyone who opens the folder sees it.
+- **Open file…** in Layouts opens a `.tlmview.json` somebody sent you, and so does dropping one on the page. It joins your layouts (the page asks before it replaces one of the same name). When the open folder has the files it was made on, they open with it, lined up and at its time range; otherwise it shows on the file in front. The page takes only what a layout can hold from the file, and says why when it can't open one. Recipes the layout plots are added only when you press **Add recipe**.
 
 <!-- shot: browser-layouts — Browser-only mode with Layouts open: a layout of yours and the views the folder shares. -->
 
@@ -49,7 +50,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 - **An open folder's events** (its `.tlmbench/events/`) are listed beside yours, tagged **Shared** and read-only. A tab finds them by the recording's name in the folder, so a file renamed since they were shared shows none (the app also knows it by its contents).
 - **Events the file makes** come from a column marked **Events** in the import dialog, or from a descriptor's event fields.
 - **Event matching** in the Alignment section lines two files up by the events you added to both.
-- **To pass events on**, use the app: a tab has no Share….
+- **To pass events on**, press **Export your events** (the arrow in the panel's title row). It downloads the events you added to a file as a `.toml`. Put it in the `.tlmbench/events/` of the recording's folder, and everyone who opens that folder sees them as **Shared**. When a file of that name is there already it holds somebody's events: share yours from the app, which adds them to it. With several files in the tab it asks which file's. Open the folder rather than a single file first, so the download names the recording by its place in the folder.
 
 <!-- shot: browser-events — Browser-only mode with Events open: a marker of yours beside the folder's shared takeoff and turn, all marked on the charts. -->
 

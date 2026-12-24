@@ -1,8 +1,9 @@
 // Events in browser-only mode (docs/manual/07-events.md): the Events panel in the rail with the markers and ranges you add, kept
-// in this browser by what the file holds; a folder's `.tlmbench/events/` beside them, read-only; the events a marked column
+// in this browser by what the file holds, and downloaded as the file a folder holds; a folder's `.tlmbench/events/` beside them, read-only; the events a marked column
 // makes; marks on the charts and a table's tag; several files, a marker moved to another and Event matching; a reload, Reset
 // and nothing written to the folder. t_browsereventsdrive tests the page's side without a browser.
 // Needs the built page (just viewer); without it the test says so and passes.
+import { readFileSync } from 'node:fs';
 import { runTab } from './browsertab.js';
 
 const csv = (n, more) => `t,v,mode,${more}\n${Array.from({ length: n }, (_, i) => `${i / 100},${Math.sin(i / 40)},${i < 300 ? 1 : i < 700 ? 3 : 2},${i}`).join('\n')}\n`;
@@ -54,6 +55,9 @@ await runTab('browserevents', { files }, async ({ p, check, until, text, rail, r
   await p.click('#eventsPanel .evitem:has(.evname:text-is("Climb"))', { button: 'right' });
   await p.click('.evmenu [data-em="delete"]');
   check('Delete takes one away', (await until(() => ![...document.querySelectorAll('#eventsPanel .evname')].some((x) => x.textContent === 'Climb'))) && !(await kept()).some((e) => e.name === 'Climb'), await kept());
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#evExport')]);
+  const out = readFileSync(await dl.path(), 'utf8');
+  check('Export downloads yours as the file a folder holds, with none of the folder’s', dl.suggestedFilename() === 'a-csv.toml' && /recording = "a\.csv"/.test(out) && /name = "Liftoff"/.test(out) && !/Takeoff/.test(out), [dl.suggestedFilename(), out]);
   await rail('explorer');
   await p.evaluate(() => {
     const e = window.__tlmApp.eventList().find((x) => x.name === 'Liftoff');
@@ -84,6 +88,10 @@ await runTab('browserevents', { files }, async ({ p, check, until, text, rail, r
   await p.selectOption('#eventsPanel [data-evf="file"]', '2');
   check('a marker moves to the other file', await until(() => Object.keys(JSON.parse(localStorage.getItem('tlmbench.events') ?? '{}')).length === 2), await kept());
   check('and is named there', await rename('Liftoff'));
+  await p.click('#evExport');
+  check('Export asks which file’s, of several with events of yours', await until(() => document.querySelectorAll('.evmenu [data-evout]').length === 2));
+  const [dl2] = await Promise.all([p.waitForEvent('download'), p.click('.evmenu [data-evout="2"]')]);
+  check('and downloads that one’s', dl2.suggestedFilename() === 'b-csv.toml' && /recording = "b\.csv"/.test(readFileSync(await dl2.path(), 'utf8')), dl2.suggestedFilename());
   const starts = () =>
     p.evaluate(() => [1, 2].map((s) => window.__tlmApp.eventList().find((e) => e.name === 'Liftoff' && (e.slot ?? 1) === s)?.start));
   const [a, b] = await starts();

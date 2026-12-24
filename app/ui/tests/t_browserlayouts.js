@@ -1,6 +1,7 @@
 // Saved layouts in browser-only mode (docs/manual/18-browser-only.md): Layouts in the rail, Save as…, the + menu, Open with
 // layout ▸ and the start page's list, your layouts kept in this browser over a reload; the views a folder shares in its
-// `.tlmbench/views/` listed and opened with their files, nothing written; Export file… as a download the folder could hold;
+// `.tlmbench/views/` listed and opened with their files, nothing written; Export file… as a download the folder could hold; a layout file
+// somebody sent opened by button or drop, or refused with the reason (t_layoutfile has what it takes from one);
 // Reset app forgets them. t_browserlayoutsdrive tests the page's side without a browser.
 // Needs the built page (just viewer); without it the test says so and passes.
 import { readFileSync } from 'node:fs';
@@ -55,6 +56,31 @@ await runTab('browserlayouts', { files }, async ({ p, check, until, text, settin
   await rail('layouts');
   check('...and your layouts', await until(() => !!document.querySelector('[data-lopen="Mine"]')), await text('#layoutsPanel'));
   check('nothing was written to the folder', JSON.stringify(await folder()) === JSON.stringify(Object.keys(files).sort()), await folder());
+
+  // ---------- a layout file somebody sent ----------
+  const choose = async (name, body) => {
+    const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click('#lyFile')]);
+    await fc.setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)) });
+  };
+  const front = (name, panes) => until(([n, k]) => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === n && window.__tlmApp.panes().length === k, [name, panes]);
+  await choose('sent.tlmview.json', { schema: 1, name: 'Sent', files: [{ path: 'b.csv', slot: 1 }], view: [2, 4], panes: [{ channels: ['temp'] }, { channels: ['Speed'] }, { channels: ['Speed', 'temp'] }] });
+  check('Open file… opens a layout with its own file from the folder', (await front('Sent', 3)) && /b\.csv/.test((await p.getAttribute('#wsTabs [aria-selected=true]', 'data-tip')) ?? ''), [await tabs(), await text('#wsNote')]);
+  check('at its time range', await until(() => { const v = window.__tlmApp.view(); return Math.abs(v.t0 / 1e9 - 2) < 0.01 && Math.abs(v.t1 / 1e9 - 4) < 0.01; }), await p.evaluate(() => window.__tlmApp.view()));
+  check('and it is one of yours now', await until(() => !!document.querySelector('[data-lopen="Sent"]')) && (await settings()).workspaces.some((w) => w.name === 'Sent'));
+  await choose('sent.tlmview.json', { schema: 1, name: 'Sent', panes: [{ channels: ['temp'], h: 'javascript:1', evil: '<img>' }] });
+  check('the same name again replaces it once you say so, in the tab that shows it', await front('Sent', 1), await tabs());
+  check('with only what a layout may hold', JSON.stringify((await settings()).workspaces.find((w) => w.name === 'Sent').panes) === '[{"channels":["temp"]}]', (await settings()).workspaces);
+  for (const [name, body, why] of [['a.json', 'hello', /isn't a layout file/], ['b.json', { name: 'x' }, /isn't a layout/], ['c.json', { schema: 2, name: 'x', panes: [] }, /newer version/], ['d.json', { name: 'x', panes: [{ channels: ['a·4294967295'] }] }, /asks for 4294967295 files/]]) {
+    await choose(name, body);
+    check(`${name} doesn't open, and the note says why`, await until(([n, w]) => new RegExp(w).test(document.querySelector('#wsNote')?.textContent ?? '') && document.querySelector('#wsNote').textContent.includes(n), [name, why.source]), await text('#wsNote'));
+  }
+  check('nothing of them is kept', !(await settings()).workspaces.some((w) => w.name === 'x'));
+  await p.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([JSON.stringify({ schema: 1, name: 'Dropped', files: [{ path: 'gone.csv', slot: 1 }], panes: [{ channels: ['temp'] }, { channels: ['temp'] }] })], 'dropped.tlmview.json'));
+    window.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+  });
+  check('one dropped on the page opens too, on the file in front when the folder lacks its own', await front('Dropped', 2), [await tabs(), await text('#wsNote')]);
 
   // ---------- reset ----------
   await rail('settings');

@@ -14,13 +14,13 @@ is the one list (owner, Nov 28). Notes for whoever builds them:
 
 - Several files in one tab came with the owner's yes of Dec 23 (D-brow-19). Left there: finding a folder's alignment for a
   file renamed since (the app's identity of a file reads its modified time in nanoseconds, which a page isn't given).
-- Events came with the owner's yes of Dec 23 (D-brow-20). Left there: a way to take events out of a tab as a file (the app
-  shares them to the folder or exports the same files), and a folder's events for a file renamed since (as above).
+- Events came with the owner's yes of Dec 23 (D-brow-20). Left there: a folder's events for a file
+  renamed since (as above). An events file and a layout file somebody sent came with them (owner, Dec 24: D-brow-21).
 - Rules, checks and the folder's report, and a folder's recipes and check sets, came first (owner, Dec 23: D-brow-16 and
   D-brow-17). Left there: results kept across a reload (the app's cache keys them by contents and the set's version), and
   a PDF of the report, once the app has one.
-- Saved layouts came with the owner's yes of Dec 23 (D-brow-18). Left there: opening a `.tlmview.json` you were sent
-  without putting it in a folder first (the app doesn't either).
+- Saved layouts came with the owner's yes of Dec 23 (D-brow-18). The app still opens a `.tlmview.json` you
+  were sent only from a folder; a tab opens it by itself (D-brow-21).
 - A phone layout: the prototype's `t_phone` (release review decision 8).
 
 ## Distribution (owner, Nov 15)

@@ -38,9 +38,16 @@ check('another file has its own', (await list(b.id)).length === 0);
 await p.invoke('event_delete', { file: a.id, id: 'm0' });
 check('nothing was written to the folder', folder.all.get('.tlmbench').all.get('events').all.size === 2 && folder.all.size === 3);
 
+// ---------- yours as a file ----------
+const out = await p.invoke('events_text', { file: a.id });
+check("saved as a file, it is the folder's kind: named for the recording, by its path in the folder", out.file === 'day-1-a-csv.toml' && /^recording = "day 1\/a\.csv"$/m.test(out.text) && /^schema = 1$/m.test(out.text), out);
+check('with yours and none of the folder’s', /^id = "m1"$/m.test(out.text) && /^name = "Moved"$/m.test(out.text) && !/Takeoff|Turn/.test(out.text), out.text);
+const passed = new Dir('runs', { 'day 1': { 'a.csv': csv(100) }, '.tlmbench': { events: { [out.file]: out.text } } });
+
 // ---------- the same file under another name, and after a reload ----------
 const [copy] = p.add({ 'copy.csv': csv(100) });
 check('a copy under another name has your events, and none of the folder’s', ids(await list((await p.open(copy)).id)) === 'm1');
+check('of a file outside the folder, by its name', /^recording = "copy\.csv"$/m.test((await p.invoke('events_text', { file: (await p.open(copy)).id })).text));
 await p.idle();
 const q = await boot({ store: p.store, opfs: p.opfs });
 const back = await q.open(A);
@@ -96,4 +103,10 @@ check('a browser with no room left says the event is not kept', /isn't kept/.tes
 localStorage.setItem = setItem;
 await p.invoke('reset_app', { kinds: ['events'] });
 check('Reset app forgets yours, not the folder’s', ids(await list(a.id)) === 's2,s1' && !p.store.has('tlmbench.events'));
+
+// ---------- the file in a colleague's folder ----------
+const other = await boot({ folder: passed });
+await other.openFolder();
+const got = await list((await other.open(A)).id, other);
+check('put in a folder’s .tlmbench/events/, it gives a colleague your events, read-only', ids(got) === 'm1' && got[0].source === 'shared' && got[0].start === '3000000000' && got[0].name === 'Moved', got);
 done();
