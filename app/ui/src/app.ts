@@ -30,7 +30,7 @@ import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type Chann
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
-import { fileStatsStale, recordingsIn, statsFiles, statsKey, statsName, type StatsSpec, stopFileStats } from './filestats.svelte';
+import { fileStatsEnv, fileStatsLibrary, fileStatsStale, recordingsIn, statsFiles, statsKey, statsName, type StatsSpec, stopFileStats } from './filestats.svelte';
 import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, places, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chBase, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
@@ -4300,6 +4300,7 @@ function autoName(id: string): string {
 
 async function refreshRecipes(): Promise<void> {
   recipes.list = await invoke<Recipe[]>('recipes_list');
+  fileStatsLibrary(recipes.list);
 }
 
 let deriveCheckToken = 0;
@@ -4994,31 +4995,45 @@ async function openFileStats(from: StatsSpec['from'], paths?: string[], here = f
   await showTab(addFileStatsTab(spec));
 }
 
-/** Brings a File stats tab to the front: no file is in front, the table fills the centre and reads what it lacks. */
-async function showFileStats(t: TabInfo): Promise<void> {
+/** Brings a File stats tab to the front: no file is in front, the table fills the centre and reads what it lacks. All at
+ *  once, with nothing waited for: a tab clicked meanwhile was emptied (review, Dec 24). */
+function showFileStats(t: TabInfo): void {
   if (tabs.active === t.key && ui.fileStats) return;
   stashTab();
   tabs.active = t.key;
   live.on = false;
-  // value labels and limits, for derived channels that name them
-  await syncExprEnv();
   emptyWindow();
   $('empty').hidden = true;
   ui.fileStats = true;
   saveSession();
 }
 
+/** The file of a row, to the front. A packet file's types share a tab, a slot each: a row of one type goes to the tab that
+ *  holds it, or opens the type by itself when the file's tab no longer does. The slot it has there, or null when the file
+ *  didn't come up (a CSV with a new header brings the import dialog instead). */
+async function openFileOf(path: string, part?: string): Promise<{ member: Member; slot: number } | null> {
+  const mine = (m: { path: string; part?: string }) => m.path === path && (part == null || m.part === part);
+  const open = part == null ? [] : tabs.list.filter((t) => t.path === path && !t.ws && !t.live && !noFile(t));
+  const held = open.find((t) => t.part === part || fileOf(t.key)?.members?.some(mine));
+  if (held) await showTab(held.key);
+  else if (open.length) await openPath(path, part);
+  else await openWithImport([path]);
+  const members = state.file ? membersOf(state.file) : [];
+  const k = members.findIndex(mine);
+  return k < 0 ? null : { member: members[k], slot: k + 1 };
+}
+
 /** A min or max in the table: its file, with cursor A there and the channel charted. */
-async function openFileAt(path: string, channel: string, t: string): Promise<void> {
-  await openWithImport([path]);
+async function openFileAt(path: string, part: string | undefined, channel: string, t: string): Promise<void> {
+  const at = await openFileOf(path, part);
   const f = state.file;
-  // the import dialog came up instead (a CSV with a new header)
-  if (f?.info.path !== path) return;
-  const ch = f.info.channels.findIndex((c) => c.name === channel);
+  if (!at || !f) return;
+  const ch = f.info.channels.findIndex((c) => c.name === (at.slot > 1 ? `${channel}·${at.slot}` : channel));
   if (ch >= 0 && !stack.panes.some((p) => p.channels.includes(ch)) && !viewLocked()) newPaneBelowSelected([ch]);
-  const at = BigInt(t);
-  if (at < state.t0 || at >= state.t1) setView(f.first, f.last + 1n, true);
-  placeCursor('A', at);
+  // its own time, on the tab's timeline
+  const when = mapAt(at.member.knots, BigInt(t));
+  if (when < state.t0 || when >= state.t1) setView(f.first, f.last + 1n, true);
+  placeCursor('A', when);
 }
 
 async function saveFileStats(text: string): Promise<void> {
@@ -5147,6 +5162,7 @@ async function syncExprEnv(): Promise<void> {
     ].filter((x) => x.lo != null || x.hi != null);
   });
   await invoke('set_expr_env', { labels, limits });
+  fileStatsEnv([labels, limits]);
 }
 
 /** After scale, offset or missing values change: every open file opens again with them (one at a time). */
@@ -5860,6 +5876,7 @@ async function recipeToProfile(path: string, name: string): Promise<string[]> {
   const base: Profile = f.found.exact ?? profileOf[path] ?? { time: { type: 'auto' }, rate: { type: 'as_recorded' }, columns: [] };
   const profile: Profile = { ...base, recipes: [...new Set([...(base.recipes ?? []), name])] };
   await invoke('profile_save', { header, profile });
+  fileStatsStale();
   profileOf[path] = profile;
   // the open files read with the same header: every tab's files, a tab of several files' each one
   const open = new Set<string>();
@@ -6038,6 +6055,7 @@ function profileLayoutFromTab(header: string[]): void {
 
 async function profileForget(header: string[]): Promise<void> {
   await invoke('profile_delete', { header }).catch(() => {});
+  fileStatsStale();
   await loadProfiles();
 }
 
@@ -6255,6 +6273,7 @@ async function resetApp(what: string[]): Promise<void> {
   const own: (keyof typeof settings)[] = ['layouts', 'layoutNames', 'workspaces', 'customWidgets', 'trustedWidgetSources'];
   const keep = (Object.keys(settings) as (keyof typeof settings)[]).filter((k) =>
     own.includes(k) || (REMEMBERED.includes(k) ? !has('remembered') : !has('settings')));
+  if (has('profiles')) fileStatsStale();
   if (has('settings') || has('remembered')) resetAllSettings(keep);
   if (has('layouts')) (setSetting('workspaces', []), setSetting('layouts', {}), setSetting('layoutNames', {}));
   if (has('widgets')) (setSetting('customWidgets', []), setSetting('trustedWidgetSources', []));
@@ -7285,7 +7304,9 @@ Object.assign(actions, {
   stopFileStats,
   saveFileStats: (csv: string) => void saveFileStats(csv),
   openFilePaths,
-  openFileAt: (path: string, channel: string, t: string) => void openFileAt(path, channel, t),
+  openFileOf: (path: string, part?: string) => void openFileOf(path, part),
+  openFileAt: (path: string, part: string | undefined, channel: string, t: string) => void openFileAt(path, part, channel, t),
+  syncExprEnv,
   checkRun: () => scheduleChecks(0),
   checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
   checkFolderStop,

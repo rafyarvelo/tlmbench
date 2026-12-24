@@ -285,7 +285,9 @@ export const actions = {
   /** The files open in tabs, live sources aside. */
   openFilePaths: (): string[] => [],
   /** Opens a file with cursor A at a time (ns, decimal), its channel charted. */
-  openFileAt: (_path: string, _channel: string, _t: string) => {},
+  openFileOf: (_path: string, _part?: string) => {},
+  openFileAt: (_path: string, _part: string | undefined, _channel: string, _t: string) => {},
+  syncExprEnv: async () => {},
   /** The Recipes manager: open, close, edit / duplicate / delete a recipe, automatic on or off, Export… and Import… text. */
   /** Share…: the dialog that writes what you pick to the folder's .tlmbench/ (or takes the folder's), and Export…. */
   shareOpen: () => {},

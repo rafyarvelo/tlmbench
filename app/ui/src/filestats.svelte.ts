@@ -101,6 +101,8 @@ export const fileStats = $state({
   stopped: false,
   /** Moves on when rows were read: what the table shows is worked out again. */
   version: 0,
+  /** Moves on when what was read may no longer be so (import settings, recipes, limits): the tab in front reads again. */
+  stale: 0,
   /** How far each marked number is from the middle one, by row key and column (`length` or `colKey`), above it or below. */
   odd: {} as Record<string, Record<string, number>>,
 });
@@ -109,13 +111,41 @@ export const fileStats = $state({
 const read = new Map<string, FileRow>();
 /** Channel lists seen: a folder's files mostly have the same one, so it is kept once. */
 const lists = new Map<string, FileChannel[]>();
-/** Moves on when import settings change: files may read differently. */
+/** Moves on when import settings or recipes change: files may read differently. */
 let epoch = 0;
 
-/** Import settings were saved: every row is read again when next shown. */
+/** Import settings or recipes changed: every row is read again, at once when the tab is in front. */
 export function fileStatsStale(): void {
   epoch++;
   fileStats.version++;
+  fileStats.stale++;
+}
+
+/** The recipe library as it was last listed, and the value labels and limits that expressions can name; null at first. */
+let library: string | null = null;
+let env: string | null = null;
+
+/** The recipe library was listed: another one than before means other derived channels, or others' numbers. */
+export function fileStatsLibrary(recipes: unknown): void {
+  const now = JSON.stringify(recipes);
+  if (library !== null && now !== library) fileStatsStale();
+  library = now;
+}
+
+/** The core was told the labels and limits that expressions name. Only derived channels read them, so only their numbers
+ *  are dropped when they change. */
+export function fileStatsEnv(what: unknown): void {
+  const now = JSON.stringify(what);
+  if (env !== null && now !== env) {
+    for (const r of read.values()) for (const rec of r.recs) dropDerived(rec);
+    fileStats.version++;
+    fileStats.stale++;
+  }
+  env = now;
+}
+
+function dropDerived(rec: Rec): void {
+  for (const c of rec.channels) if (c.derived) delete rec.nums[c.name];
 }
 
 /** The recordings in a listed folder, sub-folders included, in the tree's order (the folder Report runs on the same). */
@@ -182,12 +212,14 @@ export async function readFileStats(files: () => string[], spec: StatsSpec, all 
   const id = ++run;
   Object.assign(fileStats, { busy: true, stopped: false, done: 0, total: 0, odd: {} });
   const one = async (path: string, channels: string[]): Promise<void> => {
-    const stamp = stampOf(path, size, adjusted);
+    const [stamp, env0] = [stampOf(path, size, adjusted), env];
     const token = nextToken++;
     reading.add(token);
     try {
       const got = await invoke<CoreRow[] | null>('file_stats', { path, channels, recipes: settings.fileRecipes[path] ?? [], exclude: settings.fileRecipesOff[path] ?? [], adjust, token });
       if (id === run && got) keep(path, stamp, got);
+      // the limits changed while it was read: its derived channels are asked for again
+      if (env0 !== env) read.get(path)?.recs.forEach(dropDerived);
     } catch (e) {
       if (id === run) read.set(path, { stamp, error: String(e), recs: [] });
     } finally {

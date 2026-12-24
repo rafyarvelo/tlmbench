@@ -15,6 +15,7 @@
   import { cfg } from '../share.svelte';
   import { type PluginRow, pluginsState, readPlugins, scanPlugins } from '../plugins.svelte';
   import { limitText } from '../display.svelte';
+  import { fileStatsStale } from '../filestats.svelte';
 
   interface Row {
     key: keyof Settings;
@@ -224,6 +225,7 @@
   });
   async function forgetProfile(header: string[]) {
     await invoke('profile_delete', { header }).catch(() => {});
+    fileStatsStale();
     await loadProfiles();
   }
   /** Reset app… (owner decision 1): each thing that can go, all ticked to start but what the app remembers (sheet R3). */

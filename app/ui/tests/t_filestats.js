@@ -187,6 +187,95 @@ run(
     await p.reload();
     await until(() => !!window.__tlmApp);
     check('a restart brings the tab back in front and reads it', await until(() => /File stats · flights/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 8000) && (await idle()) && (await p.$$eval('#statsTab [data-sch]', (c) => c.map((x) => x.dataset.sch))).join() === 'temp,volt', await tab());
+
+    // a derived channel's numbers follow its recipe, and what its expression names (review, Dec 24)
+    const GPS = `${DIR}/archive/gps.csv`;
+    const speed = (max) => fake(([p, max]) => (window.__tlmFake.files[p].nums.speed = { unit: 'W', min: 0, max, mean: max / 2 }), [GPS, max]);
+    const since = async (n) => (await reads()).slice(n);
+    const showChannel = async (c) => {
+      await p.click('#statsTab [data-spick="channels"]');
+      await p.click(`.statsmenu [data-spickch="${c}"]`);
+      await p.keyboard.press('Escape');
+    };
+    const shows = (col, re) => until(([col, re]) => new RegExp(re).test(document.querySelector(`#statsTab [data-srow*="gps"] [data-scol="${col}\\a max"]`)?.textContent.trim() ?? ''), [col, re], 6000);
+    await fake(() => window.__tlmFake.recipes.push({ name: 'speed', expr: 'volt * 2', unit: 'W', automatic: true }));
+    await speed(5);
+    await showChannel('speed');
+    check('a derived channel is in the table', await shows('speed', '^5\\.?0*$'), await cell('gps.csv', 'speed\nmax'));
+    await idle();
+    await p.click('#exMore');
+    await p.click('.exmenu [data-ex="recipes"]');
+    await until(() => !!document.querySelector('#recipesDlg [data-recipe="speed"]'));
+    let n3 = (await reads()).length;
+    await speed(9);
+    // the manager's Duplicate, Delete and the tick for any file all save the library; so does an edit
+    await p.evaluate(() => document.querySelector('#recipesDlg [data-recipe="speed"] [data-dup]').click());
+    check('a change to the recipes reads the files again, with the tab in front', await shows('speed', '^9\\.?0*$') && (await idle()) && (await since(n3)).length === N, [await cell('gps.csv', 'speed\nmax'), (await since(n3)).length]);
+    await p.keyboard.press('Escape');
+
+    await p.evaluate(() => [...document.querySelectorAll('#statsTab [data-srow]')].find((r) => r.querySelector('.name').textContent === 'run-2.tlm').querySelector('[data-sopen]').click());
+    await until(() => /run-2/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 6000);
+    await speed(12);
+    await p.evaluate(() => window.__tlmSettings.set('limits', { volt: { wh: 25 } }));
+    n3 = (await reads()).length;
+    await toStats();
+    check('a limit changed elsewhere: only the derived channel is read again', await shows('speed', '^12\\.?0*$') && (await since(n3)).map((r) => `${r.path} ${r.channels}`).join() === 'gps.csv speed', await since(n3));
+    n3 = (await reads()).length;
+    await p.evaluate(() => window.__tlmSettings.set('chdisp', { volt: { scale: 2 } }));
+    check('a channel’s scale changed: read again with it, with the tab in front', await until((n) => window.__tlmFake.fileStatReads.length === n, n3 + N) && (await fake(() => window.__tlmFake.fileStatReads.at(-1).adjust[0]?.scale)) === 2, (await since(n3)).length);
+    await idle();
+
+    // another tab clicked while the core is busy: it is the one shown, and keeps its file (review, Dec 24)
+    await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /run-2/.test(t.innerText)).click());
+    await until(() => !document.querySelector('#statsTab'));
+    await fake(() => (window.__tlmFake.holdExprEnv = true));
+    await toStats();
+    await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /run-2/.test(t.innerText)).click());
+    await until(() => !!window.__tlmFake.releaseExprEnv);
+    await fake(() => window.__tlmFake.releaseExprEnv());
+    await p.waitForTimeout(200);
+    check('a tab clicked while File stats was coming up stays, with its file', !(await p.$('#statsTab')) && /run-2/.test(await tab()) && (await p.$$('#stack [data-pane]')).length > 0 && (await p.$$('#explorer .row.chan')).length > 0, [await tab(), (await p.$$('#stack [data-pane]')).length]);
+
+    // a file of several packet types: a row each, opened at its type (review, Dec 24)
+    await fake(() => {
+      const f = window.__tlmFake;
+      f.bin('/data/logs/log.bin', { spec: { channels: ['acc'], samples: 1000, rate: 100, parts: {
+        imu: { channels: ['gx', 'gy'], samples: 1000, rate: 100, seconds: 10, nums: { gx: { min: -1, max: 3 }, gy: { min: -2, max: 4 } } },
+        gps: { channels: ['alt', 'lat'], samples: 100, rate: 10, seconds: 10, nums: { alt: { min: 10, max: 412, maxAt: 4 }, lat: { min: 1, max: 2 } } },
+      } } });
+      f.decoders.log = { schema: 1, name: 'Log', files: ['log*.bin'], endian: 'little', header_size: 0, record_size: 0, time: { source: 'index' }, fields: [], packet_types: [{ name: 'imu' }, { name: 'gps' }], packets: { header_size: 4, checksum: 'none', compression: 'none' } };
+      f.pickFolder = '/data/logs';
+    });
+    await p.click('#exFolder');
+    await p.click('.exmenu [data-ex="open-folder"]');
+    await until(() => !!document.querySelector('#explorer .row.file[data-path$="log.bin"]'));
+    await p.click('#wsTabNew');
+    await p.click('.addmenu [data-newstats="folder"]');
+    check('a packet file has a row per type', await until(() => document.querySelectorAll('#statsTab [data-srow]').length === 2) && (await idle(2)) && (await names()).join() === 'log.bin · gps,log.bin · imu', await names());
+    await showChannel('alt');
+    await until(() => !!document.querySelector('#statsTab [data-srow$="gps"] [data-scol="alt\\a max"] [data-sat]'));
+    const rowClick = (part, sel) => p.evaluate(([part, sel]) => [...document.querySelectorAll('#statsTab [data-srow]')].find((r) => r.querySelector('.name').textContent === `log.bin · ${part}`).querySelector(sel).click(), [part, sel]);
+    const at4 = String(1767225600000000000n + 4000000000n);
+    const charted = () => p.evaluate(() => window.__tlmApp.panes().flat());
+    await rowClick('gps', '[data-scol="alt\\a max"] [data-sat]');
+    check('a max of the second type opens the file with that type’s channel charted, and cursor A there', await until((t) => String(window.__tlmApp.cursors()?.A) === t, at4, 8000) && (await charted()).includes(2) && (await p.$$('#explorer .row.slot')).length === 2, [await p.evaluate(() => window.__tlmApp.cursors()), await charted()]);
+    const back = () => p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /File stats · logs/.test(t.innerText)).click());
+    await back();
+    await idle(2);
+    await rowClick('gps', '[data-sopen]');
+    check('its name brings the tab that holds it, and opens nothing new', await until(() => !document.querySelector('#statsTab')) && (await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].filter((t) => /log\.bin/.test(t.innerText)).length)) === 1, await tab());
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }]));
+    await back();
+    await idle(2);
+    await rowClick('gps', '[data-scol="alt\\a max"] [data-sat]');
+    check('a channel no pane shows gets one: the type’s own, numbered in its slot', await until(() => window.__tlmApp.panes().flat().includes(2), null, 6000), await charted());
+    // its slot closed: the type opens in a tab of its own
+    await p.click('#explorer .row.slot[data-slot="2"] [data-closeslot]');
+    await until(() => document.querySelectorAll('#explorer .row.slot').length === 0);
+    await back();
+    await idle(2);
+    await rowClick('gps', '[data-scol="alt\\a max"] [data-sat]');
+    check('a type its file’s tab no longer holds opens by itself, its channel charted', await until(() => /log\.bin · gps/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? '') && window.__tlmApp.panes().flat().includes(0), null, 6000) && (await until((t) => String(window.__tlmApp.cursors()?.A) === t, at4)), [await tab(), await charted()]);
   },
   { files, launch: null },
 );

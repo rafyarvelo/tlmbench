@@ -6,6 +6,7 @@
   import { untrack } from 'svelte';
   import { channelsIn, colKey, colWords, columnsOf, fileStats, markOdd, otherUnit, pickStats, readFileStats, rowsOf, sorted, startText, statText, STAT_WORDS, statsCsv, statsFiles, statsKey, type Column, type Nums, type Row } from '../filestats.svelte';
   import { duration } from '../axes';
+  import { adjustList } from '../display.svelte';
   import { ICON } from '../icons';
   import type { StatKey } from '../settings.svelte';
   import { tabs } from '../tabs.svelte';
@@ -27,18 +28,28 @@
   /** The widest a row is, for the one that says why a file couldn't be read. */
   const span = $derived(2 + (dated ? 1 : 0) + columns.length * stats.length);
 
-  // the tab came to the front, lists other files or shows another channel: read what it lacks
+  /** Reads what the table lacks, once the core knows the labels and limits that derived channels' expressions name. */
+  const readLacking = async (all = false) => {
+    const s = spec;
+    if (!s) return;
+    await actions.syncExprEnv();
+    // another tab was clicked meanwhile, or this one lists other files: that has its own read
+    if (spec !== s) return;
+    await readFileStats(now, s, all);
+    actions.saveSession();
+  };
+  // the tab came to the front, lists other files or shows another channel, or what was read may no longer be so (import
+  // settings, recipes, limits, a channel's scale): read what it lacks
+  const adjusted = $derived(JSON.stringify(adjustList()));
   $effect(() => {
-    void [spec && statsKey(spec), spec?.channels?.join('\n')];
-    untrack(() => {
-      if (spec) void readFileStats(now, spec).then(actions.saveSession);
-    });
+    void [spec && statsKey(spec), spec?.channels?.join('\n'), fileStats.stale, adjusted];
+    untrack(() => void readLacking());
   });
   $effect(() => {
     if (!fileStats.busy) void markOdd(rows, columns, stats);
   });
 
-  const read = () => spec && void readFileStats(now, spec, waiting === 0);
+  const read = () => void readLacking(waiting === 0);
   const sortBy = (by: string) => {
     if (!spec) return;
     // the first click on a number puts the largest first, as the odd files first; a name or a date goes up
@@ -151,8 +162,8 @@
             {#if from > 0}<tr class="gap" aria-hidden="true" style="height: {from * ROW}px"></tr>{/if}
             {#each shown.slice(from, until) as r (r.key)}
               <!-- a double-click on a row opens the file, as in the Report -->
-              <tr data-srow={r.key} ondblclick={(e) => !(e.target as HTMLElement).closest('button') && actions.openPath(r.path)}>
-                <td class="fnm"><button class="cgo name" data-sopen data-tip="Open {r.path}" onclick={() => actions.openPath(r.path)}>{r.name}</button>{#if r.dir}<span class="muted dir">{r.dir}</span>{/if}</td>
+              <tr data-srow={r.key} ondblclick={(e) => !(e.target as HTMLElement).closest('button') && actions.openFileOf(r.path, r.rec?.part)}>
+                <td class="fnm"><button class="cgo name" data-sopen data-tip="Open {r.path}" onclick={() => actions.openFileOf(r.path, r.rec?.part)}>{r.name}</button>{#if r.dir}<span class="muted dir">{r.dir}</span>{/if}</td>
                 {#if r.rec}
                   {#if dated}<td class="num">{startText(r.rec.first) || '–'}</td>{/if}
                   <td class="num r" class:odd={oddOf(r, 'length')} data-scol="length" data-tip={oddOf(r, 'length') ? oddTip(oddOf(r, 'length')) : r.rec.duration == null ? 'This file has no time' : undefined}>{r.rec.duration == null ? '–' : duration(r.rec.duration)}{#if oddOf(r, 'length')}<span class="mark" aria-hidden="true">{oddOf(r, 'length') > 0 ? '▲' : '▼'}</span>{/if}</td>
@@ -161,7 +172,7 @@
                     {#each STAT_WORDS.filter(([k]) => stats.includes(k)) as [k], i (k)}
                       {@const key = colKey(c.channel, k)}
                       {@const s = oddOf(r, key)}
-                      <td class="num r" class:first={i === 0} class:odd={s} data-scol={key} data-tip={n ? cellTip(r, c, n, k) : r.rec.channels.some((x) => x.name === c.channel) ? undefined : `No ${c.channel} in this file`}>{#if !n}<span class="muted">{r.rec.channels.some((x) => x.name === c.channel) ? '…' : '–'}</span>{:else}{@const at = k === 'min' ? n.minT : k === 'max' ? n.maxT : null}{#if at}<button class="cgo" data-sat={k} onclick={() => actions.openFileAt(r.path, c.channel, at)}>{statText(n, k, c)}</button>{:else}{statText(n, k, c)}{/if}{#if otherUnit(n, c)}<span class="unit">{otherUnit(n, c)}</span>{/if}{#if s}<span class="mark" aria-hidden="true">{s > 0 ? '▲' : '▼'}</span>{/if}{/if}</td>
+                      <td class="num r" class:first={i === 0} class:odd={s} data-scol={key} data-tip={n ? cellTip(r, c, n, k) : r.rec.channels.some((x) => x.name === c.channel) ? undefined : `No ${c.channel} in this file`}>{#if !n}<span class="muted">{r.rec.channels.some((x) => x.name === c.channel) ? '…' : '–'}</span>{:else}{@const at = k === 'min' ? n.minT : k === 'max' ? n.maxT : null}{#if at}<button class="cgo" data-sat={k} onclick={() => actions.openFileAt(r.path, r.rec?.part, c.channel, at)}>{statText(n, k, c)}</button>{:else}{statText(n, k, c)}{/if}{#if otherUnit(n, c)}<span class="unit">{otherUnit(n, c)}</span>{/if}{#if s}<span class="mark" aria-hidden="true">{s > 0 ? '▲' : '▼'}</span>{/if}{/if}</td>
                     {/each}
                   {/each}
                   {@const w = oddWords(r)}

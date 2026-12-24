@@ -99,7 +99,7 @@ The **File stats** tab has a row for each file and the statistics of the channel
 - The folder's menu at the top of Explorer, or a right-click on a folder in the tree. The folder's sub-folders are included.
 - A right-click on several files selected in Explorer: just those.
 
-The files are read as soon as the tab opens, three at a time, and rows fill in as they come. **Stop** starts no more files and keeps the ones read; **Read the other N** goes on. What was read is kept while the app is open, so coming back to the tab or showing another number is immediate. A new channel, new import settings or a file whose size changed is read then, and **Read again** reads every file. Your other tabs are not touched.
+The files are read as soon as the tab opens, three at a time, and rows fill in as they come. **Stop** starts no more files and keeps the ones read; **Read the other N** goes on. What was read is kept while the app is open, so coming back to the tab or showing another number is immediate. A new channel or a file whose size changed is read then. When you change import settings, a recipe, a channel's scale, or a limit that a derived channel uses, the numbers it touches are read again by themselves. **Read again** reads every file. Your other tabs are not touched.
 
 <!-- The picture is made on a machine with a browser: node app/ui/tests/shots.js docs/images/manual --manual file-stats
 ![The File stats tab: a row per flight, three channels with Min, Max and Mean, and the flight whose temperature stands out marked.](../images/manual/file-stats.png)
@@ -122,7 +122,7 @@ A number stands out when it is more than six times the usual distance from the m
 - A file without a channel shows –.
 - A file that gives a channel in another unit than most shows its own unit beside the number, and that number is not compared. Nothing is converted. A file with no unit is taken to have the others'.
 - A file that can't be read keeps its row, with the reason. The other files are not held up.
-- A packet file with several packet types has a row for each.
+- A packet file with several packet types has a row for each. A click on one opens the file's tab, with that type's channel.
 - Import settings, scale and offset, missing values and derived channels apply as they do when the file is open.
 
 **Save as CSV…** writes the table as it is sorted, with every digit. `tlmbench stats` makes the same table without the app ([chapter 16](16-command-line.md)). Browser-only mode doesn't have the tab.

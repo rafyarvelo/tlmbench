@@ -856,7 +856,7 @@
         };
       };
       const now = () => {
-        const spec = fake.files[path] ?? {};
+        const spec = fake.files[path] ?? fake.bins[path]?.spec ?? {};
         if (spec.broken) throw spec.broken;
         return spec.parts ? Object.entries(spec.parts).map(([part, x]) => one(x, part)) : [one(spec)];
       };
@@ -909,6 +909,8 @@
     },
     set_expr_env({ labels, limits }) {
       fake.exprEnv = { labels, limits };
+      // `holdExprEnv`: the reply waits for `releaseExprEnv()`
+      if (fake.holdExprEnv) return new Promise((res) => (fake.releaseExprEnv = () => ((fake.holdExprEnv = false), res(null))));
     },
     /** An open file opened again with other adjustments: every open or apply's list is in `adjusts`. */
     adjust_apply({ file, adjust, recipes, exclude }) {
