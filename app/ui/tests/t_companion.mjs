@@ -182,5 +182,22 @@ check('a file dropped on the page has no folder to look in', (await folders.comp
 tree.delete('.tlmbench');
 check('a folder with no .tlmbench/ finds nothing more', (await find('bare/c.ask', '*.def')) === null);
 
+// ---------- a reload brings a tab back before its folder is listed ----------
+const later = new Map([['sub', new Map([['x.ask', 'now'], ['x.def', 'beside'], ['.x.def', 'no']])]]);
+let granted = 'prompt';
+globalThis.showDirectoryPicker = async () => ({ ...folder('later', later), queryPermission: async () => granted });
+await folders.pickFolder();
+check("while the browser hasn't let the page read the folder, its file isn't there", (await folders.folderFile('local://later/sub/x.ask')) === null);
+granted = 'granted';
+const back = await folders.folderFile('local://later/sub/x.ask');
+check('once it has, the file is found through the folder, as it is now', back && (await back.text()) === 'now');
+const near = await folders.companionFor('local://later/sub/x.ask', '*.def', matches);
+check('with the files beside it', near?.name === 'x.def' && (await near.text()) === 'beside');
+check('a file that is gone, a folder never opened and a dropped file are not found', (await folders.folderFile('local://later/sub/gone.ask')) === null && (await folders.folderFile('local://never/x.ask')) === null && (await folders.folderFile('local://x.ask')) === null);
+check("a file's folder is its path's first part", folders.folderOf('local://later/sub/x.ask') === 'local-folder://later' && folders.folderOf('local://x.ask') === null && folders.folderOf('/data/x.ask') === null);
+const listing = folders.listFolder('local-folder://later');
+check('a file opened while its folder is listed again still finds what is beside it', (await folders.companionFor('local://later/sub/x.ask', '*.def', matches))?.name === 'x.def');
+await listing;
+
 console.log(`${failed ? 'FAIL' : 'PASS'} companion: ${passed} ok, ${failed} failed`);
 process.exit(failed ? 1 : 0);

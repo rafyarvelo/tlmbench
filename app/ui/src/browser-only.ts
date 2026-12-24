@@ -10,7 +10,7 @@
 // need the app; derived channels and a channel's scale, offset and missing values are made by the core in the page, from the
 // recipes kept in this browser; several files, events and checks in a tab are after v1 (docs/post-v1.md).
 
-import { companionFor, folderFile, listFolder, pickFolder, readConfig, readPluginsDir } from './browser-folder';
+import { companionFor, folderFile, folderOf, listFolder, pickFolder, readConfig, readPluginsDir } from './browser-folder';
 import * as plugins from './browser-plugins';
 import type { PluginChoice } from './plugins.svelte';
 import { isParquet, parquetDump } from './parquet-wasm';
@@ -318,7 +318,9 @@ export async function installBrowserOnly(): Promise<void> {
 
   /** Opens a file from the page: from the private storage when it was read before, else parsed (and then kept). */
   /** Reads a folder's `.tlmbench/` (null: it has none) and keeps its descriptors for finding files' readers. */
-  async function readShared(folder: string): Promise<{ from: unknown; decoders: Kept[] } | null> {
+  let sharing: ReturnType<typeof readSharedNow> | null = null;
+  const readShared = (folder: string): ReturnType<typeof readSharedNow> => (sharing = readSharedNow(folder));
+  async function readSharedNow(folder: string): Promise<{ from: unknown; decoders: Kept[] } | null> {
     const files = folder.startsWith('local-folder://') ? await readConfig(folder).catch(() => null) : null;
     const c = files ? (core('config_of', { files }) as { from: unknown; decoders: Kept[] }) : null;
     sharedDescriptors = c?.decoders ?? [];
@@ -381,6 +383,9 @@ export async function installBrowserOnly(): Promise<void> {
       }
       throw new Error(`${path.slice(LOCAL_PREFIX.length)} isn't open in this tab: choose it again, or drop it on the page.`);
     }
+    // a tab that a reload brings back opens before its folder's .tlmbench/ is read: its decoders, plugins and settings count
+    const inFolder = folderOf(path);
+    if (inFolder) await (sharing ?? readShared(inFolder)).catch(() => null);
     // anything else is read through the descriptor that names it (the app then asks for its packet types, or the form), or a
     // plugin: the app asks a descriptor first, then the plugins (their patterns, then their sniff), then its own formats
     const claim = OWN_FORMAT.test(f.name) ? null : claimOf(path);

@@ -18,6 +18,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ### Fixed
 - A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
+- Browser-only mode: a file in a folder that changed since the last visit showed its earlier values after a reload.
 - After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
   that the plugin decodes could still show the earlier decode's values.
 
