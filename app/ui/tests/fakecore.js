@@ -1515,7 +1515,7 @@
       emit('check-report-progress', { done: 1, total: 2 });
       if (fake.holdPdf) await new Promise((r) => (fake.releasePdf = r));
       if (fake.exportFails) throw fake.exportFails;
-      return { path: req.out, pages: 3, charts: 2, bytes: 123_456 };
+      return { path: req.out, pages: fake.pdfPages ?? 3, charts: 2, bytes: 123_456 };
     },
     save_file({ path, bytes }) {
       fake.saved_files.push({ path, bytes });
@@ -1610,6 +1610,7 @@
       return null;
     },
     reveal_path({ path }) {
+      if (fake.revealFails) throw fake.revealFails;
       (fake.revealedPaths ??= []).push(path);
       return null;
     },

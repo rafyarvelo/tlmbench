@@ -3,6 +3,7 @@
 import { run } from './lib.js';
 
 const DIR = '/data/flights';
+const TCP = 'tcp://127.0.0.1:9000';
 const CH = ['motor_rpm', 'battery_v'];
 const files = { [`${DIR}/flight_0412.tlm`]: { channels: CH }, [`${DIR}/flight_0418.tlm`]: { channels: CH } };
 const check1 = { name: 'RPM below 7500', kind: 'check', group: 'Propulsion', expect: 'motor_rpm < 7500', severity: 'fail', grace: 0, settle: 0, enabled: true };
@@ -52,9 +53,31 @@ run(
     check('one report at a time', await p.$eval('#reportTab [data-fpdf]', (b) => b.disabled));
     await fake(() => ((window.__tlmFake.holdPdf = false), window.__tlmFake.releasePdf()));
     check('a note says what was written', await until(() => /Wrote flights\.pdf: 3 pages\./.test(document.body.innerText)), await text('body'));
+    await p.click('#wsNote .tbtn');
+    check('its button shows the file in the file manager', await until(() => (window.__tlmFake.revealedPaths ?? []).join() === '/tmp/out/flights.pdf'), await fake(() => window.__tlmFake.revealedPaths ?? null));
     const [w] = await asked();
     check('the core gets every file of the run with its sets, by path', w.entries.length === 2 && w.entries.every((e) => e.file == null && e.sets.join() === 'Flight acceptance') && w.entries.map((e) => e.path).sort().join() === Object.keys(files).join(), w);
     check('and the choices', w.charts === 'all' && w.paper === 'a4' && w.out === '/tmp/out/flights.pdf', w);
+
+    // a stopped run: only the files it got to
+    const again = () => until(() => document.querySelector('#reportTab [data-frun]').textContent === 'Run again', null, 10000);
+    await fake(() => (window.__tlmFake.holdFolderRun = true));
+    await p.click('#reportTab [data-frun]');
+    await until(() => window.__tlmFake.folderHeld.length === 2);
+    check('off while the run goes', await p.$eval('#reportTab [data-fpdf]', (b) => b.disabled));
+    await fake(() => window.__tlmFake.releaseFolderRun());
+    await until(() => /Running 1 of 2/.test(document.querySelector('#reportTab [data-frun]').textContent));
+    await p.click('#reportTab [data-fstop]');
+    await again();
+    await fake(() => { window.__tlmFake.holdFolderRun = false; while (window.__tlmFake.folderHeld.length) window.__tlmFake.releaseFolderRun(); });
+    await fake(() => Object.assign(window.__tlmFake, { pdfPages: 1, revealFails: 'the file has gone' }));
+    await p.click('#reportTab [data-fpdf]');
+    await p.click('.pdfmenu [data-pdfsave]');
+    check('one page is one page', await until(() => /Wrote flights\.pdf: 1 page\./.test(document.body.innerText)), await text('#wsNote'));
+    const part = (await asked()).at(-1);
+    check('a stopped run prints the files it got to, not the rest', part.entries.length === 1, part.entries);
+    await p.click('#wsNote .tbtn');
+    check("a file that can't be shown says why", await until(() => /Couldn't show it: .*the file has gone/.test(document.body.innerText)), await text('#wsNote'));
 
     // the file in front, from the panel's ⋯: the sets that run on it, as it is open
     await p.click('[data-rail="explorer"]');
@@ -64,9 +87,26 @@ run(
     await p.click('#checksPanel [data-cmore]');
     await p.click('[data-cm="pdf"]');
     await p.click('.pdfmenu [data-pdfsave]');
-    await until(() => window.__tlmFake.pdfReports.length === 2);
-    const f = (await asked())[1];
+    await until(() => window.__tlmFake.pdfReports.length === 3);
+    const f = (await asked())[2];
     check('the open file, by its id, with the set that runs on it', f.entries.length === 1 && f.entries[0].path.endsWith('flight_0412.tlm') && typeof f.entries[0].file === 'number' && f.entries[0].sets.join() === 'Flight acceptance', f);
+
+    // several files in the tab: each by its id, with its own sets
+    const [A, B] = Object.keys(files);
+    await until(() => !/Writing the report/.test(document.body.innerText));
+    await p.click('[data-rail="explorer"]');
+    await p.click(`#explorer .row.file[data-path="${B}"]`);
+    await p.click('#explorer .row.file.sel', { button: 'right' });
+    await p.click('.filemenu [data-fm="add"]');
+    await until(() => document.querySelectorAll('#explorer .row.slot').length === 2);
+    await p.click('[data-rail="checks"]');
+    await until(() => document.querySelector('#checksBody')?.innerText.includes('flight_0418'));
+    await p.click('#checksPanel [data-cmore]');
+    await p.click('[data-cm="pdf"]');
+    await p.click('.pdfmenu [data-pdfsave]');
+    await until(() => window.__tlmFake.pdfReports.length === 4);
+    const both = (await asked())[3].entries;
+    check('a tab with two files prints both, each by its id', both?.map((e) => e.path).join() === [A, B].join() && new Set(both.map((e) => e.file)).size === 2 && both.every((e) => e.sets.join() === 'Flight acceptance'), both);
 
     // a failure says why
     await fake(() => (window.__tlmFake.exportFails = '/tmp/out/flights.pdf: no space left on device'));
@@ -75,6 +115,20 @@ run(
     await p.click('[data-cm="pdf"]');
     await p.click('.pdfmenu [data-pdfsave]');
     check('a failure says why', await until(() => /Couldn't write the report: .*no space left/.test(document.body.innerText)));
+
+    // a live tab's results still change: its recording has the report
+    await fake((e) => (window.__tlmFake.sources[e] = { channels: ['motor_rpm', 'battery_v'], rate: 1000, already: 40 }), TCP);
+    await p.click('[data-rail="live"]');
+    await p.click('#liveDlg [data-kind="tcp"]');
+    await p.fill('#lvHost', '127.0.0.1');
+    await p.fill('#lvPortNo', '9000');
+    await p.fill('#lvDesc', '/data/frames.toml');
+    await p.click('#lvConnect');
+    await until((e) => document.querySelector('#wsTabs [aria-selected=true]')?.dataset.tip === e, TCP);
+    await p.click('[data-rail="checks"]');
+    await p.click('#checksPanel [data-cmore]');
+    const item = await p.$eval('[data-cm="pdf"]', (b) => ({ off: b.disabled || b.getAttribute('aria-disabled') === 'true', tip: b.dataset.tip }));
+    check('a live tab has no report, and the item says where it is', item.off && /Open the recording/.test(item.tip ?? ''), item);
   },
   { files, launch: null, setupArg: SETS, setup: (fake, sets) => Object.assign(fake, { checkSets: sets, checkOutcomes: {} }), settings: { checkAttach: { files: {}, layouts: {} } } },
 );
