@@ -2240,34 +2240,42 @@ const layoutKey = (path: string, part?: string | null) => (part ? `${path}\u0000
 
 /** Opens `path` in a tab of its own (or brings its tab to the front); a packet file's types share one tab (S4.3-08). */
 /** Opens in flight, by file and part: a second request for the same file (a double click, two drops) joins the first. */
-const opening = new Map<string, Promise<void>>();
+const opening = new Map<string, { done: Promise<void>; job: OpenJob }>();
+/** A file being opened: `off` says that it isn't wanted any more (a session's file, with another folder opened since); `unplace`
+ *  takes its placeholder off the tabs. */
+type OpenJob = { off?: () => boolean; unplace?: () => void };
 
-function openPath(path: string, part?: string): Promise<void> {
+function openPath(path: string, part?: string, off?: () => boolean): Promise<void> {
   const open = tabs.list.find((t) => t.path === path && !t.ws && (part == null || t.part === part));
   if (open) return showTab(open.key);
   const id = `${path}\u0000${part ?? ''}`;
   const going = opening.get(id);
-  if (going) return going;
-  const p = openPathNow(path, part).finally(() => opening.delete(id));
-  opening.set(id, p);
-  return p;
+  if (going && !going.job.off?.()) return going.done;
+  const job: OpenJob = { off };
+  const done = openPathNow(path, part, job).finally(() => opening.get(id)?.job === job && opening.delete(id));
+  opening.set(id, { done, job });
+  return done;
 }
 
 /** A file opening straight into a shared view's tab: its tab has the view's name from the start. */
 let openingAs: { path: string; name: string } | null = null;
 
-async function openPathNow(path: string, part?: string): Promise<void> {
+async function openPathNow(path: string, part?: string, job: OpenJob = {}): Promise<void> {
   // a file a workspace tab shows is open already: its file tab shares it
   const shown = tabs.list.find((t) => t.path === path && !t.live && (t.part ?? null) === (part ?? null));
   const again = shown ? fileOf(shown.key) : null;
   // a placeholder where its tab will be, once opening takes a moment (a quick one would flash)
   const label = openingAs?.path === path && part == null ? openingAs.name : tabName(path, part);
   const placeholder = again ? 0 : setTimeout(() => ui.opening.push(label), 150);
+  let placed = true;
   const unplace = () => {
+    if (!placed) return;
+    placed = false;
     clearTimeout(placeholder);
     const k = ui.opening.indexOf(label);
     if (k >= 0) ui.opening.splice(k, 1);
   };
+  job.unplace = unplace;
   try {
     const key = nextTab++;
     let file: OpenFile;
@@ -2285,6 +2293,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
       progress.onmessage = (p) => (id == null ? (early = p) : onProgress(id, p));
       await syncExprEnv();
       const o = await invoke<Opened>('open', { path, part: part ?? null, recipes: settings.fileRecipes[path] ?? [], exclude: settings.fileRecipesOff[path] ?? [], adjust: adjustList(), progress });
+      if (job.off?.()) return (unplace(), void invoke('close', { file: o.id }));
       id = o.id;
       if (o.profile) profileOf[path] = o.profile;
       else delete profileOf[path];
@@ -2327,16 +2336,19 @@ async function openPathNow(path: string, part?: string): Promise<void> {
     ui.note = '';
     ui.undo = null;
     await showTab(key);
-    if (notes.length) note(notes.join(' '));
+    if (notes.length && !job.off?.()) note(notes.join(' '));
   } catch (e) {
     unplace();
+    if (job.off?.()) return;
     // a file with several packet types opens them in one tab, a slot each on the file's clock (design; S4.3-08)
     if (part == null) {
       const parts = await invoke<string[]>('packet_parts', { path }).catch(() => [] as string[]);
-      if (parts.length > 1 && !ui.browserOnly) return void (await openPacketTypes(path, parts));
+      if (job.off?.()) return;
+      if (parts.length > 1 && !ui.browserOnly) return void (await openPacketTypes(path, parts, job));
       // a browser tab holds one recording (several in a tab are after v1): a tab per type
       if (parts.length > 1) {
-        for (const q of parts) await openPath(path, q);
+        for (const q of parts) await openPath(path, q, job.off);
+        if (job.off?.()) return;
         const first = tabs.list.find((t) => t.path === path && t.part === parts[0]);
         if (first) await showTab(first.key);
         return;
@@ -2344,7 +2356,9 @@ async function openPathNow(path: string, part?: string): Promise<void> {
     }
     // a binary file nothing claims: the descriptor form, not an error; a format the app reads (a MAT file that failed
     // with its import settings) says why instead (owner, rc.7 14.17)
-    if (!READ_FORMATS.test(path) && (await invoke<boolean>('needs_descriptor', { path }).catch(() => false))) return void dscOpenForm(path);
+    const form = !READ_FORMATS.test(path) && (await invoke<boolean>('needs_descriptor', { path }).catch(() => false));
+    if (job.off?.()) return;
+    if (form) return void dscOpenForm(path);
     note(`Couldn't open ${tabName(path, part)}: ${e}`);
   }
 }
@@ -2928,11 +2942,18 @@ async function dropTabAt(key: number, x: number, y: number): Promise<void> {
   await moveTabToWindow(key, false, to, to ? undefined : { x: Math.max(0, x - 120), y: Math.max(0, y - 20), w: 1000, h: 700 });
 }
 
+/** The switch waiting for its folder's listing (0: none), and how many there were: a folder opened during the wait takes over, and
+ *  one opened while a session's files are still opening calls the rest of them off. */
+let switching = 0;
+let switches = 0;
+/** The file the app was asked to open at launch, until it is in front: with its session called off, it goes to the next one. */
+let wanted: string | null = null;
+
 /** A tab another window handed over. */
 function followIncomingTabs(): void {
   void getCurrentWindow().listen<{ session?: Session; live?: { id: number; name: string; endpoint: string } }>('tab-incoming', (e) => {
     if (e.payload.live) void adoptLive(e.payload.live);
-    else if (e.payload.session) void restoreSession(e.payload.session);
+    else if (e.payload.session) void restoreSession(e.payload.session, null, true);
   });
 }
 
@@ -2965,7 +2986,10 @@ async function lateReports(): Promise<void> {
 
 /** Opens a session's tabs (and `front`, a file asked for, in front), each file at its view with its cursors. Returns
  * the note naming files that are gone, if any, for the caller to show again once it clears what restoring said. */
-async function restoreSession(s: Session | undefined, front: string | null = null): Promise<(() => void) | null> {
+async function restoreSession(s: Session | undefined, front: string | null = null, handed = false): Promise<(() => void) | null> {
+  const n = switches;
+  const off = () => !handed && switches !== n;
+  if (!handed) wanted = front;
   sessionBusy = true;
   const there = tabs.list.length;
   const folder = settings.folder;
@@ -2991,7 +3015,8 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
     for (const f of files) {
       if (missing.has(f)) continue;
       const fresh = !tabs.list.some((t) => t.path === f && !t.ws && !t.live);
-      await openPath(f);
+      await openPath(f, undefined, off);
+      if (off()) return null;
       const group = s?.groups?.[f] ?? [];
       if (state.file?.info.path !== f) {
         // the tab's first file is gone: say so by name, and offer the rest together
@@ -3002,13 +3027,15 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       const gone: string[] = [];
       await addingFiles(async () => {
         for (const m of group) {
-          await addToTab(m.path, m, m.part);
+          await addToTab(m.path, m, m.part, off);
+          if (off()) return;
           if (!membersOf(state.file!).some((x) => x.path === m.path && (x.part ?? null) === (m.part ?? null))) {
             gone.push(tabName(m.path, m.part));
             if (m.part == null) missing.add(m.path);
           }
         }
       });
+      if (off()) return null;
       // its panes may plot the other files' channels, which it hadn't when it opened: they fit now (1.0.0's release test:
       // the tab came back with the first file's starter charts)
       const kept = fresh && group.length && state.file?.info.path === f ? keptPanes(layoutKey(f, state.file.info.part), channelNames()) : null;
@@ -3017,6 +3044,7 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
         stack.sel = 0;
         normalize();
         await tick();
+        if (off()) return null;
         renderPanes();
         state.ovStale = true;
         void requestView('exact');
@@ -3026,23 +3054,30 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
     }
     if (ws?.some((w) => w.shared)) await loadShared().catch(() => {});
     for (const w of ws ?? []) {
+      if (off()) return null;
       if (missing.has(w.path)) continue;
-      await openPath(w.path);
+      await openPath(w.path, undefined, off);
+      if (off()) return null;
       if (state.file?.info.path !== w.path) continue;
-      if (w.shared) await openShared(w.shared);
+      if (w.shared) await openShared(w.shared, off);
       else await openWs(w.name, true);
+      if (off()) return null;
       // back where it was among the tabs
       const k = tabs.list.findIndex((t) => t.ws === w.name && t.shared === w.shared);
       if (k >= 0 && k !== w.at) tabs.list.splice(w.at, 0, ...tabs.list.splice(k, 1));
     }
+    if (off()) return null;
     const wsFront = !front && activeWs ? tabs.list.find((t) => t.ws === activeWs) : null;
     if (wsFront) await showTab(wsFront.key);
-    else if (front) await openPath(front);
-    else if (active && !missing.has(active)) await openPath(active);
+    else if (front) await openPath(front, undefined, off);
+    else if (active && !missing.has(active)) await openPath(active, undefined, off);
   } finally {
-    sessionBusy = false;
+    // (after another folder was opened, that is its switch's to say)
+    if (switches === n) sessionBusy = false;
   }
-  if (s?.reports?.length) {
+  if (off()) return null;
+  if (!handed) wanted = null;
+  if (s?.reports?.length && folder === settings.folder) {
     // (a tab another window handed over joins those still to come)
     const also = late?.folder === folder ? late : null;
     late = { folder, base: also?.base ?? there, reports: [...(also?.reports ?? []), ...s.reports], active: front ? undefined : s.activeReport, seen: tabsNow() };
@@ -3052,15 +3087,14 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
   return told;
 }
 
-/** The switch waiting for its folder's listing (0: none), and how many there were: a folder opened during the wait takes over. */
-let switching = 0;
-let switches = 0;
-
 /** Puts the folder's session away (its tabs close quietly; live sources keep going), then opens folder `path`'s. */
 async function switchSession(path: string, list: () => Promise<void>): Promise<void> {
+  // (a session whose files are still opening isn't saved: it stays as it was)
   saveSession();
   late = null;
   const mine = (switching = ++switches);
+  addingBatch = 0;
+  for (const o of opening.values()) if (o.job.off?.()) o.job.unplace?.();
   sessionBusy = true;
   try {
     for (const t of tabs.list.filter((t) => !t.live)) await closeTab(t.key);
@@ -3069,7 +3103,8 @@ async function switchSession(path: string, list: () => Promise<void>): Promise<v
     if (switching === mine) (switching = 0), (sessionBusy = false);
   }
   if (switches !== mine) return;
-  const told = await restoreSession(settings.sessions[path]);
+  const told = await restoreSession(settings.sessions[path], wanted);
+  if (switches !== mine) return;
   ui.note = '';
   told?.();
 }
@@ -3366,7 +3401,7 @@ async function loadShared(): Promise<void> {
 }
 
 /** Opens a shared view: its primary file (from the folder), then the layout on it with its time range. */
-async function openShared(file: string): Promise<void> {
+async function openShared(file: string, off?: () => boolean): Promise<void> {
   const open = tabs.list.find((t) => t.shared === file);
   if (open) return showTab(open.key);
   const ws = ui.shared.find((v) => v.file === file)?.ws;
@@ -3377,34 +3412,37 @@ async function openShared(file: string): Promise<void> {
   const more = () =>
     addingFiles(async () => {
       for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
-        await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! });
+        if (off?.()) return;
+        await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! }, undefined, off);
       }
     });
   if (!primary) {
     await more();
+    if (off?.()) return;
     return openLayout(ws, file);
   }
-  await openLaidOut(settings.folder.replace(/[\\/]$/, '') + s + primary.path.split('/').join(s), ws, file, false, more);
+  await openLaidOut(settings.folder.replace(/[\\/]$/, '') + s + primary.path.split('/').join(s), ws, file, false, more, off);
 }
 
 /** Opens `path` with layout `ws` (and `more`, the files that join it, before the layout goes on). A file that has no
  *  tab of its own opens straight into the layout's tab: its own layout doesn't show first, and no tab of the file stays
  *  beside the layout's (owner, testing rc.8: shared views and Open with layout made two tabs); one already open keeps
  *  its tab. `shared` and `picked` are [`openLayout`]'s. */
-async function openLaidOut(path: string, ws: Workspace, shared?: string, picked = false, more?: () => Promise<void>): Promise<void> {
+async function openLaidOut(path: string, ws: Workspace, shared?: string, picked = false, more?: () => Promise<void>, off?: () => boolean): Promise<void> {
   const fresh = !tabs.list.some((t) => t.path === path && !t.ws && !t.live);
   let into: number | null = null;
   if (fresh) ui.assembling = `Opening ${ws.name}…`;
   try {
     if (fresh) openingAs = { path, name: ws.name };
     try {
-      await openPath(path);
+      await openPath(path, undefined, off);
     } finally {
       openingAs = null;
     }
     if (state.file?.info.path !== path) return;
     if (fresh) into = tabs.active;
     if (more) await more();
+    if (off?.()) return;
     await openLayout(ws, shared, picked);
   } finally {
     if (fresh) ui.assembling = null;
@@ -3845,7 +3883,7 @@ async function chooseFolder(): Promise<void> {
 /** Lists folder `path` in Explorer; a different folder brings its own session (the current one is kept for later). */
 async function showFolder(path: string): Promise<void> {
   asked = path;
-  if (switching || (settings.folder !== path && !sessionBusy)) return switchSession(path, () => listFolder(path));
+  if (switching || settings.folder !== path) return switchSession(path, () => listFolder(path));
   await listFolder(path);
 }
 
@@ -5503,11 +5541,13 @@ const overlaps = (a: [bigint, bigint], b: [bigint, bigint]) => a[0] <= b[1] && b
  *  when they are all in. */
 let addingBatch = 0;
 async function addingFiles(add: () => Promise<void>): Promise<void> {
+  const n = switches;
   addingBatch++;
   try {
     await add();
   } finally {
-    addingBatch--;
+    // (another folder's session starts its own count)
+    if (switches === n) addingBatch--;
   }
   if (!addingBatch) await groupRecipes();
 }
@@ -5525,14 +5565,14 @@ async function groupRecipes(): Promise<void> {
 /** Whether recipe `name` reads another file of a tab (`"speed·2"`): opened alone, a file doesn't say it can't have it. */
 const readsOtherFiles = (name: string) => exprNames(recipes.list.find((r) => r.name === name)?.expr ?? '').some((t) => /·\d+(\||$)/.test(t.name));
 
-async function addToTab(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<boolean> {
-  const aligned = await addToTabNow(path, saved, part);
+async function addToTab(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part, off?: () => boolean): Promise<boolean> {
+  const aligned = await addToTabNow(path, saved, part, off);
   if (!addingBatch) await groupRecipes();
   return aligned;
 }
 
 /** Adds a file to the tab in front; true when its alignment came from a session, a time map or a folder rule (not the default). */
-async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<boolean> {
+async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part, off?: () => boolean): Promise<boolean> {
   const f = state.file;
   if (!f || live.on) return (note('Files join a live tab as sources: use + Add source on its strip.'), false);
   const have = membersOf(f);
@@ -5546,8 +5586,10 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
     return true;
   }
   if (already) return (note(`${tabName(path, part)} is in this tab already.`), false);
+  let joining: Member | null = null;
   try {
-    const m = await openMember(path, part);
+    const m = (joining = await openMember(path, part));
+    if (off?.()) return (void invoke('close', { file: m.id }), false);
     const order = [...have, m];
     // a packet file's types are read from one file: one clock, nothing to align (S4.3-08)
     if (part && !saved && have.some((h) => h.path === path)) {
@@ -5561,6 +5603,8 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
       m.knots = saved.knots;
       m.align = { ...m.align, method: saved.method as AlignMethod, seconds: saved.seconds, channel: saved.channel, plugin: saved.plugin, params: saved.params, locked: saved.locked, pairs: saved.pairs, ...mapFacts(saved.knots, m.own[0]) };
       await groupApply(f, order);
+      // its tab closed meanwhile, with the files it had then
+      if (off?.()) return (closeMembers(f), false);
       publishSlots(f);
       return true;
     }
@@ -5584,19 +5628,22 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
     await alignSet(order.length, overlaps(order[0].own, m.own) ? 'clock' : 'starts', { auto: true });
     if (why) note(`${mine ? 'Your' : "The folder's"} alignment rule didn't fit ${nameOf(path)}: ${why}`);
   } catch (e) {
-    note(`Couldn't add ${nameOf(path)}: ${e}`);
+    if (!off?.()) note(`Couldn't add ${nameOf(path)}: ${e}`);
+    else if (joining) void invoke('close', { file: joining.id });
   }
   return false;
 }
 
 /** A packet file's types in one tab (`flight.bin`): the first type is the primary, the others slots 2, 3, … on the same
  *  clock, each named `flight.bin · type`. A new tab gets its saved layout, else one that draws every type. */
-async function openPacketTypes(path: string, parts: string[]): Promise<void> {
-  await openPathNow(path, parts[0]);
+async function openPacketTypes(path: string, parts: string[], job: OpenJob = {}): Promise<void> {
+  await openPathNow(path, parts[0], job);
+  if (job.off?.()) return;
   const t = tabs.list.find((x) => x.path === path && x.part === parts[0] && !x.ws && !x.live);
   if (!t) return;
   await showTab(t.key);
-  for (const q of parts.slice(1)) await addToTab(path, undefined, q);
+  for (const q of parts.slice(1)) if (!job.off?.()) await addToTab(path, undefined, q, job.off);
+  if (job.off?.()) return;
   const f = state.file;
   if (!f?.members || f.members.length < 2) return;
   const kept = keptPanes(layoutKey(path, parts[0]), channelNames());
@@ -7851,8 +7898,11 @@ export const gateApi = {
   overview: () => ovDrawn.map((d) => ({ ...d })),
 };
 
+// nothing saves the session before it is back
+sessionBusy = true;
 if (settings.folder) void showFolder(settings.folder);
 const launch = await invoke<{ file: string | null; gate: '1' | '2' | '3' | '4' | 'self' | 'perf' | null; gateMode: string | null; gateSeconds: number | null; gateStamp: string | null }>('launch');
+if (launch.gate) sessionBusy = false;
 if (launch.gate === 'perf' && launch.file) await runGatePerf(gateApi, launch.file, launch.gateMode ?? 'table');
 else if (launch.gate === 'self' && launch.file) await (await import('./selftest')).runSelftest(gateApi, launch.file);
 else if (launch.gate === '4' && launch.file) await runGate4(gateApi, launch.file);
@@ -7869,13 +7919,18 @@ else if (launch.gate === '1' && launch.file) {
   followIncomingTabs();
   const handoff = WINDOW === 'main' ? null : await invoke<{ session?: Session; folder?: string; live?: { id: number; name: string; endpoint: string } } | null>('window_take');
   let told: (() => void) | null = null;
-  if (WINDOW === 'main') told = await restoreSession(settings.sessions[settings.folder], launch.file);
+  // (a folder opened already has its own session, and says when it is back)
+  if (!switches) sessionBusy = false;
+  if (WINDOW === 'main' && !switches) told = await restoreSession(settings.sessions[settings.folder], launch.file);
+  else if (WINDOW === 'main') await (launch.file && openPath(launch.file));
   else if (handoff?.live) await adoptLive(handoff.live);
-  else if (handoff?.session) told = await restoreSession(handoff.session);
+  else if (handoff?.session) told = await restoreSession(handoff.session, null, true);
   // what restoring said goes, but not a note naming files that are gone
-  ui.note = '';
-  told?.();
-  if (settings.showStart && !launch.file && tabs.list.length) ui.start = true;
+  if (!switches) {
+    ui.note = '';
+    told?.();
+  }
+  if (!switches && settings.showStart && !launch.file && tabs.list.length) ui.start = true;
   // files the OS asks this app to open (a double-click on a .tlm, Open With, a second launch): those asked for while
   // it started, then each as it comes (R4)
   if (WINDOW === 'main' && !ui.viewer && !ui.browserOnly) {

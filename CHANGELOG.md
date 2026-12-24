@@ -17,6 +17,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   the session's files, however long the folder takes. It could be left out, or come back empty.
 - A slow folder that answers after another was opened no longer takes its place: the other folder's tabs were then saved as
   the slow one's, and its own were lost.
+- A folder opened while the last session's files are still opening shows its own tabs. It got the last session's instead, and
+  lost its own. A file the app was asked to open at launch still opens.
 
 ## 1.0.1
 
