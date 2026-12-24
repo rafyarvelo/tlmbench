@@ -11,7 +11,9 @@ tests=${@:-$(ls t_*.js t_*.mjs 2>/dev/null | sed -E 's/\.m?js$//')}
 mkdir -p out
 run1() { t=$1; limit=120; case $t in t_perf_gauges|t_loading) limit=300 ;; t_browserplugin|t_browserfolder|t_browserchecks|t_browsertogether) limit=300 ;; t_viewerctl) limit=600 ;; esac; f=$t.js; [ -f $f ] || f=$t.mjs; s=$(date +%s); "$TIMEOUT" $limit node $f > out/$t.txt 2>&1; c=$?; d=$(( $(date +%s) - s ));
   if [ $c -eq 0 ] && [ -n "$STRICT_SKIP" ] && grep -qE "^SKIP |\(skipped\)" out/$t.txt; then echo "FAIL $t (${d}s) skipped, and STRICT_SKIP is set"; grep -E "^SKIP " out/$t.txt | sed 's/^/     /';
-  elif [ $c -eq 0 ]; then echo "PASS $t (${d}s) $(tail -1 out/$t.txt | sed 's/.*: //')"; else echo "FAIL $t (${d}s)"; grep -E "^  FAIL" out/$t.txt | sed 's/^/     /'; fi; }
+  elif [ $c -eq 0 ]; then echo "PASS $t (${d}s) $(tail -1 out/$t.txt | sed 's/.*: //')"; else echo "FAIL $t (${d}s)"; grep -E "^  FAIL" out/$t.txt | sed 's/^/     /' || true;
+    # one that stopped partway (a click that never came, a time limit) says where in its last lines
+    grep -qE "^FAIL " out/$t.txt || { echo "     stopped before its end:"; grep -v "^  ok" out/$t.txt | tail -40 | cut -c1-300 | sed 's/^/     /'; grep "^  ok" out/$t.txt | tail -1 | sed 's/^/     after: /'; }; fi; }
 export -f run1
 printf '%s\n' $tests | grep . | xargs -P 3 -I{} bash -c 'run1 {}' | tee out/summary.txt
 n=$(grep -c "^PASS" out/summary.txt); f=$(grep -c "^FAIL" out/summary.txt)
