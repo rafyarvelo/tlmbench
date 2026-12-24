@@ -14,7 +14,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ### Fixed
 - A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
-  the session's files. It could be left out, or come back empty.
+  the session's files, however long the folder takes. It could be left out, or come back empty.
 
 ## 1.0.1
 

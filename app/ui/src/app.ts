@@ -2824,7 +2824,18 @@ function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
 function saveSession(): void {
   if (sessionBusy) return;
   clearTimeout(sessionTimer);
-  const session = sessionOf(tabs.list.filter((t) => !t.live), frontTab());
+  const kept = tabs.list.filter((t) => !t.live);
+  let front = frontTab();
+  // Report tabs still to come are in it all the same: the app may close first, or another folder open
+  if (late?.folder === settings.folder) {
+    if (late.seen !== tabsNow()) late.active = undefined;
+    for (const r of late.reports) {
+      const t: TabInfo = { key: -2, path: late.folder, name: '', report: r.set };
+      kept.splice(r.at, 0, t);
+      if (r.set === late.active) front = t;
+    }
+  }
+  const session = sessionOf(kept, front);
   // the first window's tabs are the folder's session; another window's go with the window
   if (WINDOW === 'main') setSetting('sessions', { ...settings.sessions, [settings.folder]: session });
   void saveWindow(session);
@@ -2925,13 +2936,42 @@ function followIncomingTabs(): void {
   });
 }
 
+/** A session's Report tabs, until its folder and the check sets it shares are read: a slow drive may take any time, and nothing
+ *  waits for it. `base`: the tabs that were there before the session's. `active`: the one to bring to the front, unless the
+ *  person opened, chose, moved or closed a tab since (`seen`). */
+let late: { folder: string; base: number; reports: { set: string; at: number }[]; active: string | undefined; seen: string } | null = null;
+const tabsNow = () => `${tabs.active}: ${tabs.list.map((t) => t.key).join()}`;
+
+/** Puts the late Report tabs in their places, once the folder is read. */
+async function lateReports(): Promise<void> {
+  const l = late;
+  if (!l || l.folder !== settings.folder) return;
+  if (!checks.sets.length) await loadCheckSets();
+  if (late !== l) return;
+  late = null;
+  const front = l.active && l.seen === tabsNow() ? l.active : null;
+  // the sets that still exist (a report's key is its sets, one per line)
+  const keyOf = (set: string) => reportKey(reportSets(set).filter((n) => checks.sets.some((x) => x.name === n)));
+  for (const r of l.reports) {
+    if (!keyOf(r.set)) continue;
+    const key = addReportTab(keyOf(r.set));
+    const k = tabs.list.findIndex((t) => t.key === key);
+    if (k >= 0 && k !== l.base + r.at) tabs.list.splice(l.base + r.at, 0, ...tabs.list.splice(k, 1));
+  }
+  const t = front ? tabs.list.find((x) => x.report && x.report === keyOf(front)) : null;
+  if (t) await showTab(t.key);
+  saveSession();
+}
+
 /** Opens a session's tabs (and `front`, a file asked for, in front), each file at its view with its cursors. Returns
  * the note naming files that are gone, if any, for the caller to show again once it clears what restoring said. */
 async function restoreSession(s: Session | undefined, front: string | null = null): Promise<(() => void) | null> {
   sessionBusy = true;
+  const there = tabs.list.length;
+  const folder = settings.folder;
   let told: (() => void) | null = null;
   try {
-    const { files = [], active = null, ws, activeWs, views, events: evf, reports, activeReport } = s ?? {};
+    const { files = [], active = null, ws, activeWs, views, events: evf } = s ?? {};
     const at = (path: string) => {
       const v = views?.[path];
       if (state.file?.info.path === path && evf?.[path]) {
@@ -2999,24 +3039,14 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
     if (wsFront) await showTab(wsFront.key);
     else if (front) await openPath(front);
     else if (active && !missing.has(active)) await openPath(active);
-    if (reports?.length) {
-      // a report needs its folder's listing and sets, which may still be on their way (a drive that doesn't answer isn't
-      // waited for); the tab in front changes only if nothing was opened meanwhile
-      const shown = tabs.active;
-      await Promise.race([folderReady, new Promise((r) => setTimeout(r, 10_000))]);
-      // the sets that still exist (a report's key is its sets, one per line)
-      const keyOf = (set: string) => reportKey(reportSets(set).filter((n) => checks.sets.some((x) => x.name === n)));
-      for (const r of reports) {
-        if (!keyOf(r.set)) continue;
-        const key = addReportTab(keyOf(r.set));
-        const k = tabs.list.findIndex((t) => t.key === key);
-        if (k >= 0 && k !== r.at) tabs.list.splice(r.at, 0, ...tabs.list.splice(k, 1));
-      }
-      const repFront = !front && activeReport ? tabs.list.find((t) => t.report === keyOf(activeReport)) : null;
-      if (repFront && tabs.active === shown) await showTab(repFront.key);
-    }
   } finally {
     sessionBusy = false;
+  }
+  if (s?.reports?.length) {
+    // (a tab another window handed over joins those still to come)
+    const also = late?.folder === folder ? late : null;
+    late = { folder, base: also?.base ?? there, reports: [...(also?.reports ?? []), ...s.reports], active: front ? undefined : s.activeReport, seen: tabsNow() };
+    if (!folder || folderRead === folder) await lateReports();
   }
   saveSession();
   return told;
@@ -3025,6 +3055,7 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
 /** Puts the folder's session away (its tabs close quietly; live sources keep going), then opens folder `path`'s. */
 async function switchSession(path: string, list: () => Promise<void>): Promise<void> {
   saveSession();
+  late = null;
   sessionBusy = true;
   try {
     for (const t of tabs.list.filter((t) => !t.live)) await closeTab(t.key);
@@ -3564,8 +3595,8 @@ function ownConfig(): Record<string, unknown> {
 }
 
 /** Points the core at the folder's nearest `.tlmbench/`: its recipes, check sets, profiles, decoders and events are
- * read besides yours, and its categories and widgets are used where yours don't say otherwise. */
-async function configUse(): Promise<void> {
+ * read besides yours, and its categories and widgets are used where yours don't say otherwise. False: it couldn't be read. */
+async function configUse(): Promise<boolean> {
   try {
     const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
     Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {} });
@@ -3579,8 +3610,10 @@ async function configUse(): Promise<void> {
     await readPlugins();
     const waiting = pluginsState.list.filter((p) => p.status.state === 'untrusted').length;
     if (waiting) note(`This folder shares ${waiting === 1 ? 'a plugin' : `${waiting} plugins`}. It won't load until you trust the folder in Settings › Plugins.`);
+    return true;
   } catch (e) {
     note(`Couldn't read the folder's configuration: ${e}`);
+    return false;
   }
 }
 
@@ -3870,12 +3903,11 @@ async function sniffFiles(paths: string[]): Promise<void> {
   }
 }
 
-/** Settled once the folder last asked for is listed and what it shares is read (or it couldn't be). */
-let folderReady: Promise<void> = Promise.resolve();
+/** The folder that is listed and whose `.tlmbench/` is read ('': none yet). */
+let folderRead = '';
 
 async function listFolder(path: string): Promise<void> {
-  let ready = () => {};
-  folderReady = new Promise((r) => (ready = r));
+  if (ui.folder?.path !== path) folderRead = '';
   // only a listing that takes a moment shows (a quick one, or a refresh, would flash)
   Object.assign(found, { path, files: 0 });
   const said = setTimeout(() => (ui.listing = { path, name: baseName(path), files: found.files }), 250);
@@ -3900,9 +3932,12 @@ async function listFolder(path: string): Promise<void> {
     }
     // the views shared in it count under Explorer's .tlmbench row and fill Layouts; its other shared objects are read too
     void loadShared().catch(() => (ui.shared = []));
-    void configUse().finally(ready);
+    void configUse().then((read) => {
+      if (!read || settings.folder !== path) return;
+      folderRead = path;
+      return lateReports();
+    });
   } catch (e) {
-    ready();
     ui.folder = null;
     setSetting('folder', '');
     note(`Couldn't list ${path}: ${e}`);
@@ -3916,6 +3951,7 @@ async function listFolder(path: string): Promise<void> {
 async function closeAll(): Promise<void> {
   const files = [...new Set(tabs.list.filter((t) => !t.ws && !t.live).map((t) => t.path))];
   const front = frontTab()?.path;
+  late = null;
   for (const t of [...tabs.list]) await closeTab(t.key);
   if (files.length)
     note(`Closed ${files.length === 1 ? nameOf(files[0]) : `${files.length} files`}.`, () =>
@@ -6237,6 +6273,7 @@ async function resetApp(what: string[]): Promise<void> {
   const own: (keyof typeof settings)[] = ['layouts', 'layoutNames', 'workspaces', 'customWidgets', 'trustedWidgetSources'];
   const keep = (Object.keys(settings) as (keyof typeof settings)[]).filter((k) =>
     own.includes(k) || (REMEMBERED.includes(k) ? !has('remembered') : !has('settings')));
+  if (has('remembered')) late = null;
   if (has('settings') || has('remembered')) resetAllSettings(keep);
   if (has('layouts')) (setSetting('workspaces', []), setSetting('layouts', {}), setSetting('layoutNames', {}));
   if (has('widgets')) (setSetting('customWidgets', []), setSetting('trustedWidgetSources', []));
@@ -7353,6 +7390,7 @@ Object.assign(actions, {
     })(),
   resetSession: () =>
     void (async () => {
+      late = null;
       sessionBusy = true;
       try {
         for (const t of tabs.list.filter((t) => !t.live)) await closeTab(t.key);
