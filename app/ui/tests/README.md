@@ -23,6 +23,7 @@ CI sets it too (`ci-linux` builds the CLI, `just viewer` and the app before the 
 | t_wire | the wire format: the fake core encodes the core's golden batch byte for byte, and `wire.ts` decodes it (Node, no browser) |
 | t_keynames | shortcuts as each platform writes them: the Mac's symbols kept, Ctrl+, Alt+ and Shift+ elsewhere, in the usual order (Node, no browser) |
 | t_gaugelogic | the Gauges view's rules that need no page: a widget a layout names that isn't at hand gives the automatic one, and the ends of a scale have no zeros after the last decimal (Node, no browser) |
+| t_axislabels | the labels along a chart's edges, from what `drawAxes` writes: sample numbers at whole 1-2-5 steps, each once, no -0 on either axis (Node, no browser) |
 | t_tabs | a tab per open file, each keeping its panes, view and cursors; reordering by drag (before or after the tab under the pointer, by its half); middle-click, × and the tab menu (close, close others, close all) closing tabs and their files; the window title following the tab in front; the tabs after a reload |
 | t_typekeys | typing in a field keeps its keys: a, b, the arrows and ⌥ arrows with the pointer over a chart place no cursor, change no mode and move no view; outside a field A still places cursor A |
 | t_undo | ⌘Z and ⇧⌘Z undo and redo (sheet B1, decision 3): a channel taken out comes back and goes again, a closed pane comes back with its channels, a text field keeps its own ⌘Z, "Nothing to undo" at the end; a toast's Undo is the same step as ⌘Z (⇧⌘Z redoes it) |

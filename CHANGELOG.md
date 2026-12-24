@@ -12,6 +12,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Rules & checks: a set for every file with its channels, none of whose checks can run on the file, is listed as Not for
   this file, as in the Report. It read "can't run".
 - On a Report tab, the Rules & checks panel no longer says to open a recording.
+- A file with no time has its sample numbers at whole, round steps along the time axis, each once. An array of one sample
+  read -0, and long ones 21,600 and 43,200. Zero on a value axis is never -0.
 - Share: import profiles of files that start with the same columns are told apart, and one with a name goes by it.
 - Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
   spectrum. The difference didn't fit in 64 bits, so the row count was wrong.
