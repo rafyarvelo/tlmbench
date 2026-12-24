@@ -7,7 +7,7 @@ difference (`A-NN`), and what only a real window shows (`X-win-NN`). IDs are sta
 `ci/ledger_check.py` (`just release-docs`, in CI) checks that every test, file and command named as evidence exists.
 The roadmap, the release plan and the reviews that the Source and Gap columns cite are in git history.
 
-Counts: **Done** 407 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (429 rows).
+Counts: **Done** 409 · **Partial** 1 · **Missing** 0 · **Diverged** 0 · **Unverified** 0 · **Owner pass** 21 (431 rows).
 
 How to read the evidence. A row added or moved after R1 says the date its evidence was run. Otherwise a test named here was run in the review and passed on Nov 11, 2026 (macOS, M1): the Rust
 tests with `cargo nextest run --workspace --no-fail-fast` (269 passed, 1 skipped), the app's UI tests one at a time
