@@ -123,8 +123,8 @@ and `single.pack`, through `tlmbench-export`), so build them first.
 
 ## The CLI and Python (`cli`, `python`)
 
-`tlmbench` is one binary over the same crates: `info`, `inspect`, `derive`, `cache`, `query`, `convert`, `export`,
-`check`, `validate`, `config`, `record`, `plugins`. Exit codes of `check` are fixed (0, 1, 2, 3) so CI can rely on them.
+`tlmbench` is one binary over the same crates: `info`, `inspect`, `derive`, `cache`, `query`, `stats`, `convert`,
+`export`, `check`, `validate`, `config`, `record`, `plugins`. Exit codes of `check` are fixed (0, 1, 2, 3) so CI can rely on them.
 The Python package (`python/`, pyo3 with the stable ABI, built by maturin) wraps the same core: what Python reads is what
 the app reads. [`docs/python-api.md`](../python-api.md) is generated from its docstrings.
 

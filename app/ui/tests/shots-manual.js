@@ -230,6 +230,29 @@ scene('report-tab', { viewport: WIDE, open: { setupArg: [LIMITS, DIR, [day(1), d
   await p.click('#reportTab [data-ftab="report"]');
   await p.waitForTimeout(600);
 });
+// nine flights alike, one with a hot battery and one cut short
+const NUMS = (i, hot) => {
+  const w = (n) => ((i * 37 + n * 11) % 9) / 10;
+  return {
+    altitude: { min: 0.2 + w(1), max: 119.4 + w(2), mean: 71.6 + w(3) },
+    battery_v: { min: 12.8 + w(4) / 5, max: 16.6 + w(5) / 10, mean: 14.7 + w(6) / 5 },
+    temp: { min: 23.8 + w(7), max: 34.1 + w(8) + hot, mean: 29.2 + w(9) + hot / 4 },
+  };
+};
+const FLIGHTS = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`${DIR}/flight-${i + 1}.csv`, { ...FLIGHT, seconds: i === 7 ? 21 : 60 + (i % 4) / 2, start: Date.UTC(2026, 9, 5 + i, 9, 12 * i), nums: NUMS(i, i === 4 ? 18.4 : 0) }]));
+scene('file-stats', { viewport: WIDE, files: FLIGHTS }, async (p) => {
+  await folder(p);
+  await p.click('#wsTabNew');
+  await p.click('.addmenu [data-newstats="folder"]');
+  await p.waitForFunction(() => document.querySelector('#statsTab [data-sopen]'));
+  await p.waitForFunction(() => !document.querySelector('#statsTab [data-sstop]') && !document.querySelector('#statsTab [data-swhy]'), null, { timeout: 10000 });
+  await p.click('#statsTab [data-spick="channels"]');
+  for (const c of ['altitude', 'speed', 'battery_v', 'temp']) if ((await p.$eval(`.statsmenu [data-spickch="${c}"]`, (e) => e.getAttribute('aria-checked'))) !== String(c !== 'speed')) await p.click(`.statsmenu [data-spickch="${c}"]`);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => /2 stand out/.test(document.querySelector('#statsTab [data-ssaid]')?.textContent ?? ''), null, { timeout: 10000 });
+  await park(p);
+  await p.waitForTimeout(400);
+});
 scene('settings-all', { viewport: WIDE }, async (p) => {
   await p.click('#b-settings');
   await p.click('#setPanel [data-sv="all"]').catch(() => {});

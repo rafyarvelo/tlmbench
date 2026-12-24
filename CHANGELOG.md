@@ -2,6 +2,14 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Several files
+- **File stats**: one table with a row for each file of a folder, of the files open in tabs, or of the ones you select,
+  and the Min, Max, Mean, Std, Count and Missing of the channels you pick across. Numbers far from the other files' are
+  marked, a heading sorts, a file's name opens it and a Min or Max opens it there; **Save as CSV…**. In the + menu, the
+  folder's menu and the right-click menus in Explorer. `tlmbench stats` makes the same table as CSV or JSON.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

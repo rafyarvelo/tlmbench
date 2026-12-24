@@ -43,6 +43,7 @@ Needs the app:
 
 After v1:
 
+- **File stats**: every file's statistics in one table.
 - **Several files in one tab**: Add to tab, Open together, Compare runs, alignment and its methods. A packet file with several types opens a tab per type.
 - **Events**: the Events panel and event markers. Events from a recording's own file aren't shown either.
 - **Rules and checks**: Rules & checks in the rail, the Checks view of a pane, Mark when… and Add check…, the Report.
