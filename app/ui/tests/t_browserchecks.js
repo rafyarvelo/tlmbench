@@ -153,9 +153,12 @@ try {
   await p.click('#b-events');
   await rail('explorer');
   await p.evaluate(() => {
-    const e = window.__tlmApp.eventList().find((x) => x.source === 'rule');
+    // one that starts inside no other event: a row has the tag of the first event it is in
+    const end = (x) => BigInt(x.start) + BigInt(x.duration);
+    const all = window.__tlmApp.eventList();
+    const e = all.find((x) => x.source === 'rule' && !all.some((o) => o !== x && BigInt(o.start) <= BigInt(x.start) && end(o) >= BigInt(x.start)));
     window.__tlmApp.setPanes([{ channels: [1], mode: 'table' }, { channels: [1] }]);
-    window.__tlmApp.setView(String(BigInt(e.start) - 100000000n), String(BigInt(e.start) + 1000000000n));
+    window.__tlmApp.setView(e.start, String(BigInt(e.start) + 1000000000n));
   });
   check('a table tags the rows a rule marked', await until(() => !!document.querySelector('#stack [data-evtag]')));
   await p.evaluate(() => document.querySelector('#stack [data-evtag]')?.click());
@@ -164,6 +167,7 @@ try {
   // ---------- the Checks view and a check tile ----------
   await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [1], mode: 'gauges' }]));
   check('a Checks pane shows the sets', await until(() => /Rpm under 3400/.test(document.querySelector('#stack [data-pane="0"] [data-fchecks]')?.innerText ?? '')), await text('#stack [data-pane="0"]'));
+  await p.hover('#stack [data-pane="1"]');
   await p.click('#stack [data-pane="1"] [data-pmenu]');
   await p.click('.panemenu [data-pm="checktile"]');
   await p.click('.panemenu [data-ckadd="Numbers/Peak rpm"]');
@@ -238,7 +242,7 @@ try {
   }
 
   // ---------- the folder's report ----------
-  if (files['bench.demo']) await p.evaluate(() => window.__tlmSettings.set('trustedPluginFolders', ['local-folder://agree']));
+  if (files['bench.demo']) await p.evaluate(() => window.__tlmSettings.set('trustedPluginFolders', ['local-folder://agree/.tlmbench/plugins']));
   await rail('explorer');
   await p.click('#exFolder');
   await p.click('.exmenu [data-ex="refresh"]');
@@ -246,7 +250,7 @@ try {
   await p.click('#checksBody [data-cfolder]');
   await until(() => !!document.querySelector('#reportTab'));
   await p.click('#reportTab [data-ffold-set]');
-  for (const s of ['Numbers', 'Rules', 'Samples']) if ((await p.getAttribute(`.setpickmenu [data-fset="${s}"]`, 'aria-checked')) !== 'true') await p.click(`.setpickmenu [data-fset="${s}"]`);
+  for (const s of ['Bench only', 'Numbers', 'Rules', 'Samples']) if ((await p.getAttribute(`.setpickmenu [data-fset="${s}"]`, 'aria-checked')) !== 'true') await p.click(`.setpickmenu [data-fset="${s}"]`);
   await p.keyboard.press('Escape');
   await p.click('#reportTab [data-frun]');
   check('Run checks every recording in the folder', await until(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again', null, 120000), await text('#reportTab .frow'));
@@ -297,9 +301,9 @@ try {
   // ---------- after a reload ----------
   await p.reload({ waitUntil: 'domcontentloaded' });
   check('a reload brings back your sets, and they run on the files that are back', await until(() => window.__tlmApp?.checkRuns()['local://agree/flight.csv']?.Mine?.outcomes[0].verdict === 'pass' || JSON.parse(localStorage.getItem('tlmbench.checkSets') ?? '[]').some((s) => s.name === 'Mine') && !!document.querySelector('#wsTabs .wstab'), null, 30000));
-  await rail('checks');
-  await p.click('#checksBody [data-cfolder]');
-  check("the folder's last report is back too", await until(() => window.__tlmApp.folderReport('Numbers') && document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again', null, 15000), await text('#reportTab .frow'));
+  const front = () => p.evaluate(() => [document.querySelector('#wsTabs [aria-selected="true"]')?.innerText, document.querySelector('#reportTab .cgrid')?.innerText, document.querySelector('#wsNote')?.textContent]);
+  check("the Report tab is back in front, with the folder's sets", await until(() => /Report · .*Bench only.*Numbers.*Rules.*Samples/s.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? '')), await front());
+  check('and its last results, not run again', await until(() => window.__tlmApp.folderReport('Numbers') && document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again' && /flight\.csv/.test(document.querySelector('#reportTab .cgrid')?.innerText ?? '')), await front());
   // Reset app… forgets them
   if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
   await rail('settings');

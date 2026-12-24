@@ -71,9 +71,27 @@ const opfs = {};
 let picked = null;
 const threads = [];
 let workers = true;
+/** Answers as the page's plugin Worker does, for two plugins that aren't real: a decoder of *.demo (rpm, 0 to 99) and a payload
+ *  plugin whose fields are 7. The real ones need a browser's synchronous file reads: t_browserplugin and t_browserpayload. */
+class PluginWorker {
+  postMessage(job) {
+    const decoder = new TextDecoder().decode(job.wasm) === 'decoder';
+    const times = new BigInt64Array(100).map((_, i) => BigInt(i) * 100_000_000n);
+    const rpm = new Float64Array(100).map((_, i) => 40 * i);
+    const answer = {
+      about: () => ({ kind: 'about', about: decoder ? { name: 'demo', version: '1', files: ['*.demo'] } : { name: 'sevens', version: '1', files: [] } }),
+      sniff: () => ({ kind: 'sniff', yes: false }),
+      decode: () => ({ kind: 'decoded', meta: { samples: 100, time: { kind: 'column', name: 'time' }, index: false, channels: [{ name: 'rpm', unit: null }], format: 'demo (plugin)' }, bin: Buffer.concat([Buffer.from(times.buffer), Buffer.from(rpm.buffer)]) }),
+      payload: () => ({ kind: 'values', bin: new Float64Array(job.payload.records).fill(7).buffer }),
+    }[job.op]();
+    setImmediate(() => this.onmessage({ data: answer }));
+  }
+  terminate() {}
+}
 class Worker {
   constructor(url) {
     if (!workers) throw new Error('no Worker here');
+    if (String(url).includes('browser-plugin-worker')) return new PluginWorker();
     this.t = new Thread(new URL('./corethread.mjs', import.meta.url), { workerData: String(url) });
     this.t.on('message', (data) => this.onmessage?.({ data }));
     this.t.on('error', (e) => this.onerror?.(e));
@@ -231,6 +249,28 @@ check('every Worker is gone after it', threads.every((t) => t.ended), threads.fi
   workers = true;
   globalThis.setTimeout = timer;
   document.hidden = false;
+}
+
+// ---------- a report over files plugins read ----------
+{
+  const bytes = (s) => new TextEncoder().encode(s);
+  files['.tlmbench'].plugins = { 'demo.wasm': bytes('decoder'), 'sevens.wasm': bytes('payload') };
+  files['.tlmbench'].decoders['pay.toml'] = bytes('schema = 1\nname = "Pay"\nfiles = ["*.pay"]\nrecord_size = 4\n[time]\nsource = "rate"\nrate_hz = 10\n\n[[fields]]\nname = "rpm"\noffset = 0\ntype = "f64"\nsize = 4\nplugin = "sevens"\n');
+  files['bench.demo'] = bytes('any');
+  files['run.pay'] = new Uint8Array(400);
+  const listed = async () => (await invoke('list_folder', { path: folder })).children.filter((c) => c.openable).map((c) => c.name);
+  check('files plugins read are listed to open', (await listed()).filter((n) => /\.(demo|pay)$/.test(n)).length === 2, await listed());
+  const report = (n) => invoke('checks_run_path', { path: `local://agree/${n}`, sets: ['Mine'], adjust: [] }).catch((e) => e);
+  check("until you trust the folder's plugins, the report says what the file waits for", /waits for your OK: trust the folder's plugins/.test(await report('bench.demo')), await report('bench.demo'));
+  store.set('tlmbench.settings', JSON.stringify({ trustedPluginFolders: [`${folder}/.tlmbench/plugins`] }));
+  await listed();
+  const kept = Object.keys(opfs['tlmbench-cache'] ?? {}).length;
+  const [demo] = await report('bench.demo');
+  check('trusted, a file the folder’s plugin decodes is checked', demo?.result?.outcomes[0].verdict === 'fail' && demo.result.outcomes[0].count === 1, demo);
+  const [pay] = await report('run.pay');
+  check('and one whose descriptor names a payload plugin', pay?.result?.outcomes[0].verdict === 'pass', pay);
+  check('neither is kept', Object.keys(opfs['tlmbench-cache'] ?? {}).length === kept);
+  store.delete('tlmbench.settings');
 }
 
 // ---------- yours and the folder's ----------
