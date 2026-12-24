@@ -92,6 +92,8 @@ export interface Page {
   size(path: string): Promise<number>;
   /** An id for a file the page's core opens for a moment. */
   slot(): number;
+  /** Lets the page draw and answer before going on (also in a hidden tab, whose timers are slowed). */
+  pause(): Promise<void>;
   idleMs?: number;
 }
 
@@ -114,7 +116,6 @@ function keep(l: CheckSet[]): void {
 
 export const forgetSets = (): void => localStorage.removeItem(SETS);
 
-const breath = () => new Promise<void>((r) => setTimeout(r, 0));
 /** An error as the app's commands give one: its text. */
 const said = (e: unknown): string => String((e as Error)?.message ?? e);
 
@@ -168,7 +169,7 @@ export function browserChecks(page: Page) {
 
   /** What to ask about open file `file`: the Worker once it holds the channels `rows` read, else the page's core. */
   async function ready(file: number, rows: Check[]): Promise<{ call: Call; file: number }> {
-    const here = { call: async (cmd: string, args: unknown) => (await breath(), core(cmd, args)), file };
+    const here = { call: async (cmd: string, args: unknown) => (await page.pause(), core(cmd, args)), file };
     if (!held && !none) {
       const far = await page.far();
       if (far) held = { far, at: '', has: new Set() };
@@ -182,8 +183,7 @@ export function browserChecks(page: Page) {
       for (let from = 0; from < src.file.samples; from += STEP) {
         const bin = core('column', { file, channel, from, to: from + STEP }) as ArrayBuffer;
         await h.far.call(channel == null ? 'put_times' : 'put_raw', { file: 0, chan: channel }, bin);
-        // a timer's turn, so what the page has to draw or answer goes first
-        await breath();
+        await page.pause();
       }
     };
     if (h.at !== at) {
@@ -261,7 +261,7 @@ export function browserChecks(page: Page) {
     const done = await room(await page.size(path));
     const far = await page.far();
     const file = far ? 0 : page.slot();
-    const call: Call = far?.call ?? (async (cmd, args, bin) => (await breath(), core(cmd, args, bin && new Uint8Array(bin))));
+    const call: Call = far?.call ?? (async (cmd, args, bin) => (await page.pause(), core(cmd, args, bin && new Uint8Array(bin))));
     try {
       await page.read(path, (dump) => call('load', { file, path }, dump));
       if (adjust.length) await call('apply', { file, adjust, library: [], recipes: [], exclude: [], env });

@@ -16,7 +16,7 @@ import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir } from '
 import type { CheckSet } from './checks.svelte';
 import * as plugins from './browser-plugins';
 import { isParquet, parquetDump } from './parquet-wasm';
-import { type Commands, installInternals, loadCore, stubs, TABLE_COMMANDS } from './wasmcore';
+import { type Commands, installInternals, loadCore, nextTask, stubs, TABLE_COMMANDS } from './wasmcore';
 import { capMemory } from './wasmcap';
 
 export const LOCAL_PREFIX = 'local://';
@@ -323,6 +323,7 @@ export async function installBrowserOnly(): Promise<void> {
     read: (path, into) => openLocal(path, null, null, into),
     size: async (path) => (await folderFile(path))?.size ?? 0,
     slot: () => nextId++,
+    pause: nextTask,
   });
 
   /** Shows file `file` with these adjustments and recipes (the app's adjust_apply and derive_apply): the core makes them

@@ -60,7 +60,7 @@ const handle = (n, tree) =>
         kind: 'file',
         name: n,
         getFile: async () => new File([tree[n]], n),
-        createWritable: async () => ({ write: async (b) => void (tree[n] = new Uint8Array(b).slice()), close: async () => {} }),
+        createWritable: async () => ({ write: async (b) => void (tree[n] = typeof b === 'string' ? new TextEncoder().encode(b) : new Uint8Array(b).slice()), close: async () => {} }),
       }
     : dir(n, tree[n]);
 /** A folder on disk as such a tree. */
@@ -144,7 +144,7 @@ const near = (a, b) =>
     : a && b && typeof a === 'object' && typeof b === 'object'
       ? Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => k in b && near(a[k], b[k]))
       : a === b;
-const agrees = (runs, want) => runs.length > 0 && runs.every((r) => ['result', 'events', 't_first'].every((k) => near(r[k], want[r.set]?.[k])));
+const agrees = (runs, want) => Array.isArray(runs) && runs.length > 0 && runs.every((r) => ['result', 'events', 't_first'].every((k) => near(r[k], want[r.set]?.[k])));
 const first = {};
 for (const c of cases) {
   const o = await invoke('open', { path: `local://agree/${c.file}`, adjust: c.adjust });
@@ -187,6 +187,26 @@ const why = await failure('checks_run_path', { path: 'local://agree/odd.xyz', se
 check('a file no reader knows says why, as plain text', typeof why === 'string' && why.startsWith('No descriptor or plugin reads odd.xyz'), why);
 check('and one the folder does not list', /isn't open in this tab/.test(await failure('checks_run_path', { path: 'local://agree/none.csv', sets: ['Mine'], adjust: [] })));
 check('every Worker is gone after it', threads.every((t) => t.ended), threads.filter((t) => !t.ended).length);
+
+// ---------- a hidden tab ----------
+{
+  await invoke('check_set_save', { set: { schema: 1, name: 'Mine', runs_on_any_file: true, info_groups: [], check: [{ name: 'k', kind: 'check', group: 'G', expect: 'rpm < 3000', severity: 'fail', grace: 0, settle: 0, enabled: true }] }, replacing: null });
+  // a browser slows its timers to one a second, then one a minute: a short timer that never ends stands for that
+  const timer = globalThis.setTimeout;
+  let slowed = 0;
+  document.hidden = true;
+  globalThis.setTimeout = (f, ms, ...a) => (ms ? timer(f, ms, ...a) : (slowed++, 0));
+  const late = new Promise((r) => timer(() => r('stuck'), 20000));
+  const o = await Promise.race([invoke('open', { path: 'local://agree/flight.csv', adjust: [] }), late]);
+  const run = await Promise.race([invoke('checks_run', { file: o.id, sets }), late]);
+  const folderRun = await Promise.race([invoke('checks_run_path', { path: 'local://agree/flight.csv', sets, adjust: [] }), late]);
+  check('a tab in the background still runs checks at full speed', agrees(run, expected.flight) && agrees(folderRun, expected.flight) && !slowed, slowed);
+  workers = false;
+  check('and with no Worker', agrees(await Promise.race([invoke('checks_run_path', { path: 'local://agree/flight.csv', sets, adjust: [] }), late]), expected.flight) && !slowed, slowed);
+  workers = true;
+  globalThis.setTimeout = timer;
+  document.hidden = false;
+}
 
 // ---------- yours and the folder's ----------
 await invoke('recipe_save', { recipe: { ...recipes[0], expr: '1 + 1' }, replacing: null });

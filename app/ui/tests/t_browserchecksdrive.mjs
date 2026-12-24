@@ -17,7 +17,7 @@ if (!existsSync(WASM)) {
   process.exit(0);
 }
 const { browserChecks, farCore, forgetSets } = await import('../src/browser-checks.ts');
-const { loadCore } = await import('../src/wasmcore.ts');
+const { loadCore, nextTask } = await import('../src/wasmcore.ts');
 const { capMemory } = await import('../src/wasmcap.ts');
 
 let ok = 0;
@@ -42,6 +42,7 @@ const until = async (cond) => {
 
 const store = new Map();
 let full = false;
+globalThis.document = { hidden: false };
 globalThis.localStorage = {
   getItem: (k) => store.get(k) ?? null,
   setItem: (k, v) => {
@@ -84,6 +85,7 @@ async function page(over = {}) {
     },
     size: async () => 1000,
     slot: () => p.slot++,
+    pause: nextTask,
     ...over,
   });
   p.open = (file, bytes, path) => core('import_file', { file, path }, typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes);
