@@ -7,46 +7,32 @@ line it reaches without checking anything doesn't count.
 
 ## Measuring
 
-**Rust** (about 30 minutes on the 8 GB Mac, 13 on a four-core Linux machine; `target/llvm-cov-target` grows to 17 GB,
-36 GB on Linux, so check `df -h /` first and delete it after):
+Every Monday `.github/workflows/coverage.yml` measures `main` on Linux: the tables are on the run's page (Actions ›
+Coverage) and the full reports in its artifacts. It also runs when the measuring itself changes, and by hand once it is on
+`main`. It is a report: tests that fail are named in it, and no merge waits for it.
+
+On your machine (`ci/coverage.sh`, the same command):
 
 ```
-cargo binstall cargo-llvm-cov            # once
-rustup component add llvm-tools-preview  # once
-CARGO_INCREMENTAL=0 cargo llvm-cov nextest --workspace --no-report
-cargo llvm-cov report --summary-only     # per file
-cargo llvm-cov report --json > cov.json  # per line: a segment with a zero count is code no test ran
-rm -rf target/llvm-cov-target
+just coverage rust                                                   # a table per crate, in target/coverage
+python3 ci/coverage_report.py target/coverage/rust.json --lines      # the lines no test ran, per file (or --lines crates/live)
+just viewer && cargo build -p tlmbench && just app-build             # what the UI's tests need
+just coverage ui                                                     # lines and branches per source file
 ```
 
-On the 8 GB Mac add `CARGO_BUILD_JOBS=2` (four rustc at 2.8 GB each filled the swap) and never start a second cargo
-command while one runs. To list the uncovered lines of a crate from `cov.json`: for each file's `segments` entry
-`[line, col, count, hasCount, isRegionEntry, isGap]`, the lines from a segment with `count == 0`, `hasCount` and not
-`isGap` to the next segment's line.
+**Rust** installs `cargo-llvm-cov` when it isn't there, and measures from an empty `target/llvm-cov-target`, which it
+deletes after. It takes about 10 minutes on a four-core Linux machine and about 30 on the 8 GB Mac, and needs 17 GB of
+disk. On the Mac add `CARGO_BUILD_JOBS=2` (four rustc at 2.8 GB each filled the swap) and never start a second cargo
+command while one runs.
 
-**The UI** (about 25 minutes; never while cargo builds, or the harness fails at boot). It needs what the whole suite
-needs: the WASM core (`just viewer`), the CLI and `tlmbench-app` in `target/`, and Playwright's Chromium.
-
-```
-cd app/ui
-npx vite build --sourcemap inline
-npx vite build --config vite.viewer.config.ts --sourcemap inline
-npx vite build --config vite.browser.config.ts --sourcemap inline
-rm -rf /tmp/jscov
-(cd tests && TLM_JS_COVERAGE=/tmp/jscov/raw ./run.sh)
-mkdir -p /tmp/jscov/tool && cd /tmp/jscov/tool   # a scratch folder: nothing is added to the repository's dependencies
-npm init -y && npm install monocart-coverage-reports @bcoe/v8-coverage
-node "$OLDPWD/tests/jscov-report.mjs" /tmp/jscov/raw /tmp/jscov/report
-cd "$OLDPWD" && npm run build && cd ../.. && just viewer   # the normal builds again
-```
-
-`tests/jscov.mjs` measures every page a test opens, in the browser of `lib.js` or in one of its own (until Dec 23 only
-`lib.js`'s, so `browser*.ts`, `wasmcore.ts`, `wasmcap.ts`, `parquet-wasm.ts` and `viewer*.ts` had no figure).
-`tests/jscov-report.mjs` merges the files one at a time (all at once they don't fit in memory) and prints lines and
-branches per source file, then the files no page loaded. The app, browser-only mode and the viewer are three builds of
-the same sources, so a line counts when any of them ran it. For the figure as it was measured until then, leave out the
-files of the tests with their own browser (`grep -L "from './lib.js'" t_*.js`). With source maps in the build, the check in
-`t_viewer` that the viewer's code has none of the app's dialogs can fail: it reads the built files.
+**The UI** takes about 25 minutes; never while cargo builds, or the harness fails at boot. The script builds the app, the
+viewer and browser-only mode with their source maps, runs the suite with `TLM_JS_COVERAGE`, and builds them again without.
+`app/ui/tests/jscov.mjs` measures every page a test opens, in the browser of `lib.js` or in one of its own (until Dec 23
+only `lib.js`'s, so `browser*.ts`, `wasmcore.ts`, `wasmcap.ts`, `parquet-wasm.ts` and `viewer*.ts` had no figure).
+`app/ui/tests/jscov-report.mjs` merges the files one at a time (all at once they don't fit in memory), with two packages
+installed in a folder that is deleted after: nothing is added to the repository's dependencies. It prints the files no page
+loaded last. The app, browser-only mode and the viewer are three builds of the same sources, so a line counts when any
+of them ran it. Web workers aren't measured: Playwright's coverage is the page's own thread.
 
 ## Where it stands
 

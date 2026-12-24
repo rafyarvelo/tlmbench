@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Test coverage (docs/developers/coverage.md): `just coverage rust` and `just coverage ui`, on the Mac and in the weekly
+# run (.github/workflows/coverage.yml). Usage: ci/coverage.sh rust|ui [folder for the report, target/coverage without one]
+# A report, not a gate: tests that fail are named in it, and only a report that can't be made fails the command.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+part=${1:-}
+out=${2:-target/coverage}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+
+# Pinned here and not in ci/versions.env, whose every change builds the CI image again; nothing else uses them, and
+# none is a dependency of the repository (the report's packages go to a folder that is deleted after)
+LLVM_COV_VERSION=0.9.4
+MONOCART_VERSION=3.3.2
+V8_COVERAGE_VERSION=1.0.2
+
+rust() {
+  [[ "$(cargo llvm-cov --version 2>/dev/null)" == "cargo-llvm-cov $LLVM_COV_VERSION" ]] ||
+    cargo binstall --no-confirm --locked "cargo-llvm-cov@$LLVM_COV_VERSION"
+  rustup component add llvm-tools
+  # from an empty folder: a test binary left from an earlier build counts its files twice
+  local built=target/llvm-cov-target failed=0
+  rm -rf "$built"
+  # no debug info and no symbols: coverage reads neither, and with them the test binaries fill a CI machine's disk (34 GB)
+  export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols
+  cargo llvm-cov nextest --workspace --no-report --no-fail-fast 2>&1 | tee "$out/rust-tests.txt" || failed=1
+  du -sh "$built" && df -h .
+  cargo llvm-cov report --json --output-path "$out/rust.json"
+  rm -rf "$built"
+  { python3 ci/coverage_report.py "$out/rust.json"
+    [[ $failed == 0 ]] || { echo; echo "Tests failed in this run, so the figures may be low:"; echo; grep -aE '^ +(FAIL|TIMEOUT|SIG[A-Z]+) ' "$out/rust-tests.txt" | sort -u | sed 's/^ */    /' || true; }
+  } > "$out/rust.md"
+  cat "$out/rust.md"
+}
+
+# The tests that need more than the UI (the viewer, the CLI, the app) skip without it, and their files have no figure
+ui() {
+  local tool failed=0
+  tool=$(mktemp -d)
+  rm -rf "$out/ui-raw" "$out/ui"
+  (cd app/ui && for c in vite.config.ts vite.viewer.config.ts vite.browser.config.ts; do npx vite build --config $c --sourcemap inline; done)
+  TLM_JS_COVERAGE="$out/ui-raw" app/ui/tests/run.sh | tee "$out/ui-tests.txt" || failed=1
+  (cd "$tool" && npm init -y > /dev/null &&
+    npm install --no-audit --no-fund --ignore-scripts "monocart-coverage-reports@$MONOCART_VERSION" "@bcoe/v8-coverage@$V8_COVERAGE_VERSION" &&
+    node "$ROOT/app/ui/tests/jscov-report.mjs" "$out/ui-raw" "$out/ui") > "$out/ui.txt"
+  rm -rf "$tool" "$out/ui-raw"
+  # the normal builds again (the viewer without its source maps is what the CLI and the app embed)
+  (cd app/ui && for c in vite.config.ts vite.viewer.config.ts vite.browser.config.ts; do npx vite build --config $c > /dev/null; done)
+  { echo "UI coverage: lines and branches"; echo; sed 's/^/    /' "$out/ui.txt"
+    grep -h '^SKIP ' app/ui/tests/out/*.txt | sed 's/^/    /' || true
+    [[ $failed == 0 ]] || { echo; echo "Tests failed in this run, so the figures may be low:"; echo; grep -A3 '^FAIL' "$out/ui-tests.txt" | sed 's/^/    /' || true; }
+  } > "$out/ui.md"
+  cat "$out/ui.md"
+}
+
+case $part in
+  rust) rust ;;
+  ui) ui ;;
+  *) echo "usage: ci/coverage.sh rust|ui [folder]" >&2; exit 2 ;;
+esac

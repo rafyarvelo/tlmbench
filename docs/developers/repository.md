@@ -26,7 +26,7 @@ docs/           manual/, developers/ (this guide), reference/ (generated), desig
 examples/       an example `.tlmbench/` folder
 prototype/      the single-file UI prototype and its tests (the design reference)
 justfile        the same recipes on the Mac and in CI
-.github/        workflows: ci, python, release, pages (the web copy)
+.github/        workflows: ci, python, release, advisories, coverage (weekly), pages (the web copy)
 ```
 
 ## Documents

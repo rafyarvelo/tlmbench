@@ -116,6 +116,9 @@ pull request and weekly (an advisory can appear with no change here): `just advi
 lock file and `npm audit --omit=dev` in `app/ui`. A vulnerability fails it; warnings are justified in
 [`security.md`](security.md).
 
+`.github/workflows/coverage.yml` measures the test coverage of `main` every Monday, Rust and the UI, on Linux in the CI
+image. It is a report that nothing waits for ([Test coverage](coverage.md)).
+
 When a Linux job fails and you need a shell in the same environment, open the repo in GitHub Codespaces: it builds
 `.devcontainer/` from the same Dockerfile, with the fixture folder mounted read-only at `/data/ro`. Or build it locally
 (`docker build -f ci/Dockerfile -t tlmbench-ci .`, about 6 GB) and remove it afterwards.
