@@ -5428,6 +5428,7 @@ dependencies = [
  "blake3",
  "serde",
  "thiserror 2.0.21",
+ "tlmbench-core",
  "toml 1.1.8+spec-1.1.0",
 ]
 

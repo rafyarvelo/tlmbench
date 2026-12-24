@@ -251,7 +251,6 @@ fn functions_over_a_channel_refuse_a_number() {
         "rolling_min",
         "rolling_max",
         "rolling_sum",
-        "median",
         "interp",
         "since",
         "past_warn",
@@ -260,7 +259,7 @@ fn functions_over_a_channel_refuse_a_number() {
         let e = error(&format!("{f}(5)"), &env);
         assert_eq!(e, ExprError::new(format!("{f}() needs a channel, not a number"), 0), "{f}");
     }
-    for src in ["ema(5, 3)", "lowpass(5, 1)", "highpass(5, 1)", "bandpass(5, 1, 2)"] {
+    for src in ["median(5, 3)", "ema(5, 3)", "lowpass(5, 1)", "highpass(5, 1)", "bandpass(5, 1, 2)"] {
         let f = src.split('(').next().unwrap();
         assert_eq!(error(src, &env).msg, format!("{f}() needs a channel, not a number"), "{src}");
     }

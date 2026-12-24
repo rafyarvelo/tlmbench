@@ -2132,6 +2132,7 @@ dependencies = [
  "blake3",
  "serde",
  "thiserror",
+ "tlmbench-core",
  "toml",
 ]
 

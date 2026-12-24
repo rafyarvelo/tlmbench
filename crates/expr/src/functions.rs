@@ -77,10 +77,37 @@ pub const TABLE: &[(&str, usize, usize)] = &[
     ("past_alarm", 1, 1),
 ];
 
+/// The percentile functions, which are too many to list: `p95(x)`, `p99.9(x)`, `p5(x)`, from `p0` to `p100`. The answer is
+/// the fraction (0.95).
+pub fn percentile(name: &str) -> Option<f64> {
+    let digits = name.strip_prefix('p')?;
+    let whole = digits.starts_with(|c: char| c.is_ascii_digit()) && digits.ends_with(|c: char| c.is_ascii_digit());
+    let plain = digits.bytes().all(|b| b.is_ascii_digit() || b == b'.');
+    let p: f64 = (whole && plain).then(|| digits.parse().ok()).flatten()?;
+    (p <= 100.0).then_some(p / 100.0)
+}
+
 pub fn exists(name: &str) -> bool {
-    TABLE.iter().any(|(n, ..)| *n == name)
+    TABLE.iter().any(|(n, ..)| *n == name) || percentile(name).is_some()
 }
 
 pub fn arity(name: &str) -> Option<(usize, usize)> {
-    TABLE.iter().find(|(n, ..)| *n == name).map(|&(_, lo, hi)| (lo, hi))
+    let listed = TABLE.iter().find(|(n, ..)| *n == name).map(|&(_, lo, hi)| (lo, hi));
+    listed.or_else(|| percentile(name).map(|_| (1, 1)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn percentile_names() {
+        assert_eq!((percentile("p95"), percentile("p0"), percentile("p100")), (Some(0.95), Some(0.0), Some(1.0)));
+        assert_eq!((percentile("p99.9"), percentile("p2.5")), (Some(99.9 / 100.0), Some(0.025)));
+        for no in ["p101", "p", "p.5", "p5.", "p9.9.9", "pct", "p-5", "p1e1", "P95", "95", "pressure"] {
+            assert_eq!(percentile(no), None, "{no}");
+        }
+        assert!(exists("p95") && !exists("p101"));
+        assert_eq!((arity("p95"), arity("median"), arity("p101")), (Some((1, 1)), Some((1, 2)), None));
+    }
 }

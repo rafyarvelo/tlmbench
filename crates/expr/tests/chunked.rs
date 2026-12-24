@@ -115,6 +115,11 @@ const EXACT: &[&str] = &[
     "first_time(x > 2)",
     "last_time(x > 2)",
     "last_time(present(x)) - first_time(x < 0)",
+    "median(x)",
+    "p95(x)",
+    "p99.9(x) - p5(x)",
+    "x > p95(x)",
+    "p90(abs(x - median(x)))",
 ];
 const FILTERED: &[&str] = &[
     "lowpass(x, 5)",
