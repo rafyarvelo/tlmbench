@@ -1,6 +1,6 @@
 // A session of layout tabs comes back as it was (Dec 24: two tabs of one layout came back as one, each file only a layout
 // showed got a tab of its own, and the order changed): the same layout on two files, a folder's view on two files, a layout
-// deleted meanwhile (its file keeps a tab), and a session kept before sessions said which files had no tab of their own.
+// deleted meanwhile (its file keeps a tab), a Report tab among them whose folder is read late, and a session kept before sessions said which files had no tab of their own.
 import { run } from './lib.js';
 
 const DIR = '/data/runs';
@@ -31,6 +31,28 @@ run(
     await p.reload();
     check('and once more, as the app keeps it', await are(now), await tabs());
 
+    // a Report tab between them, and a folder whose shared configuration takes a while to read
+    await p.waitForTimeout(600);
+    await p.addInitScript((dir) => {
+      try {
+        window.__tlmFake.slowIf = (cmd) => (cmd === 'config_use' ? 3000 : 0);
+        if (sessionStorage.getItem('report.put')) return;
+        sessionStorage.setItem('report.put', '1');
+        const v = JSON.parse(localStorage.getItem('tlmbench.settings'));
+        const s = v.sessions[dir];
+        for (const w of s.ws) if (w.at >= 1) w.at++;
+        s.reports = [{ set: 'Limits', at: 1 }];
+        localStorage.setItem('tlmbench.settings', JSON.stringify(v));
+      } catch {
+        /* no storage here */
+      }
+    }, DIR);
+    const report = 'Report · Limits@The folder report of Limits';
+    const whole = [now[0], report, ...now.slice(1)];
+    await p.reload();
+    check('with a Report whose folder is read late, the layout tabs come back at once', await are(now), await tabs());
+    check('and the Report takes its place among them', await are(whole), await tabs());
+
     // a session kept before: every file has its tab, as then
     await p.waitForTimeout(600);
     await p.addInitScript(() => {
@@ -45,12 +67,15 @@ run(
       }
     });
     await p.reload();
-    check('an earlier version’s session opens as it did there, its layouts all back', await are(['Speed@a.tlm', 'b.tlm@b.tlm', 'Speed@b.tlm', 'Review@a.tlm', 'Review@b.tlm*', 'c.tlm@c.tlm', 'a.tlm@a.tlm']), await tabs());
+    check('an earlier version’s session opens as it did there, its layouts all back', await are([...whole, 'a.tlm@a.tlm']), await tabs());
   },
   {
     files: { [A]: {}, [B]: {}, [C]: {} },
     launch: null,
-    setup: (fake, [dir, view]) => (fake.views[dir] = { 'review.tlmview.json': view }),
+    setup: (fake, [dir, view]) => {
+      fake.views[dir] = { 'review.tlmview.json': view };
+      fake.checkSets = [{ schema: 1, name: 'Limits', runs_on_any_file: false, info_groups: [], check: [] }];
+    },
     setupArg: [DIR, VIEW],
     settings: {
       folder: DIR,
