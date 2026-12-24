@@ -65,12 +65,12 @@ export const statOf = (n: ColNumbers, id: SumStat): number | null | undefined =>
 export function justPast(v: number, up: boolean, text: string): string {
   const plain = /^-?\d+(\.\d+)?$/.test(text);
   const digits = plain ? (text.split('.')[1]?.length ?? 0) : 3 - Math.floor(Math.log10(Math.abs(v) || 1));
-  // a number too large for its last decimal to be told apart moves by a digit it has
-  const d = Math.min(digits, 14 - Math.ceil(Math.log10(Math.abs(v) || 1)));
-  const k = 10 ** Math.abs(d);
-  const units = d >= 0 ? v * k : v / k;
+  // a number too large for its last decimal to be told apart moves by a digit it has; one next to zero by 1e-290
+  const d = Math.min(digits, 14 - Math.ceil(Math.log10(Math.abs(v) || 1)), 290);
+  const units = d >= 0 ? v * 10 ** d : v / 10 ** -d;
   let n = up ? Math.floor(units) + 1 : Math.ceil(units) - 1;
-  const num = () => (d >= 0 ? Number((n / k).toFixed(Math.min(100, d))) : n * k);
+  // read back as text, so 8124 hundredths are 81.24 exactly
+  const num = () => Number(`${n}e${-d}`);
   while (up ? num() <= v : num() >= v) n += up ? 1 : -1;
   return String(num());
 }

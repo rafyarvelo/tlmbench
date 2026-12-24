@@ -149,7 +149,7 @@
     return null;
   }
   // a stand-in for the core's parser: enough to tell a finished expression from a broken one, and which names it reads
-  const FNS = new Set(['abs', 'sqrt', 'ln', 'log', 'log10', 'exp', 'pow', 'min', 'max', 'clamp', 'round', 'floor', 'ceil', 'sign', 'sin', 'cos', 'tan', 'delta', 'prev', 'pct_change', 'rate', 'cumsum', 'integral', 'sma', 'ema', 'rolling_std', 'median', 'lowpass', 'highpass', 'bandpass', 'mean', 'std', 'first', 'last', 'count', 'sum', 'if', 'interp', 'pi', 'e']);
+  const FNS = new Set(['abs', 'sqrt', 'ln', 'log', 'log10', 'exp', 'pow', 'min', 'max', 'clamp', 'round', 'floor', 'ceil', 'sign', 'sin', 'cos', 'tan', 'delta', 'prev', 'pct_change', 'rate', 'cumsum', 'integral', 'sma', 'ema', 'rolling_std', 'median', 'p95', 'p99', 'lowpass', 'highpass', 'bandpass', 'mean', 'std', 'first', 'last', 'count', 'sum', 'if', 'interp', 'pi', 'e']);
   function exprError(expr) {
     let depth = 0;
     for (let i = 0; i < expr.length; i++) {
@@ -356,6 +356,9 @@
     marksAsked: [],
     maskCalls: [],
     queriesRun: [],
+    /** A table's summary: the full reads asked for, and the reads stopped (by token). */
+    summaries: [],
+    cancelled: new Set(),
     /** The precision each `view` asked for. */
     precisions: [],
     /** Each pane's part of each view call: its span, width, `since` (following live) and the points sent. */
@@ -1165,7 +1168,33 @@
     },
     // table sort and filter: the same language as the core's, over the fake's samples
     filter_check: ({ expr }) => (parseFilter(expr).error ?? null),
-    table_cancel() {},
+    table_cancel({ token }) {
+      fake.cancelled.add(token);
+    },
+    // a table's summary: one column's numbers over the span's rows, or over those a query kept; percentiles between the
+    // two samples around them, as the core's. `fake.summaryMs`: how long it reads, with its progress on the way
+    async table_summary({ file, channel, span, query, percentiles, token }) {
+      const r = fake.open.get(file)?.r;
+      if (!r) throw 'that file is not open';
+      fake.summaries.push({ channel, span, query, percentiles, token });
+      const kept = query == null ? null : fake.queries.get(query);
+      if (query != null && !kept) throw 'that query is gone';
+      for (let k = 1; fake.summaryMs && k < 4; k++) {
+        await new Promise((ok) => setTimeout(ok, fake.summaryMs / 4));
+        if (fake.cancelled.has(token)) return null;
+        emit('table-progress', { token, done: k / 4 });
+      }
+      const at = (t) => Math.max(0, Math.min(r.samples, Math.ceil(Number(BigInt(t) - (r.t0 ?? T0)) / Number(dtNs(r)))));
+      const rows = kept ? [...kept.ids].sort((x, y) => x - y).map((id) => kept.first + id) : Array.from({ length: Math.max(0, at(span.t1) - at(span.t0)) }, (_, i) => at(span.t0) + i);
+      const vs = rows.map((i) => [cellValue(file, r, channel, i), i]).filter(([v]) => !Number.isNaN(v));
+      if (!vs.length) return { count: 0, min: null, minT: null, max: null, maxT: null, mean: null, std: null, percentiles: percentiles.map(() => null) };
+      const mean = vs.reduce((a, [v]) => a + v, 0) / vs.length;
+      const std = Math.sqrt(vs.reduce((a, [v]) => a + (v - mean) ** 2, 0) / vs.length);
+      const up = [...vs].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      const hi = up.find(([v]) => v === up.at(-1)[0]);
+      const pick = (q) => { const x = (up.length - 1) * q; const i = Math.floor(x); return up[i][0] + (up[Math.min(i + 1, up.length - 1)][0] - up[i][0]) * (x - i); };
+      return { count: vs.length, min: up[0][0], minT: String(timeAt(r, up[0][1])), max: hi[0], maxT: String(timeAt(r, hi[1])), mean, std, percentiles: percentiles.map(pick) };
+    },
     table_hit({ file, token, k }) {
       const q = fake.queries.get(token);
       const h = q?.hits[k];

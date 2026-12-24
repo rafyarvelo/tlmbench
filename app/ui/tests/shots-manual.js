@@ -116,6 +116,17 @@ scene('table-pane', { viewport: WIDE }, async (p) => {
   await p.waitForTimeout(700);
   await park(p);
 });
+scene('table-summary', { viewport: WIDE }, async (p) => {
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1] }, { channels: [0, 1, 2, 3], mode: 'table' }]));
+  await p.waitForSelector('#stack [data-pane="1"] [data-table] [data-row]');
+  await p.click('#stack [data-pane="1"] [data-summary]');
+  for (const k of ['on', 'file', 'median', 'p95']) await p.click(`[data-ts="${k}"]`);
+  await p.waitForFunction(() => /\d/.test(document.querySelector('[data-sumcell="p95:3"]')?.textContent ?? '') && !document.querySelector('[data-sumprog]'));
+  await p.keyboard.press('Escape');
+  await p.click('#stack [data-pane="1"] [data-sumcell="max:3"] button');
+  await p.waitForSelector('.summenu [data-sm="check"]');
+  await p.waitForTimeout(400);
+});
 scene('transport', { viewport: WIDE }, async (p) => {
   await p.click('#b-play');
   await p.waitForTimeout(1500);
