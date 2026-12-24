@@ -52,6 +52,7 @@ Every key the app saves, from `app/ui/src/settings.svelte.ts` (the `Settings` ty
 | `exportData` | `ExportOpts` | `{ format: 'csv', range: 'view', channels: 'tab', layout: 'wide', resample: false, hz: 100, time: 'auto', raw: false }` | Export data…: what was chosen last, and Save the view as an image…. |
 | `exportImage` | `ImageOpts` | `{ format: 'png', what: 'all', scale: 2 }` |  |
 | `exportHtml` | `HtmlOpts` | `{ format: 'folder', limit: 25, budget: 250, mode: 'auto', range: 'all', channels: 'layout', checks: true, detail: { ...DEFAULT_DETAIL } }` |  |
+| `exportReport` | `{ charts: 'failing' \| 'all' \| 'none'; paper: 'letter' \| 'a4' }` | `{ charts: 'failing', paper: 'letter' }` | Report as PDF…: which checks get a chart, and the page size. |
 | `fileRecipes` | `Record<string, string[]>` | `{}` | Derived channels: the recipes added to one file (by path, in the order they were added), and the automatic ones left out of it. |
 | `fileRecipesOff` | `Record<string, string[]>` | `{}` |  |
 | `filePrefix` | `Record<string, string>` | `{}` | What a file's channels are called when a tab holds several files (Channel prefix…), by path; none: its name. |

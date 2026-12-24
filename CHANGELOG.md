@@ -2,6 +2,14 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Analysis
+- A printable report of check results (PDF): the result with a line to sign, a row per file, every check with what it
+  expects, and a chart of each failing one with its limit, its violations marked and a close-up of the worst. **Report as
+  PDF…** in the Report tab and in the Rules & checks panel's ⋯ menu; `tlmbench check --pdf report.pdf` (or
+  `--report pdf`), with `--paper` and `--charts`.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;
