@@ -5042,6 +5042,19 @@ function checkFor(ch: number, rule: boolean): void {
   }
 }
 
+/** Check this… on a table's summary: the check it became, as a row of the channel's own set (`temp checks`, as Add check…
+ *  makes; one you already have gets one more), open in the editor to change or save. */
+function checkRow(ch: number, k: { name: string; expect: string; when?: string }): void {
+  const f = state.file;
+  if (!f) return;
+  const row = { ...newCheck(false), ...k };
+  const name = `${f.info.channels[ch].name} checks`;
+  const had = checks.sets.find((s) => s.name === name);
+  const set = structuredClone(plain(had ?? newSet(name)));
+  set.check.push(row);
+  checks.editor = { set, was: had ? name : null, focus: set.check.length - 1, cats: false, ...(had ? {} : { file: ui.path || f.info.path }) };
+}
+
 /** Tells the core the value labels and limits that expressions can name. */
 async function syncExprEnv(): Promise<void> {
   const named = new Set([...Object.keys(settings.valueMaps), ...Object.keys(cfg.channels)]);
@@ -7185,6 +7198,7 @@ Object.assign(actions, {
   checkShow,
   checkEditor,
   filterRule,
+  checkRow,
   checkFolderLoad,
   openReport: (set?: string) => void openReport(set),
   reportSets: reportSetsPick,

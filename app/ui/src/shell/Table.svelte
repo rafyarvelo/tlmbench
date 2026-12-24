@@ -26,7 +26,9 @@
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeRows, type Rows } from '../wire';
+  import { shownStats, SUM_STATS, type TableSum, toggleStat } from '../tablesum';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import TableSummary from './TableSummary.svelte';
 
   let { i, height = null, alone = false }: { i: number; height?: number | null; alone?: boolean } = $props();
 
@@ -361,7 +363,9 @@
   /** Rows in view: the last reply's count (kept while the next view is read, so the scrollbar doesn't jump). */
   const count = $derived(q && querying ? q.matched : (cache?.total ?? 0));
   const lo = $derived(Math.max(0, Math.floor(scrollTop / ROW_H)));
-  const hi = $derived(Math.min(count, Math.ceil((scrollTop + viewH) / ROW_H) + 1));
+  /** The summary's height at the table's bottom (0 without one): the rows behind it aren't in view. */
+  let sumH = $state(0);
+  const hi = $derived(Math.min(count, Math.ceil((scrollTop + viewH - sumH) / ROW_H) + 1));
   /** Times show to the sample interval of the rows read. */
   const step = $derived(cache?.step ?? 1e6);
 
@@ -685,7 +689,7 @@
       return;
     }
     if (!scroller || (e.target as HTMLElement).closest('input, button, [role="button"]')) return;
-    const page = Math.max(1, Math.floor((viewH - HEAD_H) / ROW_H) - 1);
+    const page = Math.max(1, Math.floor((viewH - HEAD_H - sumH) / ROW_H) - 1);
     const by = ({ ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page } as Record<string, number>)[e.key];
     if (by) scroller.scrollTop += by * ROW_H;
     else if (e.key === 'Home') scroller.scrollTop = 0;
@@ -782,9 +786,26 @@
     setTable(i, { widths });
   }
 
-  type Pop = null | { kind: 'autofit' | 'cols' | 'head'; anchor: HTMLElement | null; at?: { x: number; y: number }; col?: Col };
+  /** The Summary menu: on or off, what it is over, and which statistics. A choice turns it on. */
+  const setSum = (sum: TableSum | undefined) => setTable(i, { sum });
+  const sumItems = $derived<MenuItem[]>([
+    { label: 'Summary under the table', checked: !!pane?.sum, keep: true, run: () => setSum(pane?.sum ? undefined : {}), data: { ts: 'on' } },
+    { sep: true },
+    ...(good.length
+      ? [{ heading: 'Over the rows the filter keeps' }]
+      : [
+          { heading: 'Over' },
+          { label: 'In view', radio: true, checked: !!pane?.sum && pane.sum.over !== 'file', keep: true, run: () => setSum({ ...pane?.sum, over: undefined }), data: { ts: 'view' } },
+          { label: 'Whole file', radio: true, checked: pane?.sum?.over === 'file', keep: true, run: () => setSum({ ...pane?.sum, over: 'file' as const }), data: { ts: 'file' } },
+        ]),
+    { sep: true },
+    { heading: 'Show' },
+    ...SUM_STATS.map((s) => ({ label: s.label, note: s.id === 'median' ? 'the median and p95, p99 read every sample' : undefined, checked: shownStats(pane?.sum).some((x) => x.id === s.id), keep: true, run: () => setSum(pane?.sum ? toggleStat(pane.sum, s.id) : { show: [s.id] }), data: { ts: s.id } })),
+  ]);
+
+  type Pop = null | { kind: 'autofit' | 'cols' | 'head' | 'sum'; anchor: HTMLElement | null; at?: { x: number; y: number }; col?: Col };
   let pop = $state<Pop>(null);
-  const popAt = (kind: 'autofit' | 'cols' | 'head', e: Event, col?: Col) => {
+  const popAt = (kind: 'autofit' | 'cols' | 'head' | 'sum', e: Event, col?: Col) => {
     e.stopPropagation();
     pop = pop?.kind === kind && pop.col?.id === col?.id ? null : { kind, anchor: e.currentTarget as HTMLElement, col };
   };
@@ -888,7 +909,8 @@
   }
   let grip: null | { y: number; h: number; sign: number } = null;
   let dragH = $state<number | null>(null);
-  const h = $derived(dragH ?? height);
+  /** A height not dragged makes room for the summary, so it takes no rows away. */
+  const h = $derived(dragH ?? (height != null && pane?.tableH == null ? height + sumH : height));
 </script>
 
 <div class="ptable" data-table={i} bind:this={box} style={alone ? (h != null ? `flex: none; height: ${h}px` : '') : h != null ? `flex: 0 1 ${h}px; min-height: 90px` : ''}>
@@ -915,6 +937,7 @@
       </span>
     {/if}
     <span class="spacer"></span>
+    <button class="tbtn" data-summary aria-haspopup="menu" data-tip="Min, max, mean and percentiles of each column, under the table" onclick={(e) => popAt('sum', e)}>Summary</button>
     <button class="tbtn" data-autofit aria-haspopup="menu" data-tip="Fit column widths to their contents or headers" onclick={(e) => popAt('autofit', e)}>Autofit</button>
     <button class="tbtn" data-cols aria-haspopup="dialog" data-tip="Choose which columns this table shows. Hidden columns stay in the pane (and its chart); they just leave the table." onclick={(e) => popAt('cols', e)}>Columns{hidden.size ? ` · ${all.filter((c) => hidden.has(c)).length} hidden` : ''}</button>
     <button class="tbtn" data-go="A" disabled={ui.view.A == null} data-tip="Scroll the table to cursor A" onclick={() => goTo('A')}>Go to A</button>
@@ -957,7 +980,7 @@
       onkeydown={keys}
       onpointerleave={() => actions.hoverAt(null)}
     >
-      <div class="tinner" role="grid" aria-rowcount={count} style="width: {total}px; height: {HEAD_H + count * ROW_H}px">
+      <div class="tinner" role="grid" aria-rowcount={count} style="width: {total}px; height: {HEAD_H + count * ROW_H + sumH}px">
         <div class="thead" role="row">
           {#each drawn as { h, col }, c (col.id)}
             {@const k = sortOf(col.id)}
@@ -1072,6 +1095,9 @@
             </div>
           {/each}
         </div>
+        {#if pane?.sum}
+          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} filtered={good.length > 0} query={running ? null : (q?.token ?? null)} {viewW} bind:height={sumH} />
+        {/if}
       </div>
     </div>
   </div>
@@ -1119,6 +1145,8 @@
 
 {#if pop?.kind === 'autofit'}
   <Menu class="colmenu" anchor={pop?.anchor ?? null} onclose={() => (pop = null)} items={autofitItems} label="Autofit" />
+{:else if pop?.kind === 'sum'}
+  <Menu class="colmenu" anchor={pop?.anchor ?? null} onclose={() => (pop = null)} items={sumItems} label="Summary" />
 {:else if pop?.kind === 'head' && pop.col}
   <Menu class="colmenu" anchor={pop?.anchor ?? null} at={pop?.at ?? null} onclose={() => (pop = null)} items={pop?.col ? headItems(pop.col) : []} label="Column {pop?.col?.label ?? ''}" />
 {:else if pop?.kind === 'cols'}
@@ -1240,6 +1268,8 @@
   }
   .tinner {
     position: relative;
+    display: flex;
+    flex-direction: column;
     min-width: 100%;
   }
   .thead {
@@ -1247,6 +1277,7 @@
     top: 0;
     z-index: 3;
     display: flex;
+    flex: none;
     background: var(--surface);
   }
   .tth[draggable='true'] {

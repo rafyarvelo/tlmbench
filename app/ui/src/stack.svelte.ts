@@ -6,6 +6,7 @@ import { PAD, value } from './axes';
 import { setSetting, settings } from './settings.svelte';
 import { isLocked, setLocked, ui, viewLocked } from './ui.svelte';
 import { dispOf, labelsOf } from './display.svelte';
+import type { TableSum } from './tablesum';
 
 /** How a pane shows its channels: the chart (the default, left out of saved layouts), a table of the samples in
  * view, the chart with its table below, or value tiles. */
@@ -84,6 +85,8 @@ export interface Pane {
   tfilt?: { scope?: 'file'; apply?: boolean };
   /** Channels whose columns the table leaves out (they stay in the pane and its chart). */
   hideCols?: number[];
+  /** The summary under the table (none when left out). */
+  sum?: TableSum;
   /** Event markers on this pane: its own choice; left out, it follows the top bar's E (owner decision 5, Nov 14). */
   events?: boolean;
   /** Gauges: each channel's widget choices by channel name (type, range, size, min/max marks, ...). */
@@ -1023,7 +1026,7 @@ export function setXy(i: number, patch: Partial<Pick<Pane, 'x' | 'xyEqual' | 'xy
 }
 
 /** Sets a pane's table widths or height (undefined: back to the default). */
-export function setTable(i: number, patch: Partial<Pick<Pane, 'widths' | 'tableH' | 'sort' | 'filters' | 'tfilt' | 'hideCols'>>): void {
+export function setTable(i: number, patch: Partial<Pick<Pane, 'widths' | 'tableH' | 'sort' | 'filters' | 'tfilt' | 'hideCols' | 'sum'>>): void {
   // sort and filters follow their own lock; widths, height and columns are layout
   const viewOnly = Object.keys(patch).every((k) => k === 'sort' || k === 'filters' || k === 'tfilt');
   if (viewOnly && sortLocked()) {

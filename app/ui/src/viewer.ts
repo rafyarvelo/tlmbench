@@ -241,6 +241,7 @@ export async function installViewerCore(): Promise<void> {
     // table sort and filter, while locked too (D-ui-62): they were missing, so a table's sort and filter did nothing
     ...Object.fromEntries(TABLE_COMMANDS.map((c) => [c, (a: Record<string, unknown>) => core(c, a)])),
     table_query: async (a) => (await waitRaw(a.file, tableChannels(a)), core('table_query', a)),
+    table_summary: async (a) => (await waitRaw(a.file, [a.channel]), core('table_summary', a)),
     table_mask: async (a) => (await waitRaw(a.file, tableChannels(a)), core('table_mask', a)),
     xy_points: async (a) => (await waitRaw(a.file, [(a.ask as { x: number }).x, ...(a.ask as { ys: number[] }).ys]), core('xy_points', a)),
     spectrum: async (a) => (await waitRaw(a.file, a.channels), core('spectrum', a)),

@@ -91,10 +91,10 @@ export function installInternals(commands: Commands, debug = false) {
 
 const none = () => null;
 
-/** Table sort and filter (with ▲ ▼ through the matches) and Apply to charts, answered by the core as the app's commands
+/** Table sort, filter and summary (with ▲ ▼ through the matches) and Apply to charts, answered by the core as the app's commands
  * are; `rows` pages through a query's list by its token. Each page passes them on, the viewer once the columns' raw samples
  * are here. */
-export const TABLE_COMMANDS: string[] = ['table_query', 'table_hit', 'table_marks', 'table_mask', 'table_unmask', 'table_cancel', 'filter_check'];
+export const TABLE_COMMANDS: string[] = ['table_query', 'table_summary', 'table_hit', 'table_marks', 'table_mask', 'table_unmask', 'table_cancel', 'filter_check'];
 
 /** The channels a table query or mask reads (`c<n>` columns; the time is always here). */
 export const tableChannels = (a: Record<string, unknown>): number[] =>

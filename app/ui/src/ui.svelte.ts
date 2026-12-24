@@ -264,6 +264,7 @@ export const actions = {
   checkShow: (_start: string, _end: string) => {},
   /** A table's filters as a new rule in Event rules (Save as rule). */
   filterRule: (_pane: number) => {},
+  checkRow: (_ch: number, _k: { name: string; expect: string; when?: string }) => {},
   /** Brings back the reports kept for these sets' last folder runs, side by side. */
   checkFolderLoad: (_sets: string[]) => {},
   checkEditor: (_name: string | null, _focus?: number, _rule?: boolean, _fromLimits?: boolean) => {},
