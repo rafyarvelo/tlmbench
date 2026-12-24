@@ -111,7 +111,7 @@
     { mode: 'xy', label: 'XY plot', hint: 'One channel against another: a GPS track, current against throttle' },
     { mode: 'stats', label: 'Stats', hint: 'Count, min, max, mean, std and missing for each channel, exact' },
     { mode: 'spectrum', label: 'Spectrum', hint: 'The frequency content of each channel over the time view' },
-    ...(ui.browserOnly ? [] : [{ mode: 'checks' as const, label: 'Checks', hint: 'What the rules and checks found: the sets, their groups and verdicts' }]),
+    { mode: 'checks', label: 'Checks', hint: 'What the rules and checks found: the sets, their groups and verdicts' },
   ] as const;
   const VIEW_ICON = { chart: ICON.vchart, table: ICON.vtable, both: ICON.vboth, cv: ICON.vboth, values: ICON.vvalues, spectrum: ICON.vspectrum, checks: ICON.vchecks, gauges: ICON.vgauges, xy: ICON.vxy, stats: ICON.vstats } as const;
   const viewName = (i: number) => VIEWS.find((v) => v.mode === (stack.panes[i]?.mode ?? 'chart'))!.label;
@@ -471,7 +471,7 @@
           { sep: true } as const,
         ]
       : []),
-    ...(stack.panes[i]?.mode === 'gauges' && !ui.browserOnly
+    ...(stack.panes[i]?.mode === 'gauges'
       ? [{ label: 'Add check tile ▸', data: { pm: 'checktile' }, keep: true, disabled: !tabChecks().length, tip: tabChecks().length ? undefined : 'No checks have run on this file', run: () => (menu = menu && { ...menu, checks: true }) } as MenuItem, { sep: true } as const]
       : []),
     { label: 'Rename pane…', data: { pm: 'rename' }, run: () => startRename(i), disabled: lk, tip: lk ? LOCKED : undefined },

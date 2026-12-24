@@ -272,6 +272,9 @@ export const actions = {
   checkFolderRun: (_sets: string[]) => {},
   checkFolderStop: () => {},
   checkFolderCsv: () => {},
+  /** A browser tab's: a set as a download, and sets from files. */
+  checkSetExport: (_name: string) => {},
+  checkSetsImport: () => {},
   checkOpenCell: (_path: string, _set: string, _group: string) => {},
   /** Opens (or brings to the front) the Report tab of a set run on the folder; the set reported can change there. */
   openReport: (_set?: string) => {},

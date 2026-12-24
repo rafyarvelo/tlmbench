@@ -4748,10 +4748,46 @@ async function checkSetSave(set: CheckSet, was: string | null, file?: string | n
 }
 
 async function checkSetDelete(name: string): Promise<void> {
-  await invoke('check_set_delete', { name });
+  try {
+    await invoke('check_set_delete', { name });
+  } catch (e) {
+    return note(`Couldn't delete it: ${e}`);
+  }
   await loadCheckSets();
   checks.runs = {};
   scheduleChecks(0);
+}
+
+/** Export set in a browser tab: the set as a download, the file a folder's `.tlmbench/checks/` holds. */
+async function checkSetExport(name: string): Promise<void> {
+  const file = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'checks'}.toml`;
+  saveDownload(file, 'application/toml', await invoke<string>('check_set_text', { name }));
+}
+
+/** Import sets… in a browser tab: the files chosen, each a set; one you already have by that name is replaced once you say so. */
+function checkSetsImport(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.toml';
+  input.multiple = true;
+  input.onchange = async () => {
+    const got: string[] = [];
+    for (const f of input.files ?? []) {
+      let why: string | null = null;
+      try {
+        const set = await invoke<CheckSet>('check_set_read', { text: await f.text() });
+        const had = checks.sets.some((s) => s.name === set.name);
+        if (had && !(await window.confirm(`Replace the set ${set.name}?`))) continue;
+        why = await checkSetSave(set, had ? set.name : null);
+        if (!why) got.push(set.name);
+      } catch (e) {
+        why = `${(e as Error)?.message ?? e}`;
+      }
+      if (why) return note(`Couldn't import ${f.name}: ${why}`);
+    }
+    if (got.length) note(`Imported ${got.join(', ')}.`);
+  };
+  input.click();
 }
 
 /** The editor's live preview: one row run on the file in front, nothing kept. */
@@ -4873,6 +4909,7 @@ async function checkFolderCsv(): Promise<void> {
         else set.check.forEach((k, n) => lines.push([q(path), q(set.name), q(k.group), q(k.name), k.kind, res.outcomes[n].verdict, res.outcomes[n].count, res.outcomes[n].secs.toFixed(3)].join(',')));
       }
   }
+  if (ui.browserOnly) return saveDownload('check-results.csv', 'text/csv', lines.join('\n') + '\n');
   const path = await saveDialog({ defaultPath: 'check-results.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
   if (!path) return;
   try {
@@ -5954,7 +5991,11 @@ async function recipeDelete(name: string): Promise<void> {
   if (!was) return;
   const snap = { att: settings.fileRecipes, off: settings.fileRecipesOff };
   const without = (m: Record<string, string[]>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.filter((n) => n !== name)]));
-  await invoke('recipe_delete', { name });
+  try {
+    await invoke('recipe_delete', { name });
+  } catch (e) {
+    return note(`Couldn't delete it: ${e}`);
+  }
   setSetting('fileRecipes', without(settings.fileRecipes));
   setSetting('fileRecipesOff', without(settings.fileRecipesOff));
   await refreshRecipes();
@@ -6346,20 +6387,26 @@ function imageSvg(g: ImageRegion): string {
   return svg.doc(g.w, g.h, parts);
 }
 
+/** Saves text in a browser, which can't ask where: a download named `name`. */
+function saveDownload(name: string, type: string, data: BlobPart): void {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  note(`Saved ${name} to your downloads.`);
+}
+
 /** Save in a browser: the image as a download named `name`. */
 async function imageDownload(g: ImageRegion, name: string): Promise<void> {
   const o = settings.exportImage;
   img.busy = true;
   try {
     const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: o.format === 'png' ? 'image/png' : 'image/svg+xml' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveDownload(name, o.format === 'png' ? 'image/png' : 'image/svg+xml', bytes as BlobPart);
     const n = g.panes.length;
     img.result = `Saved ${name} (${n} pane${n === 1 ? '' : 's'}) to your downloads.`;
     img.open = false;
@@ -6795,7 +6842,10 @@ function channelMenu(ch: number, x: number, y: number, pane: number | null = nul
     { label: 'Display…', data: { cm: 'display' }, run: () => openChannelEditor(ch) },
     { label: 'Value labels…', data: { cm: 'labels' }, run: () => openChannelEditor(ch, 'labels') },
     { label: 'Gap factor…', meta: `${gapFactor(ch)}×`, data: { gap: '' }, run: () => gapDialog(ch, x, y) },
-    ...(ui.browserOnly ? [] : [{ sep: true } as const, { label: 'Mark when…', data: { cm: 'mark' }, run: () => checkFor(ch, true) }, { label: 'Add check…', data: { cm: 'check' }, run: () => checkFor(ch, false) }, { sep: true } as const]),
+    { sep: true },
+    { label: 'Mark when…', data: { cm: 'mark' }, run: () => checkFor(ch, true) },
+    { label: 'Add check…', data: { cm: 'check' }, run: () => checkFor(ch, false) },
+    { sep: true },
     ...(f.derived.some((d) => d.channel === ch)
       ? [
           { label: 'Edit recipe…', data: { cm: 'edit' }, run: () => deriveEdit(ch) },
@@ -7192,6 +7242,8 @@ Object.assign(actions, {
   checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
   checkFolderStop,
   checkFolderCsv: () => void checkFolderCsv(),
+  checkSetExport: (name: string) => void checkSetExport(name),
+  checkSetsImport,
   checkOpenCell,
   redraw: () => scheduleDraw(),
   hoverAt: (t: bigint | null) => {

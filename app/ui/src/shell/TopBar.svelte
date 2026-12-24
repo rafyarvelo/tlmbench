@@ -124,7 +124,7 @@
   const viewItems = (): MenuItem[] => [
     { label: '‹ Back', data: { more: 'views-back' }, keep: true, run: () => (moreViews = false) },
     { heading: 'Every pane with channels as' },
-    ...VIEWS.filter(([m]) => !(m === 'checks' && ui.browserOnly)).map(([m, label, tip]): MenuItem => ({ label: label[0].toUpperCase() + label.slice(1), checked: allView() === m, radio: true, data: { allview: m }, disabled: lk, tip: lk ? LOCKED : tip, run: () => setAllViews(m) })),
+    ...VIEWS.map(([m, label, tip]): MenuItem => ({ label: label[0].toUpperCase() + label.slice(1), checked: allView() === m, radio: true, data: { allview: m }, disabled: lk, tip: lk ? LOCKED : tip, run: () => setAllViews(m) })),
   ];
   const moreItems = (): MenuItem[] => moreViews ? viewItems() : [
     ...(ui.viewer ? [] : [{ label: 'Open recording…', kbd: '⌘O', run: actions.open }]),
@@ -139,7 +139,7 @@
     { heading: 'View' },
     ...(narrow
       ? [
-          ...(ui.browserOnly ? [] : [{ label: 'Event markers', kbd: 'E', checked: settings.eventsOn, run: () => setSetting('eventsOn', !settings.eventsOn) } as MenuItem]),
+          { label: 'Event markers', kbd: 'E', checked: settings.eventsOn, run: () => setSetting('eventsOn', !settings.eventsOn) },
           { label: 'Lock the view', kbd: 'L', checked: isLocked(), run: () => setLocked(!isLocked()) },
           { label: 'Clear cursors', kbd: 'Esc', disabled: !ui.anyCursor, run: actions.clearCursors },
         ]
@@ -314,7 +314,7 @@
   {/if}
   {#if !narrow}<span class="vsep" aria-hidden="true"></span>{/if}
   {#if !narrow}
-    {#if !ui.browserOnly}<button class="tb" id="b-events" aria-pressed={settings.eventsOn} aria-label="Event markers" data-tip="Show or hide event markers on the charts and the overview (E)" onclick={() => setSetting('eventsOn', !settings.eventsOn)}>{@html ICON.events}</button>{/if}
+    <button class="tb" id="b-events" aria-pressed={settings.eventsOn} aria-label="Event markers" data-tip="Show or hide event markers on the charts and the overview (E)" onclick={() => setSetting('eventsOn', !settings.eventsOn)}>{@html ICON.events}</button>
   {/if}
   {#if !narrow || isLocked()}
     <!-- one lock, in the app and in exports (owner, Nov 16, D-ui-62); a narrow bar keeps it while it's on, so the way out shows -->

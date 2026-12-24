@@ -8,9 +8,12 @@
 // binary file none names), charts, tables, values and Measure, and a folder listed read-only where the browser can open one
 // (browser-folder.ts), and WASM decoder plugins in a sandbox of their own (browser-plugins.ts); live sources and native plugins
 // need the app; derived channels and a channel's scale, offset and missing values are made by the core in the page, from the
-// recipes kept in this browser; several files, events and checks in a tab are after v1 (docs/post-v1.md).
+// recipes kept in this browser and the folder's; rules, checks and the folder's report run in it too (browser-checks.ts); several
+// files, saved layouts and events of your own in a tab come later (docs/post-v1.md).
 
+import { browserChecks, farCore, forgetSets } from './browser-checks';
 import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir } from './browser-folder';
+import type { CheckSet } from './checks.svelte';
 import * as plugins from './browser-plugins';
 import { isParquet, parquetDump } from './parquet-wasm';
 import { type Commands, installInternals, loadCore, stubs, TABLE_COMMANDS } from './wasmcore';
@@ -156,6 +159,13 @@ function keepRecipes(l: Recipe[]): void {
   localStorage.setItem(RECIPES, JSON.stringify([...l].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))));
 }
 
+/** The open folder's recipes, read with it; yours win a name, as in the app. */
+let sharedRecipes: Recipe[] = [];
+const allRecipes = (): Recipe[] => {
+  const own = keptRecipes();
+  return [...own, ...sharedRecipes.filter((r) => !own.some((o) => o.name === r.name))].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+};
+
 /** A descriptor kept in this browser (the app keeps them in its cache's decoders/): its id and the form's JSON. */
 interface Kept {
   id: string;
@@ -279,6 +289,14 @@ async function forgetLocalFiles(): Promise<void> {
   }
 }
 
+/** What the core reads of a folder's `.tlmbench/`. */
+interface Shared {
+  from: unknown;
+  decoders: Kept[];
+  recipes: Recipe[];
+  checks: CheckSet[];
+}
+
 export async function installBrowserOnly(): Promise<void> {
   (globalThis as Record<string, unknown>).__tlmBrowserOnly = true;
   await forgetLocalFiles();
@@ -295,6 +313,18 @@ export async function installBrowserOnly(): Promise<void> {
   /** The value labels and limits expressions read (the app's set_expr_env). */
   let exprEnv: { labels: unknown[]; limits: unknown[] } = { labels: [], limits: [] };
 
+  /** Rules and checks: a Worker's core runs them, on what this page's core holds (browser-checks.ts). */
+  const checks = browserChecks({
+    core,
+    far: () => farCore(() => new Worker(new URL('./browser-checks-worker.ts', import.meta.url), { type: 'module' }), new URL('tlmbench_web.wasm', base).href),
+    library: allRecipes,
+    env: () => exprEnv,
+    adjustments: (file) => adjusted.get(file) ?? [],
+    read: (path, into) => openLocal(path, null, null, into),
+    size: async (path) => (await folderFile(path))?.size ?? 0,
+    slot: () => nextId++,
+  });
+
   /** Shows file `file` with these adjustments and recipes (the app's adjust_apply and derive_apply): the core makes them
    *  again from the file's own values, so a file opened earlier needs nothing kept but those. */
   function shape(file: number, adjust: unknown[], attached: string[], exclude: string[]): unknown {
@@ -302,15 +332,17 @@ export async function installBrowserOnly(): Promise<void> {
     const recipes = [...attached];
     // the recipes its profile picks apply to it, as if added (it can still turn one off)
     for (const r of profileOf.get(file)?.recipes ?? []) if (!recipes.includes(r) && !exclude.includes(r)) recipes.push(r);
-    return core('apply', { file, adjust, library: keptRecipes(), recipes, exclude, env: exprEnv });
+    return core('apply', { file, adjust, library: allRecipes(), recipes, exclude, env: exprEnv });
   }
 
   /** Opens a file from the page: from the private storage when it was read before, else parsed (and then kept). */
   /** Reads a folder's `.tlmbench/` (null: it has none) and keeps its descriptors for finding files' readers. */
-  async function readShared(folder: string): Promise<{ from: unknown; decoders: Kept[] } | null> {
+  async function readShared(folder: string): Promise<Shared | null> {
     const files = folder.startsWith('local-folder://') ? await readConfig(folder).catch(() => null) : null;
-    const c = files ? (core('config_of', { files }) as { from: unknown; decoders: Kept[] }) : null;
+    const c = files ? (core('config_of', { files }) as Shared) : null;
     sharedDescriptors = c?.decoders ?? [];
+    sharedRecipes = c?.recipes ?? [];
+    checks.setFolder(c?.checks ?? []);
     // and its plugins/ (they run once you trust the folder, as in the app)
     const found = files ? await readPluginsDir(folder) : { wasm: [], native: [] };
     await plugins.setShared(folder, found.wasm, found.native);
@@ -352,13 +384,14 @@ export async function installBrowserOnly(): Promise<void> {
     return i.found.exact ?? null;
   }
 
-  async function openLocal(path: string, progress: Handler | null, part: string | null = null) {
+  /** `into`: read it for a folder's report instead, which takes what the core keeps of it; nothing of it stays here. */
+  async function openLocal(path: string, progress: Handler | null, part: string | null = null, into: ((dump: ArrayBuffer) => Promise<unknown>) | null = null) {
     const f = files.get(path) ?? (await folderFile(path));
     // a file with several packet types is kept once per type
     const slot = part ? `${path}\u0000${part}` : path;
     if (!f) {
       // opened in an earlier visit: its columns are still in this browser's storage
-      const saved = manifest()[slot];
+      const saved = into ? undefined : manifest()[slot];
       const kept = saved ? await readCache(saved) : null;
       if (kept) {
         const k = nextId++;
@@ -384,19 +417,26 @@ export async function installBrowserOnly(): Promise<void> {
     // the import dialog's choices for its header, when it has some (D-brow-12)
     const profile = !claim && !plugin ? await profileFor(path, f) : null;
     const k = nextId++;
-    ids.set(path, k);
-    profileOf.set(k, profile as { recipes?: string[] } | null);
+    if (!into) ids.set(path, k);
+    if (!into) profileOf.set(k, profile as { recipes?: string[] } | null);
     // a described file's entry also depends on the descriptor and the packet type, an imported one on its choices
     const key =
       (await keyOf(f)) +
       (profile ? `-i${(await digest(JSON.stringify(profile))).slice(0, 12)}` : '') +
       (claim ? `-${(await digest(JSON.stringify(claim.descriptor))).slice(0, 12)}${part ? `-${part.replace(/[^\w.-]+/g, '_')}` : ''}` : '') +
       (plugin ? `-p${plugin.id.slice(0, 12)}` : '');
-    remember(slot, key);
+    if (!into) remember(slot, key);
+    /** Hands on a file this page's core had to read. */
+    const handOver = (): Promise<unknown> => {
+      const dump = core('dump', { file: k }) as ArrayBuffer;
+      core('close', { file: k });
+      return into!(dump);
+    };
     const note = (done: number, total: number) => progress?.({ message: { done, total, builtUntil: null, error: null }, index: 0 });
     const cached = await readCache(key);
     if (cached) {
       try {
+        if (into) return await into(cached.buffer as ArrayBuffer);
         const r = core('load', { file: k, path }, cached);
         (window as unknown as { __tlmCache?: string }).__tlmCache = 'hit';
         return r;
@@ -409,6 +449,7 @@ export async function installBrowserOnly(): Promise<void> {
     // Worker, then the core reads the file with what it gave
     if (described && /"plugin"/.test(JSON.stringify(described.descriptor))) {
       const r = await openWithPayload(f, k, path, described);
+      if (into) return handOver();
       (window as unknown as { __tlmCache?: string; __tlmParse?: string }).__tlmCache = 'miss';
       (window as unknown as { __tlmParse?: string }).__tlmParse = 'payload';
       setTimeout(() => {
@@ -424,6 +465,7 @@ export async function installBrowserOnly(): Promise<void> {
       // decoded in the plugin's own Worker, then loaded by the page's core
       const { meta, bin } = await plugins.decode(plugin, f);
       const r = core('import_columns', { file: k, path, meta }, new Uint8Array(bin));
+      if (into) return handOver();
       (window as unknown as { __tlmCache?: string; __tlmParse?: string }).__tlmCache = 'miss';
       (window as unknown as { __tlmParse?: string }).__tlmParse = 'plugin';
       setTimeout(() => {
@@ -438,6 +480,7 @@ export async function installBrowserOnly(): Promise<void> {
     // the parse runs in a Worker, so the tab keeps drawing and answering while a big file is read; where there is no Worker it
     // runs here, on the page's thread
     const dump = await parseInWorker(f, path, new URL('tlmbench_web.wasm', base).href, new URL('tlmbench_parquet.wasm', base).href, described, profile ?? undefined);
+    if (into && dump) return into(dump);
     let r: unknown;
     if (dump) r = core('load', { file: k, path }, new Uint8Array(dump));
     else {
@@ -448,6 +491,7 @@ export async function installBrowserOnly(): Promise<void> {
         : isParquet(bytes)
           ? core('load', { file: k, path }, new Uint8Array(await parquetDump(new URL('tlmbench_parquet.wasm', base).href, bytes, path)))
           : core('import_file', { file: k, path, profile }, bytes);
+      if (into) return handOver();
     }
     (window as unknown as { __tlmCache?: string; __tlmParse?: string }).__tlmCache = 'miss';
     (window as unknown as { __tlmParse?: string }).__tlmParse = dump ? 'worker' : 'page';
@@ -530,8 +574,8 @@ export async function installBrowserOnly(): Promise<void> {
       exprEnv = { labels: (a.labels as unknown[]) ?? [], limits: (a.limits as unknown[]) ?? [] };
       return null;
     },
-    // the recipe library, kept in this browser; the core checks each as the app does
-    recipes_list: () => keptRecipes(),
+    // the recipe library, kept in this browser, with the open folder's; the core checks each as the app does
+    recipes_list: () => allRecipes(),
     recipe_save: (a) => {
       const r = core('recipe_check', { recipe: a.recipe }) as Recipe;
       const was = typeof a.replacing === 'string' ? a.replacing : null;
@@ -539,6 +583,7 @@ export async function installBrowserOnly(): Promise<void> {
       return null;
     },
     recipe_delete: (a) => {
+      if (!keptRecipes().some((x) => x.name === a.name) && sharedRecipes.some((x) => x.name === a.name)) throw `${a.name} is the folder's own recipe, and a browser tab never changes the folder.`;
       keepRecipes(keptRecipes().filter((x) => x.name !== a.name));
       return null;
     },
@@ -549,7 +594,7 @@ export async function installBrowserOnly(): Promise<void> {
     },
     recipes_export: (a) => {
       const names = (a.names as string[]) ?? [];
-      return core('recipes_to_toml', { recipes: keptRecipes().filter((r) => !names.length || names.includes(r.name)) });
+      return core('recipes_to_toml', { recipes: allRecipes().filter((r) => !names.length || names.includes(r.name)) });
     },
     // descriptors: kept in this browser, found by their file name patterns; the form's preview runs in the core
     packet_parts: (a) => {
@@ -584,6 +629,7 @@ export async function installBrowserOnly(): Promise<void> {
     close: (a) => {
       adjusted.delete(Number(a.file));
       profileOf.delete(Number(a.file));
+      checks.close(Number(a.file));
       return core('close', { file: a.file });
     },
     view: (a) => core('view', a),
@@ -598,14 +644,16 @@ export async function installBrowserOnly(): Promise<void> {
     spectrum: (a) => core('spectrum', a),
     widgets_frame: (a) => core('widgets_frame', a),
     events_list: () => [],
+    // rules and checks, your sets kept in this browser and the folder's read with it
+    ...checks.commands,
     list_folder: async (a) => {
       // the folder's own descriptors first, so the files they name list as openable (the app reads them with the listing)
       await readShared(String(a.path).split('/').slice(0, 3).join('/'));
       return listFolder(String(a.path), { claims: (n) => allDescriptors().some((k) => names(k, n)) || plugins.namesFile(n, trustedFolders()) || !!plugins.folderPluginNaming(n), binary: (head) => core('looks_binary', {}, head) as boolean });
     },
     watch_folder: () => null,
-    // the folder's .tlmbench/, read through its handle (D-brow-10): categories, widgets and icons as the app takes them, and
-    // its decoders/ as descriptors. Never written: a browser tab has no Share
+    // the folder's .tlmbench/, read through its handle (D-brow-10): categories, widgets and icons as the app takes them, its
+    // decoders/ as descriptors, its recipes and its check sets. Never written: a browser tab has no Share
     // the import dialog (owner, Dec 14: D-brow-12), with its choices kept in this browser
     import_inspect: async (a) => Promise.all((a.paths as string[]).map((p) => inspectForImport(p))),
     profile_save: async (a) => {
@@ -615,10 +663,11 @@ export async function installBrowserOnly(): Promise<void> {
       return null;
     },
     profile_list: async () => savedProfiles(),
-    // Reset app…: what this browser keeps of what the app's cache holds (import profiles, recipes)
+    // Reset app…: what this browser keeps of what the app's cache holds (import profiles, recipes, check sets)
     reset_app: async (a) => {
       if ((a.kinds as string[]).includes('profiles')) localStorage.removeItem(PROFILES);
       if ((a.kinds as string[]).includes('recipes')) localStorage.removeItem(RECIPES);
+      if ((a.kinds as string[]).includes('checks')) forgetSets();
       return null;
     },
     profile_delete: async (a) => {
@@ -629,7 +678,7 @@ export async function installBrowserOnly(): Promise<void> {
       const folder = typeof a.folder === 'string' ? a.folder : '';
       const c = await readShared(folder);
       if (!c) return { dir: null, from: { categories: [], widgets: [], icons: [] }, recipes: [], checks: [], problems: [], writable: false };
-      return { dir: `${folder}/.tlmbench`, from: c.from, recipes: [], checks: [], problems: [], writable: false };
+      return { dir: `${folder}/.tlmbench`, from: c.from, recipes: sharedRecipes.map((r) => r.name), checks: checks.folderNames(), problems: [], writable: false };
     },
     cache_info: async () => {
       const dir = await cacheDir();
