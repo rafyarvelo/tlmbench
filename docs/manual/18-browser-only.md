@@ -33,7 +33,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 - **Export file…** in the tab's **⌄** menu downloads the layout as a `.tlmview.json`. Put it in a folder's `.tlmbench/views/` and everyone who opens the folder sees it.
 - **Open file…** in Layouts opens a `.tlmview.json` somebody sent you, and so does dropping one on the page. It joins your layouts (the page asks before it replaces one of the same name, and says when that one's tab has unsaved changes, which go too). When the open folder has the files it was made on, they open with it, lined up and at its time range; otherwise it shows on the file in front. The page takes only what a layout can hold from the file, and says why when it can't open one; the others you dropped with it still open, and the last one shows. Recipes the layout plots are added only when you press **Add recipe**.
 
-<!-- shot: browser-layouts — Browser-only mode with Layouts open: a layout of yours and the views the folder shares. -->
+![Layouts in a browser tab: a layout of yours, open, and a view the folder shares.](../images/manual/browser-layouts.png)
 
 **Several files in one tab** work as in the app (see [Several files in one tab](06-several-files.md)): **Open together**, **Compare**, **Add to this tab**, **Make primary**, and a packet file's types in one tab. Channels, tables, XY and derived channels read across the files.
 
@@ -42,7 +42,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 - **An open folder's alignments** (its `.tlmbench/timemaps/`, and its rule for new files) are used when you have none for the pair. A tab finds them by the files' names in the folder, so a file renamed since it was shared isn't matched (the app also knows it by its contents).
 - **Memory**: every file in a tab is held whole, so two big files need the room of both. When the page runs out, the app is the place for them.
 
-<!-- shot: browser-together — Two flights in one browser tab: a slot each in Explorer, the Alignment section open on the second, and their channels in the same panes. -->
+![Two flights in one browser tab: a slot each in Explorer, the Alignment section open on the second, and their altitudes in one pane.](../images/manual/browser-together.png)
 
 **Events** work as in the app (see [Events](07-events.md)): **Events** in the rail with its filters and groups, **Marker at A** and **Range A–B**, **Marker here** in a chart's right-click menu, names, categories and deleting, and marks on the charts, the overview and tables.
 
@@ -52,7 +52,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 - **Event matching** in the Alignment section lines two files up by the events you added to both.
 - **To pass events on**, press **Export your events** (the arrow in the panel's title row). It downloads the events you added to a file as a `.toml`. Put it in the `.tlmbench/events/` of the recording's folder, and everyone who opens that folder sees them as **Shared**. When a file of that name is there already it holds somebody's events: share yours from the app, which adds them to it. With several files in the tab it asks which file's. Open the folder rather than a single file first, so the download names the recording by its place in the folder.
 
-<!-- shot: browser-events — Browser-only mode with Events open: a marker of yours beside the folder's shared takeoff and turn, all marked on the charts. -->
+![Events in a browser tab: a marker of yours beside the folder's shared takeoff and turn, all marked on the charts.](../images/manual/browser-events.png)
 
 The parse runs in a Worker, so a big file doesn't freeze the tab. What was read is kept in the browser's private storage; the same file opens from it next time, and a reload brings back the files that were open. **Settings › Clear cache** empties it.
 
