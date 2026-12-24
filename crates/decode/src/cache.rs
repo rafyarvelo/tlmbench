@@ -740,6 +740,30 @@ mod tests {
     use super::*;
     use tlmbench_core::{Recording, Viewport};
 
+    /// Two processes that open the same file at once both build its entry: the second to finish uses the first's, unless
+    /// that one is out of date, which it replaces.
+    #[test]
+    fn an_entry_built_meanwhile_is_used_if_it_is_good() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("csv/key");
+        let made = |rows: usize| -> Manifest {
+            serde_json::from_value(serde_json::json!({
+                "version": MANIFEST_VERSION, "source_size": 0, "rows": rows, "skipped_rows": 0, "channels": [],
+                "skipped_columns": [],
+            }))
+            .unwrap()
+        };
+        let race = |good: fn(&Manifest) -> bool| {
+            let m = replace_entry(&dir, good, |_| {
+                build_entry(&dir, |_| Ok(made(1)))?;
+                Ok(made(2))
+            });
+            (m.unwrap().rows, read_manifest(&dir).unwrap().rows, fs::read_dir(tmp.path().join("csv")).unwrap().count())
+        };
+        assert_eq!(race(|_| true), (1, 1, 1));
+        assert_eq!(race(|m| m.rows > 1), (2, 2, 1));
+    }
+
     #[test]
     fn builds_once_then_reuses() {
         let tmp = tempfile::tempdir().unwrap();
