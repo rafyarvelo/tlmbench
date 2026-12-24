@@ -2,6 +2,15 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Browser-only mode
+- Rules and checks run in a browser tab, with the verdicts the app and `tlmbench check` give: the Rules & checks panel, the
+  set editor and its preview, **Mark when…** and **Add check…**, marks on charts and tables, the Checks view and check
+  tiles. A big file is checked while the page keeps drawing. Sets are kept in the browser and go in and out as `.toml` files.
+- A folder's recipes and check sets are used in a tab, and **Run on folder…** gives its Report: pass rates, trends and the
+  results as CSV.
+
 ## 1.0.1
 
 The first release: the whole design in [`docs/design.md`](https://github.com/rafyarvelo/tlmbench/blob/main/docs/design.md). What follows is what it can do, by area;

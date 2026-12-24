@@ -101,6 +101,8 @@ Results appear in other places too: a count badge on the file's Explorer row and
 
 Results are cached by the file's contents and the set's version. On a read-only folder nothing is written next to the recordings.
 
+In a browser tab (browser-only mode) everything in this chapter works but `tlmbench check`, **Light export keeps raw data around its violations** and running a set with a layout. Your sets are kept in the browser, go in and out as files, and results are worked out again when a file opens: see [Browser-only mode](18-browser-only.md).
+
 ## Live checks
 
 When a live tab is following a source, its rules and checks run again every couple of seconds on what has been recorded, and once more when the source ends. A check that starts failing flashes the tab's badge. See chapter 10.
@@ -113,7 +115,7 @@ When a live tab is following a source, its rules and checks run again every coup
 
 A folder of mixed recordings doesn't fill the grid with "can't run": a set runs only on the files it is for (**Only files named**), and a set that runs on every file with its channels leaves out the files where none of its checks can run. Those cells say **not for this file** (`tlmbench check` lists them under each file the same way), and the pass rates count only the files each set ran on.
 
-The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group, or double-click a file's row to open it. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
+The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group, or double-click a file's row to open it. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid (in a browser tab, as a download).
 
 ## The Report tab: pass rates and trends
 

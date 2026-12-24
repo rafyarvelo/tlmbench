@@ -21,7 +21,7 @@ The narrow strip on the left. Click an icon to open its view in the left sidebar
 
 Panels can move: drag a panel's title to reorder it or put it on the other side, or use its swap button. **Reset UI layout** in Settings undoes that. Window › **Collapse or expand the sidebar panels** folds them all at once. **Focus mode** (⌘. / Ctrl+.) hides the sidebars and toolbar; **Exit focus** or Esc brings them back.
 
-In a browser tab (browser-only mode) Events, Rules & checks, Layouts and Live are not there.
+In a browser tab (browser-only mode) Events, Layouts and Live are not there.
 
 ## Explorer
 
@@ -92,7 +92,7 @@ The header shows the pane's number, an optional name, and one chip per channel (
 
 On the right of the header:
 
-- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, and **Checks** (not in a browser tab).
+- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, and **Checks**.
 - A **coarse** label when the pane is drawn from summaries (see chapter 4).
 - On hover or selection, **⋯** (also right-click on the header).
 

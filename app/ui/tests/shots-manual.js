@@ -425,20 +425,25 @@ custom('viewer-unlock', async (out) => {
   srv.close();
   await compose(join(out, 'viewer-unlock.png'), [locked, unlocked], { column: true });
 });
-custom('browser-folder', async (out) => {
+/** Browser-only mode with make.py's flights as its folder (their `.tlmbench/` too), one flight open: `fn` takes the picture. */
+const browserFlights = async (name, fn) => {
   const SITE = join(ROOT, 'app/browser/dist');
   if (!existsSync(join(SITE, 'tlmbench_web.wasm'))) throw new Error('needs just viewer (app/browser/dist)');
   const flights = join(td(), 'flights');
-  const csvs = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv'].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
+  const files = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv', '.tlmbench/checks/flight-limits.toml'].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
   const srv = await serve(SITE);
   const b = await chromium.launch();
   const p = await (await b.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: 'light' })).newPage();
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => {
     window.showDirectoryPicker = async () => {
       const root = await navigator.storage.getDirectory();
       const dir = await root.getDirectoryHandle('flights', { create: true });
-      for (const [n, t] of Object.entries(window.__csvs)) {
-        const w = await (await dir.getFileHandle(n, { create: true })).createWritable();
+      for (const [path, t] of Object.entries(window.__files)) {
+        const at = path.split('/');
+        let d = dir;
+        for (const n of at.slice(0, -1)) d = await d.getDirectoryHandle(n, { create: true });
+        const w = await (await d.getFileHandle(at.at(-1), { create: true })).createWritable();
         await w.write(t);
         await w.close();
       }
@@ -446,20 +451,42 @@ custom('browser-folder', async (out) => {
     };
   });
   await p.goto(`http://127.0.0.1:${srv.address().port}/index.html`, { waitUntil: 'domcontentloaded' });
-  await p.evaluate((c) => (window.__csvs = c), csvs);
+  await p.evaluate((f) => (window.__files = f), files);
   await p.click('#startPage [data-start="folder"]');
-  await p.waitForSelector('#explorer .row.file[data-path$="flight-1.csv"]');
-  await p.dblclick('#explorer .row.file[data-path$="flight-1.csv"]');
+  await p.waitForSelector(`#explorer .row.file[data-path$="${name}"]`);
+  await p.dblclick(`#explorer .row.file[data-path$="${name}"]`);
   // a CSV seen for the first time asks how to read it, as in the app (D-brow-12): as detected
-  await p.waitForSelector('#impGo', { timeout: 20000 });
+  await p.waitForSelector('#impGo');
   await p.click('#impGo');
-  await p.waitForFunction(() => document.querySelectorAll('#stack section.pane').length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => document.querySelectorAll('#stack section.pane').length > 0);
   await p.waitForTimeout(1500);
-  await p.mouse.move(5, 700);
-  await p.screenshot({ path: join(out, 'browser-folder.png') });
+  await fn(p);
   await b.close();
   srv.close();
-});
+};
+custom('browser-folder', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.mouse.move(5, 700);
+    await p.screenshot({ path: join(out, 'browser-folder.png') });
+  }));
+custom('browser-checks', (out) =>
+  browserFlights('flight-bad.csv', async (p) => {
+    await p.click('[data-rail="checks"]');
+    await p.waitForSelector('#checksBody .crow.v-fail');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-checks.png') });
+  }));
+custom('browser-report', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.click('[data-rail="checks"]');
+    await p.click('#checksBody [data-cfolder]');
+    await p.click('#reportTab [data-frun]');
+    await p.waitForFunction(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-report.png') });
+  }));
 custom('windows-two', async (out) => {
   const shots = [];
   for (const [w, view] of [[0, 'chart'], [1, 'table']]) {
