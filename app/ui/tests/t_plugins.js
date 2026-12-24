@@ -11,6 +11,19 @@ const files = {
   [A]: {},
   [B]: { channels: ['lat', 'lon', 'accel_x'], units: ['deg', 'deg', 'g'], samples: 20000, rate: 100 },
 };
+// what one plugin asks for: two files (one found by name, one only ever chosen) and a setting of each kind
+const ASKS = {
+  files: [
+    { id: 'companion', name: '*.def', label: 'Message definition', required: true },
+    { id: 'table', name: '', label: 'Calibration table', required: true },
+  ],
+  settings: [
+    { key: 'scale', label: 'Scale', help: 'Multiplies every value', kind: 'number', default: '1' },
+    { key: 'hold', label: 'Hold values', help: null, kind: 'toggle', default: 'true' },
+    { key: 'unit', label: 'Unit', help: null, kind: 'choice', choices: ['V', 'mV'], default: 'V' },
+    { key: 'label', label: 'Label', help: null, kind: 'text', default: '' },
+  ],
+};
 
 run(
   'plugins',
@@ -36,6 +49,34 @@ run(
     check('and the plugin loads, as a decoder', (await until(() => /Decoder · WASM/.test(document.querySelector('[data-plugin="team.wasm"]')?.textContent ?? ''))) && /trusted/.test(await text('[data-plugfolder]')), await line('team.wasm'));
     await p.click('[data-plugdistrust]');
     check('Stop trusting puts it back to waiting', (await until(() => /Not loaded until you trust/.test(document.querySelector('[data-plugin="team.wasm"] [data-plugwhy]')?.textContent ?? ''))) && (await settingsLS()).trustedPluginFolders?.length === 0);
+
+    // the files and settings a plugin asks for
+    const ask = '[data-plugask="my_payload.wasm"]';
+    const chosen = () => fake(() => window.__tlmFake.choices?.at(-1));
+    check('a plugin that asks for files and settings has a line for each, one that asks for none has none', (await p.$$eval(`${ask} [data-plugfile], ${ask} [data-plugset]`, (r) => r.length)) === 6 && (await p.$$('[data-plugask]')).length === 1, await p.$$eval('[data-plugask]', (r) => r.map((x) => x.textContent)));
+    check('a file found by name says where it comes from; a needed one that is only ever chosen says so', /From the recording's folder \(\*\.def\)/.test(await text(`${ask} [data-plugfile="companion"]`)) && /Needed: choose a file/.test(await text(`${ask} [data-plugfile="table"]`)), await text(ask));
+    check("each setting starts at the plugin's default", (await p.inputValue(`${ask} [data-plugset="scale"] input`)) === '1' && (await p.isChecked(`${ask} [data-plugset="hold"] input`)) && (await p.inputValue(`${ask} [data-plugset="unit"] select`)) === 'V');
+    await p.fill(`${ask} [data-plugset="scale"] input`, '2.5');
+    await p.press(`${ask} [data-plugset="scale"] input`, 'Tab');
+    check("a number is kept when you leave the field, under the plugin's own key", (await until(() => window.__tlmFake.choices?.at(-1)?.choice.settings.scale === '2.5')) && (await chosen()).key === 'demo-payload', await chosen());
+    check('and it says when it counts', await until(() => /files you open from now on/.test(document.querySelector('[data-plugasknote]')?.textContent ?? '')), await text(ask));
+    await p.fill(`${ask} [data-plugset="scale"] input`, 'loud');
+    await p.press(`${ask} [data-plugset="scale"] input`, 'Tab');
+    check("what isn't a number is refused and the last value comes back", (await until(() => /takes a number/.test(document.querySelector('[data-plugasknote]')?.textContent ?? ''))) && (await p.inputValue(`${ask} [data-plugset="scale"] input`)) === '2.5' && (await chosen()).choice.settings.scale === '2.5', await text(ask));
+    await p.uncheck(`${ask} [data-plugset="hold"] input`);
+    await p.selectOption(`${ask} [data-plugset="unit"] select`, 'mV');
+    check('a toggle and a choice are kept with the rest', await until(() => ((s) => s.hold === 'false' && s.unit === 'mV' && s.scale === '2.5')(window.__tlmFake.choices.at(-1).choice.settings)), await chosen());
+    await p.check(`${ask} [data-plugset="hold"] input`);
+    check("a value set back to the default isn't kept", await until(() => !('hold' in window.__tlmFake.choices.at(-1).choice.settings)), await chosen());
+    await fake(() => (window.__tlmFake.pick = '/cal/bench table.bin'));
+    await p.click(`${ask} [data-plugpick="table"]`);
+    check('Choose… keeps the file picked and shows its name', await until(() => window.__tlmFake.choices.at(-1).choice.files.table === '/cal/bench table.bin' && /bench table\.bin/.test(document.querySelector('[data-plugfile="table"]')?.textContent ?? '')), await text(ask));
+    await p.click(`${ask} [data-plugclear="table"]`);
+    check('Clear forgets it', await until(() => !('table' in window.__tlmFake.choices.at(-1).choice.files) && !document.querySelector('[data-plugclear]')), await chosen());
+    await fake(() => (window.__tlmFake.chooseFails = 'settings.toml: not saved'));
+    await p.selectOption(`${ask} [data-plugset="unit"] select`, 'V');
+    check("a choice the core can't keep says why", await until(() => /not saved/.test(document.querySelector('[data-plugasknote]')?.textContent ?? '')), await text(ask));
+    await fake(() => (window.__tlmFake.chooseFails = null));
 
     // turning a native plugin on
     await p.check('[data-pluginon="libfast.dylib"]');
@@ -90,7 +131,7 @@ run(
       fake.pluginFiles = [
         { file: 'my_decoder.wasm', path: '/plugins/my_decoder.wasm', tier: 'wasm', kind: 'decoder', name: 'demo', version: '0.1.0', description: 'The template\'s made-up DEMO format', shared: false, status: { state: 'loaded' } },
         { file: 'my_estimator.wasm', path: '/plugins/my_estimator.wasm', tier: 'wasm', kind: 'estimator', name: 'peak', version: '0.1.0', description: 'Lines files up on the moment a channel peaks', shared: false, status: { state: 'loaded' } },
-        { file: 'my_payload.wasm', path: '/plugins/my_payload.wasm', tier: 'wasm', kind: 'payload', name: 'demo-payload', version: '0.1.0', description: 'Status packets and packed integers', shared: false, status: { state: 'loaded' } },
+        { file: 'my_payload.wasm', path: '/plugins/my_payload.wasm', tier: 'wasm', kind: 'payload', name: 'demo-payload', version: '0.1.0', description: 'Status packets and packed integers', shared: false, status: { state: 'loaded' }, choice_key: 'demo-payload', choice: { settings: {}, files: {} }, needs: ASKS },
         { file: 'libfast.dylib', path: '/plugins/libfast.dylib', tier: 'native', kind: 'decoder', name: 'libfast', version: null, description: null, shared: false, status: { state: 'off' } },
         { file: 'bad.wasm', path: '/plugins/bad.wasm', tier: 'wasm', kind: null, name: 'bad', version: null, description: null, shared: false, status: { state: 'failed', why: '/plugins/bad.wasm: not a plugin component (unknown binary)' } },
         { file: 'shared.so', path: '/data/.tlmbench/plugins/shared.so', tier: 'native', kind: 'decoder', name: 'shared', version: null, description: null, shared: true, folder: '/data/.tlmbench/plugins', status: { state: 'failed', why: 'Native plugins load only from your own plugins folder' } },

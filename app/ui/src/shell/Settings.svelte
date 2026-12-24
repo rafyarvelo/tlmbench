@@ -13,7 +13,7 @@
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { actions, ui } from '../ui.svelte';
   import { cfg } from '../share.svelte';
-  import { type PluginRow, pluginsState, readPlugins, scanPlugins } from '../plugins.svelte';
+  import { choosePlugin, type PluginChoice, type PluginField, type PluginRow, pluginsState, readPlugins, scanPlugins } from '../plugins.svelte';
   import { limitText } from '../display.svelte';
 
   interface Row {
@@ -147,6 +147,37 @@
   async function removePlugin(file: string): Promise<void> {
     await invoke('plugin_remove', { file }).catch(() => {});
     await rescan();
+  }
+  /** The files and settings a plugin asks for: each change is kept at once and used by files opened from then on. */
+  let askNote = $state({ path: '', text: '', bad: false });
+  const fileName = (path: string) => path.split(/[/\\]/).at(-1) ?? path;
+  async function chooseFor(p: PluginRow, patch: { settings?: Record<string, string>; files?: Record<string, string | null> }): Promise<void> {
+    const files = Object.fromEntries(Object.entries({ ...p.choice?.files, ...patch.files }).filter((e): e is [string, string] => e[1] != null));
+    const settings = { ...p.choice?.settings, ...patch.settings };
+    // a value set back to the plugin's own default isn't kept: a new version's default then counts
+    for (const f of p.needs?.settings ?? []) if (settings[f.key] === f.default) delete settings[f.key];
+    const choice: PluginChoice = { settings, files };
+    try {
+      await choosePlugin(p, choice);
+      askNote = { path: p.path, text: 'Used by files you open from now on.', bad: false };
+    } catch (e) {
+      askNote = { path: p.path, text: String(e).replace(/^Error: /, ''), bad: true };
+      await readPlugins();
+    }
+  }
+  async function pickFor(p: PluginRow, id: string, label: string): Promise<void> {
+    const path = await openDialog({ title: label, multiple: false }).catch(() => null);
+    if (typeof path === 'string') await chooseFor(p, { files: { [id]: path } });
+  }
+  async function typedFor(p: PluginRow, s: PluginField, el: HTMLInputElement): Promise<void> {
+    const v = s.kind === 'number' ? el.value.trim() || s.default : el.value;
+    if (s.kind === 'number' && !Number.isFinite(Number(v))) {
+      askNote = { path: p.path, text: `${s.label} takes a number.`, bad: true };
+      el.value = p.choice?.settings?.[s.key] ?? s.default;
+      return;
+    }
+    el.value = v;
+    await chooseFor(p, { settings: { [s.key]: v } });
   }
   /** The open folder's shared plugins and whether you trust them. */
   const sharedFolders = $derived([...new Set(pluginsState.list.filter((p) => p.shared && p.folder).map((p) => p.folder!))].map((f) => ({ folder: f, trusted: settings.trustedPluginFolders.includes(f), count: pluginsState.list.filter((p) => p.folder === f && p.path.endsWith('.wasm')).length })));
@@ -349,6 +380,31 @@
         {#if p.tier === 'native' && !p.shared}<label class="catchart"><input type="checkbox" data-pluginon={p.file} checked={settings.nativePlugins.includes(p.file)} onchange={(e) => nativeOn(p.file, e.currentTarget.checked)} />On</label>{/if}
         {#if ui.browserOnly && !p.shared}<button class="tbtn" data-plugremove={p.file} onclick={() => void removePlugin(p.file)}>Remove</button>{/if}
       </div>
+      {#if p.needs && (p.needs.files.length || p.needs.settings.length)}
+        <!-- the files and settings the plugin asks for: its own words, a control for each kind -->
+        <div class="plugask" data-plugask={p.file}>
+          {#each p.needs.files as f (f.id)}
+            <div class="urow" data-plugfile={f.id}>
+              <span>{f.label}<br /><small class="muted">{#if p.choice?.files?.[f.id]}<span class="plugpath" data-tip={p.choice.files[f.id]}>{fileName(p.choice.files[f.id])}</span>{f.name ? `, when a folder has no ${f.name}` : ''}{:else if f.name}{`From the recording's folder (${f.name})`}{:else}{f.required ? 'Needed: choose a file' : 'None chosen'}{/if}</small></span>
+              <span class="uctl">{#if p.choice?.files?.[f.id]}<button class="tbtn" data-plugclear={f.id} onclick={() => void chooseFor(p, { files: { [f.id]: null } })}>Clear</button>{/if}<button class="tbtn" data-plugpick={f.id} onclick={() => void pickFor(p, f.id, f.label)}>Choose…</button></span>
+            </div>
+          {/each}
+          {#each p.needs.settings as s (s.key)}
+            {@const v = p.choice?.settings?.[s.key] ?? s.default}
+            <div class="urow" data-plugset={s.key}>
+              <span>{s.label}{#if s.help}<br /><small class="muted">{s.help}</small>{/if}</span>
+              {#if s.kind === 'toggle'}
+                <label class="catchart"><input type="checkbox" aria-label={s.label} checked={v === 'true'} onchange={(e) => void chooseFor(p, { settings: { [s.key]: String(e.currentTarget.checked) } })} />On</label>
+              {:else if s.kind === 'choice'}
+                <select class="sel" aria-label={s.label} value={v} onchange={(e) => void chooseFor(p, { settings: { [s.key]: e.currentTarget.value } })}>{#each s.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select>
+              {:else}
+                <input class="sel plugval" aria-label={s.label} inputmode={s.kind === 'number' ? 'decimal' : undefined} value={v} placeholder={s.default} spellcheck="false" autocomplete="off" onchange={(e) => void typedFor(p, s, e.currentTarget)} />
+              {/if}
+            </div>
+          {/each}
+          {#if askNote.path === p.path && askNote.text}<small class="plugnote" class:bad={askNote.bad} data-plugasknote role="status">{askNote.text}</small>{/if}
+        </div>
+      {/if}
     {:else}
       <div class="urow"><span class="muted" id="pluginNone">{ui.browserOnly ? 'No plugins yet. Add a WASM decoder plugin to read a format this page doesn’t.' : 'No plugins yet. Decoders for other formats and alignment methods go in your plugins folder.'}</span></div>
     {/each}
@@ -513,6 +569,23 @@
   .urow > span:first-child:not(.icprev) {
     flex: 1 1 120px;
     min-width: 0;
+  }
+  /* what a plugin asks for sits under its row, set in a step */
+  .plugask {
+    padding: 0 0 6px 12px;
+  }
+  .plugval {
+    width: 110px;
+  }
+  .plugpath {
+    color: var(--fg);
+  }
+  .plugnote {
+    display: block;
+    color: var(--fg-muted);
+  }
+  .plugnote.bad {
+    color: var(--danger);
   }
   .urow:has(> .uctl, > button) {
     justify-content: flex-end;

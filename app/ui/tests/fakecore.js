@@ -1673,6 +1673,14 @@
       });
       return fake.plugins;
     },
+    // what is chosen for a plugin's files and settings, kept under its key: the core answers with the plugins read again
+    plugin_choose({ key, choice }) {
+      if (fake.chooseFails) throw fake.chooseFails;
+      (fake.choices ??= []).push({ key, choice });
+      fake.pluginFiles = (fake.pluginFiles ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      fake.plugins = (fake.plugins ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      return fake.plugins;
+    },
     plugins_reveal() {
       fake.pluginsRevealed = (fake.pluginsRevealed ?? 0) + 1;
       return null;
