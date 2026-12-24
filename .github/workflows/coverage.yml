@@ -1,13 +1,11 @@
 # Test coverage of main, once a week (docs/developers/coverage.md): `just coverage rust` and `just coverage ui` on Linux,
 # in the image CI's Linux job uses. The tables are on the run's page, the full reports in its artifacts. It is a report:
-# tests that fail are named in it, and nothing waits for it. It also runs when the measuring itself changes, and by hand.
+# tests that fail are named in it, and nothing waits for it. It also runs by hand, on any branch that has this file.
 name: Coverage
 
 on:
   schedule:
     - cron: "17 7 * * 1"
-  push:
-    paths: [".github/workflows/coverage.yml", "ci/coverage.sh", "ci/coverage_report.py", "app/ui/tests/jscov*.mjs"]
   workflow_dispatch:
 
 concurrency:
