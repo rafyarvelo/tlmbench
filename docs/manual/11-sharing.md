@@ -95,10 +95,10 @@ Share writes the file from what you see: the folder's meaning (or yours, where y
 
 A plugin can ask for settings of its own, such as a gain or which bus to read ([Settings](14-settings.md#plugins)). When they belong to the data, share them so everyone who opens the folder reads its recordings the same way: under the plugin in **Settings › Plugins**, choose **Share with this folder…**, or open **Share…** and find it under **Plugin settings**. The row shows the values it will write. It writes them to `.tlmbench/plugin-settings/`, one small file per plugin.
 
-<!-- shot: share-plugin-settings — The Share dialog with a plugin's settings among the rows, and the values it will write. -->
+![The Share dialog with a plugin's settings among the rows, and the values it will write.](../images/manual/share-plugin-settings.png)
 
 - **The folder's values win** over yours for recordings in that folder. Settings shows them greyed with *From the folder's .tlmbench/*. **Use mine instead** applies yours in this folder; **Use the folder's** goes back.
-- **Only values are shared.** A file you chose for the plugin stays yours, and so does any setting the plugin calls personal, such as a password or a path: it is never written to a folder, nor taken from one. Look at the values in the row before you share them.
+- **Only values are shared.** A file you chose for the plugin stays yours, and so does any setting the plugin calls personal, such as an operator's name or a path: it is never written to a folder, nor taken from one. Look at the values in the row before you share them.
 - **They count when a recording opens next.** A changed value decodes the recording again; the recording's notes say what came from the folder.
 - **They ask for no trust**, as they are values and run nothing. A value the plugin can't take stops the recording from opening and says which file holds it.
 - **A read-only folder** works too: its values apply, and **Use mine instead** is kept on your computer. To share, use **Export…**, as above.
