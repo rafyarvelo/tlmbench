@@ -16,6 +16,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ### Fixed
 - Two windows that sorted or filtered tables at the same time could show each other's rows.
+- A table kept its old values after a channel's scale, offset, missing values or formula changed, a derived channel was
+  removed or a file was moved in time, until the view moved. Its filter and Apply to charts are worked out again too.
 
 ## 1.0.1
 

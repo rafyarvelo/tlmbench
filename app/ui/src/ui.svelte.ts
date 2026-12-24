@@ -131,6 +131,9 @@ export const ui = $state({
   hover: null as string | null,
   /** Focus mode: only the panes and the range show. */
   focus: false,
+  /** How often each open file's values changed under the same file id and view (`valuesChanged`): a scale, missing values,
+   *  derived channels, a time map. What a pane keeps by file and view is read again when it goes up. */
+  revs: {} as Record<number, number>,
   /** The open file's id, the time view and the cursors (exact ns as decimal strings), for table panes. */
   view: { file: null as number | null, t0: '0', t1: '1', first: '0', end: '1', A: null as string | null, B: null as string | null },
   /** What the charts mark: where the filter of table pane `pane` matches, and the rows Apply to charts leaves out,

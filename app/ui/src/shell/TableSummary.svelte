@@ -32,6 +32,7 @@
     leftOf,
     filters,
     query,
+    rev,
     viewW,
     fit,
     height = $bindable(0),
@@ -46,6 +47,8 @@
     /** The filters that leave rows out, as `query` ran them: the summary is over its rows (null while it runs). */
     filters: { col: string; expr: string }[];
     query: number | null;
+    /** Goes up when the file's values change under the same view. */
+    rev: number;
     /** The width of the table in view, px (the progress line's). */
     viewW: number;
     /** How many lines there is room for. */
@@ -77,8 +80,10 @@
   const over = $derived(filtered ? 'rows' : pane?.sum?.over === 'file' ? 'file' : 'view');
   const file = $derived(ui.view.file);
   const span = $derived(over === 'file' ? { t0: ui.view.first, t1: ui.view.end } : { t0: ui.view.t0, t1: ui.view.t1 });
+  /** The file and its values: numbers of another file, or from before a scale or a derived channel changed, are never shown. */
+  const src = $derived(`${file}|${rev}`);
   /** What the numbers are of (null: not known yet). */
-  const key = $derived(file == null || (filtered && query == null) ? null : filtered ? `${file}|q${query}` : `${file}|${span.t0}|${span.t1}`);
+  const key = $derived(file == null || (filtered && query == null) ? null : filtered ? `${src}|q${query}` : `${src}|${span.t0}|${span.t1}`);
   /** Whether a column holds names (a text column, or a channel with value names): its codes have no mean. */
   const named = (ch: number) => !!Object.keys(valueMap(ui.channels[ch]?.name ?? '', ch) ?? {}).length;
   const chs = $derived(drawn.flatMap(({ col }) => (col.ch != null && !named(col.ch) ? [col.ch] : [])));
@@ -101,19 +106,19 @@
 
   // ---------- at once: the core's own summaries ----------
 
-  /** The whole columns' numbers (no percentile), and the file they are of. */
-  let quick = $state.raw<{ file: number | null; rows: Record<number, ColNumbers> }>({ file: null, rows: {} });
+  /** The whole columns' numbers (no percentile), and what they are of. */
+  let quick = $state.raw<{ src: string; rows: Record<number, ColNumbers> }>({ src: '', rows: {} });
   let seq = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   async function readQuick(): Promise<void> {
     clearTimeout(retry);
-    const f = file;
+    const [f, of] = [file, src];
     if (f == null || filtered || !chs.length) return;
     const n = ++seq;
     // no tab: a table lists every row, those Apply to charts leaves out of the charts too
     const got = await invoke<({ channel: number } & Omit<ColNumbers, 'p'>)[] | null>('stats', { file: f, channels: chs, span }).catch(() => []);
     if (n !== seq) return;
-    if (got) quick = { file: f, rows: Object.fromEntries(got.map((s) => [s.channel, { ...s, p: {} }])) };
+    if (got) quick = { src: of, rows: Object.fromEntries(got.map((s) => [s.channel, { ...s, p: {} }])) };
     // the file is still being read: its summaries come when it is
     else retry = setTimeout(() => void readQuick(), 500);
   }
@@ -126,7 +131,7 @@
   // ---------- on demand: a full read of a column ----------
 
   /** Columns read, with what they were read for. `null`: this page doesn't hold every sample of it. */
-  let full = $state.raw<Record<number, { key: string; file: number; n: ColNumbers | null }>>({});
+  let full = $state.raw<Record<number, { key: string; src: string; n: ColNumbers | null }>>({});
   let running = $state<null | { token: number; key: string; done: number }>(null);
   const wants = $derived(filtered ? show.length > 0 : percents.length > 0);
   const ready = (ch: number): boolean => {
@@ -141,7 +146,7 @@
       if (running.key !== key && !moving) void invoke('table_cancel', { token: running.token });
       return;
     }
-    const [k, f] = [key, file];
+    const [k, f, of] = [key, file, src];
     const ch = wants && k != null ? chs.find((c) => !ready(c)) : undefined;
     if (ch === undefined || k == null || f == null) return;
     const token = nextToken++;
@@ -152,7 +157,7 @@
     running = null;
     if (gone) return;
     // stopped, or for a view that has gone (kept while the view moves by itself: the newest there is)
-    if (key === k || (moving && got)) full = { ...full, [ch]: { key: k, file: f, n: got && { ...got, p: Object.fromEntries(ps.map((p, j) => [p, got.percentiles[j]])) } } };
+    if (key === k || (moving && got)) full = { ...full, [ch]: { key: k, src: of, n: got && { ...got, p: Object.fromEntries(ps.map((p, j) => [p, got.percentiles[j]])) } } };
     if (moving) fullSoon();
     else void pump();
   }
@@ -186,9 +191,9 @@
   function numbers(ch: number, percent: boolean): ColNumbers | null | undefined {
     if (filtered || percent) {
       const f = full[ch];
-      return f && (f.key === key || (moving && f.file === file)) ? f.n : undefined;
+      return f && (f.key === key || (moving && f.src === src)) ? f.n : undefined;
     }
-    return quick.file === file ? quick.rows[ch] : undefined;
+    return quick.src === src ? quick.rows[ch] : undefined;
   }
   function text(ch: number, id: SumStat, percent: boolean): string {
     if (named(ch)) return '–';
@@ -208,8 +213,8 @@
    *  recording) left its items without what they were for, and the next one down took the click. */
   let menu = $state.raw<null | { anchor: HTMLElement; items: MenuItem[] }>(null);
   $effect(() => {
-    void file;
-    // another file's column can have this one's place
+    void src;
+    // another file's column can have this one's place, and another channel can once a derived one before it is removed
     menu = null;
   });
   function openMenu(anchor: HTMLElement, ch: number, id: SumStat, word: string, percent: boolean) {

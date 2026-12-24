@@ -133,8 +133,8 @@
   const filters = $derived(pane?.filters ?? {});
   /** Filter texts the core can't read, by column id. */
   let errors = $state<Record<string, string>>({});
-  /** The sorted and filtered list the core holds for this table: its token and the rows it left. */
-  let q = $state<null | { token: number; matched: number; total: number; hits: number; key: string }>(null);
+  /** The sorted and filtered list the core holds for this table: its token, the rows it left and the `rev` it read. */
+  let q = $state<null | { token: number; matched: number; total: number; hits: number; key: string; rev: number }>(null);
   /** The running query's token and progress (0..1). */
   let running = $state<null | { token: number; done: number }>(null);
 
@@ -174,8 +174,11 @@
   const vT1 = $derived(ui.view.t1);
   const vFirst = $derived(ui.view.first);
   const vEnd = $derived(ui.view.end);
+  /** Goes up when the file's values change under the same view (a scale, a derived channel): everything is read again. */
+  const rev = $derived(vFile == null ? 0 : (ui.revs[vFile] ?? 0));
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
+    const now = rev;
     const f = vFile;
     const spec = whole ? { t0: vFirst, t1: vEnd } : { t0: vT0, t1: vT1 };
     const texts = { ...filters };
@@ -209,7 +212,7 @@
         if (running?.token !== token) return;
         running = null;
         if (r.done) stepK = -1;
-        if (r.done) q = { token, matched: r.matched, total: r.total, hits: r.hits, key: `${f}|${spec.t0}|${spec.t1}` };
+        if (r.done) q = { token, matched: r.matched, total: r.total, hits: r.hits, key: `${f}|${spec.t0}|${spec.t1}`, rev: now };
       } catch {
         if (running?.token === token) running = null;
       }
@@ -224,8 +227,11 @@
   // (every request of the tab names it); another tab on the file keeps its own
   /** Where this table last masked: the tab, file and owner, while the core holds it. */
   let maskedAt: { tab: number; file: number; owner: number } | null = null;
+  /** The file and `rev` of this table's last mask, also once it was lifted. */
+  let maskOf: { file: number; rev: number } | null = null;
   let maskTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
+    const now = rev;
     const f = vFile;
     const tab = tabs.active;
     const own = owner;
@@ -245,8 +251,10 @@
         await invoke('table_unmask', { file: f, tab, owner: was.owner }).catch(() => {});
       }
       if (!on) {
-        if (maskedAt) {
+        // with its last derived channel gone the core shows the file as it was before them, and what was left out of it then
+        if (maskedAt || (maskOf?.file === f && maskOf.rev !== now)) {
           maskedAt = null;
+          maskOf = { file: f, rev: now };
           await invoke('table_unmask', { file: f, tab, owner: own }).catch(() => {});
           if (ui.filtered?.pane === i) ui.filtered = null;
           actions.refreshViews();
@@ -258,6 +266,7 @@
         const r = await invoke<{ matched: number; total: number; done: boolean }>('table_mask', { file: f, tab, owner: own, filters: filtersNow, token });
         if (!r.done) return;
         maskedAt = { tab, file: f, owner: own };
+        maskOf = { file: f, rev: now };
         if (tabs.active !== tab) return;
         ui.filtered = { rows: r.total - r.matched, pane: i };
         actions.refreshViews();
@@ -358,8 +367,8 @@
 
   /** The query the rows come from (null: the view's rows in time order). */
   const qtoken = $derived(querying ? (q?.token ?? null) : null);
-  /** What the rows are: the file, the view's times and the query. Blocks of another key are drawn, never added to. */
-  const key = $derived(`${ui.view.file}|${ui.view.t0}|${ui.view.t1}|${qtoken ?? ''}`);
+  /** What the rows are: the file and its values, the view's times and the query. Blocks of another key are drawn, never added to. */
+  const key = $derived(`${ui.view.file}|${rev}|${ui.view.t0}|${ui.view.t1}|${qtoken ?? ''}`);
   /** Rows in view: the last reply's count (kept while the next view is read, so the scrollbar doesn't jump). */
   const count = $derived(q && querying ? q.matched : (cache?.total ?? 0));
   const lo = $derived(Math.max(0, Math.floor(scrollTop / ROW_H)));
@@ -1101,7 +1110,7 @@
           {/each}
         </div>
         {#if sumFit}
-          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} fit={sumFit} filters={good} query={running ? null : (q?.token ?? null)} {viewW} bind:height={sumH} />
+          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} fit={sumFit} filters={good} {rev} query={running || q?.rev !== rev ? null : q.token} {viewW} bind:height={sumH} />
         {/if}
       </div>
     </div>

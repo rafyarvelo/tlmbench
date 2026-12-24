@@ -5093,6 +5093,11 @@ async function labelsChanged(): Promise<void> {
 /** Recipes renamed by the edit being applied: old name → new. */
 let renamed: Record<string, string> = {};
 
+/** `f` has other values, or other channels, under the id it had: the tables on it read their rows, filters and summaries again. */
+function valuesChanged(f: OpenFile): void {
+  ui.revs[f.id] = (ui.revs[f.id] ?? 0) + 1;
+}
+
 /** Asks the core to show `file` with the recipes it should have now, and fits the panes to the new channel list. */
 async function reapply(file: OpenFile, reopen = false): Promise<void> {
   if (file.members) return reapplyGroup(file, reopen);
@@ -5135,6 +5140,7 @@ async function reapply(file: OpenFile, reopen = false): Promise<void> {
     const d = tabData.get(t.key);
     if (d?.file === file && t.key !== tabs.active) d.panes.forEach(fix);
   }
+  valuesChanged(file);
   if (state.file === file) {
     stack.panes.forEach(fix);
     ui.channels = chanRows(file);
@@ -5356,6 +5362,7 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
     if (!t.compare) t.name = order.length > 1 ? (oneFile ? nameOf(order[0].path) : groupTabName(order.map((m) => m.path))) : tabName(f.info.path, f.info.part);
     t.tip = order.length > 1 ? order.map((m) => (m.part ? m.name || m.path : m.path)).join('\n') : undefined;
   }
+  valuesChanged(f);
   if (state.file === f) {
     stack.panes.forEach((p) => remapPane(p, to));
     state.hover.clear();
@@ -5690,6 +5697,7 @@ async function setMap(f: OpenFile, slot: number, knots: [string, string][]): Pro
   m.knots = g.slots[slot - 1].knots;
   Object.assign(m.align, mapFacts(m.knots, m.own[0]));
   if (g.range) [f.first, f.last] = [BigInt(g.range[0]), BigInt(g.range[1])];
+  valuesChanged(f);
   if (state.file !== f) return;
   publishSlots(f);
   void loadEvents(true);
