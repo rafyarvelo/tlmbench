@@ -144,7 +144,7 @@ app-test *tests:
     cd app/ui/tests && ./run.sh {{tests}}
 
 # Test coverage of Rust or the UI, with a table per crate or source file (docs/developers/coverage.md): `just coverage rust`,
-# `just coverage ui` (first `just viewer`, `cargo build -p tlmbench`, `just app-build`: what the UI's tests need)
+# `just coverage ui` (first `just viewer`, `just plugin-template`, `cargo build -p tlmbench`, `just app-build`, for its tests)
 coverage part folder="target/coverage": ui
     ci/coverage.sh {{part}} "{{folder}}"
 

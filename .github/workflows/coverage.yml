@@ -7,7 +7,7 @@ on:
   schedule:
     - cron: "17 7 * * 1"
   push:
-    paths: [".github/workflows/coverage.yml", "ci/coverage.sh", "ci/coverage_report.py"]
+    paths: [".github/workflows/coverage.yml", "ci/coverage.sh", "ci/coverage_report.py", "app/ui/tests/jscov*.mjs"]
   workflow_dispatch:
 
 concurrency:
@@ -27,9 +27,9 @@ jobs:
         include:
           - part: rust
             before: just viewer
-          # what the UI's tests need beside the UI: the viewer, the CLI and the app
+          # what the UI's tests need beside the UI: the viewer, the plugins, the CLI and the app
           - part: ui
-            before: just viewer && cargo build -p tlmbench && just app-build
+            before: just viewer && just plugin-template && cargo build -p tlmbench && just app-build
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -46,8 +46,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: just coverage ${{ matrix.part }}
+        # t_sharero's folder is mounted read-only, as in ci.yml: the container's root writes to a chmod'ed one
         run: |
-          docker run --rm --shm-size=1g -w /work -e CI -v "$PWD:/work" "${{ steps.tag.outputs.ref }}" \
+          mkdir -p .ci-sharero && node -e "require('fs').writeFileSync('.ci-sharero/run.csv', 'time,rpm,temp\n' + Array.from({ length: 2000 }, (_, i) => \`\${i / 100},\${Math.sin(i / 50)},\${20 + i / 300}\`).join('\n') + '\n')"
+          docker run --rm --shm-size=1g -w /work -e CI -v "$PWD:/work" \
+            -v "$PWD/.ci-sharero:/data/sharero:ro" -e TLMBENCH_SHARERO_DIR=/data/sharero "${{ steps.tag.outputs.ref }}" \
             bash -c "(cd prototype/tests && npm ci --no-audit --no-fund) && (cd app/ui && npm ci --no-audit --no-fund) && ${{ matrix.before }} && just coverage ${{ matrix.part }} coverage"
           cat "coverage/${{ matrix.part }}.md" >> "$GITHUB_STEP_SUMMARY"
       - if: always()

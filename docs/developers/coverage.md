@@ -16,7 +16,7 @@ On your machine (`ci/coverage.sh`, the same command):
 ```
 just coverage rust                                                   # a table per crate, in target/coverage
 python3 ci/coverage_report.py target/coverage/rust.json --lines      # the lines no test ran, per file (or --lines crates/live)
-just viewer && cargo build -p tlmbench && just app-build             # what the UI's tests need
+just viewer && just plugin-template && cargo build -p tlmbench && just app-build   # what the UI's tests need
 just coverage ui                                                     # lines and branches per source file
 ```
 

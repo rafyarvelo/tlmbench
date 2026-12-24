@@ -50,7 +50,8 @@ ui() {
   (cd app/ui && for c in vite.config.ts vite.viewer.config.ts vite.browser.config.ts; do npx vite build --config $c > /dev/null; done)
   { echo "UI coverage: lines and branches"; echo; sed 's/^/    /' "$out/ui.txt"
     grep -h '^SKIP ' app/ui/tests/out/*.txt | sed 's/^/    /' || true
-    [[ $failed == 0 ]] || { echo; echo "Tests failed in this run, so the figures may be low:"; echo; grep -A3 '^FAIL' "$out/ui-tests.txt" | sed 's/^/    /' || true; }
+    [[ $failed == 0 ]] || { echo; echo "Tests failed in this run, so the figures may be low:"; echo; for t in $(sed -n 's/^FAIL \(t_[a-z0-9_]*\).*/\1/p' "$out/ui-tests.txt"); do echo "    $t"; { grep -E '^  FAIL' "app/ui/tests/out/$t.txt" || tail -5 "app/ui/tests/out/$t.txt"; } | cut -c1-300 | sed 's/^ */        /'; done; }
+    grep -H '(no coverage of a page' app/ui/tests/out/*.txt | sed 's/.*\/out\//    /' || true
   } > "$out/ui.md"
   cat "$out/ui.md"
 }
