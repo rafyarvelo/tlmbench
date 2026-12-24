@@ -1163,32 +1163,43 @@ struct ReportFile {
     sets: Vec<String>,
 }
 
-/// Report as PDF…: the check results of files and their charts as one printable file, written by the core as
-/// `tlmbench check --pdf` writes it, with the top bar's progress.
-#[tauri::command]
-async fn check_report_pdf<R: tauri::Runtime>(
-    entries: Vec<ReportFile>,
-    adjust: Option<Vec<AdjustIn>>,
+/// How it is written: the choices of its menu, and the open folder.
+#[derive(Deserialize)]
+struct ReportOptions {
+    format: String,
     charts: String,
     paper: String,
+    root: Option<String>,
+}
+
+/// Save report…: the check results of files and their charts as one PDF or HTML file, written by the core as
+/// `tlmbench check --pdf` and `--html` write it, with the top bar's progress. `root`: the open folder, which the files are
+/// named from.
+#[tauri::command]
+async fn save_check_report<R: tauri::Runtime>(
+    entries: Vec<ReportFile>,
+    adjust: Option<Vec<AdjustIn>>,
+    options: ReportOptions,
     out: String,
     files: State<'_, Files>,
     app: AppHandle<R>,
 ) -> Result<tlmbench_export::check_report::Written, String> {
-    use tlmbench_export::check_report::{Charts, Options, Paper, now};
+    use tlmbench_export::check_report::{Charts, Format, Options, Paper, now};
     let store = files.store.clone();
     // the open files as they are: with their import settings, and a packet file's type
     let open: Vec<Option<Arc<StoreOpened>>> =
         entries.iter().map(|e| e.file.map(|id| files.base(id)).transpose()).collect::<Result<_, _>>()?;
     let opts = Options {
-        charts: match charts.as_str() {
+        format: if options.format == "html" { Format::Html } else { Format::Pdf },
+        charts: match options.charts.as_str() {
             "all" => Charts::All,
             "none" => Charts::None,
             _ => Charts::Failing,
         },
-        paper: if paper == "a4" { Paper::A4 } else { Paper::Letter },
+        paper: if options.paper == "a4" { Paper::A4 } else { Paper::Letter },
         made: now(),
         by: format!("TelemetryBench {}", env!("CARGO_PKG_VERSION")),
+        root: options.root.map(PathBuf::from),
     };
     spawn_blocking(move || {
         write_check_report(&store, &entries, &open, &adjusts(adjust), &opts, Path::new(&out), &|done, total| {
@@ -1257,7 +1268,13 @@ fn write_check_report(
     }
     let results: Vec<FileResult<'_>> = ran
         .iter()
-        .map(|r| FileResult { path: &r.path, error: r.error.as_deref(), sets: &r.sets, not_for: &r.not_for })
+        .map(|r| FileResult {
+            path: &r.path,
+            error: r.error.as_deref(),
+            sets: &r.sets,
+            not_for: &r.not_for,
+            view: None,
+        })
         .collect();
     let mut source = |k: usize| Ok(Source { opened: recording(k)?, recipes: recipes.clone() });
     report::write(&results, &mut source, opts, out, &mut |done, _| progress(entries.len() + done, total))
@@ -4525,7 +4542,7 @@ macro_rules! commands {
             check_set_delete,
             checks_run,
             checks_run_path,
-            check_report_pdf,
+            save_check_report,
             write_text_file,
             check_preview,
             events_list,
@@ -4832,7 +4849,7 @@ mod tests {
 
     #[test]
     fn a_report_of_files_by_path_and_of_an_open_one_runs_their_sets_and_writes_the_pdf() {
-        use tlmbench_export::check_report::{Charts, Options, Paper};
+        use tlmbench_export::check_report::{Charts, Format, Options, Paper};
         let dir = tempfile::tempdir().unwrap();
         let (data, cache) = (dir.path().join("flights"), dir.path().join("cache"));
         std::fs::create_dir_all(&data).unwrap();
@@ -4850,7 +4867,14 @@ mod tests {
         )
         .unwrap();
         tlmbench_store::checks::Sets::new(store.root()).save(&set, None).unwrap();
-        let opts = Options { paper: Paper::Letter, charts: Charts::Failing, made: 0, by: "test".into() };
+        let opts = Options {
+            format: Format::Pdf,
+            paper: Paper::Letter,
+            charts: Charts::Failing,
+            made: 0,
+            by: "test".into(),
+            root: None,
+        };
         let entry = |n: &str| ReportFile { path: path(n), file: None, sets: vec!["Limits".into()] };
         let seen = Mutex::new(Vec::new());
         let progress = |done, total| seen.lock().unwrap().push((done, total));

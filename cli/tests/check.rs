@@ -115,7 +115,7 @@ fn a_folder_run_reports_and_exits_by_result() {
     assert_eq!(bad["sets"][0]["verdict"], "fail");
     assert_eq!(bad["sets"][0]["checks"][0]["result"]["runs"][0]["start"], "5000000000");
     let html = std::fs::read_to_string(out.path().join("report.html")).unwrap();
-    assert!(html.contains("<h2>Acceptance</h2>") && html.contains("class=\"fail\""), "{html}");
+    assert!(html.contains("Results by file") && html.contains("class=\"v fail\""), "{html}");
 }
 
 #[test]
@@ -418,6 +418,28 @@ fn pdf_writes_the_printable_report_and_keeps_the_exit_code() {
     let small = std::fs::read(dir.join("report.pdf")).unwrap();
     assert!(String::from_utf8_lossy(&small).contains("/MediaBox[0 0 595.28 841.89]"));
     assert!(small.len() < made.len());
+    // the same report as HTML, by itself and with the others
+    let (page, both) = (out.path().join("report.html"), out.path().join("both"));
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--html", page.to_str().unwrap()]);
+    assert_eq!(code(&o), 2, "{}", text(&o));
+    let html = std::fs::read_to_string(&page).unwrap();
+    assert!(html.starts_with("<!doctype html>") && html.contains("<svg") && html.contains("limit 12"), "{html}");
+    run(cache.path(), &[folder, "--set", "Acceptance", "--report", "html,pdf", "--out", both.to_str().unwrap()]);
+    let other = std::fs::read_to_string(both.join("report.html")).unwrap();
+    let same = |h: &str| h.split(" UTC").map(|p| p[..p.len().saturating_sub(20)].to_owned()).collect::<Vec<_>>();
+    assert_eq!(same(&html), same(&other), "--html and --report html differ by the time they were made only");
+    assert!(both.join("report.pdf").is_file());
+
+    // files given by themselves are named as they were typed
+    let near = Command::new(env!("CARGO_BIN_EXE_tlmbench"))
+        .current_dir(f.parent().unwrap())
+        .args(["check", "./flights/good.csv", "--set", "Acceptance", "--html", page.to_str().unwrap(), "--cache"])
+        .arg(cache.path())
+        .output()
+        .unwrap();
+    assert_eq!(code(&near), 2, "{}", text(&near));
+    assert!(std::fs::read_to_string(&page).unwrap().contains("<p class=\"sub\">flights/good.csv</p>"));
+
     // with a chart of every check that ran, larger
     let all = out.path().join("all.pdf");
     let o = run(cache.path(), &[folder, "--set", "Acceptance", "--pdf", all.to_str().unwrap(), "--charts", "all"]);
@@ -428,5 +450,5 @@ fn pdf_writes_the_printable_report_and_keeps_the_exit_code() {
     let o = run(cache.path(), &[folder, "--set", "Acceptance", "--pdf", out.path().join("no/r.pdf").to_str().unwrap()]);
     assert!(code(&o) == 2 && text(&o).contains("r.pdf"), "{}", text(&o));
     let o = run(cache.path(), &[folder, "--set", "Acceptance", "--watch", "--pdf", pdf_arg]);
-    assert!(code(&o) == 3 && text(&o).contains("--report pdf --out"), "{}", text(&o));
+    assert!(code(&o) == 3 && text(&o).contains("--report pdf,html --out"), "{}", text(&o));
 }

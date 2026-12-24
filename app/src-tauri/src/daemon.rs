@@ -620,7 +620,7 @@ mod tests {
     }
 
     #[test]
-    fn report_as_pdf_writes_the_file_chosen_and_tells_its_progress() {
+    fn save_report_writes_the_file_chosen_and_tells_its_progress() {
         let dir = tempfile::tempdir().unwrap();
         let (server, _app, _clients) = start(None);
         let mut c = connect(&server, "token=tok").unwrap();
@@ -628,16 +628,20 @@ mod tests {
         c.get_ref().set_read_timeout(Some(Duration::from_secs(20))).unwrap();
         let out = dir.path().join("report.pdf");
         // a set that is gone since the report was made: its file is listed as not checked
-        let args = |out: &std::path::Path, paper: &str, charts: &str| {
+        let args = |out: &std::path::Path, format: &str, paper: &str, charts: &str| {
+            let options = serde_json::json!({ "format": format, "charts": charts, "paper": paper, "root": dir.path() });
             serde_json::json!({
                 "entries": [{ "path": dir.path().join("a.csv"), "sets": ["no such set"] }],
-                "adjust": null, "charts": charts, "paper": paper, "out": out,
+                "adjust": null, "options": options, "out": out,
             })
         };
-        for (id, paper, charts, width) in
-            [(1, "a4", "all", "595.28"), (2, "letter", "none", "612"), (3, "letter", "failing", "612")]
-        {
-            let ask = serde_json::json!({ "id": id, "cmd": "check_report_pdf", "args": args(&out, paper, charts) });
+        for (id, format, paper, charts, want) in [
+            (1, "pdf", "a4", "all", "/MediaBox[0 0 595.28 "),
+            (2, "pdf", "letter", "none", "/MediaBox[0 0 612 "),
+            (3, "html", "letter", "failing", "<!doctype html>"),
+        ] {
+            let args = args(&out, format, paper, charts);
+            let ask = serde_json::json!({ "id": id, "cmd": "save_check_report", "args": args });
             c.send(Message::text(ask.to_string())).unwrap();
             // its progress is told as events, which don't wait for the reply nor it for them
             let (mut reply, mut told) = (None, false);
@@ -652,11 +656,12 @@ mod tests {
             }
             let (kind, body) = reply.unwrap();
             assert!(kind == 0 && body.contains("\"pages\":1"), "{body}");
-            let pdf = String::from_utf8_lossy(&std::fs::read(&out).unwrap()).into_owned();
-            assert!(pdf.starts_with("%PDF-1.7") && pdf.contains(&format!("/MediaBox[0 0 {width} ")), "{paper}");
+            let made = String::from_utf8_lossy(&std::fs::read(&out).unwrap()).into_owned();
+            assert!(made.contains(want) && made.starts_with("%PDF-1.7") == (format == "pdf"), "{format} {paper}");
         }
         // a folder that isn't there: the reason, and nothing written
-        let (kind, why) = ask(&mut c, 4, "check_report_pdf", args(&dir.path().join("no/r.pdf"), "letter", "none"));
+        let (kind, why) =
+            ask(&mut c, 4, "save_check_report", args(&dir.path().join("no/r.pdf"), "pdf", "letter", "none"));
         let why = String::from_utf8(why).unwrap();
         assert!(kind == 2 && why.contains("r.pdf"), "{why}");
     }

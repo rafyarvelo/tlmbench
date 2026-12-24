@@ -546,8 +546,9 @@ Options:
       --out <OUT>                       Where the reports go (created if missing)
       --views                           With `--report html`: write an HTML export of each file with a failing check into `<out>/views/` (a Light export of the channels those checks read, with the violations marked) and link each failing cell in the report to its first violation there. The sets must be found by name in a `.tlmbench/checks` folder
       --pdf <FILE>                      Write a printable report (PDF) to this file: the result with a line to sign, every check, and a chart of each failing one. `--report pdf` writes the same to `<out>/report.pdf`
+      --html <FILE>                     The same report as one HTML file, light or dark, with nothing to fetch and no script. `--report html` writes it to `<out>/report.html`
       --paper <PAPER>                   The PDF's page size [default: letter] [possible values: letter, a4]
-      --charts <CHARTS>                 The checks the PDF charts: `failing` (and warning) ones, `all` that ran, or `none` [default: failing] [possible values: failing, all, none]
+      --charts <CHARTS>                 The checks `--pdf` and `--html` chart: `failing` (and warning) ones, `all` that ran, or `none` [default: failing] [possible values: failing, all, none]
       --jobs <JOBS>                     Files checked at once [default: 1]
       --fail-on <FAIL_ON>               `warn` counts a warning as a failure [default: fail] [possible values: fail, warn]
       --allow-cant-run                  A check that can't run (a channel is missing) doesn't fail the build

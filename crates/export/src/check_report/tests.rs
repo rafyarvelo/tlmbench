@@ -34,7 +34,14 @@ fn flight(dir: &Path, name: &str, low: bool) -> PathBuf {
 }
 
 fn options() -> Options {
-    Options { paper: Paper::Letter, charts: Charts::Failing, made: MADE, by: "TelemetryBench test".into() }
+    Options {
+        paper: Paper::Letter,
+        charts: Charts::Failing,
+        made: MADE,
+        by: "TelemetryBench test".into(),
+        format: Format::Pdf,
+        root: None,
+    }
 }
 
 /// Runs `sets` on `files` and writes the report.
@@ -68,8 +75,11 @@ fn report_with(
             sets.iter().map(|s| (s.clone(), store.run_checks(&o, s, &recipes).unwrap())).collect()
         })
         .collect();
-    let files: Vec<FileResult<'_>> =
-        files.iter().zip(&results).map(|(path, sets)| FileResult { path, error: None, sets, not_for }).collect();
+    let files: Vec<FileResult<'_>> = files
+        .iter()
+        .zip(&results)
+        .map(|(path, sets)| FileResult { path, error: None, sets, not_for, view: None })
+        .collect();
     let mut open =
         |k: usize| Ok(Source { opened: Arc::new(store.open(files[k].path, None).unwrap()), recipes: recipes.clone() });
     write(&files, &mut open, opts, out, &mut |_, _| {}).unwrap()
@@ -243,8 +253,8 @@ fn files_not_read_and_files_no_set_is_for_are_named() {
     let (bad, other) = (dir.path().join("broken.csv"), dir.path().join("notes.csv"));
     let not_for = vec!["Flights".to_owned()];
     let files = [
-        FileResult { path: &bad, error: Some("the header has no columns"), sets: &[], not_for: &[] },
-        FileResult { path: &other, error: None, sets: &[], not_for: &not_for },
+        FileResult { path: &bad, error: Some("the header has no columns"), sets: &[], not_for: &[], view: None },
+        FileResult { path: &other, error: None, sets: &[], not_for: &not_for, view: None },
     ];
     let out = dir.path().join("r.pdf");
     write(&files, &mut |_| panic!("neither is opened"), &options(), &out, &mut |_, _| {}).unwrap();
@@ -354,7 +364,7 @@ fn a_folder_of_dated_files_says_its_whole_span_and_counts_events() {
     );
     let out = dir.path().join("r.pdf");
     let opts = Options { charts: Charts::None, ..options() };
-    report(&dir.path().join("cache"), &files, &[s], &opts, &out);
+    report(&dir.path().join("cache"), &files, std::slice::from_ref(&s), &opts, &out);
     let first: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
     for want in ["2026-10-12 14:00:00 to 2026-10-13 14:00:59 UTC", "3 events", "0 events", "Marks", "\nPassed\n"] {
         assert!(first.contains(want), "{want:?}:\n{first}");
@@ -363,25 +373,37 @@ fn a_folder_of_dated_files_says_its_whole_span_and_counts_events() {
     for want in ["2026-10-12 14:00:00 to 14:00:59 UTC", "first at 14:00:05\n"] {
         assert!(first.contains(want), "{want:?}:\n{first}");
     }
+    // the HTML says the same; with two sets each file has a table for each
+    let more = set("More", &row("Slow", "Limits", "accel < 30", ""));
+    report(&dir.path().join("cache"), &files, &[s, more], &Options { format: Format::Html, ..opts }, &out);
+    let t = read_html(&fs::read_to_string(&out).unwrap());
+    for want in ["2026-10-12 14:00:00 to 2026-10-13 14:00:59 UTC", "3 events", "Results by file: More", "  More  "] {
+        assert!(t.contains(want), "{want:?}:\n{t}");
+    }
 }
 
 #[test]
 fn a_report_of_one_file_that_does_not_read_says_why() {
     let dir = tempfile::tempdir().unwrap();
     let bad = dir.path().join("broken.csv");
-    let files = [FileResult { path: &bad, error: Some("the header has no columns"), sets: &[], not_for: &[] }];
+    let files =
+        [FileResult { path: &bad, error: Some("the header has no columns"), sets: &[], not_for: &[], view: None }];
     let out = dir.path().join("r.pdf");
     let w = write(&files, &mut |_| panic!("it isn't opened"), &options(), &out, &mut |_, _| {}).unwrap();
     let t = text(&pages(&fs::read(&out).unwrap())[0]);
     assert!(t.contains("broken.csv") && t.contains("the header has no columns") && t.contains("Not complete"), "{t}");
     assert_eq!((w.pages, w.charts), (1, 0));
+    let opts = Options { format: Format::Html, ..options() };
+    write(&files, &mut |_| panic!("it isn't opened"), &opts, &out, &mut |_, _| {}).unwrap();
+    let t = read_html(&fs::read_to_string(&out).unwrap());
+    assert!(t.contains("Couldn't be read  the header has no columns") && t.contains("Not complete"), "{t}");
 }
 
 #[test]
 fn a_report_that_cannot_be_written_leaves_nothing_and_says_where() {
     let dir = tempfile::tempdir().unwrap();
     let f = flight(dir.path(), "good.csv", false);
-    let files = [FileResult { path: &f, error: None, sets: &[], not_for: &[] }];
+    let files = [FileResult { path: &f, error: None, sets: &[], not_for: &[], view: None }];
     let go = |out: &Path| write(&files, &mut |_| panic!(), &options(), out, &mut |_, _| {}).unwrap_err().to_string();
     assert!(go(&dir.path().join("no/such/r.pdf")).contains("r.pdf"));
     assert!(go(Path::new("/")).contains("not a file name"));
@@ -460,14 +482,168 @@ fn files_whose_folders_have_different_sets_of_one_name_share_a_table() {
         let r = store.run_checks(&store.open(&files[k], None).unwrap(), &s, &[]).unwrap();
         [(s, r)]
     });
-    let res = [0, 1].map(|k| FileResult { path: &files[k], error: None, sets: &ran[k], not_for: &[] });
+    let res = [0, 1].map(|k| FileResult { path: &files[k], error: None, sets: &ran[k], not_for: &[], view: None });
     let out = dir.path().join("r.pdf");
     let mut open =
         |k: usize| Ok(Source { opened: Arc::new(store.open(&files[k], None).unwrap()), recipes: Vec::new() });
     write(&res, &mut open, &options(), &out, &mut |_, _| {}).unwrap();
     let first = text(&pages(&fs::read(&out).unwrap())[0]);
     // a column for each group of either, empty for the file whose set lacks it
-    let head = &first[first.find("Results by file").unwrap()..];
+    let head = &first[first.find("Results by file").unwrap()..first.find("a/one.csv").unwrap()];
     assert!(head.contains("Power\n") && head.contains("Current\n"), "{first}");
     assert!(first.contains("2 of 2 checks passed"), "{first}");
+    // and what each of the two sets checks
+    assert!(first.contains("battery_v > 12") && first.contains("current_a < 5"), "{first}");
+    write(&res, &mut open, &Options { format: Format::Html, ..options() }, &out, &mut |_, _| {}).unwrap();
+    let page = fs::read_to_string(&out).unwrap();
+    let blank = page.matches("<td></td></tr>").count() + page.matches("<td></td><td class").count();
+    assert!(page.contains("<th>Power</th><th>Current</th>") && blank >= 2, "{page}");
+}
+
+/// Tags closed in the order they were opened, and what the page's text says (its marks gone, a space for each).
+fn read_html(page: &str) -> String {
+    let (mut open, mut out) = (Vec::new(), String::new());
+    let body = &page[page.find("</style>").unwrap() + 8..];
+    for part in body.split('<').skip(1) {
+        let (tag, text) = part.split_once('>').unwrap();
+        let name = tag.trim_start_matches('/').split([' ', '/']).next().unwrap();
+        if tag.starts_with('/') {
+            if !["head", "html"].contains(&name) {
+                assert_eq!(open.pop(), Some(name), "</{name}>");
+            }
+        } else if !tag.ends_with('/') {
+            open.push(name);
+        }
+        out.push(' ');
+        out.push_str(text);
+    }
+    assert_eq!(open, Vec::<&str>::new());
+    out.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&")
+}
+
+#[test]
+fn the_html_report_says_what_the_pdf_says_and_needs_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("campaign");
+    let files = [flight(&root, "day1/run.csv", false), flight(&root, "day2/run.csv", true)];
+    let s = set(
+        "Limits <all>",
+        &[
+            row("Battery above 12 V", "Power", "battery_v > 12", "grace = 0.5"),
+            row("Power under 50 W", "Power", "Power < 50", "severity = \"warn\""),
+            row("Altitude set", "Info", "gps_alt > 0", ""),
+            row("Peaks", "Events", "current_a > 5", "kind = \"rule\""),
+        ]
+        .concat(),
+    );
+    let out = dir.path().join("report.html");
+    let opts = Options { format: Format::Html, root: Some(root.clone()), ..options() };
+    let w = report_with(&dir.path().join("cache"), &files, &[s], &["Bench".to_owned()], &opts, &out);
+    let page = fs::read_to_string(&out).unwrap();
+    assert_eq!((w.pages, w.charts, w.bytes), (1, 2, page.len() as u64));
+    let t = read_html(&page);
+    for want in [
+        "campaign",
+        "Failed",
+        "1 of 2 files failed · 2 of 4 checks passed · 1 failed · 1 warning",
+        "Limits <all>",
+        "Results by file",
+        "Info (info only)",
+        "1 event",
+        "What was checked: Limits <all>",
+        "battery_v > 12 · grace 0.5 s",
+        "day1/run.csv",
+        "day2/run.csv",
+        "There's no channel called gps_alt",
+        "Not for this file: Bench",
+        "Expects battery_v > 12",
+        "limit 12",
+        "Close-up at the worst",
+        "Power (W)",
+        "Signature",
+        // what the pointer reads over a violation
+        "+5 s to +10 s (5 s)",
+        "2025-12-23 23:59:59 UTC · TelemetryBench test",
+    ] {
+        assert!(t.contains(want), "{want:?}:\n{t}");
+    }
+    // the grid goes to each file's part
+    assert!(page.contains("href=\"#f1\"") && page.contains("id=\"f1\""));
+    // one file: no script, nothing fetched, no path of this machine
+    for never in ["<script", "src=", "url(", "http", "@import", dir.path().to_str().unwrap()] {
+        assert!(!page.contains(never), "{never:?} is in the page");
+    }
+    // every colour a chart uses has a value in both schemes
+    let (light, dark) = page.split_once("prefers-color-scheme:dark").unwrap();
+    for (k, _) in page.match_indices("var(--") {
+        let name = page[k + 4..].split(')').next().unwrap();
+        assert!(light.contains(&format!("{name}:#")) && dark.contains(&format!("{name}:#")), "{name}");
+    }
+}
+
+#[test]
+fn an_html_report_of_one_file_has_its_checks_first_and_links_to_its_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = flight(&dir.path().join("day1"), "bad.csv", true);
+    let store = Store::new(Some(&dir.path().join("cache")));
+    let checks = [
+        row("Battery above 12 V", "Power", "battery_v > 12", ""),
+        row("Sums add up", "Any", "1 + 1 < 1", ""),
+        row("Off", "Any", "battery_v > 1", "enabled = false"),
+    ];
+    let (one, two) = (set("One", &checks.concat()), set("Two", &row("Current", "Power", "current_a < 9", "")));
+    let sets = [one, two].map(|s| {
+        let r = store.run_checks(&store.open(&f, None).unwrap(), &s, &[]).unwrap();
+        (s, r)
+    });
+    let page = |view: Option<&str>, root: Option<PathBuf>| {
+        let out = dir.path().join("r.html");
+        let res = [FileResult { path: &f, error: None, sets: &sets, not_for: &[], view }];
+        let mut open = |_| Ok(Source { opened: Arc::new(store.open(&f, None).unwrap()), recipes: Vec::new() });
+        write(&res, &mut open, &Options { format: Format::Html, root, ..options() }, &out, &mut |_, _| {}).unwrap();
+        fs::read_to_string(&out).unwrap()
+    };
+    let p = page(Some("views/01-bad"), Some(dir.path().to_owned()));
+    let t = read_html(&p);
+    for want in [
+        "day1/bad.csv",
+        "Results: One",
+        "Results: Two",
+        "One › Power",
+        "Nothing to draw: it reads no channel of this recording.",
+        "Folder",
+    ] {
+        assert!(t.contains(want), "{want:?}:\n{t}");
+    }
+    assert!(p.contains("<a href=\"views/01-bad/index.html#show=5000000000,10000000000\">Fail</a>"), "{p}");
+    // with no export there is no link, and with no folder chosen the file is its name
+    let p = page(None, None);
+    assert!(!p.contains("index.html") && p.contains("<p class=\"sub\">bad.csv</p>"));
+}
+
+#[test]
+fn files_are_named_from_the_folder_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("campaign");
+    // both in one sub-folder: the folder they share would leave it out
+    let files = [flight(&root, "day1/a.csv", false), flight(&root, "day1/b.csv", false)];
+    let s = [set("S", &row("Battery", "Power", "battery_v > 12", ""))];
+    let out = dir.path().join("r.pdf");
+    let first = |files: &[PathBuf], root: Option<&Path>| {
+        let opts = Options { root: root.map(Path::to_owned), charts: Charts::None, ..options() };
+        report(&dir.path().join("cache"), files, &s, &opts, &out);
+        text(&pages(&fs::read(&out).unwrap())[0])
+    };
+    let t = first(&files, Some(&root));
+    assert!(t.contains("campaign\n") && t.contains("day1/a.csv") && t.contains("day1/b.csv"), "{t}");
+    let t = first(&files, None);
+    assert!(t.contains("day1\n") && t.contains("\na.csv") && !t.contains("day1/a.csv"), "{t}");
+    // one file says its sub-folder and the folder that is in
+    let t = first(&files[..1], Some(&root));
+    assert!(t.contains("\nday1/a.csv\n") && t.contains("\ncampaign\n"), "{t}");
+    // a file from elsewhere: every name starts at the folder they share
+    let mut far = files.to_vec();
+    far.push(flight(dir.path(), "other/c.csv", false));
+    let t = first(&far, Some(&root));
+    assert!(t.contains("campaign/day1/a.csv") && t.contains("other/c.csv"), "{t}");
 }

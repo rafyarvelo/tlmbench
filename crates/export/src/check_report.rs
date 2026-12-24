@@ -1,5 +1,6 @@
-//! The printable check report: one PDF with a file's or a folder's check results and a chart of each failing check, to
-//! sign, file or attach. `tlmbench check --pdf` and the app's Report as PDF… both write through here.
+//! The check report: a file's or a folder's check results and a chart of each failing check, as one PDF to sign, file or
+//! attach, or as one HTML page (`Format`). `tlmbench check --pdf` and `--html` and the app's Save report… write through
+//! here.
 //!
 //! The first page has the result, what was checked and a line to sign. Then, per file, every check with its result, and
 //! the charts: the quantity a check compares, over the whole recording and close up around the worst violation, with its
@@ -7,7 +8,9 @@
 //! to make as a short one's and prints sharp. Nothing in it depends on the machine (its fonts are in the file); two runs
 //! on the same data differ only in the time they were made.
 
+mod canvas;
 mod layout;
+mod page;
 mod plots;
 
 use std::fs;
@@ -20,6 +23,15 @@ use tlmbench_store::checks::{CheckSet, SetResult, Verdict};
 
 use crate::{Error, Result, io_err};
 use plots::Chart;
+
+/// What a report is written as.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Format {
+    #[default]
+    Pdf,
+    /// One HTML file with everything in it: no script, no font or picture fetched.
+    Html,
+}
 
 /// The size of a page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -52,12 +64,17 @@ pub enum Charts {
 
 #[derive(Clone, Debug)]
 pub struct Options {
+    pub format: Format,
+    /// The PDF's.
     pub paper: Paper,
     pub charts: Charts,
     /// When it is made, in nanoseconds since 1970 (UTC).
     pub made: Timestamp,
     /// The program that makes it: "TelemetryBench 1.0.1".
     pub by: String,
+    /// The folder files are named from, for those under it (`day1/flight.csv`): the one the person chose. None: the
+    /// folder they share.
+    pub root: Option<PathBuf>,
 }
 
 /// One file's results, as a run found them.
@@ -69,6 +86,8 @@ pub struct FileResult<'a> {
     pub sets: &'a [(CheckSet, SetResult)],
     /// The sets asked for that aren't for this file.
     pub not_for: &'a [String],
+    /// The folder of its HTML export, from the report's: failing results in the HTML link to it.
+    pub view: Option<&'a str>,
 }
 
 /// What a file's charts are drawn from.
@@ -83,6 +102,7 @@ pub struct Source {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Written {
     pub path: PathBuf,
+    /// The PDF's; 1 for HTML.
     pub pages: usize,
     pub charts: usize,
     pub bytes: u64,
@@ -124,18 +144,18 @@ pub fn write(
     out: &Path,
     progress: &mut dyn FnMut(usize, usize),
 ) -> Result<Written> {
-    let base = common_folder(files);
+    // (a file elsewhere, such as another in the tab, moves every name to the folder they share, so that no two differ in
+    // what they start from)
+    let base = match &opts.root {
+        Some(r) if files.iter().all(|f| f.path.starts_with(r)) => r.clone(),
+        _ => common_folder(files),
+    };
     let mut data = Vec::with_capacity(files.len());
     for (k, &res) in files.iter().enumerate() {
         progress(k, files.len());
-        let mut name = res
-            .path
-            .strip_prefix(&base)
-            .ok()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(res.path)
-            .to_string_lossy()
-            .replace('\\', "/");
+        let path = res.path.strip_prefix(&base).ok().filter(|p| !p.as_os_str().is_empty()).unwrap_or(res.path);
+        let path: PathBuf = path.components().filter(|c| *c != Component::CurDir).collect();
+        let mut name = path.to_string_lossy().replace('\\', "/");
         let (mut about, mut charts) = (None, Vec::new());
         if res.error.is_none() && !res.sets.is_empty() {
             let src = open(k).map_err(|e| Error::Write(format!("{}: {e}", res.path.display())))?;
@@ -162,13 +182,16 @@ pub fn write(
     let here = if base.as_os_str().is_empty() { Path::new(".") } else { &base };
     let base = fs::canonicalize(here).unwrap_or(base);
     let folder = base.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let (pdf, pages) = layout::draw(&data, &folder, opts);
+    let (made, pages) = match opts.format {
+        Format::Pdf => layout::draw(&data, &folder, opts),
+        Format::Html => (page::draw(&data, &folder, opts).into_bytes(), 1),
+    };
     progress(files.len(), files.len());
 
     // under a temporary name first, so a report that fails leaves nothing, and an old one is replaced whole
     let name = out.file_name().ok_or_else(|| Error::Write(format!("{}: not a file name", out.display())))?;
     let tmp = out.with_file_name(format!(".{}.tmp-{}", name.to_string_lossy(), std::process::id()));
-    if let Err(e) = fs::write(&tmp, &pdf).and_then(|()| fs::rename(&tmp, out)) {
+    if let Err(e) = fs::write(&tmp, &made).and_then(|()| fs::rename(&tmp, out)) {
         let _ = fs::remove_file(&tmp);
         return Err(io_err(out)(e));
     }
@@ -176,7 +199,7 @@ pub fn write(
         path: out.to_owned(),
         pages,
         charts: data.iter().map(|f| f.charts.len()).sum(),
-        bytes: pdf.len() as u64,
+        bytes: made.len() as u64,
     })
 }
 

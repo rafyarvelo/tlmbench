@@ -1,23 +1,24 @@
-//! The report's pages.
+//! The PDF's pages, and what both formats share: the words, the result, and how a chart is drawn.
 
 use tlmbench_core::Timestamp;
 use tlmbench_core::datetime::{RELATIVE_BEFORE, format_duration, format_time, format_utc};
 use tlmbench_store::checks::{Check, CheckSet, Kind, Outcome, Severity, Verdict, num};
 
+use super::canvas::Canvas;
 use super::plots::{Chart, Line, Strip};
 use super::{About, FileData, Options, counted};
 use crate::pdf::{Doc, Face, Rgb};
 
 const NS_PER_S: i64 = 1_000_000_000;
-const INK: Rgb = (20, 26, 34);
-const MUTED: Rgb = (86, 97, 111);
-const RULE: Rgb = (211, 218, 227);
-const GRID: Rgb = (231, 235, 240);
-const BAND: Rgb = (252, 222, 222);
-const LIMIT: Rgb = (192, 40, 58);
+pub(super) const INK: Rgb = (20, 26, 34);
+pub(super) const MUTED: Rgb = (86, 97, 111);
+pub(super) const RULE: Rgb = (211, 218, 227);
+pub(super) const GRID: Rgb = (231, 235, 240);
+pub(super) const BAND: Rgb = (252, 222, 222);
+pub(super) const LIMIT: Rgb = (192, 40, 58);
 /// The app's first, second and sixth trace colours on white: the three of them that stay apart for every kind of colour
 /// vision.
-const LINES: [Rgb; 3] = [(10, 120, 186), (179, 106, 0), (180, 51, 127)];
+pub(super) const LINES: [Rgb; 3] = [(10, 120, 186), (179, 106, 0), (180, 51, 127)];
 
 const MARGIN: f64 = 45.0;
 const TOP: f64 = 62.0;
@@ -99,12 +100,12 @@ fn shorten(face: Face, size: f64, text: &str, width: f64) -> String {
     (0..c.len()).rev().map(cut).find(|s| font.width(s, size) <= width).unwrap_or_else(|| "…".into())
 }
 
-fn plural(n: usize, one: &str) -> String {
+pub(super) fn plural(n: usize, one: &str) -> String {
     if n == 1 { format!("1 {one}") } else { format!("{} {one}s", thousands(n)) }
 }
 
 /// "4,218,113"
-fn thousands(n: usize) -> String {
+pub(super) fn thousands(n: usize) -> String {
     let s = n.to_string();
     let first = (s.len() - 1) % 3 + 1;
     let mut out = s[..first].to_owned();
@@ -120,7 +121,7 @@ fn is_date(t: Timestamp) -> bool {
 }
 
 /// "2026-10-12 14:03:11" (UTC, to the second)
-fn date(t: Timestamp) -> String {
+pub(super) fn date(t: Timestamp) -> String {
     format_utc(t.div_euclid(NS_PER_S) * NS_PER_S).replace('T', " ").replace('Z', "")
 }
 
@@ -139,7 +140,7 @@ fn span_text(a: Timestamp, b: Timestamp) -> String {
 
 /// A moment in a recording that starts at `start`: the clock when it is a date ("16:35:05.1", in UTC as the time span
 /// says, with the day when it isn't the first), else the time from the start.
-fn moment(t: Timestamp, start: Timestamp) -> String {
+pub(super) fn moment(t: Timestamp, start: Timestamp) -> String {
     if !is_date(t) {
         return format_time(t);
     }
@@ -150,14 +151,14 @@ fn moment(t: Timestamp, start: Timestamp) -> String {
     if day == &date(start)[..10] { clock.to_owned() } else { format!("{day} {clock}") }
 }
 
-fn details(o: &Outcome, start: Timestamp) -> String {
+pub(super) fn details(o: &Outcome, start: Timestamp) -> String {
     if o.verdict == Verdict::Mark && o.count == 0 {
         return "none".into();
     }
     o.details(&|t| moment(t, start)).join(" · ")
 }
 
-fn about_span(a: &About) -> String {
+pub(super) fn about_span(a: &About) -> String {
     match a.span {
         _ if a.index => format!("{}, no times", plural(a.samples, "sample")),
         Some((t0, t1)) => span_text(t0, t1),
@@ -165,7 +166,7 @@ fn about_span(a: &About) -> String {
     }
 }
 
-fn size_text(bytes: u64) -> String {
+pub(super) fn size_text(bytes: u64) -> String {
     let b = bytes as f64;
     match bytes {
         0..1000 => format!("{bytes} bytes"),
@@ -325,7 +326,7 @@ impl Flow {
 // The report
 
 /// A file's result: the worst of its sets', an error when it couldn't be read, None when no set is for it.
-fn file_verdict(f: &FileData<'_>) -> Option<Verdict> {
+pub(super) fn file_verdict(f: &FileData<'_>) -> Option<Verdict> {
     if f.res.error.is_some() {
         return Some(Verdict::Err);
     }
@@ -334,7 +335,7 @@ fn file_verdict(f: &FileData<'_>) -> Option<Verdict> {
 
 /// The report's result in words, its verdict's colours, and what it counts. "Passed" only when every check that counts
 /// ran: one that couldn't run is said here, not only in its row.
-fn result(files: &[FileData<'_>]) -> (Verdict, &'static str, String) {
+pub(super) fn result(files: &[FileData<'_>]) -> (Verdict, &'static str, String) {
     let all: Vec<Verdict> = files.iter().flat_map(|f| counted(&f.res)).collect();
     let n = |v: Verdict| all.iter().filter(|x| **x == v).count();
     let unread = files.iter().filter(|f| f.res.error.is_some()).count();
@@ -376,26 +377,82 @@ fn result(files: &[FileData<'_>]) -> (Verdict, &'static str, String) {
     (v, word, parts.join(" · "))
 }
 
+/// What a report is of: its file by name, else the folder.
+pub(super) fn subject(files: &[FileData<'_>], folder: &str) -> String {
+    match (files, folder) {
+        ([one], _) => one.name.clone(),
+        (_, "") => plural(files.len(), "file"),
+        _ => folder.to_owned(),
+    }
+}
+
+/// The whole report's span: its file's, or from the first recording's start to the last one's end when they are dates.
+pub(super) fn whole_span(files: &[FileData<'_>]) -> Option<String> {
+    if let [one] = files {
+        return one.about.as_ref().map(about_span);
+    }
+    let spans: Vec<(i64, i64)> =
+        files.iter().filter_map(|f| f.about.as_ref()).filter(|a| !a.index).filter_map(|a| a.span).collect();
+    let (a, b) = (spans.iter().map(|s| s.0).min()?, spans.iter().map(|s| s.1).max()?);
+    spans.iter().all(|s| is_date(s.0)).then(|| format!("{} to {} UTC", date(a), date(b)))
+}
+
+/// Every set in the report, once by name.
+pub(super) fn sets_of<'a>(files: &[FileData<'a>]) -> Vec<&'a CheckSet> {
+    let mut sets: Vec<&CheckSet> = Vec::new();
+    for (s, _) in files.iter().flat_map(|f| f.res.sets) {
+        if !sets.iter().any(|x| x.name == s.name) {
+            sets.push(s);
+        }
+    }
+    sets
+}
+
+/// "CSV, 4.0 MB, 24,000 samples, 28 channels"
+pub(super) fn what_file(a: &About) -> String {
+    let (samples, channels) = (plural(a.samples, "sample"), plural(a.channels, "channel"));
+    format!("{}, {}, {samples}, {channels}", a.format, size_text(a.bytes))
+}
+
+/// The files no set is for, in a line; empty when there are none.
+pub(super) fn not_checked(files: &[FileData<'_>]) -> String {
+    let other: Vec<&str> =
+        files.iter().filter(|d| d.res.error.is_none() && d.res.sets.is_empty()).map(|d| d.name.as_str()).collect();
+    if other.is_empty() {
+        return String::new();
+    }
+    format!("Not checked, since no set is for them ({}): {}", other.len(), other.join(", "))
+}
+
+/// The groups of the set called `name`, in the order its checks have them: every file's, since two folders can each have
+/// a set of one name.
+pub(super) fn groups_of<'a>(files: &[FileData<'a>], name: &str) -> Vec<&'a str> {
+    let mut groups: Vec<&str> = Vec::new();
+    for k in versions(files, name).into_iter().flat_map(|s| &s.checks) {
+        if !groups.contains(&k.group.as_str()) {
+            groups.push(&k.group);
+        }
+    }
+    groups
+}
+
+/// The different sets of one name in the report: one, unless two folders have their own.
+pub(super) fn versions<'a>(files: &[FileData<'a>], name: &str) -> Vec<&'a CheckSet> {
+    let mut sets: Vec<&CheckSet> = Vec::new();
+    for (s, _) in files.iter().flat_map(|f| f.res.sets) {
+        if s.name == name && !sets.iter().any(|x| x.checks == s.checks) {
+            sets.push(s);
+        }
+    }
+    sets
+}
+
 /// The report as a PDF, and its page count. `folder`: the name of the folder the files are in.
 pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> (Vec<u8>, usize) {
     let (w, h) = opts.paper.points();
     let one = files.len() == 1;
-    let subject = match (one, folder) {
-        (true, _) => files[0].name.clone(),
-        (_, "") => plural(files.len(), "file"),
-        _ => folder.to_owned(),
-    };
-    // the whole report's span: from the first recording's start to the last one's end, when they are dates
-    let spans: Vec<(i64, i64)> =
-        files.iter().filter_map(|f| f.about.as_ref()).filter(|a| !a.index).filter_map(|a| a.span).collect();
-    let whole = if one {
-        files[0].about.as_ref().map(about_span)
-    } else if !spans.is_empty() && spans.iter().all(|s| is_date(s.0)) {
-        let (a, b) = (spans.iter().map(|s| s.0).min().unwrap(), spans.iter().map(|s| s.1).max().unwrap());
-        Some(format!("{} to {} UTC", date(a), date(b)))
-    } else {
-        None
-    };
+    let subject = subject(files, folder);
+    let whole = whole_span(files);
     let head = (subject.clone(), whole.clone().unwrap_or_default());
     let mut f = Flow { doc: Doc::new(w, h), y: 0.0, head, heads: Vec::new() };
     f.new_page();
@@ -414,13 +471,11 @@ pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> (Vec
     let room = MARGIN + f.width() - 8.0 - at;
     f.doc.text(Face::Regular, 9.0, INK, at, f.y + 18.0, &shorten(Face::Regular, 9.0, &counts, room));
     f.y += 34.0;
-    let mut sets: Vec<&CheckSet> = Vec::new();
-    for (s, _) in files.iter().flat_map(|f| f.res.sets) {
-        if !sets.iter().any(|x| x.name == s.name) {
-            sets.push(s);
-        }
-    }
+    let sets = sets_of(files);
     if one {
+        if !folder.is_empty() {
+            f.fact("Folder", folder);
+        }
         facts(&mut f, &files[0]);
     } else {
         f.fact("Files", &thousands(files.len()));
@@ -443,7 +498,7 @@ pub(crate) fn draw(files: &[FileData<'_>], folder: &str, opts: &Options) -> (Vec
         }
         unchecked(&mut f, files);
         sign(&mut f);
-        for s in &sets {
+        for s in sets.iter().flat_map(|s| versions(files, &s.name)) {
             what_was_checked(&mut f, s);
         }
     }
@@ -526,16 +581,7 @@ fn facts(f: &mut Flow, file: &FileData<'_>) {
         return;
     };
     f.fact("Time span", &about_span(a));
-    f.fact(
-        "File",
-        &format!(
-            "{}, {}, {}, {}",
-            a.format,
-            size_text(a.bytes),
-            plural(a.samples, "sample"),
-            plural(a.channels, "channel")
-        ),
-    );
+    f.fact("File", &what_file(a));
     // names the exact file the results are for
     f.fact("BLAKE3", &a.blake3);
 }
@@ -557,12 +603,7 @@ fn sign(f: &mut Flow) {
 
 /// Files down, the set's groups across.
 fn grid(f: &mut Flow, set: &CheckSet, files: &[FileData<'_>], places: &[usize], many: bool) {
-    let mut groups: Vec<&str> = Vec::new();
-    for k in &set.checks {
-        if !groups.contains(&k.group.as_str()) {
-            groups.push(&k.group);
-        }
-    }
+    let groups = groups_of(files, &set.name);
     let rows: Vec<_> = files
         .iter()
         .zip(places)
@@ -617,22 +658,20 @@ fn unchecked(f: &mut Flow, files: &[FileData<'_>]) {
         let rows = bad.iter().map(|(n, e)| vec![Cell::new(&cs[0], n), Cell::new(&cs[1], e)]).collect();
         f.table(&cs, rows);
     }
-    let other: Vec<&str> =
-        files.iter().filter(|d| d.res.error.is_none() && d.res.sets.is_empty()).map(|d| d.name.as_str()).collect();
+    let other = not_checked(files);
     if !other.is_empty() {
         f.y += 6.0;
-        f.text(
-            Face::Regular,
-            BODY,
-            MUTED,
-            &format!("Not checked, since no set is for them ({}): {}", other.len(), other.join(", ")),
-            LEAD,
-        );
+        f.text(Face::Regular, BODY, MUTED, &other, LEAD);
     }
 }
 
+/// The line over a chart: "Expects battery_v > 12", "Marks where temp > 40".
+pub(super) fn asks(k: &Check) -> String {
+    format!("{} {}", if k.kind == Kind::Rule { "Marks where" } else { "Expects" }, expects(k))
+}
+
 /// What a check expects, in the set's words: "battery_v > 12 when armed · grace 0.5 s".
-fn expects(k: &Check) -> String {
+pub(super) fn expects(k: &Check) -> String {
     let mut t = k.expect.trim().to_owned();
     if let Some(w) = k.when.as_deref().map(str::trim).filter(|w| !w.is_empty()) {
         t += &format!(" when {w}");
@@ -651,7 +690,7 @@ fn expects(k: &Check) -> String {
     t
 }
 
-fn kind(k: &Check) -> &'static str {
+pub(super) fn kind(k: &Check) -> &'static str {
     match (k.kind, k.severity) {
         (Kind::Rule, _) => "Marks",
         (_, Severity::Warn) => "Warn",
@@ -733,19 +772,10 @@ const GAP: f64 = 12.0;
 
 /// `many`: the file has several sets, so the chart says which it is from.
 fn chart(f: &mut Flow, c: &Chart, first: bool, many: bool) {
-    // the first strip is what the check is about; the others are there to explain it. Three charts fit on a page
-    let plot_h = |k: usize| match (k, c.strips.len()) {
-        (0, 1) => 84.0,
-        (0, _) => 62.0,
-        _ => 30.0,
-    };
-    // each with its name and a little air
-    let plots: f64 = (0..c.strips.len()).map(|k| plot_h(k) + 14.0).sum();
     let words = details(&c.result, c.full.0);
-    let verb = if c.check.kind == Kind::Rule { "Marks where" } else { "Expects" };
-    let expects = format!("{verb} {}", expects(&c.check));
+    let expects = asks(&c.check);
     let lines = wrap(Face::Regular, 8.0, &words, f.width()).len() + wrap(Face::Regular, 8.0, &expects, f.width()).len();
-    let whole = 14.0 + 10.5 * lines as f64 + plots + 18.0;
+    let whole = 14.0 + 10.5 * lines as f64 + drawing_height(c) + 5.0;
     f.need(whole + if first { 22.0 } else { 12.0 });
     if first {
         f.y += 10.0;
@@ -773,37 +803,17 @@ fn chart(f: &mut Flow, c: &Chart, first: bool, many: bool) {
         return;
     }
 
-    let x0 = MARGIN + GUTTER;
-    let room = f.width() - GUTTER;
-    let detail_w = if c.detail.is_some() { 0.32 * room } else { 0.0 };
-    let full_w = if c.detail.is_some() { room - detail_w - GAP } else { room };
-    let x1 = x0 + full_w + GAP;
-    for (k, s) in c.strips.iter().enumerate() {
-        let (lo, hi) = range(s);
-        legend(f, s, x0, full_w);
-        if let (0, Some(_)) = (k, c.detail) {
-            let worst = c.result.worst_t.is_some() || c.result.at.is_some();
-            let what = if worst { "Close-up at the worst" } else { "Close-up at the first" };
-            f.doc.text(Face::Regular, SMALL, MUTED, x1, f.y + 8.0, what);
-        }
-        f.y += 11.0;
-        let (y, plot_h) = (f.y, plot_h(k));
-        plot(f, c, s, [x0, y, full_w, plot_h], c.full, (lo, hi), &|l| &l.full, true);
-        if let Some(d) = c.detail {
-            plot(f, c, s, [x1, y, detail_w, plot_h], d, (lo, hi), &|l| l.detail.as_ref().unwrap_or(&l.full), false);
-            // where the close-up is, on the whole recording
-            let at = |t: i64| x0 + across(t, c.full) * full_w;
-            let (a, b) = (at(d.0), at(d.1).max(at(d.0) + 1.5));
-            f.doc.frame(MUTED, 0.5, a, y, b - a, plot_h);
-        }
-        f.y += plot_h + 3.0;
+    let width = f.width();
+    draw_strips(&mut f.doc, c, MARGIN, f.y, width);
+    f.y += drawing_height(c);
+    let notes = notes(c);
+    if !notes.is_empty() {
+        f.text(Face::Regular, SMALL, MUTED, &notes, 9.0);
     }
-    f.y -= 3.0;
-    time_axis(f, c, x0, full_w, c.full);
-    if let Some(d) = c.detail {
-        time_axis(f, c, x1, detail_w, d);
-    }
-    f.y += 13.0;
+}
+
+/// What a chart leaves out, in words.
+pub(super) fn notes(c: &Chart) -> String {
     let mut notes = Vec::new();
     if c.result.count > c.result.runs.len() && !c.result.runs.is_empty() {
         notes.push(format!("The first {} of {} are marked.", c.result.runs.len(), thousands(c.result.count)));
@@ -811,20 +821,68 @@ fn chart(f: &mut Flow, c: &Chart, first: bool, many: bool) {
     if !c.left_out.is_empty() {
         notes.push(format!("It also reads {}.", c.left_out.join(", ")));
     }
-    if !notes.is_empty() {
-        f.text(Face::Regular, SMALL, MUTED, &notes.join(" "), 9.0);
+    notes.join(" ")
+}
+
+/// How high strip `k` is: the first is what the check is about, the others are there to explain it. Three charts fit on
+/// a page.
+fn plot_height(k: usize, strips: usize) -> f64 {
+    match (k, strips) {
+        (0, 1) => 84.0,
+        (0, _) => 62.0,
+        _ => 30.0,
+    }
+}
+
+/// How high a chart's drawing is: its strips, each with its name and a little air, and the time axis.
+pub(super) fn drawing_height(c: &Chart) -> f64 {
+    let n = c.strips.len();
+    (0..n).map(|k| 11.0 + plot_height(k, n) + 3.0).sum::<f64>() - 3.0 + 13.0
+}
+
+/// A chart's strips with their time axis, from `(x, y)` across `width`: the whole recording, and the close-up beside it.
+pub(super) fn draw_strips(d: &mut dyn Canvas, c: &Chart, x: f64, mut y: f64, width: f64) {
+    let x0 = x + GUTTER;
+    let room = width - GUTTER;
+    let detail_w = if c.detail.is_some() { 0.32 * room } else { 0.0 };
+    let full_w = if c.detail.is_some() { room - detail_w - GAP } else { room };
+    let x1 = x0 + full_w + GAP;
+    for (k, s) in c.strips.iter().enumerate() {
+        let (lo, hi) = range(s);
+        legend(d, s, x0, y, full_w);
+        if let (0, Some(_)) = (k, c.detail) {
+            let worst = c.result.worst_t.is_some() || c.result.at.is_some();
+            let what = if worst { "Close-up at the worst" } else { "Close-up at the first" };
+            d.text(Face::Regular, SMALL, MUTED, x1, y + 8.0, what);
+        }
+        y += 11.0;
+        let h = plot_height(k, c.strips.len());
+        plot(d, c, s, [x0, y, full_w, h], c.full, (lo, hi), &|l| &l.full, true);
+        if let Some(span) = c.detail {
+            plot(d, c, s, [x1, y, detail_w, h], span, (lo, hi), &|l| l.detail.as_ref().unwrap_or(&l.full), false);
+            // where the close-up is, on the whole recording
+            let at = |t: i64| x0 + across(t, c.full) * full_w;
+            let (a, b) = (at(span.0), at(span.1).max(at(span.0) + 1.5));
+            d.frame(MUTED, 0.5, a, y, b - a, h);
+        }
+        y += h + 3.0;
+    }
+    y -= 3.0;
+    time_axis(d, c, x0, y, full_w, c.full);
+    if let Some(span) = c.detail {
+        time_axis(d, c, x1, y, detail_w, span);
     }
 }
 
 /// A strip's lines by name, each with its colour when there are several.
-fn legend(f: &mut Flow, s: &Strip, x: f64, width: f64) {
+fn legend(d: &mut dyn Canvas, s: &Strip, x: f64, y: f64, width: f64) {
     let unit = s.unit.as_deref().filter(|u| !u.is_empty()).map(|u| format!(" ({u})")).unwrap_or_default();
     let each = width / s.lines.len() as f64;
     let mut x = x;
     for (l, color) in s.lines.iter().zip(LINES) {
-        f.doc.line(color, 1.5, (x, f.y + 5.6), (x + 9.0, f.y + 5.6), None);
+        d.line(color, 1.5, (x, y + 5.6), (x + 9.0, y + 5.6), None);
         let name = shorten(Face::Regular, 7.5, &format!("{}{unit}", l.name), each - 20.0);
-        f.doc.text(Face::Regular, 7.5, INK, x + 12.0, f.y + 8.0, &name);
+        d.text(Face::Regular, 7.5, INK, x + 12.0, y + 8.0, &name);
         x += Face::Regular.font().width(&name, 7.5) + 24.0;
     }
 }
@@ -877,7 +935,7 @@ fn value_ticks(lo: f64, hi: f64, count: f64) -> Vec<(f64, String)> {
 
 #[allow(clippy::too_many_arguments)]
 fn plot(
-    f: &mut Flow,
+    d: &mut dyn Canvas,
     c: &Chart,
     s: &Strip,
     area: [f64; 4],
@@ -894,7 +952,7 @@ fn plot(
     for r in &c.result.runs {
         let (a, b) = (at(r.start).max(x), at(r.end).min(x + w));
         if b >= x && a <= x + w && b >= a {
-            f.doc.fill(tint, a.min(x + w - 1.0), y, (b - a).max(1.0), h);
+            d.fill(tint, a.min(x + w - 1.0), y, (b - a).max(1.0), h);
         }
     }
     let ticks = if s.labels.is_empty() {
@@ -905,10 +963,10 @@ fn plot(
         s.labels.iter().enumerate().step_by(every).map(|(k, l)| (k as f64, l.clone())).collect()
     };
     for (v, text) in ticks.iter().filter(|(v, _)| *v >= lo && *v <= hi) {
-        f.doc.line(GRID, 0.4, (x, up(*v)), (x + w, up(*v)), None);
+        d.line(GRID, 0.4, (x, up(*v)), (x + w, up(*v)), None);
         if numbers {
             let text = shorten(Face::Regular, 6.5, text, GUTTER - 6.0);
-            f.doc.text_right(Face::Regular, 6.5, MUTED, x - 4.0, up(*v) + 2.2, &text);
+            d.text_right(Face::Regular, 6.5, MUTED, x - 4.0, up(*v) + 2.2, &text);
         }
     }
     for (l, color) in s.lines.iter().zip(LINES) {
@@ -917,20 +975,28 @@ fn plot(
         let edge = |y1: f64| if y1.is_nan() { y1 } else { y1.clamp(y - 5.0, y + h + 5.0) };
         let mut points: Vec<(f64, f64)> = t.t.iter().zip(&t.y).map(|(&t, &v)| (at(t), edge(up(v as f64)))).collect();
         trim(&mut points, x, x + w);
-        f.doc.trace(color, 0.7, area, &points);
+        d.trace(color, 0.7, area, &points);
     }
     for &v in &s.limits {
-        f.doc.line(LIMIT, 0.7, (x, up(v)), (x + w, up(v)), Some((3.0, 2.0)));
+        d.line(LIMIT, 0.7, (x, up(v)), (x + w, up(v)), Some((3.0, 2.0)));
         if numbers {
             // over the line, or under it at the top, on white so that the trace doesn't cross it
             let text = format!("limit {}", num(v));
             let tw = Face::Regular.font().width(&text, 6.5);
             let ty = if up(v) - 9.0 < y { up(v) + 7.5 } else { up(v) - 2.5 };
-            f.doc.fill((255, 255, 255), x + 2.0, ty - 5.8, tw + 3.0, 7.2);
-            f.doc.text(Face::Regular, 6.5, LIMIT, x + 3.5, ty, &text);
+            d.fill((255, 255, 255), x + 2.0, ty - 5.8, tw + 3.0, 7.2);
+            d.text(Face::Regular, 6.5, LIMIT, x + 3.5, ty, &text);
         }
     }
-    f.doc.frame(RULE, 0.5, x, y, w, h);
+    d.frame(RULE, 0.5, x, y, w, h);
+    for r in &c.result.runs {
+        let (a, b) = (at(r.start).max(x), at(r.end).min(x + w));
+        if b >= x && a <= x + w && b >= a {
+            let (from, to) = (moment(r.start, c.full.0), moment(r.end, c.full.0));
+            let long = format_duration(r.end.saturating_sub(r.start));
+            d.tip([a.min(x + w - 2.0), y, (b - a).max(2.0), h], &format!("{from} to {to} ({long})"));
+        }
+    }
 }
 
 /// Brings a line's ends in to `x0` and `x1`: a trace has the nearest sample on each side of its span, which can be far
@@ -995,17 +1061,17 @@ fn time_ticks(span: (Timestamp, Timestamp), count: f64, index: bool) -> Vec<(Tim
         .collect()
 }
 
-fn time_axis(f: &mut Flow, c: &Chart, x: f64, w: f64, span: (Timestamp, Timestamp)) {
+fn time_axis(d: &mut dyn Canvas, c: &Chart, x: f64, y: f64, w: f64, span: (Timestamp, Timestamp)) {
     let at = |t: Timestamp| x + across(t, span) * w;
     let font = Face::Regular.font();
     let mut last = f64::NEG_INFINITY;
     for (t, text) in time_ticks(span, w / 62.0, c.index) {
         let tw = font.width(&text, 6.5);
-        f.doc.line(MUTED, 0.5, (at(t), f.y), (at(t), f.y + 2.5), None);
+        d.line(MUTED, 0.5, (at(t), y), (at(t), y + 2.5), None);
         // kept inside the plot's edges, and clear of the one before
         let from = (at(t) - tw / 2.0).clamp(x, x + w - tw);
         if from > last + 6.0 {
-            f.doc.text(Face::Regular, 6.5, MUTED, from, f.y + 9.5, &text);
+            d.text(Face::Regular, 6.5, MUTED, from, y + 9.5, &text);
             last = from + tw;
         }
     }
