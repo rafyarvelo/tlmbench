@@ -706,3 +706,40 @@ fn a_file_with_a_channel_once_a_second_fails_and_its_kept_result_is_the_new_one(
     }
     assert_eq!(std::fs::read_dir(store.root().join("checks-results")).unwrap().count(), 1);
 }
+
+/// Each change to what a check finds has a mark of its own, so an answer kept under an older one is never shown.
+#[test]
+fn results_kept_by_earlier_builds_are_worked_out_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("rate.csv");
+    // once a second, over the limit all along
+    std::fs::write(&csv, "time,temp\n".to_string() + &(0..100).map(|i| format!("{i},90\n")).collect::<String>())
+        .unwrap();
+    let store = Store::new(Some(&dir.path().join("cache")));
+    let o = store.open(&csv, None).unwrap();
+    let set = CheckSet { name: "S".into(), checks: vec![check("temp < 80", 5.0)], ..CheckSet::default() };
+    let kept = |mark: &str| {
+        let mut h = blake3::Hasher::new();
+        h.update(o.fingerprint().as_bytes());
+        h.update(&o.recording().layout_id());
+        h.update(set.version().as_bytes());
+        h.update(mark.as_bytes());
+        store.root().join("checks-results").join(format!("{}.json", &h.finalize().to_hex()[..32]))
+    };
+    let right = store.run_checks(&o, &set, &[]).unwrap();
+    assert_eq!(right.outcomes[0].verdict, Verdict::Fail);
+    let now = kept("results v6");
+    assert!(now.exists(), "the mark changed: name the new one here, and add this one to the older ones below");
+    // the wrong answer an earlier build kept
+    let mut wrong = right.clone();
+    wrong.outcomes[0].verdict = Verdict::Pass;
+    let wrong_text = serde_json::to_string(&wrong).unwrap();
+    std::fs::remove_file(&now).unwrap();
+    for mark in ["results v1", "results v2", "results v3", "results v4", "results v5"] {
+        std::fs::write(kept(mark), &wrong_text).unwrap();
+    }
+    assert_eq!(store.run_checks(&o, &set, &[]).unwrap(), right);
+    // and one kept under today's mark is read, not worked out
+    std::fs::write(&now, &wrong_text).unwrap();
+    assert_eq!(store.run_checks(&o, &set, &[]).unwrap(), wrong);
+}

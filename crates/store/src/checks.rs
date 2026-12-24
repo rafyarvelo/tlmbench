@@ -1880,8 +1880,9 @@ impl Store {
         h.update(set.version().as_bytes());
         // what a result holds: v2 keeps a failed summary's place (`at`); v4 joined the
         // bad values of a slow recording (v3 is the table summaries branch's, for `median`); v5 doesn't let a long gap
-        // stretch what one value counts for, and goes by the spacing around a value where the rate changes
-        h.update(b"results v5");
+        // stretch what one value counts for, and goes by the spacing around a value where the rate changes; in v6 a When
+        // doesn't reach past the samples beside it
+        h.update(b"results v6");
         let uses_env = set.checks.iter().any(|k| {
             let t = format!("{}{}", k.expect, k.when.as_deref().unwrap_or(""));
             t.contains('\'')
