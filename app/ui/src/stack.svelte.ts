@@ -166,16 +166,20 @@ const wholeDecs = new Set<string>();
 /** Learns channel `ch`'s decimals from a range it was drawn over: four digits at its largest magnitude, and enough to
  * tell values three digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9 decimals. The
  * whole file's range (`whole`) replaces one learned from a view: decimals learned from whichever view drew first
- * changed when the same file was opened again (2 decimals, then 3; owner's macOS pass, Dec 21). */
-export function learnDecimals(file: number, ch: number, lo: number, hi: number, whole = false): void {
+ * changed when the same file was opened again (2 decimals, then 3; owner's macOS pass, Dec 21). True when the whole
+ * file's range changed them: what was already written with the old ones is due again. */
+export function learnDecimals(file: number, ch: number, lo: number, hi: number, whole = false): boolean {
   const k = `${file}:${ch}`;
   const m = Math.max(Math.abs(lo), Math.abs(hi));
-  if (wholeDecs.has(k) || (!whole && k in decs) || !Number.isFinite(m)) return;
+  if (wholeDecs.has(k) || (!whole && k in decs) || !Number.isFinite(m)) return false;
   if (whole) wholeDecs.add(k);
-  if (m === 0) return;
+  if (m === 0) return false;
   const span = Math.abs(hi - lo);
   const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
-  decs[k] = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+  const dec = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+  const changed = whole && decs[k] !== dec;
+  decs[k] = dec;
+  return changed;
 }
 
 /** Whether channel `ch`'s decimals came from its whole file. */

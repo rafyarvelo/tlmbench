@@ -17,6 +17,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - A chart under a Spectrum pane is drawn where it is after the peaks' line arrives. Its labels could be left over its title.
 - A long recording name stays on one line on the start page.
 - A tab's name that is cut short shows whole in its tooltip every time.
+- The Cursors panel, Values tiles and Stats show the same decimals for a channel. What was read before the whole file's
+  range was known kept other ones.
 - Share: import profiles of files that start with the same columns are told apart, and one with a name goes by it.
 - Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
   spectrum. The difference didn't fit in 64 bits, so the row count was wrong.

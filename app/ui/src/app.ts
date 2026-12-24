@@ -1850,8 +1850,15 @@ async function wholeFileDecimals(f: OpenFile): Promise<void> {
     for (const ch of chs) decAsked.delete(`${f.id}:${ch}`);
     return;
   }
-  for (const s of st) if (s.min != null && s.max != null) learnDecimals(f.id, s.channel, s.min, s.max, true);
+  let changed = false;
+  for (const s of st) if (s.min != null && s.max != null && learnDecimals(f.id, s.channel, s.min, s.max, true)) changed = true;
   scheduleDraw();
+  // what was written before the answer came is written again: the Cursors panel read 22.38 and a Values tile 22.378 for
+  // the same sample (1.0.0's pass)
+  if (!changed || state.file !== f) return;
+  updateChips();
+  void requestResting();
+  void refreshMeasure();
 }
 
 async function refreshPaneStats(): Promise<void> {
@@ -7679,6 +7686,8 @@ export const gateApi = {
   axes: () => paneY.map((r) => r && JSON.parse(JSON.stringify(r))),
   /** The left gutter every pane's plot starts after (it widens for long value labels), and each pane's plot's left. */
   gutter: () => ({ px: PAD.left, lefts: panes().map((_, i) => (hasPlot(i) ? Math.round(plotRect(i).x) : null)) }),
+  /** Each plot's top as last drawn, and where its pane has it now. */
+  plotTops: () => panes().flatMap((_, i) => (hasPlot(i) ? [{ drawn: drawnTop[i] ?? null, now: Math.round(plotRect(i).y) }] : [])),
   sel: () => stack.sel,
   mode: () => settings.mode,
   drawn: () => state.layers.map((l) => (l ? [...l.traces.keys()] : null)),
@@ -7686,8 +7695,6 @@ export const gateApi = {
   commandInfo,
   settingsNow: () => ({ ...settings }),
   focusOn: () => ui.focus,
-  /** Each plot's top as last drawn, and where its pane has it now. */
-  plotTops: () => panes().flatMap((_, i) => (hasPlot(i) ? [{ drawn: drawnTop[i] ?? null, now: Math.round(plotRect(i).y) }] : [])),
   /** Per pane and channel: the runs of the min/max band under a reduced line (0 for a raw trace). */
   envelopes: () => state.layers.map((l) => (l ? [...l.traces.values()].map((t) => t.gl.env?.runs.length ?? 0) : null)),
   /** Per pane and channel: the connected stretches drawn dashed, and the solid runs. */
