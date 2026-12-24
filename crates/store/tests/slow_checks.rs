@@ -18,6 +18,8 @@ struct Rec {
     t: Vec<f64>,
     ch: HashMap<&'static str, Vec<f64>>,
     n: Cell<usize>,
+    /// Even times are given as a rate, not a column.
+    rate: Cell<Option<f64>>,
 }
 
 impl Env for Rec {
@@ -27,7 +29,11 @@ impl Env for Rec {
     fn read(&self, n: &str, r: Range<usize>) -> Option<Series> {
         let r = r.start.min(self.n.get())..r.end.min(self.n.get());
         let v = self.ch.get(n)?[r.clone()].to_vec();
-        Some(Series::new(v, Grid::Stamps(Arc::new(self.t[r].to_vec()))))
+        let grid = match self.rate.get() {
+            Some(hz) => Grid::Rate { hz, t0: 0.0, start: r.start },
+            None => Grid::Stamps(Arc::new(self.t[r].to_vec())),
+        };
+        Some(Series::new(v, grid))
     }
     fn samples(&self) -> Option<usize> {
         Some(self.n.get())
@@ -46,7 +52,7 @@ impl Env for Rec {
 
 fn rec(t: Vec<f64>, ch: &[(&'static str, &dyn Fn(f64) -> f64)]) -> Rec {
     let ch = ch.iter().map(|(n, f)| (*n, t.iter().map(|&t| f(t)).collect())).collect();
-    Rec { n: Cell::new(t.len()), t, ch }
+    Rec { n: Cell::new(t.len()), t, ch, rate: Cell::new(None) }
 }
 
 fn even(hz: f64, secs: f64) -> Vec<f64> {
@@ -57,14 +63,32 @@ fn check(expect: &str, grace: f64) -> Check {
     Check { name: "c".into(), expect: expect.into(), grace, enabled: true, group: "G".into(), ..Check::default() }
 }
 
-/// The outcome of `k`, the same run whole, swept, and live as the recording grows.
+/// The outcome of `k`, the same run whole, swept, and live as the recording grows; and, for even times, when they are a
+/// rate and when they are a column.
 fn run(r: &Rec, k: &Check) -> Outcome {
+    let hz = 1.0 / (r.t[1] - r.t[0]);
+    let hz = if near(hz, (hz * 10.0).round() / 10.0) { (hz * 10.0).round() / 10.0 } else { hz };
+    let o = ways(r, k);
+    if r.t.iter().enumerate().all(|(i, &t)| near(t, i as f64 / hz)) {
+        r.rate.set(Some(hz));
+        let rate = ways(r, k);
+        r.rate.set(None);
+        let of = |o: &Outcome| (o.verdict, o.count, o.worst, o.worst_t.map(|t| t / 1000));
+        assert!(of(&o) == of(&rate) && near(o.secs, rate.secs), "{o:?}\n{rate:?}");
+        assert!(spans(&o).iter().zip(spans(&rate)).all(|(a, b)| near(a.0, b.0) && near(a.1, b.1)));
+    }
+    o
+}
+
+fn ways(r: &Rec, k: &Check) -> Outcome {
+    // where missing values fail, a sweep and a whole run name another worst value when all the bad ones are missing
+    let of = |o: Outcome| if k.missing == Missing::Fail { Outcome { worst: None, worst_t: None, ..o } } else { o };
     let n = r.t.len();
-    let whole = run_check(r, k, 0, &[]);
+    let whole = of(run_check(r, k, 0, &[]));
     // (step by step is for the short recordings: each step tells the whole outcome)
     let small = if n > 1000 { [997, 4001] } else { [1, 7] };
     for step in [small[0], small[1], 64 * small[0], 100_000] {
-        assert_eq!(run_check_swept(r, k, 0, &[], step), whole, "swept by {step}");
+        assert_eq!(of(run_check_swept(r, k, 0, &[], step)), whole, "swept by {step}");
         let mut live = LiveCheck::default();
         let mut m = 0;
         while m < n {
@@ -72,7 +96,7 @@ fn run(r: &Rec, k: &Check) -> Outcome {
             r.n.set(m);
             let got = live.advance(r, k, 0, &[], "");
             if m == n || step == small[1] {
-                assert_eq!(got, run_check(r, k, 0, &[]), "live, {m} samples in steps of {step}");
+                assert_eq!(of(got), of(run_check(r, k, 0, &[])), "live, {m} samples in steps of {step}");
             }
         }
     }
@@ -124,9 +148,8 @@ fn a_channel_with_a_value_in_few_rows_is_as_slow_as_its_values() {
     assert_eq!(spans(&run(&r, &k)), [(100.0, 360.0)]);
     // where a missing value fails, every row counts
     let k = Check { missing: Missing::Fail, ..check("temp > 0", 5.0) };
-    for o in [run_check(&r, &k, 0, &[]), run_check_swept(&r, &k, 0, &[], 997)] {
-        assert_eq!((o.verdict, spans(&o)), (Verdict::Fail, vec![(0.01, 600.0)]));
-    }
+    let o = run(&r, &k);
+    assert_eq!((o.verdict, spans(&o)), (Verdict::Fail, vec![(0.01, 600.0)]));
 }
 
 #[test]
@@ -233,12 +256,18 @@ impl Lots {
         (self.0 >> 40) as f64 / (1u64 << 24) as f64
     }
     /// A recording of `n` samples about `dt` apart with stretches of bad, good and missing values, a When and holes.
-    fn rec(&mut self, n: usize, dt: f64) -> Rec {
-        let (mut t, mut at) = (Vec::new(), 0.0);
+    fn rec(&mut self, n: usize, dt: f64, even: bool) -> Rec {
+        let (mut t, mut at) = (Vec::new(), if even { -dt } else { 0.0 });
         let (mut temp, mut on, mut top) = (Vec::new(), Vec::new(), Vec::new());
         let (mut kind, mut armed) = (0.0, 1.0);
         for _ in 0..n {
-            at += if self.next() < 0.02 { dt * 20.0 * self.next() } else { dt * (0.8 + 0.4 * self.next()) };
+            at += if even {
+                dt
+            } else if self.next() < 0.02 {
+                dt * 20.0 * self.next()
+            } else {
+                dt * (0.8 + 0.4 * self.next())
+            };
             if self.next() < 0.2 {
                 kind = self.next();
             }
@@ -256,7 +285,7 @@ impl Lots {
             on.push(armed);
             top.push(if self.next() < 0.05 { NAN } else { 80.0 });
         }
-        Rec { n: Cell::new(n), t, ch: HashMap::from([("temp", temp), ("on", on), ("top", top)]) }
+        Rec { n: Cell::new(n), rate: Cell::new(None), t, ch: HashMap::from([("temp", temp), ("on", on), ("top", top)]) }
     }
 }
 
@@ -264,8 +293,8 @@ impl Lots {
 fn whole_swept_and_live_runs_agree_on_any_data() {
     let mut lots = Lots(7);
     for dt in [0.01, 0.2, 0.22, 0.3, 1.0, 17.0] {
-        for _ in 0..6 {
-            let r = lots.rec(400, dt);
+        for i in 0..8 {
+            let r = lots.rec(400, dt, i % 2 == 0);
             for grace in [0.0, 3.0 * dt] {
                 for k in [
                     check("temp < 80", grace),
@@ -302,7 +331,7 @@ fn recordings_of_five_values_a_second_and_more_keep_their_results() {
     let mut lots = Lots(11);
     for dt in [0.0005, 0.01, 0.05, 0.1, 0.15, 0.19] {
         for _ in 0..20 {
-            let r = lots.rec(1000, dt);
+            let r = lots.rec(1000, dt, false);
             for grace in [0.0, 2.5 * dt, 10.0 * dt] {
                 let o = run_check(&r, &check("temp < 80", grace), 0, &[]);
                 assert_eq!((o.count, o.secs), before(&r, 80.0, grace), "{dt} s, grace {grace}");

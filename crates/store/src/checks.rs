@@ -685,14 +685,15 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
             let raw = s.v[i];
             let v = cmp(raw);
             if v.is_nan() && !(missing_fails && in_scope_at(s.time(i))) {
-                seen.missing(|| scoped && !in_scope_at(s.time(i)));
+                seen.missing(s, i, || scoped && !in_scope_at(s.time(i)));
                 continue;
             }
             in_scope += 1;
-            let t = s.time(i);
             let bad = v.is_nan() || truthy(v) == mark;
-            let linked = seen.value(t, bad);
+            seen.value(s, i);
             if bad {
+                let linked = seen.bad(in_scope);
+                let t = s.time(i);
                 let r = match &mut cur {
                     Some(r) if t - r.b <= JOIN_SECS + 1e-9 => r,
                     c => {
@@ -706,6 +707,7 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
                 }
             }
         }
+        seen.end(s);
     });
     let got = match got {
         Ok(g) => g,
@@ -751,7 +753,7 @@ pub fn run_check(env: &dyn Env, k: &Check, t_first: i64, recipes: &[Recipe]) -> 
         return bail(out, Verdict::Na, if when.is_some() { "its When never held" } else { "no samples" });
     }
     out.scope_secs.get_or_insert(in_scope as f64 * dt);
-    let (kept, dt) = violations(runs.into_iter(), seen.usual(), dt, k, up);
+    let (kept, dt) = violations(runs.into_iter(), seen.usual(in_scope), dt, k, up);
     if kept.is_empty() {
         return out;
     }
@@ -853,29 +855,53 @@ fn worse(v: f64, than: Option<(f64, f64)>, up: bool) -> bool {
 }
 
 /// How far apart the values a check reads usually are. It isn't the recording's own spacing: a channel can have a value
-/// in one row of a hundred.
+/// in one row of a hundred. Every sample of every check passes here, a billion in a long recording, so values side by
+/// side in a recording with a rate, whose spacing is known, cost nothing: they are counted from what is left over.
 #[derive(Clone, Debug, Default)]
 struct Spacing {
+    /// The last value's time (while `beside`, of the last one looked at).
     last: Option<f64>,
-    /// The scope ended since the last value, and since the last bad one the scope ended or a good value came.
+    /// The row before had a value, and the next one is known to be close.
+    beside: bool,
+    /// The scope ended since the last value, and since the last bad one.
     left: bool,
     parted: bool,
-    /// How many values came within [`SLOW_SECS`] of the one before.
+    /// Which value, counted from 1, the last bad one was.
+    bad: usize,
+    /// How many values were looked at, and came within [`SLOW_SECS`] of the one before.
+    looked: usize,
     close: usize,
     /// The other spacings, by size (sixteen steps to a doubling): how many, and their sum.
     slow: BTreeMap<i32, (usize, f64)>,
 }
 
 impl Spacing {
-    /// A row without a value; `out` says whether it is outside the scope.
-    fn missing(&mut self, out: impl FnOnce() -> bool) {
+    /// Sample `i` of `s` has no value; `out` says whether it is outside the scope.
+    #[inline]
+    fn missing(&mut self, s: &Series, i: usize, out: impl FnOnce() -> bool) {
+        if self.beside {
+            self.beside = false;
+            if i > 0 {
+                self.last = Some(s.time(i - 1));
+            }
+        }
         if !self.left && self.last.is_some() && out() {
             (self.left, self.parted) = (true, true);
         }
     }
 
-    /// A value at `t`; for a bad one, whether nothing but missing values came since the last bad one.
-    fn value(&mut self, t: f64, bad: bool) -> bool {
+    /// Sample `i` of `s` has a value.
+    #[inline]
+    fn value(&mut self, s: &Series, i: usize) {
+        if !self.beside {
+            self.look(s, i);
+        }
+    }
+
+    fn look(&mut self, s: &Series, i: usize) {
+        self.looked += 1;
+        self.beside = matches!(s.grid, Grid::Rate { hz, .. } if hz * SLOW_SECS >= 1.0);
+        let t = s.time(i);
         if let Some(last) = self.last.replace(t)
             && !std::mem::take(&mut self.left)
         {
@@ -887,20 +913,33 @@ impl Spacing {
                 self.close += 1;
             }
         }
-        !std::mem::replace(&mut self.parted, !bad) && bad
     }
 
-    /// The median spacing of slow values; None when they aren't slow.
-    fn usual(&self) -> Option<f64> {
-        let mut before = self.close;
-        let half = (self.close + self.slow.values().map(|s| s.0).sum::<usize>()) / 2;
+    /// The `n`th value is a bad one: whether nothing but missing values came since the last bad one.
+    fn bad(&mut self, n: usize) -> bool {
+        let next = std::mem::replace(&mut self.bad, n) + 1 == n;
+        !std::mem::take(&mut self.parted) && next
+    }
+
+    /// The samples of `s` have been seen; the next ones are in another.
+    fn end(&mut self, s: &Series) {
+        if self.beside && !s.is_empty() {
+            self.last = Some(s.time(s.len() - 1));
+        }
+    }
+
+    /// The median spacing of the `n` values; None when they aren't slow.
+    fn usual(&self, n: usize) -> Option<f64> {
+        let close = self.close + (n - self.looked);
+        let mut before = close;
+        let half = (close + self.slow.values().map(|s| s.0).sum::<usize>()) / 2;
         self.slow
             .values()
             .find(|s| {
                 before += s.0;
                 before > half
             })
-            .filter(|_| self.close <= half)
+            .filter(|_| close <= half)
             .map(|s| s.1 / s.0 as f64)
     }
 }
@@ -1100,14 +1139,14 @@ impl LiveCheck {
             let l = lhs.as_ref().map_or(f64::NAN, |x| x.v[i]);
             let counted = !(v.is_nan() && !(missing_fails && in_scope_at(t)));
             let hit = counted && (v.is_nan() || truthy(v) == mark);
-            let mut linked = false;
             if counted {
                 in_scope += 1;
-                linked = seen.value(t, hit);
+                seen.value(&s, i);
             } else {
-                seen.missing(|| scoped && !in_scope_at(t));
+                seen.missing(&s, i, || scoped && !in_scope_at(t));
             }
             if hit {
+                let linked = seen.bad(in_scope);
                 match &mut cur {
                     Some(r) if t - r.b <= JOIN_SECS + 1e-9 => {
                         // the samples between its last violation and this one are inside it now
@@ -1132,6 +1171,7 @@ impl LiveCheck {
                 r.tail = Some((l, t));
             }
         }
+        seen.end(&s);
         (self.in_scope, self.runs, self.cur, self.seen, self.done) = (in_scope, runs, cur, seen, n);
         Ok(true)
     }
@@ -1171,7 +1211,8 @@ impl LiveCheck {
         }
         out.scope_secs.get_or_insert(self.in_scope as f64 * dt);
         let up = plan.lhs.as_ref().is_some_and(|(_, up)| *up);
-        let (kept, dt) = violations(self.runs.iter().chain(&self.cur).copied(), self.seen.usual(), dt, k, up);
+        let (kept, dt) =
+            violations(self.runs.iter().chain(&self.cur).copied(), self.seen.usual(self.in_scope), dt, k, up);
         if kept.is_empty() {
             return out;
         }
