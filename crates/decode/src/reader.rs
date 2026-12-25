@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 use serde::{Deserialize, Serialize};
 
 use crate::arrays::Array;
-use crate::cache::{MANIFEST_VERSION, Manifest, Outside, Source};
+use crate::cache::{self, MANIFEST_VERSION, Manifest, Outside, Source};
 use crate::confine;
 use crate::descriptor::DType;
 use crate::error::{Error, Result, format_err};
@@ -248,6 +248,7 @@ fn serve(args: Vec<OsString>) -> i32 {
     }
     let Ok(req) = serde_json::from_str::<Request>(&line) else { return 2 };
 
+    cache::keep_here();
     confine::enter(&path, dir.as_deref());
     // from here on nothing is started, no address reached, and only the file's folder and `dir` are in reach
     std::thread::spawn(move || {

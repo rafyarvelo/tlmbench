@@ -77,10 +77,17 @@ const SHOWN: usize = 8;
 /// A file's arrays, with the first values of each.
 pub(crate) type Heads = (Vec<Array>, Vec<Vec<f64>>);
 
+/// Opens the file by its whole path. By one from the current folder the library asks for that folder, and macOS 15 doesn't
+/// tell a confined reader one that is out of its reach (see [`cache::keep_here`]): a link wouldn't open, and a debug build
+/// of the library stops.
+fn open(path: &Path) -> hdf5::Result<hdf5::File> {
+    hdf5::File::open(cache::whole(path).as_deref().unwrap_or(path))
+}
+
 /// The arrays of an HDF5 (or MAT v7.3) file and the first values of each, read by the library in this process.
 pub(crate) fn read_heads(path: &Path, mat: bool) -> Result<Heads> {
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
-    let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
+    let file = open(path).map_err(|e| bad(&e))?;
     let Walk { found, .. } = Walk::over(&file, path, mat).map_err(|e| bad(&e))?;
     let first: Vec<Vec<f64>> = found
         .iter()
@@ -124,7 +131,7 @@ struct Loc {
 pub(crate) fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<Manifest> {
     let path = source.path.as_path();
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
-    let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
+    let file = open(path).map_err(|e| bad(&e))?;
     let Walk { found, skipped, sources, .. } = Walk::over(&file, path, mat).map_err(|e| bad(&e))?;
     let list: Vec<Array> = found.iter().map(|f| f.0.clone()).collect();
     // an array whose values are in a file that can't be read is an error and not zeros. It isn't left out quietly

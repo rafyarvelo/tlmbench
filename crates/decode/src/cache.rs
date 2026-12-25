@@ -180,7 +180,7 @@ pub(crate) struct Outside {
 
 impl Outside {
     pub(crate) fn of(recording: &Path) -> Self {
-        let whole = std::path::absolute(recording).unwrap_or_else(|_| recording.to_owned());
+        let whole = whole(recording).unwrap_or_else(|| recording.to_owned());
         let folder = whole.parent().unwrap_or(&whole);
         let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
         Self { folder: folder.to_string_lossy().into_owned(), files: Default::default() }
@@ -188,7 +188,7 @@ impl Outside {
 
     /// Notes what is at `place` now: to be called before it is read, so that a change meanwhile counts as one.
     pub(crate) fn look(&mut self, place: &Path) {
-        let whole = std::path::absolute(place).unwrap_or_else(|_| place.to_owned());
+        let whole = whole(place).unwrap_or_else(|| place.to_owned());
         self.files.entry(whole.to_string_lossy().into_owned()).or_insert_with(|| at(&whole));
     }
 
@@ -201,6 +201,23 @@ impl Outside {
     /// Only whole paths, as [`Outside::look`] writes them.
     pub(crate) fn is_whole(&self) -> bool {
         self.files.keys().all(|p| Path::new(p).is_absolute())
+    }
+}
+
+/// The current folder, once [`keep_here`] has noted it.
+static HERE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+
+/// Notes the current folder for [`whole`]. For the reader, before it is confined: macOS 15 doesn't tell a process its
+/// current folder when the sandbox keeps it from reading there.
+pub(crate) fn keep_here() {
+    let _ = HERE.set(std::env::current_dir().ok());
+}
+
+/// `p` from the root. None for one from the current folder when that can't be told (it was deleted, for one).
+pub(crate) fn whole(p: &Path) -> Option<PathBuf> {
+    match HERE.get().and_then(Option::as_ref) {
+        Some(here) => std::path::absolute(here.join(p)).ok(),
+        None => std::path::absolute(p).ok(),
     }
 }
 

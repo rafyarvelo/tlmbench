@@ -59,7 +59,7 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   before the entry is kept. Filter plugins that HDF5 would load from a system folder are off. Tests:
   `cli/tests/hdf5_reader.rs`, `crates/decode` `an_answer_that_doesnt_match_the_files_is_refused`.
 - **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader and the HDF5
-  path included.
+  path included (in CI that one only reads its seeds: `just fuzz decode hdf5` looks for more).
 - **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file,
   `npm audit --omit=dev`) on each push and weekly; a vulnerability fails it.
 
