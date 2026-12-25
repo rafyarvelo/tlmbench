@@ -249,16 +249,11 @@
     const on = (adjust ?? []).filter((a) => a.scale != null || a.offset != null);
     r.adj = on.length ? Object.fromEntries(on.map((a) => [a.channel, a])) : null;
   }
-  /** The core shows a file with derived channels as another recording than its own, with no row left out (Apply to charts);
-   *  with its last derived channel gone its own is back, with what was left out of it before. An adjusted file is new. */
+  /** The core shows a file with derived channels, or adjusted again, as another recording: what Apply to charts left out
+   *  of the one before goes with it. */
   function shownAs(file, r, derived, fresh) {
-    const now = derived.length || fresh ? null : r.own ?? new Map();
-    if (!r.derivedOn && !derived.length && !fresh) return;
-    const mine = [...fake.maskFile].filter(([, f]) => f === file).map(([k]) => k);
-    if (!r.derivedOn && !fresh) r.own = new Map(mine.map((k) => [k, [fake.masks.get(k), fake.maskRuns.get(k), fake.maskBits.get(k)]]));
-    if (fresh) r.own = null;
-    for (const k of mine) [fake.masks, fake.maskRuns, fake.maskBits, fake.maskFile].forEach((m) => m.delete(k));
-    for (const [k, [n, runs, bits]] of now ?? []) fake.masks.set(k, n), fake.maskRuns.set(k, runs), fake.maskBits.set(k, bits), fake.maskFile.set(k, file);
+    if (r.derivedOn || derived.length || fresh)
+      for (const k of [...fake.maskFile].filter(([, f]) => f === file).map(([k]) => k)) [fake.masks, fake.maskRuns, fake.maskBits, fake.maskFile].forEach((m) => m.delete(k));
     r.derivedOn = derived.length > 0;
   }
   const indexAt = (r, t) => Number((BigInt(t) - (r.t0 ?? T0)) / dtNs(r));
@@ -1190,6 +1185,8 @@
       const r = fake.open.get(file)?.r;
       if (!r) throw 'that file is not open';
       if (!r.built) return null;
+      // `fake.statsWait`: how many whole-file asks find the file still being read (it was opened again)
+      if (fake.statsWait > 0 && BigInt(span.t1) - BigInt(span.t0) > 60_000_000_000n && fake.statsWait--) return null;
       const a = clampI(r, Math.ceil(Number(BigInt(span.t0) - (r.t0 ?? T0)) / Number(dtNs(r))));
       const b = clampI(r, Math.ceil(Number(BigInt(span.t1) - (r.t0 ?? T0)) / Number(dtNs(r))) - 1);
       return channels.map((ch) => {
