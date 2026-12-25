@@ -382,6 +382,64 @@ fn a_numbered_file_out_of_reach_is_an_error_not_the_end() {
     assert!(err.contains("v takes its values from part-1.h5, which is outside this file's folder"), "{out}{err}");
 }
 
+/// A recording read by a path from a folder that the reader can't look into (macOS), through a link to it, with a link
+/// to a file beside the real one and an array of numbered files: the search for them comes past the current folder. It is
+/// read, and its cache entry is good the next time.
+#[cfg(unix)]
+#[test]
+fn a_path_from_a_folder_out_of_reach_leads_to_the_files_beside_the_recording() {
+    let b = Bench::at(among_peoples_files());
+    let path = b.data("main.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    f.link_external("good.h5", "/time", "linked").unwrap();
+    numbered(&f, 100);
+    f.close().unwrap();
+    std::fs::copy(b.data("good.h5"), b.data("part-0.h5")).unwrap();
+    std::os::unix::fs::symlink("data/main.h5", b.dir.path().join("elsewhere.h5")).unwrap();
+    for given in ["data/main.h5", "elsewhere.h5"] {
+        let mut was = None;
+        for _ in 0..2 {
+            let o =
+                b.command(&["query", "stats"], &[Path::new(given)], &[]).current_dir(b.dir.path()).output().unwrap();
+            let (out, err) = (text(&o.stdout), text(&o.stderr));
+            assert!(out.contains("linked,100,0,0,49.5") && out.contains("v,100,0,0,49.5"), "{given}: {out}{err}");
+            let [entry] = &b.entries()[..] else { panic!("{:?}", b.entries()) };
+            let made = std::fs::metadata(entry.join("t.i64")).or_else(|_| std::fs::metadata(entry.join("c0.f64")));
+            let made = made.unwrap().modified().unwrap();
+            assert_eq!(*was.get_or_insert(made), made, "{given}: decoded again");
+        }
+        std::fs::remove_dir_all(b.cache()).unwrap();
+    }
+}
+
+/// A program whose current folder is gone, or can't be asked for, still reads a recording with other files: that folder
+/// is only one more place to look for them. (On macOS 15 the reader can't ask for one that is out of its reach: such
+/// a recording was refused there, since the list of places had a path that wasn't whole.)
+#[cfg(unix)]
+#[test]
+fn a_recording_with_other_files_needs_no_current_folder() {
+    let b = Bench::new();
+    let path = b.data("main.h5");
+    let f = hdf5::File::create(&path).unwrap();
+    f.link_external("good.h5", "/time", "linked").unwrap();
+    numbered(&f, 100);
+    f.close().unwrap();
+    std::fs::copy(b.data("good.h5"), b.data("part-0.h5")).unwrap();
+    let elsewhere = b.dir.path().join("elsewhere.h5");
+    std::os::unix::fs::symlink(&path, &elsewhere).unwrap();
+    for p in [&path, &elsewhere] {
+        let gone = b.dir.path().join("gone");
+        std::fs::create_dir(&gone).unwrap();
+        let run = b.command(&["query", "stats"], &[p], &[]);
+        let mut sh = Command::new("sh");
+        sh.args(["-c", r#"rmdir "$0" && exec "$@""#]).arg(&gone).arg(run.get_program()).args(run.get_args());
+        let o = sh.env("HDF5_USE_FILE_LOCKING", "FALSE").current_dir(&gone).output().unwrap();
+        let (out, err) = (text(&o.stdout), text(&o.stderr));
+        assert!(out.contains("linked,100,0,0,49.5") && out.contains("v,100,0,0,49.5"), "{p:?}: {out}{err}");
+        let _ = std::fs::remove_dir_all(b.cache());
+    }
+}
+
 /// When a file that holds an array's values changes, everything made from it follows: the values, the statistics from the
 /// summaries, a derived channel and a check's result, all kept in the cache from before. Zeros that 1.0.1 kept for a
 /// missing file are not shown either.
