@@ -477,8 +477,9 @@ jobs:
           grep -q "\"version\": \"$v\"" sbom.cdx.json || { echo "::error::sbom.cdx.json isn't for $v (python3 tools/third_party.py)"; exit 1; }
           cp sbom.cdx.json "files/TelemetryBench-$v-sbom.cdx.json"
       - name: Checksums
-        # docker/build-push-action uploads a build record (*.dockerbuild) as an artifact: not a release file (rc.1's draft had two)
-        run: cd files && rm -f *.dockerbuild && sha256sum * > SHA256SUMS && cat SHA256SUMS
+        # docker/build-push-action uploads a build record (*.dockerbuild) as an artifact: not a release file (rc.1's draft had
+        # two), nor is the viewer python.yml hands its wheel jobs (*.pack)
+        run: cd files && rm -f *.dockerbuild *.pack && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - uses: actions/attest-build-provenance@v3
         with:
           subject-path: files/*

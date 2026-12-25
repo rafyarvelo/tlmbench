@@ -6,6 +6,7 @@ import { PAD, value } from './axes';
 import { setSetting, settings } from './settings.svelte';
 import { isLocked, setLocked, ui, viewLocked } from './ui.svelte';
 import { dispOf, labelsOf } from './display.svelte';
+import type { TableSum } from './tablesum';
 
 /** How a pane shows its channels: the chart (the default, left out of saved layouts), a table of the samples in
  * view, the chart with its table below, or value tiles. */
@@ -84,6 +85,8 @@ export interface Pane {
   tfilt?: { scope?: 'file'; apply?: boolean };
   /** Channels whose columns the table leaves out (they stay in the pane and its chart). */
   hideCols?: number[];
+  /** The summary under the table (none when left out). */
+  sum?: TableSum;
   /** Event markers on this pane: its own choice; left out, it follows the top bar's E (owner decision 5, Nov 14). */
   events?: boolean;
   /** Gauges: each channel's widget choices by channel name (type, range, size, min/max marks, ...). */
@@ -165,26 +168,39 @@ export const stack = $state({
 /** Decimals each channel's values show, by `file:channel`: from the whole file's range once it is read, and until then
  * from the first range that drew it. */
 export const decs: Record<string, number> = $state({});
-/** The `file:channel`s whose decimals came from the whole file's range: they no longer change. */
+/** The `file:channel`s whose decimals came from the whole file's range: they no longer change, unless the file's values do. */
 const wholeDecs = new Set<string>();
 
-/** Learns channel `ch`'s decimals from a range it was drawn over: four digits at its largest magnitude, and enough to
- * tell values three digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9 decimals. The
- * whole file's range (`whole`) replaces one learned from a view: decimals learned from whichever view drew first
- * changed when the same file was opened again (2 decimals, then 3; owner's macOS pass, Dec 21). True when the whole
- * file's range changed them: what was already written with the old ones is due again. */
+/** The decimals for values from `lo` to `hi`: four digits at the largest magnitude, and enough to tell values three
+ * digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9; null when the range says nothing. */
+export function decimalsOver(lo: number, hi: number): number | null {
+  const m = Math.max(Math.abs(lo), Math.abs(hi));
+  if (!Number.isFinite(m) || m === 0) return null;
+  const span = Math.abs(hi - lo);
+  const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
+  return Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+}
+
+/** Learns channel `ch`'s decimals from a range it was drawn over (`decimalsOver`). The whole file's range (`whole`)
+ * replaces one learned from a view: decimals learned from whichever view drew first changed when the same file was
+ * opened again (2 decimals, then 3; owner's macOS pass, Dec 21). True when the whole file's range changed them: what was
+ * already written with the old ones is due again. */
 export function learnDecimals(file: number, ch: number, lo: number, hi: number, whole = false): boolean {
   const k = `${file}:${ch}`;
   const m = Math.max(Math.abs(lo), Math.abs(hi));
   if (wholeDecs.has(k) || (!whole && k in decs) || !Number.isFinite(m)) return false;
   if (whole) wholeDecs.add(k);
-  if (m === 0) return false;
-  const span = Math.abs(hi - lo);
-  const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
-  const dec = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+  const dec = decimalsOver(lo, hi);
+  if (dec == null) return false;
   const changed = whole && decs[k] !== dec;
   decs[k] = dec;
   return changed;
+}
+
+/** The file's values changed (a scale, a derived channel): its channels keep the decimals they show until its whole range
+ *  is read again (`learnDecimals`). */
+export function relearnDecimals(file: number): void {
+  for (const k of [...wholeDecs]) if (k.startsWith(`${file}:`)) wholeDecs.delete(k);
 }
 
 /** Whether channel `ch`'s decimals came from its whole file. */
@@ -215,7 +231,11 @@ export function fmtCh(file: number | null, ch: number, v: number | null | undefi
  * three significant digits (a std dev of 0.000004 on a channel shown to 3 decimals read 0.000 in rc.4); exponent form
  * below 1e-9. */
 export function fmtMeasure(file: number | null, ch: number, v: number | null | undefined): string {
-  const out = fmtCh(file, ch, v);
+  return enoughDigits(fmtCh(file, ch, v), v);
+}
+
+/** `out`, how `v` reads in its channel's decimals, with more of them when those would hide it. */
+export function enoughDigits(out: string, v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v) || v === 0 || !/^-?\d+\.?\d*$/.test(out)) return out;
   const need = 2 - Math.floor(Math.log10(Math.abs(v)));
   const have = out.includes('.') ? out.length - out.indexOf('.') - 1 : 0;
@@ -285,9 +305,6 @@ function assignColors(): void {
     }
   }
 }
-
-/** The automatic colours pane `p`'s channels are drawn in, as a layout keeps them (palette slots 1 to 8, by channel). */
-export const paneColors = (p: Pane, colors: Record<number, number>): Record<number, number> => Object.fromEntries(p.channels.flatMap((ch) => (colors[ch] != null ? [[ch, colors[ch] + 1]] : [])));
 
 /** Keeps the flags consistent: the first pane starts a row, nothing is both beside and under, rows stay narrow. */
 export function normalize(): void {
@@ -1036,7 +1053,7 @@ export function setXy(i: number, patch: Partial<Pick<Pane, 'x' | 'xyEqual' | 'xy
 }
 
 /** Sets a pane's table widths or height (undefined: back to the default). */
-export function setTable(i: number, patch: Partial<Pick<Pane, 'widths' | 'tableH' | 'sort' | 'filters' | 'tfilt' | 'hideCols'>>): void {
+export function setTable(i: number, patch: Partial<Pick<Pane, 'widths' | 'tableH' | 'sort' | 'filters' | 'tfilt' | 'hideCols' | 'sum'>>): void {
   // sort and filters follow their own lock; widths, height and columns are layout
   const viewOnly = Object.keys(patch).every((k) => k === 'sort' || k === 'filters' || k === 'tfilt');
   if (viewOnly && sortLocked()) {

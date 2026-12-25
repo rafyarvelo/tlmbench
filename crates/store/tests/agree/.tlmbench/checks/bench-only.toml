@@ -1,0 +1,8 @@
+schema = 1
+name = "Bench only"
+runs_on_any_file = true
+files = ["*.tlm"]
+
+[[check]]
+name = "Bus in range"
+expect = "bus > -3.1 && bus < 3.1"

@@ -15,6 +15,7 @@
   import { cfg } from '../share.svelte';
   import { canShare, choosePlugin, folderHas, fromFolder, mineInFolder, type PluginField, type PluginRow, pluginsState, readPlugins, scanPlugins, setMineInFolder } from '../plugins.svelte';
   import { limitText } from '../display.svelte';
+  import { fileStatsStale } from '../filestats.svelte';
 
   interface Row {
     key: keyof Settings;
@@ -274,10 +275,11 @@
   });
   async function forgetProfile(header: string[]) {
     await invoke('profile_delete', { header }).catch(() => {});
+    fileStatsStale();
     await loadProfiles();
   }
   /** Reset app… (owner decision 1): each thing that can go, all ticked to start but what the app remembers (sheet R3). */
-  const RESET_ALL: [string, string, string][] = [
+  const RESET: [string, string, string][] = [
     ['settings', 'Settings', 'Everything on this page, back to the defaults'],
     ['remembered', 'Things the app remembers', 'Recent files, each file’s panes and channel display, the sidebars, export choices, saved connections'],
     ['profiles', 'Import profiles', 'The import dialog comes back for every file'],
@@ -289,8 +291,6 @@
     ['alignments', 'Alignments', 'How files in one tab line up'],
     ['cache', 'Cache', 'File summaries; rebuilt when a file opens'],
   ];
-  /** A browser tab has no checks, layouts, events or alignments to reset (they come after v1). */
-  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['checks', 'layouts', 'events', 'alignments'].includes(k)) : RESET_ALL;
   let resetAsk = $state<Set<string> | null>(null);
 </script>
 
@@ -435,7 +435,7 @@
         </div>
       {/if}
     {:else}
-      <div class="urow"><span class="muted" id="pluginNone">{ui.browserOnly ? 'No plugins yet. Add a WASM decoder plugin to read a format this page doesn’t.' : 'No plugins yet. Decoders for other formats and alignment methods go in your plugins folder.'}</span></div>
+      <div class="urow"><span class="muted" id="pluginNone">{ui.browserOnly ? 'No plugins yet. Add a WASM plugin: a decoder for a format this page doesn’t read, or an alignment method.' : 'No plugins yet. Decoders for other formats and alignment methods go in your plugins folder.'}</span></div>
     {/each}
     {#if ui.browserOnly}
       <!-- a tab keeps plugins itself and runs WASM ones only: native plugins need the app -->

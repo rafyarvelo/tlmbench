@@ -118,6 +118,15 @@
       ],
     };
   }
+  /** In a browser tab, which has no Share: sets as files, the ones a folder's `.tlmbench/checks/` holds. */
+  const fileItems = (): MenuItem[] =>
+    !ui.browserOnly
+      ? []
+      : [
+          { sep: true },
+          { label: 'Import sets…', data: { cm: 'import' }, tip: 'Add sets from .toml files', run: actions.checkSetsImport },
+          { label: 'Export a set ▸', data: { cm: 'export' }, keep: true, disabled: !checks.sets.length, tip: 'A .toml file: a folder’s .tlmbench/checks/ holds the same', run: () => (menu = menu && { ...menu, label: 'Export a set', items: [{ heading: 'Export a set' }, ...checks.sets.map((s) => ({ label: s.name, data: { ckout: s.name }, run: () => actions.checkSetExport(s.name) }))] }) },
+        ];
   /** The sets a check can move to: every other set, in the panel's order. */
   function moveItems(from: string, i: number): MenuItem[] {
     return [{ heading: 'Move to set' }, ...checks.sets.filter((s) => s.name !== from).map((s) => ({ label: s.name, data: { ckto: s.name }, run: () => void moveCheck(from, i, s.name) }))];
@@ -242,9 +251,9 @@
     <button class="phtog" aria-expanded={!closed} data-tip="Collapse or expand. Drag the title to move this panel." onclick={() => setPanelOpen('checks', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Rules & checks</button>
     {#if sum && !closed}<span class="cbadge" class:bad={sum.failed > 0} data-cn="{sum.failed ? '✗ ' + sum.failed : sum.warned ? '! ' + sum.warned : '✓ ' + sum.passed}">{sum.failed ? `✗ ${sum.failed}` : sum.warned ? `! ${sum.warned}` : `✓ ${sum.passed}`}</span>{/if}
     <span class="spacer"></span>
-    {#if !closed}<button class="ibtn" data-cmore aria-label="More set actions" aria-haspopup="menu" data-tip="Check against limits, save a report" onclick={(e) => {
+    {#if !closed}<button class="ibtn" data-cmore aria-label="More set actions" aria-haspopup="menu" data-tip={ui.browserOnly ? 'Check against limits, import or export sets' : 'Check against limits, save a report'} onclick={(e) => {
           const anchor = e.currentTarget as HTMLElement;
-          const items: MenuItem[] = [{ label: 'Check against limits…', data: { cm: 'limits' }, disabled: !ui.path, run: () => actions.checkEditor(null, -1, false, true) }];
+          const items: MenuItem[] = [{ label: 'Check against limits…', data: { cm: 'limits' }, disabled: !ui.path, run: () => actions.checkEditor(null, -1, false, true) }, ...fileItems()];
           if (!ui.browserOnly && !ui.viewer) items.push({ label: 'Save report…', data: { cm: 'report' }, disabled: !sum || live || !!ui.task, tip: live ? 'Open the recording when the source has ended' : undefined, run: () => (saving = anchor) });
           menu = { anchor, label: 'Sets', items };
         }}>{@html ICON.more}</button>{/if}
@@ -256,7 +265,7 @@
       <div class="ckbar">
         <button class="tbtn" data-cnew onclick={() => actions.checkEditor(null)}>{@html ICON.plus}New set</button>
         <button class="tbtn" data-cnewrule onclick={() => actions.checkEditor(null, -1, true)}>{@html ICON.plus}Rule</button>
-        <button class="tbtn" data-cfolder disabled={!ui.folder} data-tip="Run a set on every recording in a folder" onclick={() => actions.openReport()}>Run on folder…</button>
+        {#if ui.canFolder}<button class="tbtn" data-cfolder disabled={!ui.folder} data-tip="Run a set on every recording in a folder" onclick={() => actions.openReport()}>Run on folder…</button>{/if}
       </div>
       {#if ui.report}
         <p class="cknote" data-creport>The report has its own results. Open a file from it to see its checks here.</p>

@@ -398,6 +398,23 @@ fn recipes_that_name_a_label_see_the_stores_labels_and_are_rebuilt_when_they_cha
     assert_eq!(first(&store), 1.0);
     store.set_expr_env(env(99.0));
     assert_eq!(first(&store), 0.0, "a new label value is a new cache entry, not the old result");
+
+    // the same when the label, or a limit, stands in a recipe that the channel's own uses
+    let limit = |hi: f64| tlmbench_store::ExprEnv {
+        limits: [(("a".to_string(), false), (None, Some(hi)))].into(),
+        ..env(if hi > 0.0 { 0.0 } else { 99.0 })
+    };
+    for inner in ["a == 'ARMED'", "1 - Past_Warn(a)"] {
+        let recipes = [recipe("Inner", inner, None), recipe("Outer", "Inner * 1", None)];
+        let outer = |store: &Store| {
+            let o = store.open_derived(&base, &recipes[1..].iter().chain(&recipes[..1]).cloned().collect::<Vec<_>>());
+            column(&o.unwrap().opened.expect("the recipes apply"), 0)[0]
+        };
+        store.set_expr_env(limit(1.0));
+        assert_eq!(outer(&store), 1.0, "{inner}");
+        store.set_expr_env(limit(-1.0));
+        assert_eq!(outer(&store), 0.0, "{inner}");
+    }
 }
 
 #[test]

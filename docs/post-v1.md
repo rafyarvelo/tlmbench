@@ -8,15 +8,19 @@ Each item says who placed it here and when.
 
 The design promises a tab that opens raw files dropped on it, with descriptors and WASM plugins working there, and its
 cache in the browser's private storage; the owner added read-only folders, as the prototype has (sheet F2). Those are v1
-(ledger S5.10-04, D-brow-01 to D-brow-10). What a browser page leaves out until after v1 (several files in one tab,
-events, rules and checks, saved layouts, a folder's recipes and sets, a phone layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
+(ledger S5.10-04, D-brow-01 to D-brow-10). What a browser page leaves out until after v1 (a
+phone layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
 is the one list (owner, Nov 28). Notes for whoever builds them:
 
-- Several files in one tab: `browser-only.ts` doesn't wire `group_set`, `group_state` and `group_map` as `viewer.ts`
-  does, and `align_estimate` (Sync points, Event matching, Cross-correlation, Time channel, estimator plugins) needs
-  `tlmbench_store::align` in the WASM core (found Nov 15). The simple methods need no data.
-- A folder's recipes: the page's core computes recipes now (owner, Dec 14: derived channels and missing values in v1),
-  so `config_of` reading `.tlmbench/recipes/` and `browser-only.ts` adding them under yours is what's left.
+- Several files in one tab came with the owner's yes of Dec 23 (D-brow-19). Left there: finding a folder's alignment for a
+  file renamed since (the app's identity of a file reads its modified time in nanoseconds, which a page isn't given).
+- Events came with the owner's yes of Dec 23 (D-brow-20). Left there: a folder's events for a file
+  renamed since (as above). An events file and a layout file somebody sent came with them (owner, Dec 24: D-brow-21).
+- Rules, checks and the folder's report, and a folder's recipes and check sets, came first (owner, Dec 23: D-brow-16 and
+  D-brow-17). Left there: results kept across a reload (the app's cache keys them by contents and the set's version), and
+  a PDF of the report, once the app has one.
+- Saved layouts came with the owner's yes of Dec 23 (D-brow-18). The app still opens a `.tlmview.json` you
+  were sent only from a folder; a tab opens it by itself (D-brow-21).
 - A phone layout: the prototype's `t_phone` (release review decision 8).
 
 ## Distribution (owner, Nov 15)
@@ -51,6 +55,9 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   when its file changes; WASI's secure random still comes from the OS.
 - **Several files:** two tabs aligning the same pair differently overwrite one pair's saved time map (the last wins); an XY
   plot across files needs interpolation.
+- **Tabs after a restart (review, Dec 24):** with two layouts of the same name on one file, yours and the folder's, the session
+  keeps only the name of the one in front, so the other may come back in front. A recipe that can never apply to a tab of
+  several files is tried again, with its note, each time the folder's configuration is read.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
 - **Copy as CSV** stops at 100,000 rows (owner, Nov 8); a bigger copy would be an export.
 - **The folder run's lockstep test** (`crates/store/src/checks.rs`, `mod lockstep`) allows a worker the window plus
@@ -66,25 +73,14 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   on (harmless; Charts, Tables and Both are disabled there since the audit). A top bar that shows only what the tab in
   front can use would be calmer.
 
-## Python (owner, Nov 24)
-
-- **`Recording.show()`:** write an HTML export to a temp folder (`export_html`), serve it on `127.0.0.1` with the standard
-  library's `http.server` on a background thread, and open the browser; in a notebook return an iframe (`_repr_html_`).
-  About a day: the function, notebook support, tests (the server answers, the first view loads, the temp folder goes away),
-  and the manual's Python chapter. The risk is the wheel: it must carry the viewer (`app/viewer/viewer.pack`, 2.7 MB), so
-  `python.yml` needs `just viewer` before `maturin`. A remote or cloud notebook can't reach the kernel's `127.0.0.1`; the
-  single-file export would, with its size limit. Not a GUI over the Python core: the UI's command handlers live in the
-  app crate, and a second server would be a second thing to keep in step.
-
 ## Limits (owner, Nov 27, from the rc.3 test plan 5.2)
 
-- **Whole-column stats and checks from a table (owner, Dec 3).** Today a summary check (`max(x) < 80`, `pct(cond) >= 95`)
-  covers a whole channel, and the Stats panel gives one channel's exact stats at a time. Wanted:
-  - a **summary row** under a table, off until turned on in the table's menu and kept per table. Min, max, mean and std
-    for the whole file or the visible range come at once from the pyramid; over the rows a filter keeps they come on
-    demand (a full read), with blanks and a progress line until each is ready;
-  - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
-  - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
+- **More from a table's summary (Dec 23, while building it).** The summary row, the one-number percentiles and Check
+  this… are built (the manual's chapters 4 and 5). Left: median and percentiles in the Stats pane and panel, which would
+  read the file as the summary does; Check this… there too; a percentile of your own in the summary (`p99.9`; a check
+  takes any). Two small ones where its lines step (Dec 24, its review): a scroll that began over the rows and turns
+  round over the summary moves both (`wheel` should return when `!e.cancelable`), and ▼ pressed by keyboard up to the
+  last line turns off while it has the focus.
 
 ## Companion files and settings for plugins (owner, Dec 23): built
 
@@ -109,8 +105,9 @@ holds the decisions. Left for later, when someone asks:
   Take parquet/arrow and Tauri releases that drop them, then check the warnings are gone.
 - **An accessibility audit (owner, Dec 11).** Never done: screen readers (roles and names across the shell, the pane
   stack, tables and dialogs), contrast in both themes, focus order. Keyboard use was covered by R3.4.
-- **Every file's stats side by side (owner, Dec 12).** One table, a row per file of a folder or a set of tabs, the
-  stat tiles' numbers across; after the v1 Stats pane and stat tiles.
+- **Every file's stats side by side: what is left (owner, Dec 12; built Dec 23 as the File stats tab and
+  `tlmbench stats`).** Not in it: percentiles across the files (when the core has a whole channel's), a span other than
+  the whole file, converting units, and the tab in browser-only mode.
 - **Import settings for one file (owner, Dec 12, rc.7 14.4).** Settings are kept per header, so every CSV with the same
   columns imports the same way; Import settings… could offer "Just this file", kept in the app cache.
 
@@ -140,3 +137,7 @@ are for v1, each with the audit's recommendation; none was answered either way.
   Recommendation: keep; the version is the part that matters least.
 - **Real browsers other than Chromium** for browser-only mode and exports: folders need `showDirectoryPicker` (Chromium
   only); plugins need module Workers and `FileReaderSync`. The browser test plan covers Chromium.
+- **A file aligned by a Time channel comes back with "In this file" empty after a restart** (Dec 24, from the 1.1.0
+  reviews). The alignment itself is right; only the pick isn't shown, and picking a method again starts without it. The
+  session keeps the primary's channel but not this file's (`Session.groups` and `alignSaved` have no `inTarget`; the
+  pair's own saved map does). Recommendation: keep it in the session too.

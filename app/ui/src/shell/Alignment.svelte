@@ -141,7 +141,7 @@
   {/if}
 
   {#if RULED.includes(m) && settings.folder && !a.locked}
-    <button class="linkbtn" data-userule={ruleOn ? 'on' : 'off'} data-tip={ruleOn ? 'New pairs of files from this folder stop lining up this way' : "New pairs of files from this folder line up this way when they weren't aligned before. Share writes it for the folder"} onclick={() => actions.alignRuleToggle(slot.slot)}>{ruleOn ? 'Stop using for new files' : 'Use for new files in this folder'}</button>
+    <button class="linkbtn" data-userule={ruleOn ? 'on' : 'off'} data-tip={ruleOn ? 'New pairs of files from this folder stop lining up this way' : `New pairs of files from this folder line up this way when they weren't aligned before.${ui.browserOnly ? '' : ' Share writes it for the folder'}`} onclick={() => actions.alignRuleToggle(slot.slot)}>{ruleOn ? 'Stop using for new files' : 'Use for new files in this folder'}</button>
   {/if}
   {#if a.note}<small class="anote" class:bad={a.quality == null && /^(No|The |Both|Not|A file|Couldn)/.test(a.note)}>{a.note}</small>{/if}
   {#if a.quality != null}

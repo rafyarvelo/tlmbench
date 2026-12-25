@@ -21,7 +21,7 @@ Both can have:
 
 A check's result is one of **Pass**, **Fail**, **Warn**, **Not applicable** (its **When** never held), **Can't run** (a channel it needs is missing), **Error** or **Off**. A check with a channel missing says "can't run" rather than failing.
 
-**Summary checks** compare one number over the file with a limit: `max(esc_temp_1) < 80`, `pct(gps_sats >= 10) >= 95`, `duration(failsafe) < 5`, `occurrences(brownout) == 0`. Its row shows the value ("max 16.2 (limit 20)").
+**Summary checks** compare one number over the file with a limit: `max(esc_temp_1) < 80`, `p95(esc_temp_1) < 70`, `pct(gps_sats >= 10) >= 95`, `duration(failsafe) < 5`, `occurrences(brownout) == 0`. Its row shows the value ("max 16.2 (limit 20)").
 
 ## The expression language for checks
 
@@ -34,7 +34,7 @@ Checks use the same language as derived channels (chapter 5), plus these helpers
 - `first_time(cond)` and `last_time(cond)`: when it first and last held, in seconds from the start: `first_time(armed) < 30` (armed within 30 s), `last_time(present(gps_alt)) - first_time(present(gps_alt)) > 600` (GPS altitude spans 10 min).
 - `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`: dropouts, in every file format: the longest time between samples with a value, how many gaps are longer than that, and the percentage of samples present (chapter 5, Dropouts). For example `longest_gap(gps_alt) < 0.5`; with a **When**, only dropouts inside it count.
 - `past_warn(channel)` and `past_alarm(channel)`: 1 where the channel is at or beyond its warn or alarm limits (chapter 5, Warn and alarm limits). A check or rule that uses them runs again when you change the limits.
-- `max(x)`, `min(x)`, `mean(x)` and the other one-number functions.
+- `max(x)`, `min(x)`, `mean(x)`, `median(x)`, percentiles such as `p95(x)`, and the other one-number functions.
 
 Combine conditions with `&&`, `||` and `!`. Value labels go in single quotes: `flight_mode == 'Mission'`. Channels at different rates are lined up by holding the last value.
 
@@ -55,11 +55,13 @@ For one rule, the panel's **Rule** button is quicker: it opens your **Event rule
 5. Read the grey line at the end of the row: it previews the result on the open file, for example "fails · 3× · 6.58 min · worst 7995 rpm · first at 00:25:47".
 6. Press **Save**.
 
+From a table, **Check this…** on a number of its summary opens this editor with the check filled in (chapter 4, Tables).
+
 ![The set editor: a check in Lists mode, a check in ƒ mode (its toggle reads Lists), and a rule.](../images/manual/check-editor.png)
 
 **Lists or ƒ.** **Expect** and **When** can each be written two ways, and both save the same expression:
 
-- **Lists**: choose "every sample of", "the max of", "the min of", "the mean of" or "the magnitude of", then a channel, a comparison and a value. A channel with value labels offers **is** and **is not** with a list of its labels; **outside** takes two numbers; **past its warn limits** and **past its alarm limits** follow the channel's limits.
+- **Lists**: choose "every sample of", "the max of", "the min of", "the mean of", "the median of", "the 95th percentile of", "the 99th percentile of", "the standard deviation of" or "the magnitude of", then a channel, a comparison and a value. A channel with value labels offers **is** and **is not** with a list of its labels; **outside** takes two numbers; **past its warn limits** and **past its alarm limits** follow the channel's limits.
 - **ƒ**: type an expression. Suggestions complete channel names, functions and value labels, and a mistake is flagged as you type. **Lists** comes back when the expression is simple enough.
 
 Other controls in the editor:
@@ -101,6 +103,8 @@ Results appear in other places too: a count badge on the file's Explorer row and
 
 Results are cached by the file's contents and the set's version. On a read-only folder nothing is written next to the recordings.
 
+In a browser tab (browser-only mode) everything in this chapter works but `tlmbench check`, **Light export keeps raw data around its violations** and running a set with a layout. Your sets are kept in the browser, go in and out as files, and results are worked out again when a file opens: see [Browser-only mode](18-browser-only.md).
+
 ## Live checks
 
 When a live tab is following a source, its rules and checks run again every couple of seconds on what has been recorded, and once more when the source ends. A check that starts failing flashes the tab's badge. See chapter 10.
@@ -113,7 +117,7 @@ When a live tab is following a source, its rules and checks run again every coup
 
 A folder of mixed recordings doesn't fill the grid with "can't run": a set runs only on the files it is for (**Only files named**), and a set that runs on every file with its channels leaves out the files where none of its checks can run. Those cells say **not for this file** (`tlmbench check` lists them under each file the same way), and the pass rates count only the files each set ran on.
 
-The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group, or double-click a file's row to open it. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid.
+The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group, or double-click a file's row to open it. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid (in a browser tab, as a download).
 
 ### A report to print or share
 

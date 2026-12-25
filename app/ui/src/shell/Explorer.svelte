@@ -34,7 +34,7 @@
   /** The system's file manager, by name (the app has one to show a file or folder in; a browser tab and an export don't). */
   const SHOW_FOLDER = /Mac/.test(navigator.platform) ? 'Show in Finder' : /Win/.test(navigator.platform) ? 'Show in File Explorer' : 'Open in file manager';
   const canReveal = !ui.browserOnly && !ui.viewer;
-  const dirItems = (path: string): MenuItem[] => [{ label: SHOW_FOLDER, data: { dm: 'reveal' }, run: () => actions.revealPath(path) }];
+  const dirItems = (path: string): MenuItem[] => [{ label: 'File stats', note: 'every file in it, side by side', data: { dm: 'stats' }, run: () => actions.openFileStats('folder', [path]) }, { label: SHOW_FOLDER, data: { dm: 'reveal' }, run: () => actions.revealPath(path) }];
   function dirMenu(e: MouseEvent, path: string) {
     if (!canReveal) return;
     e.preventDefault();
@@ -160,7 +160,7 @@
   /** The open files, each with the tab a click brings forward (its file tab, else a layout shown on it). */
   const openFiles = $derived.by(() => {
     const name = (path: string) => path.split(/[\\/]/).pop() ?? path;
-    const out = [...new Set(tabs.list.map((t) => t.path))].map((path) => {
+    const out = [...new Set(tabs.list.filter((t) => !t.report && !t.stats).map((t) => t.path))].map((path) => {
       const on = tabs.list.filter((t) => t.path === path);
       const tab = on.find((t) => !t.ws) ?? on[0];
       return { path, name: tab.live ? tab.name : name(path), tab, front: on.some((t) => t.key === tabs.active) };
@@ -471,10 +471,9 @@
     const any = settings.workspaces.length || ui.shared.some((v) => v.ws);
     return [
       { label: 'Open', data: { fm: 'many-open' }, run: done(() => actions.openPaths(paths)) },
-      ...(ui.browserOnly ? [] : [
-        { label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) } as MenuItem,
-        { label: 'Open each with layout ▸', data: { fm: 'many-withlayout' }, disabled: !any, keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) } as MenuItem,
-      ]),
+      { label: 'Open together', data: { fm: 'many-together' }, run: done(() => actions.openTogether(paths)) },
+      { label: 'Open each with layout ▸', data: { fm: 'many-withlayout' }, disabled: !any, keep: true, run: () => (fmenu = { ...fmenu!, layouts: true }) },
+      ...(ui.browserOnly ? [] : [{ label: 'File stats', note: 'these files, side by side', data: { fm: 'many-stats' }, run: done(() => actions.openFileStats('files', paths)) } as MenuItem]),
     ];
   };
   const manyLayoutItems = (paths: string[]): MenuItem[] => {
@@ -556,9 +555,8 @@
     ...(ui.viewer ? [] : [{ label: 'Close this file', data: { fm: 'close' }, disabled: !inTab(path), run: () => (slotOf(path) && !ui.slots.every((x) => x.path === path) ? actions.closeSlot(slotOf(path)!.slot) : actions.closePath(path)) },
     { label: 'Close all files', data: { fm: 'closeall' }, disabled: !tabs.list.length, run: actions.closeFile }]),
   ];
-  /** A browser tab has one file per tab: no layouts, Compare, Add to tab, primary or alignment there (they come after v1). */
-  const AFTER_V1 = ['withlayout', 'compare', 'add', 'primary', 'align'];
-  const fileItems = (path: string): MenuItem[] => fileItemsAll(path).filter((it) => !(ui.browserOnly && 'data' in it && [...AFTER_V1, 'system'].includes(it.data?.fm ?? '')));
+  /** A browser tab can't show a file in the file manager. */
+  const fileItems = (path: string): MenuItem[] => fileItemsAll(path).filter((it) => !(ui.browserOnly && 'data' in it && it.data?.fm === 'system'));
   const inSel = (ch: number) => selSet.has(ch);
   const addShownTip = $derived(shownChans.length ? `Add ${q.trim() ? `the ${shownChans.length} matching` : `all ${shownChans.length}`} channels to pane ${stack.sel + 1}` : 'No channels shown');
 
@@ -680,8 +678,8 @@
     <div class="selbar" id="fileSelBar" role="toolbar" aria-label="Selected files">
       <span class="cap">{pickedFiles.length} files</span><span class="spacer"></span>
       <button class="tbtn primary" data-fsel="open" data-tip="Open each in a tab of its own (Enter)" onclick={() => (actions.openPaths(pickedFiles.filter(listedPath)), (pickedFiles = []))}>Open</button>
-      {#if !ui.browserOnly}<button class="tbtn" data-fsel="together" data-tip="Show them in one tab on the same timeline: the first is the primary" onclick={() => (actions.openTogether(pickedFiles.filter(listedPath)), (pickedFiles = []))}>Open together</button>{/if}
-      {#if pickedFiles.length === 2 && !ui.browserOnly}<button class="tbtn" data-fsel="compare" data-tip="Compare runs: starts aligned, a pane for each channel both have" onclick={() => (actions.compare(pickedFiles[0], pickedFiles[1]), (pickedFiles = []))}>Compare</button>{/if}
+      <button class="tbtn" data-fsel="together" data-tip="Show them in one tab on the same timeline: the first is the primary" onclick={() => (actions.openTogether(pickedFiles.filter(listedPath)), (pickedFiles = []))}>Open together</button>
+      {#if pickedFiles.length === 2}<button class="tbtn" data-fsel="compare" data-tip="Compare runs: starts aligned, a pane for each channel both have" onclick={() => (actions.compare(pickedFiles[0], pickedFiles[1]), (pickedFiles = []))}>Compare</button>{/if}
       {#if filesOpen.length}<button class="tbtn" data-fsel="close" onclick={() => (actions.closePaths(filesOpen), (pickedFiles = []))}>Close</button>{/if}
       <button class="ibtn" data-fsel="clear" aria-label="Clear the selection" data-tip="Clear the selection (Esc)" onclick={() => (pickedFiles = [])}>{@html ICON.close}</button>
     </div>
@@ -721,6 +719,7 @@
       { label: 'Open recording…', kbd: '⌘O', data: { ex: 'open-file' }, run: actions.open },
       { sep: true },
       { label: `Import all ${csvFiles.length} file${csvFiles.length === 1 ? '' : 's'}…`, data: { ex: 'import-all' }, disabled: !csvFiles.length, run: () => actions.importAll(csvFiles) },
+      ...(ui.browserOnly || ui.viewer ? [] : [{ label: 'File stats', note: 'every file, side by side', data: { ex: 'stats' }, disabled: !ui.folder, run: () => actions.openFileStats('folder') }]),
       { sep: true },
       // Share is not in a browser tab: a tab writes nothing beside the data
       { label: 'Recipes and profiles…', data: { ex: 'recipes-f' }, run: actions.recipesOpen },

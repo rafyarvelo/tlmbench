@@ -35,7 +35,9 @@ mod seq {
     }
 }
 pub mod align;
+mod align_core;
 pub mod checks;
+mod checks_core;
 mod chunks;
 #[cfg(feature = "native")]
 pub mod config;
@@ -43,6 +45,9 @@ mod config_core;
 mod derived;
 mod error;
 pub mod events;
+mod events_core;
+#[cfg(feature = "native")]
+pub mod filestats;
 pub mod group;
 mod joined;
 #[cfg(feature = "native")]
@@ -80,6 +85,7 @@ use tlmbench_core::chunks::{CHUNK_SAMPLES, Held, chunk_of};
 use tlmbench_core::gaps::{DEFAULT_FACTOR, GapIndex, MIN_FACTOR};
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Pyramid, Stats};
+use tlmbench_core::summary::{self, ColumnSummary};
 use tlmbench_core::table::{self, Col, Filter, Query, Rows, SortKey};
 use tlmbench_core::{ChannelInfo, Recording, Timestamp, Trace, TraceKind, Viewport};
 #[cfg(feature = "native")]
@@ -997,6 +1003,35 @@ impl Opened {
         };
         let q = Query { first, count, filters, sort };
         table::select(&q, &read, progress).map(|rows| (first, rows))
+    }
+
+    /// Channel `channel` over `rows` of a table: its statistics and the percentiles `wanted` (as fractions), read from the
+    /// samples (see [`tlmbench_core::summary::summarize`]). A column past the file's own is read by `held`. `progress` as
+    /// in [`Opened::select_rows`].
+    pub fn column_summary(
+        &self,
+        channel: usize,
+        rows: summary::Rows,
+        wanted: &[f64],
+        held: Option<HeldCols>,
+        progress: &(dyn Fn(f64) -> bool + Sync),
+    ) -> Option<ColumnSummary> {
+        let own = channel < self.rec.info().channels.len();
+        let read = |r: std::ops::Range<usize>| match held {
+            _ if own => {
+                let (scale, offset) = self.rec.scale_offset(channel);
+                self.rec.read(channel, r.start, r.end).to_f64(scale, offset)
+            }
+            Some(h) => h(channel, &self.rec.read_times(r.start, r.end)),
+            None => vec![f64::NAN; r.len()],
+        };
+        summary::summarize(rows, wanted, &read, progress)
+    }
+
+    /// The samples with times in `[t0, t1)`, as a summary's rows.
+    pub fn rows_in(&self, (t0, t1): (Timestamp, Timestamp)) -> summary::Rows<'static> {
+        let first = self.rec.lower_bound(t0);
+        summary::Rows { first, count: self.rec.lower_bound(t1).max(first) - first, kept: None }
     }
 
     /// Sets what table `owner` of the tab `scope` leaves out (Apply to charts); `None` takes it back. A tab's views,

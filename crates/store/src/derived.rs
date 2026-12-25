@@ -382,8 +382,8 @@ impl Store {
         }
         for r in &ok {
             h.update(r.key().as_bytes());
-            // a recipe that names a label or a limit depends on them too
-            if r.recipe.expr.contains('\'') || r.recipe.expr.contains("past_") {
+            // one that reads a label or a limit, itself or in a recipe it uses, depends on them too
+            if r.expr.reads_labels_or_limits() {
                 h.update(&digest);
             }
         }

@@ -191,7 +191,8 @@ fn over_time(e: &Expr) -> bool {
         Expr::Call { f, args, .. } => match f.as_str() {
             "mean" | "sum" | "std" | "first" | "last" | "count" | "pct" | "duration" | "occurrences" | "first_time"
             | "last_time" => false,
-            "max" | "min" if args.len() == 1 => false,
+            "max" | "min" | "median" if args.len() == 1 => false,
+            p if tlmbench_expr::functions::percentile(p).is_some() => false,
             _ => args.iter().any(over_time),
         },
         _ => false,
@@ -338,6 +339,10 @@ mod tests {
         assert_eq!(of("max(esc_1, esc_2) < 75"), [channels(&["esc_1", "esc_2"], &[75.0])]);
         assert_eq!(of("abs(roll) < 30"), [channels(&["roll"], &[30.0, -30.0])]);
         assert_eq!(of("t > -5 && t < 40"), [channels(&["t"], &[-5.0, 40.0])]);
+        for whole in ["median(v) < 5", "p95(v) < 5", "p99.9(v) < 5", "mean(v) < 5"] {
+            assert!(of(whole).is_empty(), "{whole}");
+        }
+        assert!(matches!(&of("median(v, 5) < 5")[..], [Compared { what: What::Quantity(_), .. }]));
         assert_eq!(of("!(a > 1) || b < 2"), [channels(&["a"], &[1.0]), channels(&["b"], &[2.0])]);
         // something computed keeps its expression; a number over the file has no line to draw
         let q = of("sqrt(x^2 + y^2) < 3");

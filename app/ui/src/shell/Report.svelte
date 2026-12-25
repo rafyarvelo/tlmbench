@@ -123,7 +123,7 @@
       {#if when && !folderRun.busy}<span class="muted" data-fwhen>Run {when}{#if folderRun.stopped}<span data-fstopped>, stopped after {Object.keys(folderRun.rows).length} of {files.length} files</span>{/if}</span>{/if}
       <span class="spacer"></span>
       <button class="tbtn" data-fcsv disabled={!Object.keys(folderRun.rows).length || folderRun.busy} onclick={actions.checkFolderCsv}>Results as CSV…</button>
-      <button class="tbtn" data-freport aria-haspopup="menu" disabled={!Object.keys(folderRun.rows).length || folderRun.busy || !!ui.task} data-tip="Results and charts as a PDF to print and sign, or as HTML" onclick={(e) => (saving = saving ? null : (e.currentTarget as HTMLElement))}>Save report…</button>
+      {#if !ui.browserOnly}<button class="tbtn" data-freport aria-haspopup="menu" disabled={!Object.keys(folderRun.rows).length || folderRun.busy || !!ui.task} data-tip="Results and charts as a PDF to print and sign, or as HTML" onclick={(e) => (saving = saving ? null : (e.currentTarget as HTMLElement))}>Save report…</button>{/if}
     </div>
     {#if Object.keys(folderRun.rows).length || folderRun.busy}
       <div class="ftabs" role="tablist">

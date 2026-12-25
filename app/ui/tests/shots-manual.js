@@ -3,7 +3,7 @@
 // Called by shots.js: `node shots.js OUTDIR --manual [id ...]`. Every scene writes OUTDIR/<id>.png, light (the manual is
 // printed), and OUTDIR/<id>-dark.png where `dark: true`. `OUTDIR/manual-images.txt` lists which chapter uses which image.
 import { open } from './lib.js';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -115,6 +115,17 @@ scene('table-pane', { viewport: WIDE }, async (p) => {
   await p.click('#stack [data-pane="2"] [data-fapply]');
   await p.waitForTimeout(700);
   await park(p);
+});
+scene('table-summary', { viewport: WIDE }, async (p) => {
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1] }, { channels: [0, 1, 2, 3], mode: 'table' }]));
+  await p.waitForSelector('#stack [data-pane="1"] [data-table] [data-row]');
+  await p.click('#stack [data-pane="1"] [data-summary]');
+  for (const k of ['on', 'file', 'median', 'p95']) await p.click(`[data-ts="${k}"]`);
+  await p.waitForFunction(() => /\d/.test(document.querySelector('[data-sumcell="p95:3"]')?.textContent ?? '') && !document.querySelector('[data-sumprog]'));
+  await p.keyboard.press('Escape');
+  await p.click('#stack [data-pane="1"] [data-sumcell="max:3"] button');
+  await p.waitForSelector('.summenu [data-sm="check"]');
+  await p.waitForTimeout(400);
 });
 scene('transport', { viewport: WIDE }, async (p) => {
   await p.click('#b-play');
@@ -238,6 +249,29 @@ scene('report-menu', { ...REPORT, clip: { x: 640, y: 0, width: 800, height: 500 
   await reportTab(p);
   await p.click('#reportTab [data-freport]');
   await p.waitForSelector('.reportmenu');
+  await p.waitForTimeout(400);
+});
+// nine flights alike, one with a hot battery and one cut short
+const NUMS = (i, hot) => {
+  const w = (n) => ((i * 37 + n * 11) % 9) / 10;
+  return {
+    altitude: { min: 0.2 + w(1), max: 119.4 + w(2), mean: 71.6 + w(3) },
+    battery_v: { min: 12.8 + w(4) / 5, max: 16.6 + w(5) / 10, mean: 14.7 + w(6) / 5 },
+    temp: { min: 23.8 + w(7), max: 34.1 + w(8) + hot, mean: 29.2 + w(9) + hot / 4 },
+  };
+};
+const FLIGHTS = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`${DIR}/flight-${i + 1}.csv`, { ...FLIGHT, seconds: i === 7 ? 21 : 60 + (i % 4) / 2, start: Date.UTC(2026, 9, 5 + i, 9, 12 * i), nums: NUMS(i, i === 4 ? 18.4 : 0) }]));
+scene('file-stats', { viewport: WIDE, files: FLIGHTS }, async (p) => {
+  await folder(p);
+  await p.click('#wsTabNew');
+  await p.click('.addmenu [data-newstats="folder"]');
+  await p.waitForFunction(() => document.querySelector('#statsTab [data-sopen]'));
+  await p.waitForFunction(() => !document.querySelector('#statsTab [data-sstop]') && !document.querySelector('#statsTab [data-swhy]'), null, { timeout: 10000 });
+  await p.click('#statsTab [data-spick="channels"]');
+  for (const c of ['altitude', 'speed', 'battery_v', 'temp']) if ((await p.$eval(`.statsmenu [data-spickch="${c}"]`, (e) => e.getAttribute('aria-checked'))) !== String(c !== 'speed')) await p.click(`.statsmenu [data-spickch="${c}"]`);
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(() => /2 stand out/.test(document.querySelector('#statsTab [data-ssaid]')?.textContent ?? ''), null, { timeout: 10000 });
+  await park(p);
   await p.waitForTimeout(400);
 });
 scene('settings-all', { viewport: WIDE }, async (p) => {
@@ -493,20 +527,26 @@ custom('viewer-unlock', async (out) => {
   srv.close();
   await compose(join(out, 'viewer-unlock.png'), [locked, unlocked], { column: true });
 });
-custom('browser-folder', async (out) => {
+/** Browser-only mode with make.py's flights as its folder (their `.tlmbench/` too: their checks, and the files `shared` names), one flight open: `fn` takes
+ *  the picture. */
+const browserFlights = async (name, fn, shared = []) => {
   const SITE = join(ROOT, 'app/browser/dist');
   if (!existsSync(join(SITE, 'tlmbench_web.wasm'))) throw new Error('needs just viewer (app/browser/dist)');
   const flights = join(td(), 'flights');
-  const csvs = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv'].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
+  const files = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv', '.tlmbench/checks/flight-limits.toml', ...shared].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
   const srv = await serve(SITE);
   const b = await chromium.launch();
   const p = await (await b.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: 'light' })).newPage();
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => {
     window.showDirectoryPicker = async () => {
       const root = await navigator.storage.getDirectory();
       const dir = await root.getDirectoryHandle('flights', { create: true });
-      for (const [n, t] of Object.entries(window.__csvs)) {
-        const w = await (await dir.getFileHandle(n, { create: true })).createWritable();
+      for (const [path, t] of Object.entries(window.__files)) {
+        const at = path.split('/');
+        let d = dir;
+        for (const n of at.slice(0, -1)) d = await d.getDirectoryHandle(n, { create: true });
+        const w = await (await d.getFileHandle(at.at(-1), { create: true })).createWritable();
         await w.write(t);
         await w.close();
       }
@@ -514,19 +554,110 @@ custom('browser-folder', async (out) => {
     };
   });
   await p.goto(`http://127.0.0.1:${srv.address().port}/index.html`, { waitUntil: 'domcontentloaded' });
-  await p.evaluate((c) => (window.__csvs = c), csvs);
+  await p.evaluate((f) => (window.__files = f), files);
   await p.click('#startPage [data-start="folder"]');
-  await p.waitForSelector('#explorer .row.file[data-path$="flight-1.csv"]');
-  await p.dblclick('#explorer .row.file[data-path$="flight-1.csv"]');
+  await p.waitForSelector(`#explorer .row.file[data-path$="${name}"]`);
+  await p.dblclick(`#explorer .row.file[data-path$="${name}"]`);
   // a CSV seen for the first time asks how to read it, as in the app (D-brow-12): as detected
-  await p.waitForSelector('#impGo', { timeout: 20000 });
+  await p.waitForSelector('#impGo');
   await p.click('#impGo');
-  await p.waitForFunction(() => document.querySelectorAll('#stack section.pane').length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => document.querySelectorAll('#stack section.pane').length > 0);
   await p.waitForTimeout(1500);
-  await p.mouse.move(5, 700);
-  await p.screenshot({ path: join(out, 'browser-folder.png') });
+  await fn(p);
   await b.close();
   srv.close();
+};
+custom('browser-folder', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.mouse.move(5, 700);
+    await p.screenshot({ path: join(out, 'browser-folder.png') });
+  }));
+custom('browser-checks', (out) =>
+  browserFlights('flight-bad.csv', async (p) => {
+    await p.click('[data-rail="checks"]');
+    await p.waitForSelector('#checksBody .crow.v-fail');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-checks.png') });
+  }));
+custom('browser-layouts', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    // a layout of your own beside the one the folder shares
+    await p.click('[data-rail="layouts"]');
+    await p.click('#lySave');
+    await p.fill('#lyName', 'Climb');
+    await p.press('#lyName', 'Enter');
+    await p.waitForSelector('[data-lopen="Climb"]');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-layouts.png') });
+  }, ['.tlmbench/views/altitude-and-battery.tlmview.json']));
+custom('browser-together', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.click('#explorer .row.file[data-path$="flight-2.csv"]', { button: 'right' });
+    await p.click('.filemenu [data-fm="add"]');
+    await p.waitForSelector('#explorer .row.slot[data-slot="2"]');
+    await p.click('#explorer .row.slot[data-slot="2"]');
+    await p.waitForSelector('.align[data-align="2"]');
+    // file 2's copy of what the first pane shows, over file 1's
+    await p.click('#stack [data-pane="0"] .chip', { button: 'right' });
+    await p.click('.chanmenu [data-cm="every"]');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(1500);
+    await p.screenshot({ path: join(out, 'browser-together.png') });
+  }));
+custom('browser-events', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    // a marker of yours beside the two the folder shares
+    await p.evaluate(() => {
+      const t = BigInt(window.__tlmApp.eventList()[0].start) + 10000000000n;
+      window.__tlmApp.setCursor('A', String(t));
+    });
+    await p.click('[data-rail="events"]');
+    await p.click('#evMarker');
+    await p.fill('#eventsPanel [data-evf="name"]', 'Level off');
+    await p.dispatchEvent('#eventsPanel [data-evf="name"]', 'change');
+    await p.click('#eventsPanel [data-evdone]');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-events.png') });
+  }, ['.tlmbench/events/flight-1.toml']));
+custom('browser-report', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.click('[data-rail="checks"]');
+    await p.click('#checksBody [data-cfolder]');
+    await p.click('#reportTab [data-frun]');
+    await p.waitForFunction(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-report.png') });
+  }));
+custom('python-show', async (out) => {
+  const venv = process.env.TLMBENCH_VENV || join(ROOT, '.venv');
+  const PY = [join(venv, 'bin/python'), join(venv, 'Scripts/python.exe')].find(existsSync);
+  if (!PY) throw new Error('needs the Python package (just test) built after just viewer');
+  // the cell as a reader types it, over what a notebook is given for it, in a page that looks like one
+  const cell = 'import tlmbench\n\nrec = tlmbench.open("flight-1.csv")\nrec.show(["altitude", "battery_v"], height=520)';
+  const script = 'import sys, tlmbench\nrec = tlmbench.open("flight-1.csv")\nprint(rec.show(["altitude", "battery_v"], height=520, browser=False)._repr_html_(), flush=True)\nsys.stdin.read()';
+  const run = spawn(PY, ['-c', script], { cwd: join(td(), 'flights'), env: { ...process.env, TLMBENCH_CACHE: join(testdata, 'cache') } });
+  let shown = '';
+  let err = '';
+  run.stderr.on('data', (d) => (err += d));
+  await new Promise((res) => {
+    run.stdout.on('data', (d) => (shown += d).includes('\n') && res());
+    run.on('close', res);
+  });
+  if (!shown) throw new Error(`show failed: ${err}`);
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1100, height: 760 }, colorScheme: 'light' })).newPage();
+  const mono = 'font:13px/1.5 ui-monospace,Menlo,Consolas,monospace';
+  await p.setContent(`<body style="margin:0;background:#fff;font-family:system-ui"><div id=c style="padding:14px"><div style="display:flex;gap:10px"><span style="${mono};color:#307fc1;padding-top:9px">[1]:</span><pre style="flex:1;margin:0;padding:9px 12px;border:1px solid #dcdfe3;background:#f7f8fa;${mono}">${cell}</pre></div><div style="margin:10px 0 0 42px">${shown}</div></div></body>`);
+  const frame = await (await p.waitForSelector('iframe')).contentFrame();
+  await frame.waitForFunction(() => window.__tlmViewerLoaded === true, null, { timeout: 20000 });
+  await p.waitForTimeout(500);
+  await p.locator('#c').screenshot({ path: join(out, 'python-show.png') });
+  await b.close();
+  run.stdin.end();
 });
 custom('windows-two', async (out) => {
   const shots = [];

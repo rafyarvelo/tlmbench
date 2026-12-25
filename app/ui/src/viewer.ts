@@ -37,9 +37,9 @@ export interface Manifest {
   events: { file: number; events: unknown[] }[];
   checks: { file: number; set: { name: string }; result: unknown; events: unknown[]; t_first: string }[];
   widgets?: unknown[];
-  /** How the viewer draws, as it was exported: gaps broken or connected, and the channels' limits, looks and value
-   * labels by name. */
-  display?: { gap_lines?: 'break' | 'connect'; limits?: Record<string, unknown>; channels?: Record<string, unknown>; labels?: Record<string, unknown> } | null;
+  /** How the viewer draws, as it was exported: gaps broken or connected, the channels' limits, looks and value labels by
+   * name, and whether it opens locked (it does unless this says false). */
+  display?: { locked?: boolean; gap_lines?: 'break' | 'connect'; limits?: Record<string, unknown>; channels?: Record<string, unknown>; labels?: Record<string, unknown> } | null;
   /** Several files: each file after the first with the map from its clock to the shared timeline. */
   group?: { slots: { file: number; method: string; seconds: number; channel: string; plugin: string; params: string; locked: boolean; knots: [string, string][]; pairs: [number, number][] }[] } | null;
   /** BLAKE3 (hex) of every data file, by its path in the export. */
@@ -72,8 +72,9 @@ export function explainLoadFailure(e: unknown): string {
 }
 
 export async function installViewerCore(): Promise<void> {
-  const base = new URL('.', document.baseURI).href;
   const files = embedded();
+  // a one-file export asks for nothing, and in a notebook's frame (Python's show()) the page may have no address of its own
+  const base = files ? '' : new URL('.', document.baseURI).href;
   const get = async (path: string): Promise<{ json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }> => {
     if (files) {
       const b64 = files[path];
@@ -241,6 +242,7 @@ export async function installViewerCore(): Promise<void> {
     // table sort and filter, while locked too (D-ui-62): they were missing, so a table's sort and filter did nothing
     ...Object.fromEntries(TABLE_COMMANDS.map((c) => [c, (a: Record<string, unknown>) => core(c, a)])),
     table_query: async (a) => (await waitRaw(a.file, tableChannels(a)), core('table_query', a)),
+    table_summary: async (a) => (await waitRaw(a.file, [a.channel]), core('table_summary', a)),
     table_mask: async (a) => (await waitRaw(a.file, tableChannels(a)), core('table_mask', a)),
     xy_points: async (a) => (await waitRaw(a.file, [(a.ask as { x: number }).x, ...(a.ask as { ys: number[] }).ys]), core('xy_points', a)),
     spectrum: async (a) => (await waitRaw(a.file, a.channels), core('spectrum', a)),

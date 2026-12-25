@@ -13,7 +13,9 @@ use tlmbench_core::wire;
 use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport, nanos_between};
 
 use crate::Reply;
+use crate::checks_core::{Check, CheckSet};
 use crate::data::{Ds, State, Tm, dtype};
+use crate::events_core::Event;
 use crate::group::{Slot, route, slots};
 
 const RAW_MAX: u32 = 10_000_000;
@@ -225,7 +227,48 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
             arg(a, "slot")?,
             a.get("knots").unwrap_or(&Value::Null),
         )?)),
-        // the BLAKE3 of the bytes sent, as hex: the page checks each file it fetches against `export.json`
+        // the events a file's marked columns make (the app's file_events), and an event put among a file's own, which the page
+        // keeps (event_save)
+        "file_events" => {
+            let d = ds(st, arg(a, "file")?)?;
+            let own = &d.info.channels[..d.base];
+            let idx: Vec<usize> = arg::<Vec<String>>(a, "channels")?
+                .iter()
+                .filter_map(|n| own.iter().position(|c| &c.name == n))
+                .collect();
+            Ok(Reply::Json(json!(crate::events_core::from_channels(d, &idx))))
+        }
+        "event_put" => {
+            let mut events: Vec<Event> = arg(a, "events")?;
+            crate::events_core::put(&mut events, arg(a, "event")?)?;
+            Ok(Reply::Json(json!(events)))
+        }
+        // a recording's own events as the file a folder's `.tlmbench/events/` holds: its name and its text. It has no
+        // identity: the app's holds the file's modified time to the nanosecond, which a page isn't given
+        "events_to_toml" => {
+            let recording: String = arg(a, "recording")?;
+            let file = crate::config_core::events_file(&recording, "", &arg::<Vec<Event>>(a, "events")?);
+            let text = toml::to_string(&file).map_err(|e| e.to_string())?;
+            Ok(Reply::Json(json!({ "file": crate::config_core::events_file_name(&recording), "text": text })))
+        }
+        // alignment methods, run by the app's own code; a plugin runs in a Worker of the page's, which is given what it asks
+        // for and whose answer is checked here
+        "align_estimate" => Ok(Reply::Json(crate::group::estimate(
+            st,
+            arg(a, "group")?,
+            arg(a, "slot")?,
+            &arg(a, "method")?,
+            &a["events"],
+        )?)),
+        "align_plugin_input" => {
+            let (meta, data) =
+                crate::group::plugin_input(st, arg(a, "group")?, arg(a, "slot")?, &arg::<Vec<String>>(a, "channels")?)?;
+            let json = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;
+            Ok(Reply::Bytes([(json.len() as u64).to_le_bytes().to_vec(), json, data].concat()))
+        }
+        "align_plugin_result" => {
+            Ok(Reply::Json(crate::group::plugin_result(&arg::<String>(a, "name")?, &a["estimate"])?))
+        }
         // derived channels and adjustments of a file opened in the page (the app's derive_apply and adjust_apply)
         "apply" => {
             let w: crate::derive::Wanted = serde_json::from_value(a.clone()).map_err(|e| e.to_string())?;
@@ -234,7 +277,14 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
         "derive_check" => {
             let env: crate::derive::ExprEnvIn =
                 serde_json::from_value(a.get("env").cloned().unwrap_or(json!({}))).map_err(|e| e.to_string())?;
-            Ok(Reply::Json(crate::derive::check(st, arg(a, "file")?, &arg::<String>(a, "expr")?, &env)?))
+            let prefixes: Option<Vec<String>> = arg(a, "prefixes")?;
+            Ok(Reply::Json(crate::derive::check(
+                st,
+                arg(a, "file")?,
+                &arg::<String>(a, "expr")?,
+                &env,
+                &prefixes.unwrap_or_default(),
+            )?))
         }
         "missing_between" => {
             let chans: Vec<usize> = arg(a, "channels")?;
@@ -247,6 +297,40 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
             let rs: Vec<tlmbench_expr::Recipe> = arg(a, "recipes")?;
             Ok(Reply::Json(json!(crate::derive::recipes_to_toml(&rs))))
         }
+        // rules and checks (the app's checks_run, check_preview and the texts of its sets); `source` and `column` hand a
+        // file's channels to the page's checks Worker, whose core takes them as an export's (`open_export`, `put_*`)
+        "checks_run" => Ok(Reply::Json(crate::checks::run(
+            st,
+            arg(a, "file")?,
+            &arg::<Vec<CheckSet>>(a, "sets")?,
+            &arg::<Vec<tlmbench_expr::Recipe>>(a, "library")?,
+            &arg(a, "env")?,
+            a["counted"].as_bool() == Some(true),
+        )?)),
+        "check_preview" => Ok(Reply::Json(crate::checks::one(
+            st,
+            arg(a, "file")?,
+            &arg::<Check>(a, "check")?,
+            &arg::<Vec<tlmbench_expr::Recipe>>(a, "library")?,
+            &arg(a, "env")?,
+        )?)),
+        "checks_source" => Ok(Reply::Json(crate::checks::source(
+            st,
+            arg(a, "file")?,
+            &arg::<Vec<Check>>(a, "rows")?,
+            &arg::<Vec<tlmbench_expr::Recipe>>(a, "library")?,
+        )?)),
+        "column" => Ok(Reply::Bytes(crate::checks::column(
+            st,
+            arg(a, "file")?,
+            arg::<Option<usize>>(a, "channel")?,
+            arg(a, "from")?,
+            arg(a, "to")?,
+        )?)),
+        "check_set_keep" => Ok(Reply::Json(json!(crate::checks::keep(&a["set"])?))),
+        "check_set_from_toml" => Ok(Reply::Json(json!(crate::checks_core::from_toml(&arg::<String>(a, "text")?)?))),
+        "check_set_to_toml" => Ok(Reply::Json(json!(crate::checks_core::to_toml(&arg::<CheckSet>(a, "set")?)))),
+        // the BLAKE3 of the bytes sent, as hex: the page checks each file it fetches against `export.json`
         "hash" => Ok(Reply::Json(Value::String(blake3::hash(bin).to_hex().to_string()))),
         "view" => view(st, a),
         "values_at" => values_at(st, a),
@@ -256,6 +340,7 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
         "spectrum" => spectrum(st, a),
         "rows" => rows(st, a),
         "table_query" => crate::table::query(st, a),
+        "table_summary" => crate::table::summary(st, a),
         "table_hit" => crate::table::hit(st, a),
         "table_marks" => crate::table::marks(st, a),
         "table_mask" => crate::table::mask(st, a),
@@ -584,13 +669,19 @@ fn stats_of(d: &Ds, c: usize, lo: usize, hi: usize, mask: Option<&Mask>) -> Opti
     }
 }
 
+/// A channel's statistics as the page reads them; `time` gives a sample's time on the tab's timeline.
+pub(crate) fn stats_json(channel: u32, s: &Stats, time: impl Fn(usize) -> i64) -> Value {
+    let num = |v: f64| (!v.is_nan()).then_some(v);
+    let at = |m: Option<(f64, usize)>| m.map(|(_, i)| time(i).to_string());
+    json!({ "channel": channel, "count": s.count, "min": s.min.map(|m| m.0), "minT": at(s.min), "max": s.max.map(|m| m.0), "maxT": at(s.max), "mean": num(s.mean), "std": num(s.std) })
+}
+
 fn stats(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
     let tab = tab_of(a);
     let channels: Vec<u32> = arg(a, "channels")?;
     let span: Value = arg(a, "span")?;
     let (t0, t1) = (time(span["t0"].as_str().unwrap_or(""))?, time(span["t1"].as_str().unwrap_or(""))?);
-    let num = |v: f64| (!v.is_nan()).then_some(v);
     let mut out = Vec::new();
     for &c in &channels {
         let Some((si, local)) = route(&sl, c as usize) else { continue };
@@ -605,8 +696,7 @@ fn stats(st: &State, a: &Value) -> Result<Reply, String> {
         }
         // exact stats need raw samples at the span's ragged edges: a channel without them is left out
         let Some(s) = stats_of(d, local, lo, hi, slot_mask(&sl, si, tab).as_deref()) else { continue };
-        let at = |mm: Option<(f64, usize)>| mm.map(|(_, i)| m.apply(d.time_at(i)).to_string());
-        out.push(json!({ "channel": c, "count": s.count, "min": s.min.map(|m| m.0), "minT": at(s.min), "max": s.max.map(|m| m.0), "maxT": at(s.max), "mean": num(s.mean), "std": num(s.std) }));
+        out.push(stats_json(c, &s, |i| m.apply(d.time_at(i))));
     }
     Ok(Reply::Json(Value::Array(out)))
 }
@@ -1156,6 +1246,47 @@ mod tests {
         let Reply::Bytes(b) = view(&st2, &a).unwrap() else { unreachable!() };
         let tr = &tlmbench_core::wire::decode_batch(&b).unwrap().entries[0].1.traces[0];
         assert!(tr.x.is_empty() && !tr.coarse);
+    }
+
+    #[test]
+    fn a_marked_channel_makes_events_and_yours_are_put_in_order() {
+        let mut st = State::default();
+        let mut f = trimmed(0, &[(0, N)]);
+        let mut stage = vec![0.0; N];
+        stage[50..].fill(2.0);
+        stage[60] = f64::NAN;
+        f.cols[0].raw = crate::data::Raw::whole(stage);
+        st.files.push(Some(f));
+        let name = st.files[0].as_ref().unwrap().info.channels[0].name.clone();
+        let mut ask = |cmd: &str, a: Value| -> Result<Value, String> {
+            match dispatch(&mut st, cmd, &a, &[])? {
+                Reply::Json(v) => Ok(v),
+                Reply::Bytes(_) => unreachable!(),
+            }
+        };
+        let made = ask("file_events", json!({ "file": 0, "channels": [name, "gone"] })).unwrap();
+        assert_eq!(made.as_array().map(Vec::len), Some(1), "one change; a missing value is none: {made}");
+        assert_eq!(
+            (&made[0]["name"], &made[0]["start"], &made[0]["source"]),
+            (&json!("2"), &json!("50000000"), &json!("file"))
+        );
+        let ev = |id: &str, start: &str, duration: &str| json!({ "id": id, "name": id, "start": start, "duration": duration });
+        let two = ask("event_put", json!({ "events": [ev("a", "5", "0")], "event": ev("b", "-1", "3") })).unwrap();
+        assert_eq!((&two[0]["id"], &two[1]["id"], &two[0]["source"]), (&json!("b"), &json!("a"), &json!("user")));
+        let moved = ask("event_put", json!({ "events": two, "event": ev("b", "9", "0") })).unwrap();
+        assert_eq!((moved.as_array().map(Vec::len), &moved[1]["id"]), (Some(2), &json!("b")));
+        // as the file a folder holds: yours only, in order, and read back as the folder's
+        let mut list = moved.as_array().unwrap().clone();
+        list.push(json!({ "id": "s", "name": "s", "start": "0", "duration": "0", "source": "shared" }));
+        let out = ask("events_to_toml", json!({ "recording": "day 1/run.csv", "events": list })).unwrap();
+        assert_eq!(out["file"], "day-1-run-csv.toml");
+        let back = crate::config_core::events_from_toml(out["text"].as_str().unwrap()).unwrap();
+        assert_eq!((back.recording.as_str(), back.identity.as_str()), ("day 1/run.csv", ""));
+        let ids: Vec<_> = crate::config_core::events_of(&back.events, "shared").into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["a", "b"]);
+        let mut why = |e: Value| ask("event_put", json!({ "events": [], "event": e })).unwrap_err();
+        assert_eq!(why(ev("c", "1.5", "0")), "An event's start is a whole number of nanoseconds");
+        assert_eq!(why(ev("c", "1", "-2")), "An event can't last a negative time");
     }
 
     /// Two files on one timeline: the second is logged 10 s after the first starts.

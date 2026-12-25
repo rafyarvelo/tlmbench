@@ -16,12 +16,53 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   `.tlmbench/plugin-settings/`, so everyone reads the folder's recordings the same way. The folder's values win until you
   choose **Use mine instead**. A chosen file, or a setting its plugin calls personal, is never shared.
 
+### Tables
+- **A summary under a table**: Min, Max, Mean and Std of each column over the rows in view, the whole file, or the rows a
+  filter keeps, with Median, p95 and p99 when you tick them. **Summary** in the table's bar turns it on; it is kept with the layout.
+- **Check this…** on a number of the summary fills in a check with a limit just past it.
+
 ### Analysis
+- `median(x)`, `p95(x)`, `p99(x)` and any other percentile (`p5(x)`, `p99.9(x)`) are one number over the whole file, for
+  checks and derived channels. **Changed:** `median(x)` without a window was a moving median over 20 samples; write
+  `median(x, 20)` for that. Check results kept by 1.0.1 are worked out again, as are its derived channels that use it.
 - A report of check results, as a PDF to print and sign or as one HTML file: the result, a row per file, every check with
   what it expects, and a chart of each failing one with its limit, its violations marked and a close-up of the worst.
   **Save report…** in the Report tab and in the Rules & checks panel's ⋯ menu; `tlmbench check --pdf report.pdf` and
   `--html report.html`, with `--paper` and `--charts`. `--report html` now writes this report too, charts included
   (`--charts none` leaves them out).
+
+### Several files
+- **File stats**: one table with a row for each file of a folder, of the files open in tabs, or of the ones you select,
+  and the Min, Max, Mean, Std, Count and Missing of the channels you pick across. Numbers far from the other files' are
+  marked, a heading sorts, a file's name opens it and a Min or Max opens it there; **Save as CSV…**. In the + menu, the
+  folder's menu and the right-click menus in Explorer. `tlmbench stats` makes the same table as CSV or JSON.
+
+### Browser-only mode
+- Rules and checks run in a browser tab, with the verdicts the app and `tlmbench check` give: the Rules & checks panel, the
+  set editor and its preview, **Mark when…** and **Add check…**, marks on charts and tables, the Checks view and check
+  tiles. A big file is checked while the page keeps drawing. Sets are kept in the browser and go in and out as `.toml` files.
+- A folder's recipes and check sets are used in a tab, and **Run on folder…** gives its Report: pass rates, trends and the
+  results as CSV. A set's last report is there after a reload.
+- Saved layouts in a tab: **Layouts** in the rail, **Save as…**, the **+** menu and **Open with layout ▸**, kept in the browser.
+  A folder's shared views open with their files, and **Export file…** downloads a layout.
+- Several files in one tab: **Open together**, **Compare**, **Add to this tab**, a packet file's types, and every alignment
+  method, alignment plugins included. How a pair was left is kept in the browser, or the page says
+  that it has no room; a folder's shared alignments are used.
+- Events in a tab: the **Events** panel, markers and ranges kept in the browser, a folder's shared events, events a marked
+  column makes, and **Event matching** to line files up.
+- **Export your events** in a tab downloads them as the file a folder's `.tlmbench/events/` holds, and **Open file…** in Layouts
+  (or a drop on the page) opens a layout somebody sent.
+- A layout read from a file or a folder keeps only what a layout can hold, in the app too: a damaged or hostile one is left
+  out or refused with the reason, and a wide one opens whole.
+- A file keeps its events, alignments and stored columns when only the other choices of its import profile change (its checks,
+  recipes, layout or prefix), and the profile's layout, panes and channel prefix are used in a tab.
+- Settings a browser has no room to keep are said once, where they were lost without a word.
+
+### Python
+- `rec.show()` opens a recording's charts in the browser from a script, or under the cell in a notebook. The page
+  is served to your own computer only; for a notebook on another computer (Colab, JupyterHub...) the output holds it.
+- `export_html` writes one HTML file with `single_file=True`, cuts the time with `start` and `until`, and carries
+  your events, the shared ones and the folder's widgets, as the command line does.
 
 ### Safer
 - HDF5 files (and MATLAB v7.3 `.mat`) are read in a process of their own, by the app and the command line: a damaged file
@@ -42,6 +83,16 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - On a window under 1,300 px wide the top bar leaves out how much time is visible, so tab names have more room.
 
 ### Fixed
+- A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
+  the session's files, however long the folder takes. It could be left out, or come back empty.
+- A slow folder that answers after another was opened no longer takes its place: the other folder's tabs were then saved as
+  the slow one's, and its own were lost.
+- A folder opened while the last session's files are still opening shows its own tabs. It got the last session's instead, and
+  lost its own. A file the app was asked to open at launch still opens.
+- A folder's shared configuration that is read after another folder was opened no longer stays in place of the other's.
+- Layout tabs come back at the next launch as they were: a layout open on two files on both, in their order, with no extra
+  tab for a file that only a layout showed.
+- A channel derived from several files comes back with its tab when the folder's own recipes are read after it.
 - Checking a recording with no samples (a CSV with only its header) no longer crashes: its checks say that there is
   nothing to check.
 - A check or rule with a grace now works on slow recordings, and on channels with a value in few rows. With fewer than
@@ -101,9 +152,23 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   exactly the same columns show their files' names.
 - Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
   spectrum. The difference didn't fit in 64 bits, so the row count was wrong.
+- Two windows that sorted or filtered tables at the same time could show each other's rows.
+- A table kept its old values after a channel's scale, offset, missing values or formula changed, a derived channel was
+  removed or a file was moved in time, until the view moved. Its filter and Apply to charts are worked out again too.
+  So did a Gauges pane's trend lines and automatic ranges, and an XY or Spectrum pane after a file was moved in time; and
+  a scaled channel kept the decimals of its first values.
+- Checks and rules run again when a channel's scale, offset or missing values change, or a recipe they use. In a tab of one
+  file they kept the old result, a Pass that no longer held included, until the tab was left and opened again.
+- A check that names a recipe is run again when a recipe inside that one changes. It kept its old result, a Pass that no
+  longer held included, in the app, `tlmbench check` and reports, also after a restart. A derived channel whose recipe
+  reads a label or a limit through another recipe follows a change to it too. Results kept from before are worked out
+  again.
+- Rows that Apply to charts had left out were missing from the charts again when the table was closed and the file's last
+  derived channel then removed.
 
 ### For developers
 - `just fuzz decode hdf5` fuzzes the HDF5 path, with the C library built for it.
+- The Python wheels carry the viewer (about 3 MB more): `just viewer` before building them.
 
 ## 1.0.1
 

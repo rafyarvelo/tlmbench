@@ -68,6 +68,8 @@ once in the background** and resumable, so a view of a huge file comes from summ
 hatches what isn't summarised yet. The store also holds derived channels, checks and rules, events, alignment of several
 files, the chunk cache for interleaved channels, and the shared configuration reader and writer (`config.rs`, with the
 pure part the browser's build shares in `config_core.rs`), including a folder's `channels.toml` and `alignment.toml`.
+What a check decides, and the events it makes, is `checks_core.rs` and `events_core.rs`, which the browser's build includes
+as source too: the app adds the cache and the threads around them. `tests/agree/` holds both to one set of results.
 
 ## Expressions (`crates/expr`)
 
@@ -126,17 +128,26 @@ entry point (no wasm-bindgen). The same UI is built twice more with Vite:
   opens **Locked**, and leaves out whatever needs the app.
 - **Browser-only mode** (`app/browser/dist`) is a static site: open files in a tab, with the browser's folder picker where
   it has one; Parquet's reader is a second WASM module fetched only when needed. HDF5 and MAT v7.3 files, live sources,
-  sharing, exports and native plugins need the app; several recordings in one tab come after v1.
+  sharing, exports and native plugins need the app. Several recordings share a tab as in the viewer (`group.rs`), lined up
+  by the store's own methods (`align_core.rs`, included as source); how a pair was left, and the events you add, are in
+  `browser-kept.ts`, by the file's contents and how it is read. Rules and checks run in a
+  Worker with a core of its own (`browser-checks.ts`), given only the channels a set reads. A folder's
+  reports are files in the page's private storage (`browser-reports.ts`), not settings as in the app: `localStorage` has
+  little room.
 
 `just viewer` builds both, and the one-file viewer; the CLI and the app embed the viewer packs (`app/viewer/viewer.pack`
 and `single.pack`, through `tlmbench-export`), so build them first.
 
 ## The CLI and Python (`cli`, `python`)
 
-`tlmbench` is one binary over the same crates: `info`, `inspect`, `derive`, `cache`, `query`, `convert`, `export`,
-`check`, `validate`, `config`, `record`, `plugins`. Exit codes of `check` are fixed (0, 1, 2, 3) so CI can rely on them.
+`tlmbench` is one binary over the same crates: `info`, `inspect`, `derive`, `cache`, `query`, `stats`, `convert`,
+`export`, `check`, `validate`, `config`, `record`, `plugins`. Exit codes of `check` are fixed (0, 1, 2, 3) so CI can rely on them.
 The Python package (`python/`, pyo3 with the stable ABI, built by maturin) wraps the same core: what Python reads is what
-the app reads. [`docs/python-api.md`](../python-api.md) is generated from its docstrings.
+the app reads. [`docs/python-api.md`](../python-api.md) is generated from its docstrings. `Recording.show()`
+(`python/tlmbench/_show.py`) writes an HTML export to a temporary folder and serves it with the standard library's
+`http.server` parts: one server a process, on 127.0.0.1, answering only the files each export wrote, under a random path.
+A script that ends waits until the page has asked for all its data. In a notebook that runs on another computer the
+one-file export goes into the cell's output instead, in a sandboxed frame. It is not a GUI over the Python core.
 
 ## Where state lives
 

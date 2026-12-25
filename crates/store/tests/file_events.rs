@@ -5,6 +5,29 @@ use std::fs;
 use tlmbench_store::{Store, events};
 
 #[test]
+fn an_event_is_added_changed_by_its_id_and_refused_with_times_that_arent() {
+    let cache = tempfile::tempdir().unwrap();
+    let ev = |id: &str, start: &str, duration: &str| events::Event {
+        id: id.into(),
+        start: start.into(),
+        duration: duration.into(),
+        ..Default::default()
+    };
+    let ids = |l: Vec<events::Event>| l.into_iter().map(|e| e.id).collect::<Vec<_>>();
+    let save = |e| events::save(cache.path(), "f00d", e);
+    save(ev("a", "5", "0")).unwrap();
+    assert_eq!(ids(save(ev("b", "-1", "3")).unwrap()), ["b", "a"]);
+    assert_eq!(ids(save(ev("b", "9", "0")).unwrap()), ["a", "b"], "changed, it moves");
+    for (bad, why) in
+        [(ev("c", "soon", "0"), "start"), (ev("c", "1", "1.5"), "duration"), (ev("c", "1", "-1"), "negative")]
+    {
+        assert!(save(bad).unwrap_err().to_string().contains(why));
+    }
+    assert_eq!(ids(events::list(cache.path(), "f00d").unwrap()), ["a", "b"], "nothing kept of those");
+    assert_eq!(ids(events::delete(cache.path(), "f00d", "a").unwrap()), ["b"]);
+}
+
+#[test]
 fn a_marked_column_makes_an_event_at_each_change() {
     let data = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();

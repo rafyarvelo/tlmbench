@@ -3,8 +3,9 @@
      Table (resizable, widths saved with the layout); rows are virtualised here at a fixed height. Clicking a row
      places cursor A (Shift: B), double-click centres the charts on it. -->
 <script module lang="ts">
-  /** Query tokens, unique across tables. */
-  let nextToken = 0;
+  /** Query tokens, unique across tables; from a random start, since every window's queries are kept by the one core (two
+   *  windows that both began at 1 read each other's rows). */
+  let nextToken = Math.floor(Math.random() * 2 ** 29);
 </script>
 
 <script lang="ts">
@@ -22,11 +23,13 @@
   import { chCss, chName, chUnit } from '../display.svelte';
   import { catColor, catName, events, marked, type TlmEvent } from '../events.svelte';
   import { fmtMeasure, learnDecimals, moveChannel, newPaneBelowSelected, newPaneEach, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
-  import { actions, ui } from '../ui.svelte';
+  import { actions, revOf, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { isNearest } from '../nearest';
   import { decodeRows, type Rows } from '../wire';
+  import { linesThatFit, rowToMiddle, shownStats, SUM_STATS, sumHeight, type TableSum, toggleStat } from '../tablesum';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import TableSummary from './TableSummary.svelte';
 
   let { i, height = null, alone = false }: { i: number; height?: number | null; alone?: boolean } = $props();
 
@@ -131,8 +134,8 @@
   const filters = $derived(pane?.filters ?? {});
   /** Filter texts the core can't read, by column id. */
   let errors = $state<Record<string, string>>({});
-  /** The sorted and filtered list the core holds for this table: its token and the rows it left. */
-  let q = $state<null | { token: number; matched: number; total: number; hits: number; key: string }>(null);
+  /** The sorted and filtered list the core holds for this table: its token, the rows it left and the `rev` it read. */
+  let q = $state<null | { token: number; matched: number; total: number; hits: number; key: string; rev: number }>(null);
   /** The running query's token and progress (0..1). */
   let running = $state<null | { token: number; done: number }>(null);
 
@@ -172,8 +175,11 @@
   const vT1 = $derived(ui.view.t1);
   const vFirst = $derived(ui.view.first);
   const vEnd = $derived(ui.view.end);
+  /** Goes up when the file's values change under the same view (a scale, a derived channel): everything is read again. */
+  const rev = $derived(revOf(vFile));
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
+    const now = rev;
     const f = vFile;
     const spec = whole ? { t0: vFirst, t1: vEnd } : { t0: vT0, t1: vT1 };
     const texts = { ...filters };
@@ -207,7 +213,7 @@
         if (running?.token !== token) return;
         running = null;
         if (r.done) stepK = -1;
-        if (r.done) q = { token, matched: r.matched, total: r.total, hits: r.hits, key: `${f}|${spec.t0}|${spec.t1}` };
+        if (r.done) q = { token, matched: r.matched, total: r.total, hits: r.hits, key: `${f}|${spec.t0}|${spec.t1}`, rev: now };
       } catch {
         if (running?.token === token) running = null;
       }
@@ -224,6 +230,7 @@
   let maskedAt: { tab: number; file: number; owner: number } | null = null;
   let maskTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
+    void rev;
     const f = vFile;
     const tab = tabs.active;
     const own = owner;
@@ -356,12 +363,17 @@
 
   /** The query the rows come from (null: the view's rows in time order). */
   const qtoken = $derived(querying ? (q?.token ?? null) : null);
-  /** What the rows are: the file, the view's times and the query. Blocks of another key are drawn, never added to. */
-  const key = $derived(`${ui.view.file}|${ui.view.t0}|${ui.view.t1}|${qtoken ?? ''}`);
+  /** What the rows are: the file and its values, the view's times and the query. Blocks of another key are drawn, never added to. */
+  const key = $derived(`${ui.view.file}|${rev}|${ui.view.t0}|${ui.view.t1}|${qtoken ?? ''}`);
   /** Rows in view: the last reply's count (kept while the next view is read, so the scrollbar doesn't jump). */
   const count = $derived(q && querying ? q.matched : (cache?.total ?? 0));
   const lo = $derived(Math.max(0, Math.floor(scrollTop / ROW_H)));
-  const hi = $derived(Math.min(count, Math.ceil((scrollTop + viewH) / ROW_H) + 1));
+  /** The summary's height at the table's bottom (0 without one): the rows behind it aren't in view. */
+  let sumH = $state(0);
+  const sumLines = $derived(shownStats(pane?.sum).length);
+  /** How many of its lines there is room for: in a table made short the rows come first. */
+  const sumFit = $derived(linesThatFit(sumLines, viewH - HEAD_H, ROW_H));
+  const hi = $derived(Math.min(count, Math.ceil((scrollTop + viewH - sumH) / ROW_H) + 1));
   /** Times show to the sample interval of the rows read. */
   const step = $derived(cache?.step ?? 1e6);
 
@@ -684,7 +696,7 @@
       return;
     }
     if (!scroller || (e.target as HTMLElement).closest('input, button, [role="button"]')) return;
-    const page = Math.max(1, Math.floor((viewH - HEAD_H) / ROW_H) - 1);
+    const page = Math.max(1, Math.floor((viewH - HEAD_H - sumH) / ROW_H) - 1);
     const by = ({ ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page } as Record<string, number>)[e.key];
     if (by) scroller.scrollTop += by * ROW_H;
     else if (e.key === 'Home') scroller.scrollTop = 0;
@@ -694,9 +706,9 @@
     e.stopPropagation();
   }
 
-  /** Scrolls row `r` to the middle of the table. */
+  /** Scrolls row `r` to the middle of the rows in sight, between the header and the summary. */
   function scrollToRow(r: number) {
-    if (scroller) scroller.scrollTop = Math.max(0, r * ROW_H - viewH / 2);
+    if (scroller) scroller.scrollTop = rowToMiddle(r, ROW_H, viewH - HEAD_H - sumH);
   }
   async function goTo(which: 'A' | 'B') {
     const c = ui.view[which];
@@ -781,9 +793,26 @@
     setTable(i, { widths });
   }
 
-  type Pop = null | { kind: 'autofit' | 'cols' | 'head'; anchor: HTMLElement | null; at?: { x: number; y: number }; col?: Col };
+  /** The Summary menu: on or off, what it is over, and which statistics. A choice turns it on. */
+  const setSum = (sum: TableSum | undefined) => setTable(i, { sum });
+  const sumItems = $derived<MenuItem[]>([
+    { label: 'Summary under the table', note: sumLines && !sumFit ? 'no room: make the table taller' : undefined, checked: !!pane?.sum, keep: true, run: () => setSum(pane?.sum ? undefined : {}), data: { ts: 'on' } },
+    { sep: true },
+    ...(good.length
+      ? [{ heading: 'Over the rows the filter keeps' }]
+      : [
+          { heading: 'Over' },
+          { label: 'In view', radio: true, checked: !!pane?.sum && pane.sum.over !== 'file', keep: true, run: () => setSum({ ...pane?.sum, over: undefined }), data: { ts: 'view' } },
+          { label: 'Whole file', radio: true, checked: pane?.sum?.over === 'file', keep: true, run: () => setSum({ ...pane?.sum, over: 'file' as const }), data: { ts: 'file' } },
+        ]),
+    { sep: true },
+    { heading: 'Show' },
+    ...SUM_STATS.map((s) => ({ label: s.label, note: s.id === 'median' ? 'the median and p95, p99 read every sample' : undefined, checked: shownStats(pane?.sum).some((x) => x.id === s.id), keep: true, run: () => setSum(pane?.sum ? toggleStat(pane.sum, s.id) : { show: [s.id] }), data: { ts: s.id } })),
+  ]);
+
+  type Pop = null | { kind: 'autofit' | 'cols' | 'head' | 'sum'; anchor: HTMLElement | null; at?: { x: number; y: number }; col?: Col };
   let pop = $state<Pop>(null);
-  const popAt = (kind: 'autofit' | 'cols' | 'head', e: Event, col?: Col) => {
+  const popAt = (kind: 'autofit' | 'cols' | 'head' | 'sum', e: Event, col?: Col) => {
     e.stopPropagation();
     pop = pop?.kind === kind && pop.col?.id === col?.id ? null : { kind, anchor: e.currentTarget as HTMLElement, col };
   };
@@ -887,10 +916,13 @@
   }
   let grip: null | { y: number; h: number; sign: number } = null;
   let dragH = $state<number | null>(null);
-  const h = $derived(dragH ?? height);
+  /** A height not dragged makes room for the summary, so it takes no rows away. */
+  const h = $derived(dragH ?? (height != null && pane?.tableH == null ? height + sumHeight(sumLines) : height));
+  /** A table pane's own height (PaneStack's `.ptable`) with the summary's lines. */
+  const grown = $derived(sumLines ? `height: calc(max(240px, var(--ph) + 96px) + ${sumHeight(sumLines)}px)` : '');
 </script>
 
-<div class="ptable" data-table={i} bind:this={box} style={alone ? (h != null ? `flex: none; height: ${h}px` : '') : h != null ? `flex: 0 1 ${h}px; min-height: 90px` : ''}>
+<div class="ptable" data-table={i} bind:this={box} style={alone ? (h != null ? `flex: none; height: ${h}px` : grown) : h != null ? `flex: 0 1 ${h}px; min-height: 90px` : ''}>
   <div class="tbar">
     <span class="tstat" role="status" data-tstat data-tip={anyHeld ? "Other files' values are held between their samples, dimmed when unchanged" : undefined}
       >{#if running}Sorting and filtering… {Math.round(running.done * 100)}%{:else if q && querying}{count.toLocaleString()} of {q.total.toLocaleString()} rows in view{:else}{count.toLocaleString()} {count === 1 ? 'row' : 'rows'} in view{/if}{#if channels.length && !running}{` · one per ${ui.channels[channels[0]]?.name} sample (${rateWords(1e9 / step)})`}{/if}{#if anyHeld && !running}{' · '}other files' values are held between their samples, dimmed when unchanged{/if}</span
@@ -914,6 +946,7 @@
       </span>
     {/if}
     <span class="spacer"></span>
+    <button class="tbtn" data-summary aria-haspopup="menu" data-tip={sumLines && !sumFit ? 'Make the table taller to see its summary' : 'Min, max, mean and percentiles of each column, under the table'} onclick={(e) => popAt('sum', e)}>Summary</button>
     <button class="tbtn" data-autofit aria-haspopup="menu" data-tip="Fit column widths to their contents or headers" onclick={(e) => popAt('autofit', e)}>Autofit</button>
     <button class="tbtn" data-cols aria-haspopup="dialog" data-tip="Choose which columns this table shows. Hidden columns stay in the pane (and its chart); they just leave the table." onclick={(e) => popAt('cols', e)}>Columns{hidden.size ? ` · ${all.filter((c) => hidden.has(c)).length} hidden` : ''}</button>
     <button class="tbtn" data-go="A" disabled={ui.view.A == null} data-tip="Scroll the table to cursor A" onclick={() => goTo('A')}>Go to A</button>
@@ -956,7 +989,7 @@
       onkeydown={keys}
       onpointerleave={() => actions.hoverAt(null)}
     >
-      <div class="tinner" role="grid" aria-rowcount={count} style="width: {total}px; height: {HEAD_H + count * ROW_H}px">
+      <div class="tinner" role="grid" aria-rowcount={count} style="width: {total}px; height: {HEAD_H + count * ROW_H + sumH}px">
         <div class="thead" role="row">
           {#each drawn as { h, col }, c (col.id)}
             {@const k = sortOf(col.id)}
@@ -1071,6 +1104,9 @@
             </div>
           {/each}
         </div>
+        {#if sumFit}
+          <TableSummary {i} drawn={drawn.map(({ h, col }) => ({ col, w: h.getSize() }))} padL={span.padL} padR={span.padR} {leftOf} fit={sumFit} filters={good} {rev} query={running || q?.rev !== rev ? null : q.token} {viewW} bind:height={sumH} />
+        {/if}
       </div>
     </div>
   </div>
@@ -1118,6 +1154,8 @@
 
 {#if pop?.kind === 'autofit'}
   <Menu class="colmenu" anchor={pop?.anchor ?? null} onclose={() => (pop = null)} items={autofitItems} label="Autofit" />
+{:else if pop?.kind === 'sum'}
+  <Menu class="colmenu" anchor={pop?.anchor ?? null} onclose={() => (pop = null)} items={sumItems} label="Summary" />
 {:else if pop?.kind === 'head' && pop.col}
   <Menu class="colmenu" anchor={pop?.anchor ?? null} at={pop?.at ?? null} onclose={() => (pop = null)} items={pop?.col ? headItems(pop.col) : []} label="Column {pop?.col?.label ?? ''}" />
 {:else if pop?.kind === 'cols'}
@@ -1239,6 +1277,8 @@
   }
   .tinner {
     position: relative;
+    display: flex;
+    flex-direction: column;
     min-width: 100%;
   }
   .thead {
@@ -1246,6 +1286,7 @@
     top: 0;
     z-index: 3;
     display: flex;
+    flex: none;
     background: var(--surface);
   }
   .tth[draggable='true'] {

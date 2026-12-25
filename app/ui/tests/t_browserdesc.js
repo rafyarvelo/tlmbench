@@ -96,9 +96,9 @@ try {
   check('read in the Worker', (await p.evaluate(() => window.__tlmParse)) === 'worker', await p.evaluate(() => window.__tlmParse));
   check('four records from two Zstandard payloads: the time span is 30 ms', await until(() => /30(\.0)? ms|0\.03/.test(document.querySelector('#rangeTxt')?.textContent ?? '')), await p.$eval('#rangeTxt', (e) => e.textContent));
 
-  // two packet types: a tab each
+  // two packet types: one tab, a slot each
   await choose(tfile);
-  check('a file with two packet types opens a tab per type', await until(() => ['two.pkt · gps', 'two.pkt · imu'].every((n) => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === n))), await tabs());
+  check('a file with two packet types opens one tab, a slot per type (as in the app)', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'two.pkt') && [...document.querySelectorAll('#explorer .row.slot .nm')].map((x) => x.textContent).join() === 'two.pkt · gps,two.pkt · imu'), [await tabs(), await p.$$eval('#explorer .row.slot .nm', (r) => r.map((x) => x.textContent))]);
 
   // a binary file nothing names: the descriptor form
   await choose(raw(3));
@@ -117,7 +117,10 @@ try {
   // a reload brings a packet type back from the stored columns
   await p.waitForTimeout(800);
   await p.reload({ waitUntil: 'domcontentloaded' });
-  check('after a reload the packet types are back, named', await until(() => ['two.pkt · gps', 'two.pkt · imu'].every((n) => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === n)), null, 15000), await tabs());
+  check('after a reload the file is back with its packet types', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((x) => x.textContent === 'two.pkt'), null, 15000), await tabs());
+  if (await p.$('#startPage.overlay')) await p.click('#startPage.overlay [aria-label="Close the start page"]');
+  await p.click('#wsTabs .wstab:has(.nm:text-is("two.pkt"))');
+  check('...a slot each', await until(() => [...document.querySelectorAll('#explorer .row.slot .nm')].map((x) => x.textContent).join() === 'two.pkt · gps,two.pkt · imu', null, 15000), await p.$$eval('#explorer .row.slot .nm', (r) => r.map((x) => x.textContent)));
   check('no page errors', errs.length === 0, errs);
 } catch (e) {
   bad++;

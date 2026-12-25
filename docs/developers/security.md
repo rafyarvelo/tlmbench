@@ -21,6 +21,15 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
 - **The daemon** (`daemon.rs`): loopback only, a session token from the OS's random source (it refuses to start
   without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Test:
   `daemon` `the_page_is_served_from_its_folder_only`.
+- **Python's `show()`** (`python/tlmbench/_show.py`): 127.0.0.1 only, on a port the system picks; answers GET for the
+  files its export wrote, looked up in a list (no path is ever built from a request), under 128 random bits a view, so a
+  web page can't find a recording; nothing is cached by the browser. On Linux `webbrowser` puts the address in the
+  browser's arguments, which every user can read, so there a connection must also be from the same user: its owner is
+  looked up in `/proc/net/tcp` and `tcp6` (Dec 24 review; a redirect file, Jupyter's way, fails with Ubuntu's snap
+  browsers, which open neither `/tmp` nor `~/.cache`). Not checked in WSL, whose Windows browser comes through root's
+  relay, nor on a system without those lists. macOS hands the address over privately, unless `BROWSER` names a program. A page held in a notebook's output
+  runs in a frame with `sandbox="allow-scripts allow-downloads"`, out of the notebook's reach. Test: `test_show.py`
+  `test_only_the_exports_files_answer`, `test_another_user_who_learns_the_address_gets_nothing`.
 - **WASM plugins** (`crates/plugin/src/wasm.rs`, wasmtime; browser-only mode: `browser-plugin-worker.ts`, jco): a CPU
   deadline per call, a memory cap, no files but the recording lent through `source` and the ones it asked for through
   `files`, no network, environment or arguments,

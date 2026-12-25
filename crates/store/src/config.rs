@@ -21,11 +21,14 @@ use tlmbench_decode::plugin_settings::{self, PluginSettings};
 use crate::events::Event;
 use crate::{Error, Result};
 
+pub use crate::config_core::slug;
 pub use crate::config_core::{
-    AlignRule, Category, ChannelColor, ChannelEntry, FromFolder, Icon, RULE_METHODS, SCHEMA, Tree, Widget, WidgetInput,
-    WidgetParam, from_tree,
+    AlignRule, Category, ChannelColor, ChannelEntry, FromFolder, Icon, RULE_METHODS, SCHEMA, TimeMapFile, Tree, Widget,
+    WidgetInput, WidgetParam, from_tree, timemap_from_toml,
 };
-use crate::config_core::{AlignmentFile, ChannelsFile};
+use crate::config_core::{
+    AlignmentFile, ChannelsFile, EventFile, EventRow, events_file, events_file_name, events_from_toml, events_of,
+};
 use crate::config_core::{CategoryFile, WidgetFile, schema_ok};
 
 /// The kinds of object a `.tlmbench/` holds.
@@ -110,13 +113,6 @@ impl Item {
     }
 }
 
-/// A file name for something called `name`: lower case, letters and digits joined by dashes.
-pub fn slug(name: &str, empty: &str) -> String {
-    let s: String = name.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    let s = s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-");
-    if s.is_empty() { empty.into() } else { s }
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // What the app's settings own (they reach the core as JSON, and come out in the same shape)
 
@@ -179,87 +175,6 @@ impl ProfileFile {
     }
 }
 
-#[derive(Serialize, Deserialize)]
-struct EventFile {
-    /// The file format's version: `1`.
-    schema: u32,
-    /// The recording's path, relative to the folder.
-    recording: String,
-    /// The recording's identity (size and content hash), to find it again when renamed or moved.
-    identity: String,
-    /// The events.
-    #[serde(default, rename = "event")]
-    events: Vec<EventRow>,
-}
-
-/// One event in a file: times are whole nanoseconds (TOML integers are 64-bit), and who added it.
-#[derive(Clone, Serialize, Deserialize)]
-struct EventRow {
-    /// Stable, so a shared event can be merged and edited by id.
-    id: String,
-    /// The event's name.
-    name: String,
-    /// When it starts: nanoseconds on the recording's own clock.
-    start: i64,
-    /// Nanoseconds; `0` is an instant.
-    #[serde(default)]
-    duration: i64,
-    /// A category's `id` (empty: uncategorized).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    category: String,
-    /// Channels it concerns, by name.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    channels: Vec<String>,
-    /// Who added it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    by: Option<String>,
-}
-
-/// The alignment of one file against a tab's primary: the method and what it found, so it opens exactly as it was
-/// left. `knots` are `[file time, shared time]` in nanoseconds (the map itself); the rest says how they were made
-/// and lets the method run again.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct TimeMapFile {
-    /// The file format's version: `1`.
-    pub schema: u32,
-    /// The tab's primary file and this one: paths relative to the folder.
-    pub primary: String,
-    /// This file, relative to the folder.
-    pub file: String,
-    /// Their identities (size and content hash), to find them again when renamed or moved.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub primary_id: String,
-    /// This file's identity.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub file_id: String,
-    /// How it was aligned: `starts`, `clock`, `manual`, `sync`, `timesrc`, `xcorr`, `events` or `plugin`.
-    pub method: String,
-    /// For `manual`: the offset in seconds.
-    #[serde(default)]
-    pub seconds: f64,
-    /// The channel matched on (the time channel, the cross-correlation's, the events' name).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub channel: String,
-    /// Time channel: the other file's own name for it, when it differs from `channel` (`GPS_TOW` against `gps_time`).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub in_target: String,
-    /// For the `plugin` method: the estimator plugin's name and the parameters it was given (JSON text).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub plugin: String,
-    /// For the `plugin` method: the parameters handed to it (JSON text).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub params: String,
-    /// Locked in the Alignment section: nothing realigns it.
-    #[serde(default)]
-    pub locked: bool,
-    /// The map: `[file time, shared time]` pairs in nanoseconds.
-    #[serde(default)]
-    pub knots: Vec<[i64; 2]>,
-    /// Sync points as seconds from each file's first sample.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pairs: Vec<[f64; 2]>,
-}
-
 impl TimeMapFile {
     /// The name its file has: both files' names.
     pub fn file_name(&self) -> String {
@@ -273,14 +188,6 @@ impl TimeMapFile {
 
 pub fn timemap_to_toml(t: &TimeMapFile) -> String {
     toml::to_string(&TimeMapFile { schema: SCHEMA, ..t.clone() }).expect("time maps serialize")
-}
-
-pub fn timemap_from_toml(text: &str) -> std::result::Result<TimeMapFile, String> {
-    let t: TimeMapFile = toml::from_str(text).map_err(|e| e.to_string())?;
-    if t.schema != SCHEMA {
-        return Err(format!("time map schema {} isn't supported (this version reads {SCHEMA})", t.schema));
-    }
-    Ok(t)
 }
 
 fn toml_of<T: Serialize>(v: &T) -> Vec<u8> {
@@ -339,46 +246,8 @@ fn profile_file_name(header: &[String]) -> String {
     format!("{}-{}.toml", slug(&first.join(" "), "profile"), &key[..key.len().min(6)])
 }
 
-fn event_rows(events: &[Event]) -> Vec<EventRow> {
-    let mut v: Vec<EventRow> = events
-        .iter()
-        .filter(|e| e.source == "user")
-        .map(|e| EventRow {
-            id: e.id.clone(),
-            name: e.name.clone(),
-            start: e.start.parse().unwrap_or(0),
-            duration: e.duration.parse().unwrap_or(0),
-            category: e.category.clone(),
-            channels: e.channels.clone(),
-            by: e.by.clone(),
-        })
-        .collect();
-    v.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));
-    v
-}
-
-fn events_of(rows: &[EventRow]) -> Vec<Event> {
-    rows.iter()
-        .map(|r| Event {
-            id: r.id.clone(),
-            name: r.name.clone(),
-            start: r.start.to_string(),
-            duration: r.duration.to_string(),
-            category: r.category.clone(),
-            source: "user".into(),
-            channels: r.channels.clone(),
-            by: r.by.clone(),
-        })
-        .collect()
-}
-
 fn event_file(rec: &Recording, events: &[Event]) -> Vec<u8> {
-    toml_of(&EventFile {
-        schema: SCHEMA,
-        recording: rec.name.clone(),
-        identity: rec.identity.clone(),
-        events: event_rows(events),
-    })
+    toml_of(&events_file(&rec.name, &rec.identity, events))
 }
 
 fn widget_files(w: &Widget) -> Vec<(String, Vec<u8>)> {
@@ -501,8 +370,7 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
         Kind::Events,
         ".toml",
         &|t| {
-            let f: EventFile = toml::from_str(t).map_err(|e| e.to_string())?;
-            schema_ok(f.schema, "event file")?;
+            let f = events_from_toml(t)?;
             Ok((f.recording.clone(), toml_of(&EventFile { events: sorted_rows(f.events), ..f })))
         },
         &mut problems,
@@ -689,10 +557,7 @@ pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {
             items.push(Item {
                 kind: Kind::Events,
                 name: rec.name.clone(),
-                files: vec![(
-                    format!("events/{}.toml", slug(&rec.name.replace('/', " "), "recording")),
-                    event_file(rec, &events),
-                )],
+                files: vec![(format!("events/{}", events_file_name(&rec.name)), event_file(rec, &events))],
             });
         }
     }
@@ -1024,7 +889,7 @@ pub fn pull(root: &Path, items: &[Item], own: &Own) -> Result<Vec<String>> {
                     .or_else(|| own.recordings.iter().find(|r| r.name == f.recording))
                     .map(|r| r.identity.clone())
                     .unwrap_or(f.identity);
-                for e in events_of(&f.events) {
+                for e in events_of(&f.events, "user") {
                     crate::events::save(root, &id, e)?;
                 }
             }
@@ -1203,17 +1068,13 @@ pub fn shared_events(dirs: &[PathBuf], identity: &str, name: &str) -> Vec<Event>
     let mut out: Vec<Event> = Vec::new();
     for d in dirs {
         for p in files_in(&d.join("events"), ".toml") {
-            let Ok(f) = fs::read_to_string(&p)
-                .map_err(|e| e.to_string())
-                .and_then(|t| toml::from_str::<EventFile>(&t).map_err(|e| e.to_string()))
-            else {
+            let Ok(f) = fs::read_to_string(&p).map_err(|e| e.to_string()).and_then(|t| events_from_toml(&t)) else {
                 continue;
             };
-            if f.schema != SCHEMA || !(f.identity == identity || (!name.is_empty() && f.recording == name)) {
+            if !(f.identity == identity || (!name.is_empty() && f.recording == name)) {
                 continue;
             }
-            for mut e in events_of(&f.events) {
-                e.source = "shared".into();
+            for e in events_of(&f.events, "shared") {
                 if !out.iter().any(|o| o.id == e.id) {
                     out.push(e);
                 }

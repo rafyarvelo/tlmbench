@@ -1,8 +1,8 @@
 # tlmbench
 
 TelemetryBench for Python: read telemetry recordings (CSV, Parquet, HDF5, MAT, `.tlm`, binary and packet logs, and
-formats a plugin decodes), query them as the TelemetryBench app draws them, run check sets, convert, and export
-static HTML viewers. It is the same core as the app and the `tlmbench` command line, and it shares their cache.
+formats a plugin decodes), query them as the TelemetryBench app draws them, run check sets, convert, export static
+HTML viewers and show charts in the browser or a notebook. It is the same core as the app and the `tlmbench` command line, and it shares their cache.
 
 ```python
 import tlmbench
@@ -13,6 +13,7 @@ data = rec.read(["motor_rpm"], start="10 s", until="20 s")   # NumPy arrays, wit
 rec.stats(["motor_rpm"], 0, 60)                 # exact count, min, max, mean, std
 rec.check("Flight acceptance")                  # a check set's results from the folder's .tlmbench/
 rec.convert("out/flight.parquet", "parquet")
+rec.show(["motor_rpm"])                         # its charts, in the browser or under a notebook's cell
 ```
 
 `pip install tlmbench[arrow]` adds `to_arrow()`. Python 3.10 or newer; wheels for macOS (universal2), Windows x64 and

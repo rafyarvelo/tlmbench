@@ -43,6 +43,9 @@
     if (ui.slots.length < 2) return [];
     return ui.slots.map((s) => ({ name: s.name, slot: s.slot, n: events.list.filter((e) => e.file === s.name).length })).filter((f) => f.n);
   });
+  /** The files with events you added, for Export: one downloads, of several you pick. */
+  const yours = $derived((ui.slots.length ? ui.slots : [{ slot: 1, name: '' }]).filter((s) => events.mine.some((e) => e.source === 'user' && (e.slot ?? 1) === s.slot)));
+  let exportAt = $state<null | { x: number; y: number }>(null);
   const hideFile = (n: string) => (events.hiddenFiles = events.hiddenFiles.includes(n) ? events.hiddenFiles.filter((x) => x !== n) : [...events.hiddenFiles, n]);
   const keyOf = (e: TlmEvent) => (events.group === 'cat' ? catName(e.category) : events.group === 'name' ? e.name : events.group === 'channel' ? (e.channels[0] ?? 'No channel') : events.group === 'file' ? (e.file ?? ui.file) : events.group === 'source' ? (e.source === 'user' ? 'Added by you' : e.source === 'rule' ? 'From rules' : e.source === 'check' ? 'From checks' : e.source === 'shared' ? 'Shared in the folder' : 'From the file') : '');
   const groups = $derived.by(() => {
@@ -80,7 +83,7 @@
   /** A right-click on an event: what its row does (show it), and edit or delete where it can be changed here. */
   let evMenu = $state<null | { e: TlmEvent; at: { x: number; y: number } }>(null);
   const evItems = (e: TlmEvent): MenuItem[] => {
-    const edits = !ui.viewer && !ui.browserOnly;
+    const edits = !ui.viewer;
     return [
       { label: 'Show on the charts', data: { em: 'show' }, run: () => actions.eventShow(e.id) },
       ...(edits && e.source === 'user'
@@ -114,6 +117,7 @@
     <button class="phtog" aria-expanded={!closed} data-tip="Collapse or expand. Drag the title to move this panel." onclick={() => setPanelOpen('events', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Events</button><span class="spacer"></span>
     <button class="ibtn" id="evExpand" aria-label="Expand all groups" data-tip="Expand all" onclick={() => (events.closed = [])}>{@html ICON.expand}</button>
     <button class="ibtn" id="evCollapse" aria-label="Collapse all groups" data-tip="Collapse all" onclick={collapseAll}>{@html ICON.collapse}</button>
+    {#if ui.browserOnly}<button class="ibtn" id="evExport" aria-label="Export your events" data-tip="Export your events as a file, for a folder's .tlmbench/events/" disabled={!yours.length} onclick={(e) => (yours.length > 1 ? (exportAt = { x: e.clientX, y: e.clientY }) : actions.eventsExport(yours[0].slot))}>{@html ICON.export}</button>{/if}
     <button class="ibtn pmove" data-pmove aria-label="Move Events to the {other} sidebar" data-tip="Move to the {other} sidebar" onclick={() => movePanel('events', other)}>{@html ICON.swap}</button>
   </div>
   {#if !closed}
@@ -121,7 +125,7 @@
       <p class="evnote">Open a recording to see its events. Each file keeps its own.</p>
     {:else}
       <!-- an export's viewer edits nothing: no buttons that add events or rules (rc.3 test plan 10.3) -->
-      {#if !ui.browserOnly && !ui.viewer}
+      {#if !ui.viewer}
       <div class="evbar">
         <button class="tbtn" id="evMarker" data-tip="Add a marker at cursor A" onclick={() => actions.eventAdd(false)}>{@html ICON.plus}Marker at A</button>
         <button class="tbtn" id="evRange" data-tip="Add a range from cursor A to B" onclick={() => actions.eventAdd(true)}>{@html ICON.plus}Range A–B</button>
@@ -162,9 +166,7 @@
             <i></i><span class="evname">{e.name}</span>{#if e.file && ui.slots.length > 1}<span class="evfilelbl" data-evfilelbl>{e.file}</span>{/if}<span class="evwhen num">{when(e)}<small>{lasts(e)}</small></span>
           </button>
           {#if RO[e.source]}<span class="evro" data-evro={e.source} tabindex="-1" data-tip={RO[e.source][1]}>{RO[e.source][0]}</span>{/if}
-          {#if ui.browserOnly}
-            <!-- events are not edited in a browser tab -->
-          {:else if e.source === 'user'}
+          {#if e.source === 'user'}
             <button class="evedit" data-evedit={e.id} aria-label="Edit {e.name}" aria-expanded={events.editing === e.id} data-tip="Edit" onclick={() => (events.editing = events.editing === e.id ? null : e.id)}>{@html ICON.edit}</button>
           {:else if e.source === 'rule' || e.source === 'check'}
             <button class="evedit" data-evedit={e.id} aria-label="Edit the {e.source} {e.name}" data-tip="Edit its {e.source}" onclick={() => editRow(e)}>{@html ICON.edit}</button>
@@ -188,7 +190,7 @@
         {/if}
       {/snippet}
       {#if !events.list.length}
-        <p class="evnote">{ui.browserOnly ? 'No events. Events in a browser tab come after v1.' : 'No events. Place cursor A (and B), then add a marker or a range.'}</p>
+        <p class="evnote">No events. Place cursor A (and B), then add a marker or a range.</p>
       {:else if !shown.length}
         <p class="evnote">No events match.</p>
       {:else if events.group}
@@ -203,6 +205,9 @@
     {/if}
   {/if}
 </div>
+{#if exportAt}
+  <Menu class="evmenu" label="Export your events" at={exportAt} onclose={() => (exportAt = null)} items={[{ heading: 'Export your events of' }, ...yours.map((s) => ({ label: s.name, data: { evout: String(s.slot) }, run: () => actions.eventsExport(s.slot) }))]} />
+{/if}
 {#if evMenu}
   <Menu class="evmenu" label={evMenu.e.name} at={evMenu.at} onclose={() => (evMenu = null)} items={evMenu ? evItems(evMenu.e) : []} />
 {/if}

@@ -370,6 +370,32 @@ fn the_library_of_sets_keeps_files_by_name_and_lists_the_ones_that_do_not_read()
     assert_eq!(sets.list().len(), 2);
 }
 
+/// Up to 1.0.1 `median(x)` in a check was the moving median, so a result kept then can say the opposite of today's.
+#[test]
+fn a_result_kept_by_1_0_1_is_not_used() {
+    let d = tempfile::tempdir().unwrap();
+    let cache = d.path().join("cache");
+    let store = Store::new(Some(&cache));
+    let o = store.open(&csv(d.path()), None).unwrap();
+    let s = set("S", vec![check("median", "median(temp) < 1000")]);
+    let first = store.run_checks(&o, &s, &[]).unwrap();
+    assert_eq!(first.outcomes[0].verdict, Verdict::Pass);
+    // where 1.0.1 kept it, saying that it fails
+    let mut h = blake3::Hasher::new();
+    h.update(o.fingerprint().as_bytes());
+    h.update(&o.recording().layout_id());
+    h.update(s.version().as_bytes());
+    h.update(b"results v2");
+    let kept = cache.join("checks-results").join(format!("{}.json", &h.finalize().to_hex()[..32]));
+    assert!(!kept.exists());
+    let mut old = first.clone();
+    old.outcomes[0].verdict = Verdict::Fail;
+    std::fs::remove_dir_all(cache.join("checks-results")).unwrap();
+    std::fs::create_dir_all(cache.join("checks-results")).unwrap();
+    std::fs::write(&kept, serde_json::to_string(&old).unwrap()).unwrap();
+    assert_eq!(store.run_checks(&o, &s, &[]).unwrap(), first);
+}
+
 #[test]
 fn results_are_cached_by_what_they_depend_on_and_live_runs_are_not() {
     let d = tempfile::tempdir().unwrap();
@@ -420,6 +446,118 @@ fn results_are_cached_by_what_they_depend_on_and_live_runs_are_not() {
     let live = store.run_checks_live(&o, &s, &[hot("temp - 70")], &mut state);
     assert_eq!(live.outcomes, with_limit.outcomes);
     assert_eq!(results(), 3);
+}
+
+fn recipe(name: &str, expr: &str) -> Recipe {
+    Recipe { name: name.into(), expr: expr.into(), unit: None, category: None, decimals: None, automatic: false }
+}
+
+/// A check names a recipe that uses another: a change to any of them is a change to the check. The kept Pass was given
+/// after the inner one had made it a Fail, also after a restart (review for 1.1.0, T6).
+#[test]
+fn a_recipe_inside_a_recipe_is_part_of_what_a_result_depends_on() {
+    let d = tempfile::tempdir().unwrap();
+    let data = csv(d.path());
+    let cache = d.path().join("cache");
+    let mut in_when = check("in When", "temp < 0");
+    in_when.when = Some("Outer > 100".into());
+    let s = set("S", vec![check("named", "max(Outer) < 100"), in_when]);
+    let verdicts = |recipes: &[Recipe], root: &std::path::Path| {
+        let store = Store::new(Some(root));
+        let r = store.run_checks(&store.open(&data, None).unwrap(), &s, recipes).unwrap();
+        r.outcomes.iter().map(|o| o.verdict).collect::<Vec<_>>()
+    };
+    let kept = || std::fs::read_dir(cache.join("checks-results")).unwrap().count();
+    // temp runs from 60 to 75: the check names Outer, which uses Middle, which uses Inner
+    let of = |inner: &str| [recipe("Outer", "Middle + 1"), recipe("Inner", inner), recipe("Middle", "\"Inner\" * 1")];
+    assert_eq!(verdicts(&of("temp"), &cache), [Verdict::Pass, Verdict::Na]);
+    assert_eq!(verdicts(&of("temp * 2"), &cache), [Verdict::Fail, Verdict::Fail], "the innermost one changed");
+    assert_eq!(verdicts(&of("temp * 2"), &d.path().join("empty")), [Verdict::Fail, Verdict::Fail]);
+    assert_eq!(kept(), 2);
+    // back as it was: the result kept for it is read
+    assert_eq!(verdicts(&of("temp"), &cache), [Verdict::Pass, Verdict::Na]);
+    assert_eq!(kept(), 2);
+    // one that none of them uses changes nothing
+    let mut with = of("temp").to_vec();
+    with.push(recipe("Aside", "Outer * 3"));
+    assert_eq!(verdicts(&with, &cache), [Verdict::Pass, Verdict::Na]);
+    assert_eq!(kept(), 2);
+    // one that is gone does: the check can't run
+    let gone = verdicts(&[recipe("Outer", "Middle + 1"), recipe("Middle", "\"Inner\" * 1")], &cache);
+    assert_ne!(gone[0], Verdict::Pass);
+    assert_eq!(kept(), 3);
+}
+
+/// The same with the limits: a recipe reads them however deep, and however it writes the function's name.
+#[test]
+fn limits_behind_a_recipe_inside_a_recipe_are_too() {
+    let d = tempfile::tempdir().unwrap();
+    let store = Store::new(Some(&d.path().join("cache")));
+    let o = store.open(&csv(d.path()), None).unwrap();
+    let warn =
+        |hi: f64| ExprEnv { limits: [(("temp".to_string(), false), (None, Some(hi)))].into(), ..Default::default() };
+    let recipes = [recipe("Outer", "Inner * 1"), recipe("Inner", "Past_Warn(temp)")];
+    for (expect, recipes) in [("max(Outer) < 1", &recipes[..]), ("PAST_WARN(temp) == 0", &[])] {
+        let s = set("S", vec![check("limit", expect)]);
+        let verdict = |hi| store.run_checks_with(&o, &s, recipes, warn(hi)).unwrap().outcomes[0].verdict;
+        assert_eq!(verdict(80.0), Verdict::Pass, "{expect}");
+        assert_eq!(verdict(70.0), Verdict::Fail, "{expect}");
+    }
+}
+
+/// Recipes that use each other in a circle, or themselves, give an answer like any that can't be worked out.
+#[test]
+fn recipes_in_a_circle_do_not_hang_a_run() {
+    let d = tempfile::tempdir().unwrap();
+    let data = csv(d.path());
+    let root = d.path().join("cache");
+    let (done, wait) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let store = Store::new(Some(&root));
+        let o = store.open(&data, None).unwrap();
+        let s = set("S", vec![check("circle", "max(A) < 5"), check("itself", "Me < 5"), check("temp", "temp < 80")]);
+        let mut ring = vec![recipe("A", "B + 1"), recipe("B", "C + 1"), recipe("C", "A + 1"), recipe("Me", "Me + 1")];
+        // and a long chain, each naming the next
+        ring.extend((0..60).map(|i| recipe(&format!("L{i:02}"), &format!("L{:02} + 1", (i + 1) % 60))));
+        ring.push(recipe("D", "L00 + A"));
+        let first = store.run_checks(&o, &s, &ring).unwrap();
+        assert_eq!(first, store.run_checks(&o, &s, &ring).unwrap());
+        done.send(first.outcomes.iter().map(|o| o.verdict).collect::<Vec<_>>()).unwrap();
+    });
+    let got = wait.recv_timeout(std::time::Duration::from_secs(60)).expect("the run ends");
+    assert!(!matches!(got[0], Verdict::Pass) && !matches!(got[1], Verdict::Pass), "{got:?}");
+    assert_eq!(got[2], Verdict::Pass);
+}
+
+/// What an earlier build kept went by the recipes that stand in the check alone. With the inner one gone since, that is
+/// also what today's result goes by: it is worked out again all the same.
+#[test]
+fn a_result_an_earlier_build_kept_for_a_recipe_inside_a_recipe_is_not_used() {
+    let d = tempfile::tempdir().unwrap();
+    let store = Store::new(Some(&d.path().join("cache")));
+    let o = store.open(&csv(d.path()), None).unwrap();
+    let s = set("S", vec![check("named", "max(Outer) < 100")]);
+    let outer = recipe("Outer", "Inner + 1");
+    let right = store.run_checks(&o, &s, std::slice::from_ref(&outer)).unwrap();
+    assert_ne!(right.outcomes[0].verdict, Verdict::Pass, "there is no Inner");
+    let mut wrong = right.clone();
+    wrong.outcomes[0].verdict = Verdict::Pass;
+    let dir = store.root().join("checks-results");
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(&dir).unwrap();
+    // 1.0.1's mark, then the ones since
+    for mark in ["results v2", "results v3", "results v4", "results v5", "results v6"] {
+        let mut h = blake3::Hasher::new();
+        h.update(o.fingerprint().as_bytes());
+        h.update(&o.recording().layout_id());
+        h.update(s.version().as_bytes());
+        h.update(mark.as_bytes());
+        h.update(outer.name.as_bytes());
+        h.update(outer.expr.as_bytes());
+        let name = format!("{}.json", &h.finalize().to_hex()[..32]);
+        std::fs::write(dir.join(name), serde_json::to_string(&wrong).unwrap()).unwrap();
+    }
+    assert_eq!(store.run_checks(&o, &s, &[outer]).unwrap(), right);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! Every function in the design's table against a hand-computed reference (and the prototype's `t_derived` values).
 
 use std::collections::HashMap;
-use tlmbench_expr::{Env, Series, Val, eval_str, functions};
+use tlmbench_expr::{Env, Grid, Series, Val, eval_chunked, eval_str, functions, parse};
 
 const NAN: f64 = f64::NAN;
 
@@ -218,6 +218,69 @@ fn every_function_in_the_table_is_tested_here() {
     for (name, ..) in functions::TABLE {
         assert!(src.contains(&format!("{name}(")), "{name} has no test");
     }
+}
+
+/// One-number percentiles (owner, Dec 3): `median(x)` without a window and `pNN(x)` are of the whole channel, between two
+/// samples in proportion; missing samples don't count.
+#[test]
+fn percentiles_of_a_whole_channel() {
+    let m = M::default()
+        .with("x", &[4.0, NAN, 1.0, 3.0, 2.0], 1.0)
+        .with("y", &[1.0, 9.0, 2.0, 3.0, 100.0], 1.0)
+        .with("none", &[NAN; 5], 1.0)
+        .with("p95", &[7.0; 5], 1.0);
+    let n = |e: &str| match eval_str(e, &m).unwrap() {
+        Val::Num(x) => x,
+        v => panic!("{e}: {v:?}"),
+    };
+    assert_eq!((n("median(x)"), n("p50(x)"), n("p0(x)"), n("p100(x)"), n("p25(x)")), (2.5, 2.5, 1.0, 4.0, 1.75));
+    assert!((n("p95(x)") - 3.85).abs() < 1e-12 && (n("P99.9(x)") - 3.997).abs() < 1e-12, "{}", n("p99.9(x)"));
+    assert!(n("p95(none)").is_nan() && n("median(none)").is_nan());
+    assert_eq!((n("median(5)"), n("median(y > 2)")), (5.0, 1.0), "a number, and a condition's 0s and 1s");
+    // inside other expressions, and one inside another: the middle distance from the median
+    is("y - median(y)", &m, &[-2.0, 6.0, -1.0, 0.0, 97.0]);
+    assert_eq!(n("median(abs(y - median(y)))"), 2.0);
+    // with a window it is still the moving one, and a channel may be called p95
+    is("median(y, 3)", &m, &[NAN, NAN, 2.0, 3.0, 3.0]);
+    is("p95 + 1", &m, &[8.0; 5]);
+    assert_eq!(err("p101(x)", &m), "There's no function called p101");
+    assert_eq!(err("p95(x, 3)", &m), "p95() takes 1 argument");
+}
+
+/// More samples than a percentile holds: its pass runs twice, the other functions beside it aren't added twice, and
+/// what waits for it (one function inside another) still gets its number.
+#[test]
+fn percentiles_of_more_samples_than_fit() {
+    struct Long(usize);
+    impl Long {
+        fn at(i: usize) -> f64 {
+            ((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 44) as f64
+        }
+    }
+    impl Env for Long {
+        fn series(&self, name: &str) -> Option<Series> {
+            self.read(name, 0..self.0)
+        }
+        fn read(&self, name: &str, r: std::ops::Range<usize>) -> Option<Series> {
+            let grid = Grid::Rate { hz: 1000.0, t0: 0.0, start: r.start };
+            (name == "x").then(|| Series::new(r.map(Long::at).collect(), grid))
+        }
+        fn samples(&self) -> Option<usize> {
+            Some(self.0)
+        }
+    }
+    let env = Long(tlmbench_core::quantile::KEPT + 1001);
+    let mut v: Vec<f64> = (0..env.0).map(Long::at).collect();
+    v.sort_by(f64::total_cmp);
+    let h = (v.len() - 1) as f64 * 0.95;
+    let p95 = v[h as usize] + (v[h as usize + 1] - v[h as usize]) * h.fract();
+    let n = |e: &str| match eval_chunked(&parse(e).unwrap(), &env, 1 << 20).unwrap() {
+        Val::Num(x) => x,
+        v => panic!("{e}: {v:?}"),
+    };
+    assert_eq!(n("p95(x) + count(x)"), p95 + env.0 as f64);
+    let over = v.iter().filter(|x| **x > p95).count() as f64;
+    assert_eq!(n("sum(x > p95(x))"), over);
 }
 
 /// Dropouts (owner, Dec 15): a sample's time in any format, whether it has a value, and the gaps between samples

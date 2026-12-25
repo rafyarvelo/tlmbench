@@ -44,6 +44,35 @@ fn a_recipe_adds_its_channel_and_says_why_it_cannot() {
     assert_eq!(d.refused("derive_apply", none), "that file is not open");
 }
 
+/// Apply to charts on, a derived channel added, the table closed, the derived channel removed: the charts, Measure and
+/// Stats went back to the file as it was masked before, with no table left to say so or take it back.
+#[test]
+fn rows_a_table_left_out_are_not_back_once_the_derived_channels_go() {
+    let mut d = Daemon::start();
+    let csv = d.write("flight.csv", flight());
+    d.ok("recipe_save", recipe("Double", "ramp * 2", false));
+    let o = d.open(&csv);
+    let ramp = channel(&o, "ramp");
+    let mask = json!({ "file": o["id"], "tab": 1, "owner": 0, "filters": [{ "col": format!("c{ramp}"), "expr": "< 500" }], "token": 1 });
+    let max = |d: &mut Daemon| {
+        let span = json!({ "t0": "0", "t1": ns(10.0) });
+        d.ok("stats", json!({ "file": o["id"], "tab": 1, "channels": [ramp], "span": span }))[0]["max"].clone()
+    };
+    let all = max(&mut d);
+    d.ok("table_mask", mask.clone());
+    let left = max(&mut d);
+    assert!(left.as_f64() < all.as_f64() && left.as_f64() < Some(500.0), "{left} of {all}");
+
+    // the table masks the file it now sees too, and takes that back when it closes
+    apply(&mut d, &o["id"], &["Double"], &[]);
+    d.ok("table_mask", mask);
+    assert_eq!(max(&mut d), left);
+    d.ok("table_unmask", json!({ "file": o["id"], "tab": 1, "owner": 0 }));
+    assert_eq!(max(&mut d), all);
+    apply(&mut d, &o["id"], &[], &[]);
+    assert_eq!(max(&mut d), all);
+}
+
 #[test]
 fn the_recipe_library_saves_renames_and_travels() {
     let mut d = Daemon::start();

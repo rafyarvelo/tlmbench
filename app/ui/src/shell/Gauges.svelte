@@ -13,7 +13,7 @@
   import { settings } from '../settings.svelte';
   import { cfg } from '../share.svelte';
   import { fmtMeasure, removeCheckTile, setWidget, stack, tileStatItems, tileStatOf, valueMap, type WidgetCfg } from '../stack.svelte';
-  import { actions, ui } from '../ui.svelte';
+  import { actions, revOf, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeXy } from '../wire';
   import Menu, { type MenuItem } from './Menu.svelte';
@@ -58,17 +58,22 @@
   let before = $state<Record<number, number | null>>({});
   let clouds = $state<Record<number, { view: [number, number][]; trail: [number, number][] }>>({});
   let ranges = $state<Record<number, [number, number] | null>>({});
+  /** What `ranges` are of (`src`). */
+  let rangesOf = '';
   let wrote = false;
 
   const file = $derived(ui.view.file);
   const readT = $derived(BigInt(ui.readAt ?? ui.view.end));
-  const viewKey = $derived(`${file}|${ui.view.t0}|${ui.view.t1}|${[...asks.keys()].join(',')}|${[...lay].map(([c, l]) => c + l.type).join(',')}`);
+  /** The file and its values: a scale changes them under the same view. */
+  const src = $derived(`${file}|${revOf(file)}`);
+  const viewKey = $derived(`${src}|${ui.view.t0}|${ui.view.t1}|${[...asks.keys()].join(',')}|${[...lay].map(([c, l]) => c + l.type).join(',')}`);
 
   let inflight = false;
   let again = false;
   let lastViewKey = '';
   let timer = 0;
-  onDestroy(() => clearTimeout(timer));
+  let retry = 0;
+  onDestroy(() => (clearTimeout(timer), clearTimeout(retry)));
 
   const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
@@ -83,6 +88,7 @@
     try {
       const chs = [...asks.keys()];
       const key = viewKey;
+      const of = src;
       const wantTrace = key !== lastViewKey;
       const span = { t0: ui.view.t0, t1: ui.view.t1 };
       const t = readT.toString();
@@ -144,11 +150,18 @@
         clouds = next;
       }
       lastViewKey = key;
-      // each channel's whole-file range, once, for the widgets' scales
-      const need = chs.filter((ch) => !(ch in ranges));
+      // each channel's whole-file range, once for the file's values as they are, for the widgets' scales
+      const need = rangesOf === of ? chs.filter((ch) => !(ch in ranges)) : chs;
       if (need.length) {
         const st = await invoke<{ channel: number; min: number | null; max: number | null }[] | null>('stats', { file: f, tab: tabs.active, channels: need, span: { t0: ui.view.first, t1: (BigInt(ui.view.end) + 1n).toString() } });
-        if (st) ranges = { ...ranges, ...Object.fromEntries(st.map((s) => [s.channel, s.min != null && s.max != null ? ([s.min, s.max] as [number, number]) : null])) };
+        if (st && src === of) {
+          ranges = { ...(rangesOf === of ? ranges : {}), ...Object.fromEntries(st.map((s) => [s.channel, s.min != null && s.max != null ? ([s.min, s.max] as [number, number]) : null])) };
+          rangesOf = of;
+        } else if (!st) {
+          // the file is still being read (again): its summaries come when it is
+          clearTimeout(retry);
+          retry = window.setTimeout(() => void frame(), 500);
+        }
       }
       wrote = true;
     } finally {

@@ -24,6 +24,7 @@
   import ExportDialog from './shell/ExportDialog.svelte';
   import HtmlExportDialog from './shell/HtmlExportDialog.svelte';
   import CheckEditor from './shell/CheckEditor.svelte';
+  import FileStats from './shell/FileStats.svelte';
   import Report from './shell/Report.svelte';
   import Checks from './shell/Checks.svelte';
   import Events from './shell/Events.svelte';
@@ -102,11 +103,6 @@
     addEventListener('pointerup', up);
   }
 
-  // a browser tab has no Layouts or Rules & checks: a sidebar left on one (saved by an earlier page) shows Explorer
-  $effect(() => {
-    if (ui.browserOnly && (settings.leftPanel === 'checks' || settings.leftPanel === 'layouts' || settings.leftPanel === 'events')) setSetting('leftPanel', 'explorer');
-  });
-
   // Ctrl+B: the left sidebar; Ctrl+Alt+B: Measure
   function key(e: KeyboardEvent) {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'b' || e.shiftKey) return;
@@ -123,8 +119,6 @@
     <div class="exwrap" data-panel="explorer" class:drop-before={panelDrag.before === id && !!panelDrag.side} hidden={off}><Explorer /></div>
   {:else if id === 'events'}
     <div class="evwrap" data-panel="events" class:drop-before={panelDrag.before === id && !!panelDrag.side} hidden={off}><Events /></div>
-  {:else if ui.browserOnly && (id === 'checks' || id === 'layouts')}
-    <!-- after v1 in a browser tab: not drawn -->
   {:else if id === 'checks'}
     <div class="ckwrap" data-panel="checks" class:drop-before={panelDrag.before === id && !!panelDrag.side} hidden={off}><Checks /></div>
   {:else if id === 'layouts'}
@@ -206,6 +200,7 @@
         <canvas id="gl" class="layer"></canvas>
         <canvas id="overlay" class="layer"></canvas>
         {#if ui.report && !__VIEWER__}<Report />{/if}
+        {#if ui.fileStats && !__VIEWER__}<FileStats />{/if}
         {#if ui.assembling}<div class="assembling" id="assembling" role="status"><span class="dot"></span>{ui.assembling}</div>{/if}
         <div id="empty" class="empty">{#if ui.folder && !ui.start}<NoFile />{:else}<StartPage />{/if}</div>
         {#if ui.start && ui.file}<StartPage overlay />{/if}

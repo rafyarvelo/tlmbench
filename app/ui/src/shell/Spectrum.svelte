@@ -7,7 +7,7 @@
 
   import { chColor, chCss, chName } from '../display.svelte';
   import { colorIdx, stack } from '../stack.svelte';
-  import { ui } from '../ui.svelte';
+  import { revOf, ui } from '../ui.svelte';
 
   let { i }: { i: number } = $props();
 
@@ -31,9 +31,10 @@
   let timer = 0;
   onDestroy(() => clearTimeout(timer));
 
-  // ask again a moment after the view or the channels change
+  // ask again a moment after the view, the channels or the file's values change
   $effect(() => {
     const [file, t0, t1, cs] = [ui.view.file, ui.view.t0, ui.view.t1, chans];
+    void revOf(file);
     clearTimeout(timer);
     if (file == null || !cs.length) {
       specs = [];

@@ -2,7 +2,8 @@
 // them, so it applies to any recording that has them; yours are kept in the app's settings, never beside the data.
 // The format is the one shared views use (`.tlmbench/views/*.tlmview.json`).
 
-import { type AxisKey, type AxisSettings, type CheckTile, type Pane, paneColors, type PaneMode, type StatOver, type TileStat, type WidgetCfg } from './stack.svelte';
+import type { AxisKey, AxisSettings, CheckTile, Pane, PaneMode, StatOver, TileStat, WidgetCfg } from './stack.svelte';
+import { sumOf, type TableSum } from './tablesum';
 
 export interface WsPane {
   /** The pane's channels by name, in order; a `·n` suffix names file n of a shared view of several files (`speed·2`). */
@@ -34,6 +35,8 @@ export interface WsPane {
   tfilt?: { scope?: 'file'; apply?: boolean };
   /** Channels (by name) whose columns the table leaves out. */
   hide?: string[];
+  /** The summary under the table (none when left out). */
+  sum?: TableSum;
   /** Gauges: widget choices by channel name. */
   widgets?: Record<string, WidgetCfg>;
   /** XY: the X channel by name (the pane's first channel when left out). */
@@ -52,6 +55,9 @@ export interface WsPane {
   colors?: Record<string, number>;
 }
 
+/** The automatic colours pane `p`'s channels are drawn in, as a layout keeps them (palette slots 1 to 8, by channel). */
+export const paneColors = (p: Pane, colors: Record<number, number>): Record<number, number> => Object.fromEntries(p.channels.flatMap((ch) => (colors[ch] != null ? [[ch, colors[ch] + 1]] : [])));
+
 /** How a shared view's file lines up with the primary: the method and what it found (the knots are the map itself, so the
  * file opens exactly as it was left; the method says how to make it again). */
 export interface SavedAlign {
@@ -61,6 +67,10 @@ export interface SavedAlign {
   seconds: number;
   /** The channel it was lined up on, where the method uses one. */
   channel?: string;
+  /** The alignment plugin's name, where the method is one. */
+  plugin?: string;
+  /** What it was run with (JSON, as typed). */
+  params?: string;
   /** Locked in the Alignment section: nothing realigns it. */
   locked: boolean;
   /** The map: `[file time, shared time]` pairs in nanoseconds, as text. */
@@ -125,6 +135,7 @@ export function toWorkspace(name: string, panes: Pane[], names: string[], colors
       if (p.filters) w.filters = Object.fromEntries(Object.entries(p.filters).map(([k, v]) => [colName(k), v]));
       if (p.tfilt) w.tfilt = { ...p.tfilt };
       if (p.hideCols?.length) w.hide = p.hideCols.map((c) => names[c]).filter((n) => n != null);
+      if (p.sum) w.sum = JSON.parse(JSON.stringify(p.sum));
       if (p.widgets) w.widgets = JSON.parse(JSON.stringify(p.widgets));
       if (p.x != null && names[p.x] != null) w.x = names[p.x];
       if (p.xyEqual != null) w.xyEqual = p.xyEqual;
@@ -177,6 +188,8 @@ export function fromWorkspace(ws: Workspace, names: string[]): { panes: Pane[]; 
     if (w.tfilt) p.tfilt = { ...w.tfilt };
     const hide = (w.hide ?? []).flatMap((n) => (index.has(n) ? [index.get(n)!] : []));
     if (hide.length) p.hideCols = hide;
+    const sum = sumOf(w.sum);
+    if (sum) p.sum = sum;
     if (w.widgets) p.widgets = JSON.parse(JSON.stringify(w.widgets));
     if (w.x != null && index.has(w.x)) p.x = index.get(w.x);
     if (w.xyEqual != null) p.xyEqual = w.xyEqual;

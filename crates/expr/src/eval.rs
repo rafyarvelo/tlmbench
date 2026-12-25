@@ -4,7 +4,7 @@
 //! - Zero-phase filters need samples after the chunk: the chunk is read with a margin ([`filters::margin`]); every
 //!   function runs over the margin too, but only the committed part changes its carried state.
 //! - One-number functions (`mean`, `pct`, …) take a pass over the data each, one pass per level of nesting; the last
-//!   pass produces the output.
+//!   pass produces the output. A percentile (`median(x)`, `p95(x)`) of more values than it holds takes about one more.
 //!
 //! Semantics shared with the prototype: NaN is a gap that sample-to-sample and rolling functions skip; series on
 //! different grids are held onto the longest one's; comparisons give 1 or 0.
@@ -15,6 +15,7 @@ use std::ops::Range;
 use crate::ast::{BinOp, Expr, ExprError, UnOp};
 use crate::filters::{self, Biquad, Carry};
 use crate::series::{Grid, Series};
+use tlmbench_core::quantile::Quantiles;
 
 /// What an expression reads from: channels by exact name, value labels and limits.
 pub trait Env {
@@ -212,9 +213,15 @@ fn warm_eval(e: &Expr, env: &dyn Env, r: Range<usize>, warm: usize, causal: bool
 pub fn run(e: &Expr, env: &dyn Env, chunk: usize, sink: &mut dyn FnMut(usize, &Series)) -> R<Option<f64>> {
     let plan = analyze(e, env.hz())?;
     let mut resolved: Vec<Option<f64>> = vec![None; plan.nodes.len()];
-    for pass in 0..=plan.depth {
+    let mut pass = 0;
+    // percentiles that asked for the values again: their pass is run once more, for them alone
+    let mut unsettled: Vec<(usize, St)> = Vec::new();
+    loop {
         let last = pass == plan.depth;
         let mut st = vec![St::default(); plan.nodes.len()];
+        for (id, s) in unsettled.drain(..) {
+            st[id] = s;
+        }
         let mut number = None;
         let len = env.samples();
         let mut a = 0usize;
@@ -255,18 +262,23 @@ pub fn run(e: &Expr, env: &dyn Env, chunk: usize, sink: &mut dyn FnMut(usize, &S
             return Ok(number);
         }
         for (id, n) in plan.nodes.iter().enumerate() {
-            if n.metric.is_some_and(|(d, _)| d == pass + 1) {
-                resolved[id] = Some(finish(n.metric.unwrap().1, &st[id]));
+            let Some((_, kind)) = n.metric.filter(|&(d, _)| d == pass + 1 && resolved[id].is_none()) else { continue };
+            if st[id].quantiles.as_mut().is_some_and(|q| q.end_pass()) {
+                unsettled.push((id, std::mem::take(&mut st[id])));
+            } else {
+                resolved[id] = Some(finish(kind, &st[id]));
             }
         }
+        if unsettled.is_empty() {
+            pass += 1;
+        }
     }
-    unreachable!()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // The plan: which calls are one-number functions (and how deeply nested), and how far past a chunk to read.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Metric {
     Mean,
     Sum,
@@ -282,6 +294,8 @@ enum Metric {
     /// When the argument first and last held (was neither 0 nor missing), in seconds from the recording's start.
     FirstTime,
     LastTime,
+    /// The value this fraction of the samples is at or under (0.5: the median), between two samples in proportion.
+    Percentile(f64),
 }
 
 fn metric_kind(f: &str, nargs: usize) -> Option<Metric> {
@@ -299,7 +313,9 @@ fn metric_kind(f: &str, nargs: usize) -> Option<Metric> {
         "occurrences" => Metric::Occurrences,
         "first_time" => Metric::FirstTime,
         "last_time" => Metric::LastTime,
-        _ => return None,
+        // with a window it is the rolling one
+        "median" if nargs == 1 => Metric::Percentile(0.5),
+        _ => return crate::functions::percentile(f).map(Metric::Percentile),
     })
 }
 
@@ -479,6 +495,8 @@ struct St {
     carry: [Carry; 2],
     /// A window began with fewer samples than it needs: the replay before a chunk was too short.
     short: bool,
+    /// A percentile's own state, kept from pass to pass.
+    quantiles: Option<Box<Quantiles>>,
 }
 
 struct Ctx<'a> {
@@ -846,6 +864,9 @@ fn accumulate(kind: Metric, st: &mut St, arg: &Val, commit: usize) {
         }
     };
     let commit = commit.min(s.len());
+    if let Metric::Percentile(p) = kind {
+        return st.quantiles.get_or_insert_with(|| Box::new(Quantiles::new(vec![p]))).push(&s.v[..commit]);
+    }
     for i in 0..commit {
         let x = s.v[i];
         if kind == Metric::Duration {
@@ -879,7 +900,7 @@ fn accumulate(kind: Metric, st: &mut St, arg: &Val, commit: usize) {
                 }
             }
             Metric::Last => st.a = x,
-            Metric::Count | Metric::Duration => {}
+            Metric::Count | Metric::Duration | Metric::Percentile(_) => {}
             Metric::Pct => st.a += (x != 0.0) as u8 as f64,
             Metric::Occurrences => {
                 if x != 0.0 && !st.flag {
@@ -900,11 +921,15 @@ fn finish(kind: Metric, st: &St) -> f64 {
     if let Some(c) = st.constant {
         return c;
     }
+    if let Some(q) = &st.quantiles {
+        return q.values()[0];
+    }
     if st.n == 0 {
         return f64::NAN;
     }
     let n = st.n as f64;
     match kind {
+        Metric::Percentile(_) => f64::NAN,
         Metric::Mean => st.a / n,
         Metric::Sum | Metric::Min | Metric::Max | Metric::First | Metric::Last | Metric::Occurrences => st.a,
         Metric::Std => {
@@ -945,7 +970,8 @@ fn call(f: &str, args: &[Expr], at: usize, cx: &mut Ctx) -> R<Val> {
     }
     let a: Vec<Val> = args.iter().map(|e| ev(e, cx)).collect::<R<_>>()?;
     if let Some((d, kind)) = metric {
-        if d == cx.pass + 1 {
+        // (settled already while its pass runs again for a percentile)
+        if d == cx.pass + 1 && cx.resolved.get(id).is_none_or(|r| r.is_none()) {
             accumulate(kind, &mut cx.st[id], &a[0], cx.commit);
         }
         return Ok(Val::Num(f64::NAN));

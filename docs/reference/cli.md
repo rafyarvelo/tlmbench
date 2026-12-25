@@ -21,6 +21,7 @@ Commands:
   convert   Write recordings as CSV, Parquet, Arrow IPC, HDF5 or MAT v7.3: one file per input in --out, plus <name>.channels.csv
   export    Export a view to a static folder that opens from any static host
   check     Run check sets on recordings and report: exit 0 all pass, 1 a check failed, 2 a file or check couldn't run, 3 a configuration error (the highest applies)
+  stats     Every file's statistics side by side, as CSV with a row per file: its length and each channel's min, max, mean, standard deviation, count and missing samples over the whole file, and the numbers that stand out from the other files' (over six times the usual distance from the middle one, with five files or more). Exit 2 when a file couldn't be read (its row says why)
   validate  Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't read, and recipes and checks whose expressions don't parse. With --sample, also try the folder on a recording: it opens (through the folder's decoders and profiles), every recipe computes and every check runs on it; layout channels it lacks are noted. Exit 0 clean, 3 problems
   config    Work with the shared configuration
   record    Record a live source into a new session folder until it ends (or --seconds pass); prints its stream health
@@ -555,6 +556,34 @@ Options:
       --watch                           Watch the folders instead: check each new recording once it is complete (its size has held still for --settle seconds), printing its results and writing its reports to `<out>/<file name>/`; files already there are left alone. Runs until stopped; exits with the worst result seen
       --settle <SETTLE>                 With --watch: seconds a new file's size must hold still before it counts as complete [default: 2]
       --stop-after <STOP_AFTER>         With --watch: stop after this many seconds (for scripts)
+      --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
+      --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
+      --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate
+      --cache <CACHE>                   Cache folder (default: $TLMBENCH_CACHE, else the OS cache dir)
+      --config <CONFIG>                 A `.tlmbench/` folder to read the shared configuration from instead of the nearest one above each input (repeat; later ones win): recipes, check sets, decoders and import profiles
+      --derived                         Add the derived channels of the recipes marked automatic (from --recipes, else the nearest `.tlmbench/recipes` above the file) as channels of the recording
+      --recipes <RECIPES>               A recipe file (TOML) or a folder of them (repeat; later ones win a name)
+      --expr <EXPRS>                    A derived channel of this one expression, `name=expression` (repeat), as channels of the recording
+      --plugins <PLUGINS>               Your plugins folder (default: `plugins/` in the app's data folder). WASM decoders and alignment plugins in it, and in the `plugins/` of each --config folder, are loaded
+      --native-plugin <NATIVE_PLUGINS>  Turn on a native plugin of your plugins folder, by file name (repeat). Native plugins run with your rights, so each stays off until named
+  -h, --help                            Print help
+```
+
+### tlmbench stats
+
+```
+Every file's statistics side by side, as CSV with a row per file: its length and each channel's min, max, mean, standard deviation, count and missing samples over the whole file, and the numbers that stand out from the other files' (over six times the usual distance from the middle one, with five files or more). Exit 2 when a file couldn't be read (its row says why)
+
+Usage: tlmbench stats [OPTIONS] <PATHS>...
+
+Arguments:
+  <PATHS>...  Recordings, or folders of them (the files in the folder, in name order)
+
+Options:
+  -c, --channels <CHANNELS>             Channels by name, `*` matching any text (repeat, or separate with commas; default: all)
+      --stat <STATS>                    The numbers of each channel to give (repeat, or separate with commas; default: all) [possible values: min, max, mean, std, count, missing]
+      --jobs <JOBS>                     Files read at once [default: 1]
+      --json                            One JSON object per file, one per line, instead of CSV
       --descriptor <DESCRIPTOR>         Format descriptor (TOML) for fixed-width files without one
       --type <PART>                     The packet type to read, for a packet file with several (default: all in `info` and `convert`)
       --profile <PROFILE>               Import profile (JSON from the app cache, or TOML from `.tlmbench/profiles/`) for CSV, HDF5 and MAT files: names, units, types, the time column (or array) and the rate

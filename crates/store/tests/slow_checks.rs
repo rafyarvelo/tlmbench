@@ -728,14 +728,14 @@ fn results_kept_by_earlier_builds_are_worked_out_again() {
     };
     let right = store.run_checks(&o, &set, &[]).unwrap();
     assert_eq!(right.outcomes[0].verdict, Verdict::Fail);
-    let now = kept("results v6");
+    let now = kept("results v7");
     assert!(now.exists(), "the mark changed: name the new one here, and add this one to the older ones below");
     // the wrong answer an earlier build kept
     let mut wrong = right.clone();
     wrong.outcomes[0].verdict = Verdict::Pass;
     let wrong_text = serde_json::to_string(&wrong).unwrap();
     std::fs::remove_file(&now).unwrap();
-    for mark in ["results v1", "results v2", "results v3", "results v4", "results v5"] {
+    for mark in ["results v1", "results v2", "results v3", "results v4", "results v5", "results v6"] {
         std::fs::write(kept(mark), &wrong_text).unwrap();
     }
     assert_eq!(store.run_checks(&o, &set, &[]).unwrap(), right);
