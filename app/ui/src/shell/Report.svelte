@@ -3,12 +3,13 @@
      as `tlmbench check --set a --set b`), picked in the Sets menu. The grid is files × each set's groups: a click on a
      cell opens that file at its first violation in that group. The report shows each check's pass rate across the
      files, sorts and filters by group, and draws a trend in date order: a summary check's value (else its worst), each
-     point a file (click to open it). Results are CSV on request. The core opens each file on its own; nothing is shown
+     point a file (click to open it). Results are CSV, or a report with charts (PDF or HTML), on request. The core opens each file on its own; nothing is shown
      of it. -->
 <script lang="ts">
   import { checks, folderRun, ICONCH, WORD, worse, type CheckSet, type Verdict } from '../checks.svelte';
   import { actions, ui } from '../ui.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import ReportMenu from './ReportMenu.svelte';
 
   const sets = $derived(folderRun.sets.map((n) => checks.sets.find((s) => s.name === n)).filter((s): s is CheckSet => !!s));
   const many = $derived(sets.length > 1);
@@ -38,6 +39,7 @@
 
   // the Sets menu: tick the sets to show; at least one stays
   let pick = $state<HTMLElement | null>(null);
+  let saving = $state<HTMLElement | null>(null);
   const setItems = (): MenuItem[] => [
     { heading: 'Show the results of' },
     ...checks.sets.map((s) => ({
@@ -121,6 +123,7 @@
       {#if when && !folderRun.busy}<span class="muted" data-fwhen>Run {when}{#if folderRun.stopped}<span data-fstopped>, stopped after {Object.keys(folderRun.rows).length} of {files.length} files</span>{/if}</span>{/if}
       <span class="spacer"></span>
       <button class="tbtn" data-fcsv disabled={!Object.keys(folderRun.rows).length || folderRun.busy} onclick={actions.checkFolderCsv}>Results as CSV…</button>
+      {#if !ui.browserOnly}<button class="tbtn" data-freport aria-haspopup="menu" disabled={!Object.keys(folderRun.rows).length || folderRun.busy || !!ui.task} data-tip="Results and charts as a PDF to print and sign, or as HTML" onclick={(e) => (saving = saving ? null : (e.currentTarget as HTMLElement))}>Save report…</button>{/if}
     </div>
     {#if Object.keys(folderRun.rows).length || folderRun.busy}
       <div class="ftabs" role="tablist">
@@ -196,6 +199,7 @@
 {#if pick}
   <Menu class="setpickmenu" label="Sets to report" anchor={pick} onclose={() => (pick = null)} items={setItems()} />
 {/if}
+{#if saving}<ReportMenu of="folder" anchor={saving} onclose={() => (saving = null)} />{/if}
 
 <style>
   .setpick {

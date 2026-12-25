@@ -167,11 +167,25 @@ run(
     });
     check('equal small arrays and objects are not written again; one nested too deep to compare is', fields.same === 'deep', fields);
     check('a changed number, a new field value, a longer list and NaN turned null are written', fields.changed === 'hold,xy,zones,gap', fields);
+
+    // a layout can name a widget that isn't here (another folder's, or a deleted one): the card was its name and nothing
+    // under it (1.0.0's pass, altitude alone in a pane). It shows the automatic widget and keeps the choice
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [2, 8], mode: 'gauges', widgets: { battery_v: { type: 'sw_gone' }, esc_temp_1: { type: 'tank', min: 60, max: 80 } } }]));
+    check('a widget that is gone gives the automatic one, with its reading', await until(() => { const g = document.querySelector('#stack [data-gw="battery_v"]'); return g?.dataset.gtype === 'arc' && /\d/.test(g.querySelector('svg .gval')?.textContent ?? ''); }), await text(card('battery_v')));
+    await p.hover(card('battery_v'));
+    await p.click(`${card('battery_v')} [data-gwt]`);
+    check("the menu says the chosen widget isn't here", /isn't here/.test((await text('.widgetmenu [data-wt="gone"]')) ?? ''), await text('.widgetmenu [data-wt="gone"]'));
+    await p.keyboard.press('Escape');
+    await p.evaluate(() => window.__tlmSettings.set('customWidgets', [{ id: 'sw_gone', name: 'Dial', svg: '<svg viewBox="0 0 10 10"><text class="mine">{{value}}</text></svg>' }]));
+    check('and it is back with its folder: the choice was kept', await until(() => document.querySelector('#stack [data-gw="battery_v"]')?.dataset.gtype === 'sw_gone' && !!document.querySelector('#stack [data-gw="battery_v"] .mine')), await text(card('battery_v')));
+    // the same pass: a range of 60 to 80 read 60.000 to 80.000 on a channel of three decimals
+    const ends = await p.$$eval(`${card('esc_temp_1')} .gtk`, (e) => e.map((x) => x.textContent));
+    check('the ends of a range are written as they were typed', ends.includes('60') && ends.includes('80'), ends);
   },
   {
     files: { '/data/flight.tlm': { channels: names, units } },
     launch: '/data/flight.tlm',
-    settings: { limits: { battery_v: { ah: -50, wh: -60 } } },
+    settings: { limits: { battery_v: { ah: -50, wh: -60 } }, chdisp: { esc_temp_1: { dec: 3 } } },
     setupArg: SET,
     setup: (fake, SET) => {
       fake.checkSets = [SET];

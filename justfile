@@ -23,6 +23,7 @@ plugin-template:
       diff -q crates/plugin/wit/tlmbench.wit plugins/$d/wit/tlmbench.wit; \
       (cd plugins/$d && cargo build --release --target wasm32-wasip2); \
     done
+    cd plugins/test-asking && cargo build --release --target wasm32-wasip2
 
 # The viewer an HTML export ships, and browser-only mode: the core compiled to WASM (crates/web) and the UI built for each. The
 # viewer is packed into app/viewer/viewer.pack for the CLI and the app to embed (run this before building them); browser-only
@@ -143,6 +144,11 @@ app-test *tests:
     cd app/ui && npm run -s build
     cd app/ui/tests && ./run.sh {{tests}}
 
+# Test coverage of Rust or the UI, with a table per crate or source file (docs/developers/coverage.md): `just coverage rust`,
+# `just coverage ui` (first `just viewer`, `just plugin-template`, `cargo build -p tlmbench`, `just app-build`, for its tests)
+coverage part folder="target/coverage": ui
+    ci/coverage.sh {{part}} "{{folder}}"
+
 # Compare the app with the prototype scene by scene (menus, dialogs, hover states): app/ui/tests/out/parity/index.html.
 # Reports only. Arguments: scene names, --dpr 2, --light
 app-parity *args:
@@ -180,10 +186,11 @@ unused:
     cargo machete
     cd app/ui && npx --yes knip --include files,dependencies,unlisted,binaries
 
-# Fuzz one target until stopped: just fuzz decode reference
+# Fuzz one target until stopped: just fuzz decode reference. For hdf5, clang builds the HDF5 C library so that the fuzzer
+# sees its code too (Linux: `clang` and its sanitizer runtime, `libclang-rt-dev`)
 fuzz crate target:
     mkdir -p crates/{{crate}}/fuzz/corpus/{{target}} crates/{{crate}}/fuzz/seeds/{{target}}
-    cd crates/{{crate}} && cargo +"$RUST_NIGHTLY" fuzz run {{target}} fuzz/corpus/{{target}} fuzz/seeds/{{target}}
+    cd crates/{{crate}} && {{ if target == "hdf5" { "CC=clang CXX=clang++ CFLAGS=-fsanitize=fuzzer-no-link " } else { "" } }}cargo +"$RUST_NIGHTLY" fuzz run {{target}} fuzz/corpus/{{target}} fuzz/seeds/{{target}}
 
 # Prove nothing is written next to the data (see ci/ro_check.py)
 ro-test:

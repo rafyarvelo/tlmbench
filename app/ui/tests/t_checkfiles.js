@@ -1,7 +1,9 @@
 // Sets for some files of a folder (owner, Dec 16): a set's Only files named patterns (`files` in its TOML) and a set
 // that runs on every file with its channels. The Report grid shows a file a set isn't for as "not for this file" (not
 // "can't run"), its pass rates count only the files each set is for, the CSV says so, and the sidebar lists the set
-// under Not running on this file as For other files, without Run here. The editor saves the patterns.
+// under Not running on this file as For other files, without Run here; a set for any file, none of whose checks can run
+// on this one, is there too as Not for this file (it read "can't run" where the Report said not for this file). The
+// editor saves the patterns.
 import { run } from './lib.js';
 
 const DIR = '/data/mixed';
@@ -33,14 +35,25 @@ run(
     // the rail toggles the panel: open it only when it isn't showing
     const showChecks = async () => (await p.isVisible('#checksBody')) || (await p.click('[data-rail="checks"]'));
     await fake((d) => (window.__tlmFake.pickFolder = d), DIR);
+    // a flight has no torque: the core says so for a file in the window as for one of the folder's
+    await fake(() => (window.__tlmFake.checkOutcomes = { 'Torque below 5': { verdict: 'cant', message: "no channel called 'torque_nm'" } }));
     await p.click('#exFolder');
     await until(() => document.querySelectorAll('#explorer .row.file').length >= 3);
     await p.dblclick(`#explorer .row.file[data-path="${DIR}/flight_01.tlm"]`);
     await until(() => /flight_01/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 6000);
     await showChecks();
 
-    // the sidebar on a flight: Flights runs; Bench can't run here and is left out, as before
+    // the sidebar on a flight: Flights runs; nothing of Bench can run here, so it is not listed with its result
     check('a set for flight_* runs on flight_01', await until(() => !!document.querySelector('#checksBody [data-cset="Flights"] [data-cv]')), await text('#checksBody'));
+    check('a set none of whose checks can run here is not for this file, as in the Report', await until(() => !document.querySelector('#checksBody [data-cset="Bench"]') && document.querySelector('#checksBody [data-cother="Bench"] [data-cnotfor]')?.textContent === 'Not for this file'), await text('#checksBody'));
+    check('with no Run here, and nothing in the panel says can\'t run', !(await p.$('#checksBody [data-cattach="Bench"]')) && !/can't run/i.test(await text('#checksBody')), await text('#checksBody'));
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }]));
+    check('a Checks pane says the same', await until(() => !!document.querySelector('#stack [data-fchecks] [data-cps="Flights"]') && !document.querySelector('#stack [data-fchecks] [data-cps="Bench"]') && document.querySelector('#stack [data-cpidle="Bench"] [data-cpnotfor]')?.textContent === 'Not for this file'), await text('#stack [data-fchecks]'));
+    // a set whose expression doesn't read is not hidden as another file's: its error is about the set
+    await fake(() => (window.__tlmFake.checkOutcomes = { 'Torque below 5': { verdict: 'err', message: 'expected a value' } }));
+    await p.evaluate((f) => window.__tlmApp.openPaths([f]), `${DIR}/flight_02.tlm`);
+    check("a set whose check can't be read keeps its place, with the error", await until(() => /flight_02/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? '') && /error/i.test(document.querySelector('#checksBody [data-cset="Bench"]')?.textContent ?? '')), await text('#checksBody'));
+    await fake(() => (window.__tlmFake.checkOutcomes = {}));
 
     // the report of both sets on the folder
     await showChecks();

@@ -30,10 +30,22 @@ run('tips', async ({ p, check, wait, settingsLS, until, visible }) => {
   check('Off shows none', (await shown('#b-fit')) === null);
   await p.selectOption('[data-set="tooltips"]', 'full');
 
+  // a tab's name cut short by the strip is read in its tip, so that tip is not one that retires (1.0.0's pass: at the
+  // window's first size the names are cut, and after three showings nothing said the rest)
+  await p.selectOption('[data-set="tooltips"]', 'short');
+  await p.evaluate(() => window.__tlmApp.openPaths(['/data/a flight recorder with a name far longer than any tab.tlm']));
+  await until(() => /recorder/.test(document.querySelector('#wsTabs [aria-selected="true"] .nm')?.textContent ?? ''));
+  const nm = '#wsTabs [aria-selected="true"] .nm';
+  check('the name is cut', await p.$eval(nm, (e) => e.scrollWidth > e.clientWidth), await p.$eval(nm, (e) => [e.scrollWidth, e.clientWidth]));
+  const names = [];
+  for (let k = 0; k < 5; k++) names.push(await shown(nm));
+  check('its tip gives the whole path every time', names.every((t) => /far longer than any tab\.tlm$/.test(t ?? '')), names);
+  await p.selectOption('[data-set="tooltips"]', 'full');
+
   // keyboard focus: at once
   await p.mouse.move(0, 400);
   await p.focus('#m-box');
   await p.keyboard.press('Tab');
   await wait(100);
   check('keyboard focus shows a tip at once', (await tip()) !== null, await tip());
-});
+}, { files: { '/data/flight.tlm': {}, '/data/a flight recorder with a name far longer than any tab.tlm': {} }, launch: '/data/flight.tlm' });

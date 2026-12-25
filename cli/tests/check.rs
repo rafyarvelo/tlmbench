@@ -115,7 +115,7 @@ fn a_folder_run_reports_and_exits_by_result() {
     assert_eq!(bad["sets"][0]["verdict"], "fail");
     assert_eq!(bad["sets"][0]["checks"][0]["result"]["runs"][0]["start"], "5000000000");
     let html = std::fs::read_to_string(out.path().join("report.html")).unwrap();
-    assert!(html.contains("<h2>Acceptance</h2>") && html.contains("class=\"fail\""), "{html}");
+    assert!(html.contains("Results by file") && html.contains("class=\"v fail\""), "{html}");
 }
 
 #[test]
@@ -392,4 +392,63 @@ fn a_set_runs_only_on_the_files_it_is_for() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(s.contains("not for this file: Flights") && !s.to_lowercase().contains("error"), "{t}");
+}
+
+#[test]
+fn pdf_writes_the_printable_report_and_keeps_the_exit_code() {
+    let (data, cache, out) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let f = folder(data.path());
+    let (pdf, dir) = (out.path().join("report.pdf"), out.path().join("reports"));
+    let (folder, pdf_arg, dir_arg) = (f.to_str().unwrap(), pdf.to_str().unwrap(), dir.to_str().unwrap());
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--allow-cant-run", "--pdf", pdf_arg]);
+    assert_eq!(code(&o), 1, "{}", text(&o));
+    let made = std::fs::read(&pdf).unwrap();
+    assert!(made.starts_with(b"%PDF-1.7") && made.ends_with(b"%%EOF\n"));
+    // two files with a bookmark each, on Letter
+    let raw = String::from_utf8_lossy(&made).into_owned();
+    assert!(raw.contains("/Type/Outlines/Count 2") && raw.contains("/MediaBox[0 0 612 792]"));
+
+    // the same with the other reports, in their folder, on A4; without charts it is smaller
+    let o = run(
+        cache.path(),
+        &[folder, "--set", "Acceptance", "--report", "json,pdf", "--out", dir_arg, "--paper", "a4", "--charts", "none"],
+    );
+    assert_eq!(code(&o), 2, "{}", text(&o));
+    assert!(dir.join("results.json").is_file());
+    let small = std::fs::read(dir.join("report.pdf")).unwrap();
+    assert!(String::from_utf8_lossy(&small).contains("/MediaBox[0 0 595.28 841.89]"));
+    assert!(small.len() < made.len());
+    // the same report as HTML, by itself and with the others
+    let (page, both) = (out.path().join("report.html"), out.path().join("both"));
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--html", page.to_str().unwrap()]);
+    assert_eq!(code(&o), 2, "{}", text(&o));
+    let html = std::fs::read_to_string(&page).unwrap();
+    assert!(html.starts_with("<!doctype html>") && html.contains("<svg") && html.contains("limit 12"), "{html}");
+    run(cache.path(), &[folder, "--set", "Acceptance", "--report", "html,pdf", "--out", both.to_str().unwrap()]);
+    let other = std::fs::read_to_string(both.join("report.html")).unwrap();
+    let same = |h: &str| h.split(" UTC").map(|p| p[..p.len().saturating_sub(20)].to_owned()).collect::<Vec<_>>();
+    assert_eq!(same(&html), same(&other), "--html and --report html differ by the time they were made only");
+    assert!(both.join("report.pdf").is_file());
+
+    // files given by themselves are named as they were typed
+    let near = Command::new(env!("CARGO_BIN_EXE_tlmbench"))
+        .current_dir(f.parent().unwrap())
+        .args(["check", "./flights/good.csv", "--set", "Acceptance", "--html", page.to_str().unwrap(), "--cache"])
+        .arg(cache.path())
+        .output()
+        .unwrap();
+    assert_eq!(code(&near), 2, "{}", text(&near));
+    assert!(std::fs::read_to_string(&page).unwrap().contains("<p class=\"sub\">flights/good.csv</p>"));
+
+    // with a chart of every check that ran, larger
+    let all = out.path().join("all.pdf");
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--pdf", all.to_str().unwrap(), "--charts", "all"]);
+    assert_eq!(code(&o), 2, "{}", text(&o));
+    assert!(std::fs::metadata(&all).unwrap().len() > made.len() as u64);
+
+    // a folder that isn't there says so, and --watch names the option that works with it
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--pdf", out.path().join("no/r.pdf").to_str().unwrap()]);
+    assert!(code(&o) == 2 && text(&o).contains("r.pdf"), "{}", text(&o));
+    let o = run(cache.path(), &[folder, "--set", "Acceptance", "--watch", "--pdf", pdf_arg]);
+    assert!(code(&o) == 3 && text(&o).contains("--report pdf,html --out"), "{}", text(&o));
 }

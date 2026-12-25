@@ -40,10 +40,12 @@
     actions.saveSession();
   };
   // the tab came to the front, lists other files or shows another channel, or what was read may no longer be so (import
-  // settings, recipes, limits, a channel's scale): read what it lacks
+  // settings, recipes, limits, a channel's scale): read what it lacks. Also when its folder is listed after it came up, as
+  // at a start on a slow drive
   const adjusted = $derived(JSON.stringify(adjustList()));
+  const listed = $derived(files.length > 0);
   $effect(() => {
-    void [spec && statsKey(spec), spec?.channels?.join('\n'), fileStats.stale, adjusted];
+    void [spec && statsKey(spec), spec?.channels?.join('\n'), fileStats.stale, adjusted, listed];
     untrack(() => void readLacking());
   });
   $effect(() => {

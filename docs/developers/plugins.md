@@ -10,8 +10,12 @@ speed). The app never runs Python or other programs. Three kinds of plugin use t
   (`world payload`),
 - an **alignment estimator** finds how one file's clock maps onto the primary's (`world estimator`).
 
+A decoder or payload decoder that needs files besides the recording, or fields of its own in Settings, asks for them
+(`world asking-decoder`, `world asking-payload`): see
+[Companion files and settings](decoder-plugins.md#companion-files-and-settings).
+
 `crates/plugin` (`tlmbench-plugin`) hosts them. The interface is the WIT package
-[`crates/plugin/wit/tlmbench.wit`](../../crates/plugin/wit/tlmbench.wit) (`tlmbench:plugin`, four worlds) and, for
+[`crates/plugin/wit/tlmbench.wit`](../../crates/plugin/wit/tlmbench.wit) (`tlmbench:plugin`, six worlds) and, for
 native decoders, [`crates/plugin/include/tlmbench_plugin.h`](../../crates/plugin/include/tlmbench_plugin.h) (C, ABI 1).
 The WIT file is the reference: read it for the exact records and what each function must do.
 [Writing a decoder](decoder-plugins.md) walks through choosing a tier and building each, with worked examples in
@@ -26,7 +30,7 @@ The WIT file is the reference: read it for the exact records and what each funct
 | `template-decoder/` | A decoder. Copy the folder, rename the crate, replace the format code. |
 | `template-estimator/` | An alignment method. Same way. |
 | `template-payload/` | A payload decoder. Check it with `tlmbench plugins --check my_payload.wasm FILE --descriptor DESCRIPTOR.toml`. |
-| `test-hostile/`, `test-native/` | Used by the tests, not templates: a decoder that misbehaves (loops, over-allocates, reads files and the clock, returns a bad chunk) to check the sandbox, and a native decoder written in Rust against the C header. |
+| `test-hostile/`, `test-native/`, `test-asking/` | Used by the tests, not templates: a decoder that misbehaves (loops, over-allocates, reads files and the clock, returns a bad chunk) to check the sandbox, a native decoder written in Rust against the C header, and a decoder that asks for files and settings of every kind. |
 
 Start with [cargo-generate](https://github.com/cargo-generate/cargo-generate) (it asks which template and the name of your
 crate, `cargo binstall cargo-generate@0.26.0`), or copy a folder:
@@ -69,7 +73,7 @@ A native decoder says the same with the optional `tlm_follows_growth` (returning
 
 | | WASM component | Native library |
 | --- | --- | --- |
-| Files, network, clock | none: a decoder reads the file only through `source` (byte ranges), an estimator gets only the series it asked for | everything the user can |
+| Files, network, clock | none: a decoder reads the file only through `source` (byte ranges) and the files it asked for only through `files` (bytes and a name, never a path), an estimator gets only the series it asked for | everything the user can |
 | CPU | a budget per call: 30 s for a decoder's chunk, 2 s for an estimator | none |
 | Memory | a cap: 1 GB for a decoder, 256 MB for an estimator | none |
 | Where it is read from | your plugins folder, the open folder's `.tlmbench/plugins/` once you trust it; the CLI's `--plugins DIR` and the `plugins/` of each `--config`; Python's `plugins=` (a folder or a list) and the `plugins/` of each folder in `config=` | your plugins folder only, and only after you turn each one on: in Settings, with the CLI's `--native-plugin FILE`, or Python's `native_plugins=[FILE]` |

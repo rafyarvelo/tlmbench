@@ -52,7 +52,7 @@ def render() -> str:
     ]
     for name in ("open", "plugins", "config"):
         lines += block(f"tlmbench.{name}", getattr(tlmbench, name), "###")
-    for cls_name in ("Recording", "Channel", "Plugin", "PluginError", "Config", "ConfigObject"):
+    for cls_name in ("Recording", "View", "Channel", "Plugin", "PluginError", "Config", "ConfigObject"):
         cls = getattr(tlmbench, cls_name)
         lines += ["", f"## `{cls_name}`", "", inspect.getdoc(cls) or "", ""]
         for name, member in inspect.getmembers(cls):

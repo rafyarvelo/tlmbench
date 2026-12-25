@@ -56,7 +56,7 @@ export function fileTime(index: boolean, first: bigint): FileTime {
 }
 
 /** A whole number with thousands separators, as sample numbers read. */
-const int = (v: number) => Math.round(v).toLocaleString('en-US');
+const int = (v: number) => (Math.round(v) || 0).toLocaleString('en-US');
 
 /** A time on the wall clock (local time): the time of day, or the date for a recording two days long or more. */
 function wall(tNs: bigint, stepNs: number): string {
@@ -180,9 +180,11 @@ export function frequency(hz: number): string {
   return hz >= 1 ? `${hz.toFixed(3)} Hz` : `${(hz * 1000).toFixed(2)} mHz`;
 }
 
+/** A tick's value at `digits` decimals. A tick at zero can come a rounding error below it, which read -0.0. */
+const fixed = (v: number, digits: number) => v.toFixed(digits).replace(/^-(?=[0.]*$)/, '');
+
 function numberLabel(v: number, step: number): string {
-  const digits = Math.max(0, Math.min(8, Math.ceil(-Math.log10(step))));
-  return v.toFixed(digits);
+  return fixed(v, Math.max(0, Math.min(8, Math.ceil(-Math.log10(step)))));
 }
 
 /** A value axis as drawn: its range (in log10 units for a log axis), decimals and label. */
@@ -216,7 +218,7 @@ function yTicks(ax: YAxis, h: number): [number, string][] {
     for (let v = lo; v <= hi; v += k) out.push([v, ax.labels[v]]);
     return out;
   }
-  const label = (v: number, step: number) => (ax.dec != null ? v.toFixed(ax.dec) : numberLabel(v, step));
+  const label = (v: number, step: number) => (ax.dec != null ? fixed(v, ax.dec) : numberLabel(v, step));
   if (ax.log && ax.max - ax.min >= 1) {
     // whole decades, every k-th when there are many
     const k = Math.ceil((ax.max - ax.min) / Math.max(2, h / 28));
@@ -275,7 +277,10 @@ export function drawAxes(ctx: CanvasRenderingContext2D, r: Rect, view: AxesView,
   ctx.lineWidth = 1;
 
   const span = Number(view.t1 - view.t0);
-  const step = TIME_STEPS.find((x) => x >= span / Math.max(2, r.w / 110)) ?? TIME_STEPS[TIME_STEPS.length - 1];
+  const ticks = Math.max(2, r.w / 110);
+  // sample numbers step by whole 1-2-5s: a clock's steps repeated each sample when zoomed in (and wrote -0 left of the
+  // first of an array of one sample), and read 21,600, 43,200 over many
+  const step = timeFmt.file() === 'samples' ? Math.max(1, niceStep(span / NS, ticks)) * NS : (TIME_STEPS.find((x) => x >= span / ticks) ?? TIME_STEPS[TIME_STEPS.length - 1]);
   const stepBig = BigInt(Math.round(step));
   let t = (view.t0 / stepBig + (view.t0 % stepBig > 0n ? 1n : 0n)) * stepBig;
   ctx.textAlign = 'center';

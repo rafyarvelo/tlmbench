@@ -2,7 +2,7 @@
 //!
 //! The sandbox: a plugin is a component with no host access beyond what is handed to it. Its WASI context has no
 //! preopened folders, no network, no environment or arguments and fixed clocks, so a decoder reads the file only
-//! through `source.read` (a read-only handle the host opened) and an estimator only sees the series it asked for.
+//! through `source.read` (a read-only handle the host opened), the files it asked for only as bytes the host read, and an estimator only sees the series it asked for.
 //! Each call has a CPU budget (an epoch deadline, ticked by one background thread) and each instance a memory cap, so
 //! a loop or a huge allocation ends in an error and not in a hung app.
 
@@ -11,6 +11,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use tlmbench_decode::companion::Lent;
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Config, Engine, ResourceLimiter, Store};
 use wasmtime_wasi::{WasiCtx, WasiCtxBuilder, WasiCtxView, WasiView};
@@ -60,8 +61,10 @@ pub(crate) struct Host {
     /// the whole plugin (a component may define several memories, multi-memory being on).
     memory_used: usize,
     table_used: usize,
-    /// The file a decoder reads: the only thing it can reach.
+    /// The file a decoder reads: with what `lent` holds, the only thing it can reach.
     pub(crate) file: Option<(File, u64)>,
+    /// The files and settings it asked for, as the host read them.
+    pub(crate) lent: Lent,
 }
 
 impl WasiView for Host {
@@ -127,18 +130,27 @@ fn host(limits: Limits, file: Option<File>) -> Host {
     // plugin's result depends on its inputs alone.
     let wasi = WasiCtxBuilder::new().wall_clock(FixedWall).monotonic_clock(FixedMono).insecure_random_seed(0).build();
     let file = file.and_then(|f| f.metadata().ok().map(|m| (f, m.len())));
-    Host { wasi, table: ResourceTable::new(), max_memory: limits.memory, memory_used: 0, table_used: 0, file }
+    Host {
+        wasi,
+        table: ResourceTable::new(),
+        max_memory: limits.memory,
+        memory_used: 0,
+        table_used: 0,
+        file,
+        lent: Lent::default(),
+    }
 }
 
 pub(crate) fn linker() -> wasmtime::Result<Linker<Host>> {
     let mut l = Linker::new(engine());
     wasmtime_wasi::p2::add_to_linker_sync(&mut l)?;
+    crate::needs::add_to_linker(&mut l)?;
     Ok(l)
 }
 
 /// A new store with the CPU budget set; call [`arm`] before each call into the plugin.
-pub(crate) fn store(limits: Limits, file: Option<File>) -> Store<Host> {
-    let mut s = Store::new(engine(), host(limits, file));
+pub(crate) fn store(limits: Limits, file: Option<File>, lent: &Lent) -> Store<Host> {
+    let mut s = Store::new(engine(), Host { lent: lent.clone(), ..host(limits, file) });
     s.limiter(|h| h);
     s.epoch_deadline_trap();
     s

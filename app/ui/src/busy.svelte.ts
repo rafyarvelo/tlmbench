@@ -37,6 +37,7 @@ const LABELS: Record<string, (a: Args) => string> = {
   config_scan: () => 'Reading the folder’s configuration',
   recipes_import: () => 'Importing recipes',
   plugins_scan: () => 'Reading plugins',
+  plugin_choose: () => 'Reading plugins',
   packet_parts: (a) => `Reading ${base(a.path)}`,
   descriptor_preview: () => 'Reading with the descriptor',
   descriptor_find_frames: () => 'Finding frames',

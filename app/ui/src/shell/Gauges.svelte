@@ -8,7 +8,7 @@
 
   import { ICONCH, keyText, outcomeOf, violationAt, WORD } from '../checks.svelte';
   import { chCss, chLimits, chName, chUnit, dispOf, type Limits, levelOf, openChannelEditor } from '../display.svelte';
-  import { type Ctx, type Extra, type GChan, groupKey, HOLD_TYPES, type Layout, layoutOf, LVL_COLOR, memberLabels, MULTI, partRoles, rangeOf, type Reading, targetOf, TYPES, typeName, xyPartner, autoWidget, zonesOf as zonesFor, fr, patch } from '../gauges';
+  import { type Ctx, type Extra, type GChan, groupKey, HOLD_TYPES, isBuiltIn, type Layout, layoutOf, LVL_COLOR, memberLabels, MULTI, partRoles, rangeOf, type Reading, targetOf, TYPES, typeName, xyPartner, autoWidget, zonesOf as zonesFor, fr, patch } from '../gauges';
   import { duration, readoutTime } from '../axes';
   import { settings } from '../settings.svelte';
   import { cfg } from '../share.svelte';
@@ -29,7 +29,7 @@
   const customs = $derived(new Map([...cfg.widgets, ...settings.customWidgets].map((w) => [w.id, w])));
   const gchan = (ch: number): GChan => ({ ch, name: ui.channels[ch]?.name ?? '', unit: ui.channels[ch]?.unit ?? '', labelled: Object.keys(valueMap(ui.channels[ch]?.name ?? '', ch) ?? {}).length });
   const chans = $derived((pane?.channels ?? []).map(gchan));
-  const lay = $derived(layoutOf(chans, pane?.widgets));
+  const lay = $derived(layoutOf(chans, pane?.widgets, (id) => customs.has(id)));
   const cfgOf = (ch: number): WidgetCfg => pane?.widgets?.[ui.channels[ch]?.name ?? ''] ?? {};
   const byName = (n: string) => ui.channels.findIndex((c) => c.name.toLowerCase() === n);
 
@@ -439,6 +439,8 @@
       // your own and the folder's widgets fold into one ▸ list, so the menu stays short (X3, Nov 22); the one in use shows here
       const mine = customs.get(cfg.type ?? '');
       if (mine) out.push({ label: mine.name, note: mine.shared ? `Shared in ${mine.shared}` : 'Your widget', checked: true, data: { wt: mine.id }, icon: mine.icon ? sanitizeSvg(mine.icon) : undefined, run: () => {} });
+      // the layout's choice is kept, so the widget is back with its folder; until then the card is the automatic one
+      else if (cfg.type && !isBuiltIn(cfg.type)) out.push({ label: "A widget that isn't here", note: "Its folder isn't open, or it was deleted", checked: true, disabled: true, data: { wt: 'gone' }, run: () => {} });
       out.push({ label: customs.size ? 'Your widgets ▸' : 'Make a widget…', data: { wt: 'yourlist' }, keep: !!customs.size, run: () => (customs.size ? (menu = menu && { ...menu, yours: true }) : openWidgetEditor()) });
       const tg = targetOf(c, chans);
       const xy = xyPartner(c, chans);

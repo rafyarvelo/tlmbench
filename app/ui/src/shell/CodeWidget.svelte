@@ -4,7 +4,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
 
-  import { gNum, type Ctx, type Extra } from '../gauges';
+  import { gEnd, type Ctx, type Extra } from '../gauges';
   import { settings } from '../settings.svelte';
   import { trust } from '../customwidgets.svelte';
   import { type CustomWidget, codeTrusted, widgetHostUrl } from '../widgets';
@@ -29,7 +29,7 @@
     pending = null;
   }
   function onload() {
-    frame?.contentWindow?.postMessage({ code: spec.code, info: { name: x.name, unit: x.unit, min: gNum(x.lo, x.dec), max: gNum(x.hi, x.dec), fg: tok('--fg'), params: $state.snapshot(e?.params ?? {}), roles: (spec.inputs ?? []).map((i) => i.role) } }, '*');
+    frame?.contentWindow?.postMessage({ code: spec.code, info: { name: x.name, unit: x.unit, min: gEnd(x.lo, x.dec), max: gEnd(x.hi, x.dec), fg: tok('--fg'), params: $state.snapshot(e?.params ?? {}), roles: (spec.inputs ?? []).map((i) => i.role) } }, '*');
   }
   function onmessage(e: MessageEvent) {
     if (!e.data?.tlmReady || e.source !== frame?.contentWindow) return;

@@ -1,0 +1,60 @@
+# Test coverage of main, once a week (docs/developers/coverage.md): `just coverage rust` and `just coverage ui` on Linux,
+# in the image CI's Linux job uses. The tables are on the run's page, the full reports in its artifacts. It is a report:
+# tests that fail are named in it, and nothing waits for it. It also runs by hand, on any branch that has this file.
+name: Coverage
+
+on:
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  coverage:
+    name: ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: rust
+            before: just viewer
+          # what the UI's tests need beside the UI: the viewer, the plugins, the CLI and the app
+          - part: ui
+            before: just viewer && just plugin-template && cargo build -p tlmbench && just app-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      # the same tag as ci.yml's `image` job, which builds it on a push to main
+      - id: tag
+        run: |
+          hash=$(cat ci/Dockerfile ci/versions.env ci/setup.sh rust-toolchain.toml requirements-dev.txt \
+            prototype/tests/package.json prototype/tests/package-lock.json | sha256sum | cut -c1-16)
+          echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tlmbench-ci:$hash" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: just coverage ${{ matrix.part }}
+        # t_sharero's folder is mounted read-only, as in ci.yml: the container's root writes to a chmod'ed one
+        run: |
+          mkdir -p .ci-sharero && node -e "require('fs').writeFileSync('.ci-sharero/run.csv', 'time,rpm,temp\n' + Array.from({ length: 2000 }, (_, i) => \`\${i / 100},\${Math.sin(i / 50)},\${20 + i / 300}\`).join('\n') + '\n')"
+          docker run --rm --shm-size=1g -w /work -e CI -v "$PWD:/work" \
+            -v "$PWD/.ci-sharero:/data/sharero:ro" -e TLMBENCH_SHARERO_DIR=/data/sharero "${{ steps.tag.outputs.ref }}" \
+            bash -c "(cd prototype/tests && npm ci --no-audit --no-fund) && (cd app/ui && npm ci --no-audit --no-fund) && ${{ matrix.before }} && just coverage ${{ matrix.part }} coverage"
+          cat "coverage/${{ matrix.part }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.part }}
+          path: |
+            coverage/
+            app/ui/tests/out/*.txt

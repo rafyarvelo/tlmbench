@@ -20,7 +20,7 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
 - **cli** (macOS arm64 and x86_64, Windows, Linux x86_64 and arm64): an archive each, with `LICENSE-MIT`,
   `LICENSE-APACHE` and `THIRD_PARTY_LICENSES.md`; **docker**: the Linux binaries as
   `ghcr.io/<owner>/tlmbench` (`cli/Dockerfile`); **site**: browser-only mode as a zip; **wheels**: `python.yml`
-  (each wheel carries the same three licence files, copied into `python/`), built after every other job has passed;
+  (each wheel carries the same three licence files, copied into `python/`, the viewer and `sbom.cdx.json`), built after every other job has passed;
   **pypi**: for a final tag, uploads them to PyPI.
 - **release** (tags only): every file, the software bill of materials (`sbom.cdx.json`, which must name the version),
   `SHA256SUMS`, a build-provenance attestation for each, and a draft GitHub

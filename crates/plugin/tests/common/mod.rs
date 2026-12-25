@@ -15,11 +15,13 @@ static BUILDING: Mutex<()> = Mutex::new(());
 /// keeps builds and copies apart, and the copy is never touched again.
 fn built(name: &str, extra: &[&str], artifact: &str) -> PathBuf {
     let _g = BUILDING.lock().unwrap_or_else(|e| e.into_inner());
+    // an example's name is a path
+    let key = name.replace(['/', '.'], "-");
     let lock =
-        std::fs::File::create(std::env::temp_dir().join(format!("tlmbench-tests-{name}.lock"))).expect("lock file");
+        std::fs::File::create(std::env::temp_dir().join(format!("tlmbench-tests-{key}.lock"))).expect("lock file");
     lock.lock().expect("lock");
     let from = run(name, extra).join(artifact);
-    let dir = std::env::temp_dir().join(format!("tlmbench-tests-{}", std::process::id())).join(name);
+    let dir = std::env::temp_dir().join(format!("tlmbench-tests-{}", std::process::id())).join(&key);
     std::fs::create_dir_all(&dir).expect("a folder for the copies");
     let to = dir.join(Path::new(artifact).file_name().expect("a file name"));
     std::fs::copy(&from, &to).unwrap_or_else(|e| panic!("copying {}: {e}", from.display()));

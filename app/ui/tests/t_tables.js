@@ -50,6 +50,10 @@ run('tables', async ({ p, check, text, until, settingsLS, wait, fake }) => {
   await p.keyboard.press('a');
   check('A over a row places cursor A there', await until((t) => window.__tlmApp.cursors().A === t, timeOf(100000)), await app('cursors'));
   check('and marks it', await until((r) => document.querySelector(`[data-table] [data-row="${r}"]`)?.classList.contains('ca'), row));
+  // a cursor between two samples marks the nearer, the one the Cursors panel reads (1.0.0's pass: it was the one before)
+  await p.evaluate((t) => window.__tlmApp.setCursor('A', t), String(BigInt(timeOf(100001)) - 100_000n));
+  check('a cursor just before a sample marks that sample', await until((r) => [...document.querySelectorAll('[data-table] .trw.ca')].map((e) => e.dataset.row).join() === String(r), row + 1), await p.$$eval(`${T} .trw.ca`, (e) => e.map((x) => x.dataset.row)));
+  await p.evaluate((t) => window.__tlmApp.setCursor('A', t), timeOf(100000));
   await p.hover(`${T} [data-row="${row + 5}"]`);
   await p.keyboard.press('b');
   check('B over a row places cursor B there', await until((t) => window.__tlmApp.cursors().B === t, timeOf(100005)), await app('cursors'));

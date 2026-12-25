@@ -21,6 +21,12 @@ impl Deref for Bytes {
     fn deref(&self) -> &[u8] {
         match self {
             Bytes::Mapped(m) => m,
+            // an empty Vec<u8> can be at any address, and a typed view of one that isn't aligned panics (the columns of a
+            // CSV with only its header)
+            Bytes::Owned(v) if v.is_empty() => {
+                static ALIGNED: u64 = 0;
+                &bytemuck::bytes_of(&ALIGNED)[..0]
+            }
             Bytes::Owned(v) => v,
         }
     }
@@ -106,4 +112,16 @@ pub(crate) fn read_exact_at(file: &File, mut buf: &mut [u8], mut at: u64) -> io:
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_file_has_a_typed_view() {
+        let empty = tempfile::NamedTempFile::new().unwrap();
+        let b = map(empty.path()).unwrap();
+        assert!(bytemuck::cast_slice::<u8, f64>(&b).is_empty() && bytemuck::cast_slice::<u8, i64>(&b).is_empty());
+    }
 }

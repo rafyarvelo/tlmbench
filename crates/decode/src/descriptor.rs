@@ -54,6 +54,12 @@ pub struct Descriptor {
     /// The files this descriptor decodes, by name (`*` matches any text): `["esc_bench_*.bin"]`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
+    /// A file that goes with the recording and describes its format, for the payload plugins this descriptor names:
+    /// a file name, or a pattern one file matches (`"*.def"`). The app reads it once when the recording opens and
+    /// hands it to the plugin; it is looked for beside the recording, then beside this descriptor, in the folder's
+    /// `.tlmbench/decoders/` and in your own `decoders/` (at most 64 MB).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<String>,
     /// The byte order of every field.
     #[serde(default)]
     pub endian: Endian,
@@ -533,6 +539,12 @@ impl Descriptor {
         if self.schema != SCHEMA {
             return bad(format!("schema {} is not supported (this version reads schema {SCHEMA})", self.schema));
         }
+        if let Some(c) = &self.companion {
+            companion_name_ok(c).map_err(Error::Descriptor)?;
+            if !self.names_a_plugin() {
+                return bad("companion goes with a plugin: no packet type or field names one".into());
+            }
+        }
         let header = match &self.packets {
             None => 0,
             Some(p) => {
@@ -643,6 +655,13 @@ impl Descriptor {
                 (d, Some(part))
             })
             .collect()
+    }
+
+    /// Whether a packet type or a field of any type names a payload plugin.
+    pub fn names_a_plugin(&self) -> bool {
+        let field = |f: &Field| f.plugin.is_some();
+        self.fields.iter().any(field)
+            || self.packet_types.iter().any(|t| t.plugin.is_some() || t.fields.iter().any(field))
     }
 
     /// Whether a payload plugin decodes some of its fields.
@@ -824,6 +843,17 @@ pub fn find_frames(head: &[u8]) -> Option<Frames> {
         }
     }
     None
+}
+
+/// Whether `name` can name a companion file: a plain file name (`*` allowed), so a descriptor or a plugin that came
+/// with someone's folder can't point the app at a file elsewhere.
+pub fn companion_name_ok(name: &str) -> std::result::Result<(), String> {
+    let plain = !name.trim().is_empty()
+        && name.len() <= 255
+        && !name.starts_with('.')
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control);
+    if plain { Ok(()) } else { Err(format!("companion {name:?} must be a plain file name, like \"telemetry.def\"")) }
 }
 
 /// True when `name` matches `pattern`, where `*` stands for any text (including none). Names are compared

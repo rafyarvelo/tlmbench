@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use tlmbench_core::chunks::Held;
 use tlmbench_core::{TraceKind, Viewport};
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::plugin::*;
 use tlmbench_decode::{OpenOptions, open};
@@ -78,7 +79,7 @@ impl DecoderPlugin for AllTypes {
     fn sniff(&self, head: &[u8], _name: &str) -> bool {
         head.starts_with(b"ALLT")
     }
-    fn open(&self, _path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+    fn open(&self, _path: &Path, _lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
         let channels =
             TYPES.iter().map(|t| PluginChannel { name: t.name().to_string(), unit: None, dtype: *t }).collect();
         Ok(Box::new(Session { schema: PluginSchema { channels, timed: self.timed }, done: false }))

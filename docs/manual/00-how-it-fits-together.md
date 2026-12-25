@@ -33,6 +33,7 @@ Most files open as they are. For the rest, you describe the format once and ever
 | You want | Use | Details |
 | --- | --- | --- |
 | The samples in another tool (MATLAB, Excel, pandas) | **Export data…**: CSV, Parquet, Arrow IPC, HDF5 or MAT; or `tlmbench convert` | [Chapter 12](12-exporting.md#export-data) |
+| The charts from a Python script or a notebook | `rec.show()` opens them in the browser, or under the cell | [Chapter 17](17-python.md#show-the-charts) |
 | The numbers in your own Python code | `tlmbench.open(…).read(…)` gives NumPy arrays | [Chapter 17](17-python.md) |
 | To show someone a view who doesn't have the app | **Export to HTML…**: one file, or a folder for a web server | [Chapter 12](12-exporting.md#export-to-html) |
 | A picture for a report | **Save the view as an image…**: PNG or SVG | [Chapter 12](12-exporting.md#save-the-view-as-an-image) |

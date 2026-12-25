@@ -4,11 +4,134 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 
 ## Unreleased
 
+### Added
+- **Companion files.** A plugin can read a file that goes with the recording, such as a message definition: a descriptor
+  names it (`companion = "telemetry.def"`, or a pattern) or the plugin asks for it. It is found beside the recording,
+  beside the descriptor, in the folder's `.tlmbench/decoders/`, or chosen in Settings › Plugins. When it changes, the
+  recording is decoded again at the next open; nothing is written beside the data. In the app, the command line, Python,
+  live streams and browser-only mode. Plugins made for 1.0 work as they are.
+- **Settings for plugins.** A plugin can ask for fields of its own (text, a number, a switch, a list) and files a person
+  chooses, shown under it in Settings › Plugins. `tlmbench plugins --check` lists what a plugin asks for.
+- **Sharing a plugin's settings.** **Share with this folder…** under a plugin, or Share…, writes its settings to the folder's
+  `.tlmbench/plugin-settings/`, so everyone reads the folder's recordings the same way. The folder's values win until you
+  choose **Use mine instead**. A chosen file, or a setting its plugin calls personal, is never shared.
+
+### Analysis
+- A report of check results, as a PDF to print and sign or as one HTML file: the result, a row per file, every check with
+  what it expects, and a chart of each failing one with its limit, its violations marked and a close-up of the worst.
+  **Save report…** in the Report tab and in the Rules & checks panel's ⋯ menu; `tlmbench check --pdf report.pdf` and
+  `--html report.html`, with `--paper` and `--charts`. `--report html` now writes this report too, charts included
+  (`--charts none` leaves them out).
+
 ### Several files
 - **File stats**: one table with a row for each file of a folder, of the files open in tabs, or of the ones you select,
   and the Min, Max, Mean, Std, Count and Missing of the channels you pick across. Numbers far from the other files' are
   marked, a heading sorts, a file's name opens it and a Min or Max opens it there; **Save as CSV…**. In the + menu, the
   folder's menu and the right-click menus in Explorer. `tlmbench stats` makes the same table as CSV or JSON.
+
+### Browser-only mode
+- Rules and checks run in a browser tab, with the verdicts the app and `tlmbench check` give: the Rules & checks panel, the
+  set editor and its preview, **Mark when…** and **Add check…**, marks on charts and tables, the Checks view and check
+  tiles. A big file is checked while the page keeps drawing. Sets are kept in the browser and go in and out as `.toml` files.
+- A folder's recipes and check sets are used in a tab, and **Run on folder…** gives its Report: pass rates, trends and the
+  results as CSV. A set's last report is there after a reload.
+- Settings a browser has no room to keep are said once, where they were lost without a word.
+
+### Python
+- `rec.show()` opens a recording's charts in the browser from a script, or under the cell in a notebook. The page
+  is served to your own computer only; for a notebook on another computer (Colab, JupyterHub...) the output holds it.
+- `export_html` writes one HTML file with `single_file=True`, cuts the time with `start` and `until`, and carries
+  your events, the shared ones and the folder's widgets, as the command line does.
+
+### Safer
+- HDF5 files (and MATLAB v7.3 `.mat`) are read in a process of their own, by the app and the command line: a damaged file
+  that crashes the HDF5 library, or never lets it finish, fails to open with a message, and the app carries on. On Linux
+  and macOS that process has no network and writes only its own cache entry. On Linux it reads only the file's folder; on
+  macOS nothing else in people's folders or on other disks.
+- An HDF5 file whose values are in other files (a virtual dataset) reads them from its own folder and below it. A file
+  that is elsewhere or missing is named in an error; one that is missing read as zeros before. So is a numbered part that
+  is there and can't be opened. A link to such a file is listed with why.
+- HDF5's own filter plugins (native libraries in a system folder, for compressions such as Blosc) are no longer loaded
+  because a file names one; the message says which array is compressed that way.
+
+### Changed
+- The colours the app gives channels are kept with a file's panes and with a saved or shared layout, so they are the same
+  after a restart. Layouts from 1.0.1 open as before.
+- With Reconnect off, Connect says at once when nothing is listening at a TCP address, while it keeps trying for about
+  3 seconds.
+- On a window under 1,300 px wide the top bar leaves out how much time is visible, so tab names have more room.
+
+### Fixed
+- A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
+  the session's files, however long the folder takes. It could be left out, or come back empty.
+- A slow folder that answers after another was opened no longer takes its place: the other folder's tabs were then saved as
+  the slow one's, and its own were lost.
+- A folder opened while the last session's files are still opening shows its own tabs. It got the last session's instead, and
+  lost its own. A file the app was asked to open at launch still opens.
+- A folder's shared configuration that is read after another folder was opened no longer stays in place of the other's.
+- Checking a recording with no samples (a CSV with only its header) no longer crashes: its checks say that there is
+  nothing to check.
+- A check or rule with a grace now works on slow recordings, and on channels with a value in few rows. With fewer than
+  four values a second each bad value was a violation of its own, so a check whose grace was longer than the time between
+  values always passed, and a rule marked nothing. Bad values that follow one another are now one violation at any rate.
+  Some checks that passed on such files will fail; without a grace they show fewer, longer violations. Results kept from
+  before are worked out again. This goes by the values around each violation, so it holds for a recording that slows
+  down or speeds up. Recordings with five or more values a second all the way keep their results.
+- A check or rule with a grace no longer fails on a single bad value because the recording has a long gap somewhere. The
+  gap was counted into the usual time between samples, so with an hour missing one bad value in a file of 100 samples a
+  second could last 0.3 seconds. Some checks that failed on such files will pass, and the lengths they show are shorter.
+  Results kept from before are worked out again. Recordings without long gaps keep their results.
+- A check's **When** no longer reaches past the samples beside it where a recording changes its rate. It reached half
+  the average time between samples, which in the fast part is many samples, so values outside **When** were checked too,
+  and the preview, a file and live data could give different answers. Recordings with a steady rate keep their results.
+- A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
+- A file's alignment **Lock**, ticked or taken off, is kept at once with the session. It was kept only when the view, a cursor or
+  the alignment changed after it, so quitting right after could bring the file back unlocked.
+- Browser-only mode: a file in a folder that changed since the last visit showed its earlier values after a reload.
+- After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
+  that the plugin decodes could still show the earlier decode's values.
+- A tab of several live sources no longer freezes the app when you try a check in the editor or export it to HTML.
+- Share: a widget you shared no longer reads as changed right after.
+- Browser access: a plugin built again shows in the page by itself, and Explorer counts the files it finds in a large
+  folder, as in the app.
+- On Windows, a native plugin without its `tlm_describe` function is refused with that said, not only "GetProcAddress
+  failed".
+- An HDF5 file with a group that links back to itself, or to a group it is in, opens: it crashed the app.
+- An HDF5 file that says it holds more values than memory can is an error, not a crash.
+- An HDF5 array kept as plain bytes in another file (external storage) is an error when that file is cut short; the end
+  read as zeros.
+- When a file that an HDF5 recording takes values from changes, the recording is read again; the old values stayed until
+  the cache was cleared. Each HDF5 and MATLAB v7.3 file is decoded once more after the update, since the cache of 1.0.1
+  may hold zeros for a file it couldn't read.
+- An HDF5 file whose groups link to each other in more ways than can be followed is refused; it never finished opening.
+- An array reached through a link to a group in another HDF5 file shows its own values. It was left out, or showed the
+  values of an array with the same name in the file itself.
+- Gauges: a layout that names a widget that isn't here (another folder's, or a deleted one) shows the channel's automatic
+  widget. The card was empty.
+- Gauges: the ends of a tank, a bar and your own widgets have no zeros after the last decimal. A range of 60 to 80 on a
+  channel of three decimals read 60.000 to 80.000.
+- Rules & checks: a set for every file with its channels, none of whose checks can run on the file, is listed as Not for
+  this file, as in the Report. It read "can't run".
+- On a Report tab, the Rules & checks panel no longer says to open a recording.
+- A file with no time has its sample numbers at whole, round steps along the time axis, each once. An array of one sample
+  read -0, and long ones 21,600 and 43,200. Zero on a value axis is never -0.
+- A chart under a Spectrum pane is drawn where it is after the peaks' line arrives. Its labels could be left over its title.
+- A long recording name stays on one line on the start page.
+- A tab's name that is cut short shows whole in its tooltip every time.
+- The Cursors panel, Values tiles and Stats show the same decimals for a channel. What was read before the whole file's
+  range was known kept other ones.
+- A table marks the sample nearest a cursor, the one the Cursors panel reads. It marked the one before it.
+- With Reconnect on and nothing listening at a TCP address, the live tab opens at once. It took about 3 seconds.
+- A layout's tab keeps the layout's name when a file is added to it or closed. It took the files' names.
+- Alignment: with Event matching, Event name lists the events both files have. It listed their channels.
+- Share: import profiles of files that start with the same columns are told apart, and one with a name goes by it. Two with
+  exactly the same columns show their files' names.
+- Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
+  spectrum. The difference didn't fit in 64 bits, so the row count was wrong.
+
+### For developers
+- `just fuzz decode hdf5` fuzzes the HDF5 path, with the C library built for it.
+- The Python wheels carry the viewer (about 3 MB more): `just viewer` before building them.
 
 ## 1.0.1
 

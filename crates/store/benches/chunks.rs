@@ -44,6 +44,7 @@ fn write(path: &std::path::Path, n: usize) {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,
