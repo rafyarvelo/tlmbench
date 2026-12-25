@@ -360,6 +360,7 @@ try {
       const t0 = performance.now();
       let last = t0;
       let longest = 0;
+      let at = 0;
       let frames = 0;
       // what the long frames did, named when one is too long: the script's place in the build and its ms, then style and layout
       const slow = [];
@@ -369,13 +370,13 @@ try {
       document.querySelector('#checksBody [data-cattach="Big"]').click();
       while (performance.now() - t0 < 120000) {
         const t = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
-        longest = Math.max(longest, t - last);
+        if (t - last > longest) [longest, at] = [t - last, Math.round(last - t0)];
         last = t;
         frames++;
         const r = Object.values(window.__tlmApp.checkRuns())[0]?.Big;
         if (r) {
           await new Promise((r) => setTimeout(r, 300));
-          return { ms: Math.round(t - t0), longest: Math.round(longest), frames, verdicts: r.outcomes.map((o) => o.verdict).join(), slow };
+          return { ms: Math.round(t - t0), longest: Math.round(longest), at, frames, verdicts: r.outcomes.map((o) => o.verdict).join(), slow };
         }
       }
       return null;
