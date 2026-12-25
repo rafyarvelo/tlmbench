@@ -355,6 +355,10 @@ try {
     await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((t) => t.textContent === 'big.csv') && !window.__tlmApp.building(), null, 120000);
     await rail('checks');
     await p.waitForTimeout(1500);
+    const cdp = await ctx2.newCDPSession(p);
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+    await cdp.send('Profiler.start');
     // from the click on Run here to the results, and the longest the page went without a frame
     const run = await p.evaluate(async () => {
       const t0 = performance.now();
@@ -376,11 +380,29 @@ try {
         const r = Object.values(window.__tlmApp.checkRuns())[0]?.Big;
         if (r) {
           await new Promise((r) => setTimeout(r, 300));
-          return { ms: Math.round(t - t0), longest: Math.round(longest), at, frames, verdicts: r.outcomes.map((o) => o.verdict).join(), slow };
+          return { ms: Math.round(t - t0), longest: Math.round(longest), at, frames, verdicts: r.outcomes.map((o) => o.verdict).join(), slow, passes: window.__tlmApp.checkPasses.slice(-3), ev: window.__tlmApp.eventList().length };
         }
       }
       return null;
     });
+    {
+      const { profile } = await cdp.send('Profiler.stop');
+      const by = new Map(profile.nodes.map((n) => [n.id, n]));
+      const up = new Map(profile.nodes.flatMap((n) => (n.children ?? []).map((c) => [c, n.id])));
+      const name = (n) => `${n.callFrame.functionName || '?'}@${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber}:${n.callFrame.columnNumber}`;
+      const buckets = {};
+      let t = 0;
+      profile.samples.forEach((s, i) => {
+        t += profile.timeDeltas[i];
+        const b = Math.floor(t / 100000);
+        const n = by.get(s);
+        const stack = [];
+        for (let x = s; x != null; x = up.get(x)) stack.push(by.get(x));
+        ((buckets[b] ??= {})[name(n)] ??= [0, ''])[0]++;
+        buckets[b][name(n)][1] = stack.slice(1, 7).map(name).join(' < ');
+      });
+      for (const [b, m] of Object.entries(buckets)) console.log(`  FAIL prof ${b}: ${Object.entries(m).sort((x, y) => y[1][0] - x[1][0]).slice(0, 5).map(([k, v]) => `${v[0]} ${k} [${v[1]}]`).join(' | ').slice(0, 1500)}`);
+    }
     console.log(`  time  ${ROWS.toLocaleString('en-US')} rows, 5 rows of checks: ${run?.ms} ms from the click to the results, longest gap between frames ${run?.longest} ms (${run?.frames} frames)`);
     check('a big file is checked', run?.verdicts === 'fail,pass,pass,fail,mark', run);
     check('and the page kept drawing while it was', !!run && run.longest < 250, run);
