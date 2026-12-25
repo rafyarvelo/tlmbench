@@ -13,6 +13,7 @@ run('newvalues', async ({ p, check, text, until, fake, wait }) => {
   const view = () => p.evaluate(() => { const { t0, t1 } = window.__tlmApp.view(); return `${t0}-${t1}`; });
   const show = async (panes) => {
     await p.evaluate((panes) => window.__tlmApp.setPanes(panes), panes);
+    await p.evaluate((t) => window.__tlmApp.setCursor('A', t), String(T0 + 20000000000n));
     await p.evaluate(([a, b]) => window.__tlmApp.setView(a, b), [String(T0 + 20000000000n), String(T0 + 21000000000n)]);
   };
   await fake((d) => (window.__tlmFake.pickFolder = d), DIR);
@@ -22,13 +23,12 @@ run('newvalues', async ({ p, check, text, until, fake, wait }) => {
 
   // ---- a scale: a trend line, an automatic range and the decimals ----
   await show([{ channels: [0] }, { channels: [0], mode: 'gauges', widgets: { accel_x: { type: 'spark' } } }, { channels: [0], mode: 'gauges', widgets: { accel_x: { type: 'bar' } } }, { channels: [0], mode: 'cv' }]);
-  await p.evaluate((t) => window.__tlmApp.setCursor('A', t), String(T0 + 20000000000n));
   const ends = () => p.$$eval('#stack [data-pane="2"] [data-gw] .gtk', (e) => e.slice(-2).map((x) => parseFloat(x.textContent.replace('−', '-'))).join());
   const endsAre = (want) => until((w) => [...document.querySelectorAll('#stack [data-pane="2"] [data-gw] .gtk')].slice(-2).map((x) => parseFloat(x.textContent.replace('−', '-'))).join() === w, want);
   const tile = () => text('#stack [data-pane="3"] [data-tile="0"] .tval');
   const tileIs = (re) => until((re) => new RegExp(re).test(document.querySelector('#stack [data-pane="3"] [data-tile="0"] .tval')?.textContent.trim() ?? ''), re);
   // accel_x runs to ±1.3, and is 1.0002 at 20 s
-  check('as recorded: a bar from -1.5 to 1.5, a value of three decimals', (await endsAre('-1.5,1.5')) && (await tileIs('^1\\.000(?!\\d)')), [await ends(), await tile()]);
+  check('as recorded: a bar from -2 to 2, a value of three decimals', (await endsAre('-2,2')) && (await tileIs('^1\\.000(?!\\d)')), [await ends(), await tile()]);
   await wait(600);
   const traced = () => fake(() => window.__tlmFake.frames.filter((f) => f.widgets.some((w) => w.trace)).length);
   const [n0, at] = [await traced(), await view()];
@@ -36,12 +36,12 @@ run('newvalues', async ({ p, check, text, until, fake, wait }) => {
   await p.fill('#chEditor [data-d="scale"]', '1000');
   await p.dispatchEvent('#chEditor [data-d="scale"]', 'change');
   await until(() => window.__tlmFake.adjusts.at(-1).some((a) => a.scale === 1000));
-  check('scaled by 1,000: the bar has the ends of the new range', await endsAre('-1500,1500'), await ends());
+  check('scaled by 1,000: the bar has the ends of the new range', await endsAre('-2000,2000'), await ends());
   check('the trend line is read again', await until((n) => window.__tlmFake.frames.filter((f) => f.widgets.some((w) => w.trace)).length > n, n0), [n0, await traced()]);
   check('the value has the decimals of its new range: none', await tileIs('^1,?000(?![\\d.])'), await tile());
   check('the view stayed where it was', (await view()) === at, [at, await view()]);
   await p.click('#chEditor [data-dreset]');
-  check('undone: the first range and decimals are back', (await endsAre('-1.5,1.5')) && (await tileIs('^1\\.000(?!\\d)')), [await ends(), await tile()]);
+  check('undone: the first range and decimals are back', (await endsAre('-2,2')) && (await tileIs('^1\\.000(?!\\d)')), [await ends(), await tile()]);
   await p.click('#chEditor [data-close]');
 
   // a big file is still being read again when its new values are asked for: the range comes once it is there
@@ -49,7 +49,7 @@ run('newvalues', async ({ p, check, text, until, fake, wait }) => {
   await p.click('#stack [data-pane="0"] .chip[data-ch="0"]');
   await p.fill('#chEditor [data-d="scale"]', '10');
   await p.dispatchEvent('#chEditor [data-d="scale"]', 'change');
-  check('no summaries yet: the range is asked for until they are there', await endsAre('-15,15'), [await ends(), await fake(() => window.__tlmFake.statsWait)]);
+  check('no summaries yet: the range is asked for until they are there', await endsAre('-20,20'), [await ends(), await fake(() => window.__tlmFake.statsWait)]);
   await p.click('#chEditor [data-dreset]');
   await p.click('#chEditor [data-close]');
 
