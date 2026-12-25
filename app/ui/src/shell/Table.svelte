@@ -23,7 +23,7 @@
   import { chCss, chName, chUnit } from '../display.svelte';
   import { catColor, catName, events, marked, type TlmEvent } from '../events.svelte';
   import { fmtMeasure, learnDecimals, moveChannel, newPaneBelowSelected, newPaneEach, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
-  import { actions, ui } from '../ui.svelte';
+  import { actions, revOf, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { isNearest } from '../nearest';
   import { decodeRows, type Rows } from '../wire';
@@ -176,7 +176,7 @@
   const vFirst = $derived(ui.view.first);
   const vEnd = $derived(ui.view.end);
   /** Goes up when the file's values change under the same view (a scale, a derived channel): everything is read again. */
-  const rev = $derived(vFile == null ? 0 : (ui.revs[vFile] ?? 0));
+  const rev = $derived(revOf(vFile));
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const now = rev;
@@ -228,11 +228,9 @@
   // (every request of the tab names it); another tab on the file keeps its own
   /** Where this table last masked: the tab, file and owner, while the core holds it. */
   let maskedAt: { tab: number; file: number; owner: number } | null = null;
-  /** The file and `rev` of this table's last mask, also once it was lifted. */
-  let maskOf: { file: number; rev: number } | null = null;
   let maskTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
-    const now = rev;
+    void rev;
     const f = vFile;
     const tab = tabs.active;
     const own = owner;
@@ -252,10 +250,8 @@
         await invoke('table_unmask', { file: f, tab, owner: was.owner }).catch(() => {});
       }
       if (!on) {
-        // with its last derived channel gone the core shows the file as it was before them, and what was left out of it then
-        if (maskedAt || (maskOf?.file === f && maskOf.rev !== now)) {
+        if (maskedAt) {
           maskedAt = null;
-          maskOf = { file: f, rev: now };
           await invoke('table_unmask', { file: f, tab, owner: own }).catch(() => {});
           if (ui.filtered?.pane === i) ui.filtered = null;
           actions.refreshViews();
@@ -267,7 +263,6 @@
         const r = await invoke<{ matched: number; total: number; done: boolean }>('table_mask', { file: f, tab, owner: own, filters: filtersNow, token });
         if (!r.done) return;
         maskedAt = { tab, file: f, owner: own };
-        maskOf = { file: f, rev: now };
         if (tabs.active !== tab) return;
         ui.filtered = { rows: r.total - r.matched, pane: i };
         actions.refreshViews();

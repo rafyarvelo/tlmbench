@@ -46,6 +46,7 @@ import {
   removeChannelsFrom,
   learnDecimals,
   decimalsKnown,
+  relearnDecimals,
   decs,
   type AxisKey,
   axisKey,
@@ -84,7 +85,7 @@ import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
 import { choicesChanged, pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
-import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
+import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, revOf, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
 import { namesUsed, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
@@ -1847,7 +1848,10 @@ async function wholeFileDecimals(f: OpenFile): Promise<void> {
   const chs = [...new Set(stack.panes.flatMap((p) => p.channels))].filter((ch) => !decimalsKnown(f.id, ch) && !decAsked.has(`${f.id}:${ch}`));
   if (!chs.length) return;
   for (const ch of chs) decAsked.add(`${f.id}:${ch}`);
+  const rev = revOf(f.id);
   const st = await invoke<ChannelStats[] | null>('stats', { file: f.id, tab: tabs.active, channels: chs, span: { t0: f.first.toString(), t1: (f.last + 1n).toString() } }).catch(() => null);
+  // the values changed meanwhile: they are asked for again
+  if (rev !== revOf(f.id)) return;
   if (!st) {
     for (const ch of chs) decAsked.delete(`${f.id}:${ch}`);
     return;
@@ -5452,8 +5456,11 @@ async function labelsChanged(): Promise<void> {
 /** Recipes renamed by the edit being applied: old name → new. */
 let renamed: Record<string, string> = {};
 
-/** `f` has other values, or other channels, under the id it had: the tables on it read their rows, filters and summaries again. */
+/** `f` has other values, or other channels, under the id it had: the panes on it read again what they keep by file and
+ *  view (tables, Gauges, XY, Spectrum), and its channels get the decimals of their new ranges. */
 function valuesChanged(f: OpenFile): void {
+  for (const k of [...decAsked]) if (k.startsWith(`${f.id}:`)) decAsked.delete(k);
+  relearnDecimals(f.id);
   ui.revs[f.id] = (ui.revs[f.id] ?? 0) + 1;
 }
 

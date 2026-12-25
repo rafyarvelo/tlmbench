@@ -409,3 +409,6 @@ export function setLocked(on: boolean): void {
 }
 /** Whether the layout can't be changed now (a viewer's lock always holds its layout). */
 export const viewLocked = (): boolean => (ui.viewer ? ui.locked : settings.locked && settings.lockLayout);
+
+/** File `file`'s count in `ui.revs`: how often its values changed under the same id and view. */
+export const revOf = (file: number | null): number => (file == null ? 0 : (ui.revs[file] ?? 0));

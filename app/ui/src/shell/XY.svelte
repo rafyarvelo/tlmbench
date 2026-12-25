@@ -11,7 +11,7 @@
   import { niceStep } from '../gauges';
   import { settings } from '../settings.svelte';
   import { setXy, stack, xyAxisOf, xyEqualOf } from '../stack.svelte';
-  import { actions, ui } from '../ui.svelte';
+  import { actions, revOf, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
   import { decodeXy, type XyReply } from '../wire';
 
@@ -48,7 +48,7 @@
   let timer = 0;
   onDestroy(() => clearTimeout(timer));
   $effect(() => {
-    const key = [ui.view.file, ui.view.t0, ui.view.t1, xCh, ys.join(), JSON.stringify(zoom), Math.round(width / 40)];
+    const key = [ui.view.file, revOf(ui.view.file), ui.view.t0, ui.view.t1, xCh, ys.join(), JSON.stringify(zoom), Math.round(width / 40)];
     void key;
     clearTimeout(timer);
     const [file, t0, t1] = [ui.view.file, ui.view.t0, ui.view.t1];
@@ -72,6 +72,7 @@
   $effect(() => {
     const [file, x, yc] = [ui.view.file, xCh, [...ys]];
     const times = { A: ui.view.A, B: ui.view.B, hover: ui.hover };
+    void revOf(file);
     if (file == null || x < 0 || !yc.length) {
       marks = {};
       return;

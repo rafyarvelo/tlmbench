@@ -163,6 +163,17 @@ try {
   check('a table tags the rows a rule marked', await until(() => !!document.querySelector('#stack [data-evtag]')));
   await p.evaluate(() => document.querySelector('#stack [data-evtag]')?.click());
   check('a click on the tag shows Rules & checks (a tab has no Events panel)', await until(() => !!document.querySelector('[data-panel="checks"]:not([hidden])')));
+  // a table's summary offers Check this… in a tab too, now that checks run here
+  await p.click('#stack [data-pane="0"] [data-summary]');
+  await p.click('[data-ts="on"]');
+  await p.keyboard.press('Escape');
+  await until(() => !!document.querySelector('#stack [data-sumcell="max:1"] button'));
+  await p.click('#stack [data-sumcell="max:1"] button');
+  await until(() => !!document.querySelector('.summenu'));
+  await p.click('.summenu [data-sm="check"]', { timeout: 3000 }).catch(() => {});
+  check("Check this… on a table's max opens the set editor with it", await until(() => [...document.querySelectorAll('#recDlg .ckrow.focus input')].some((e) => e.value === 'rpm max')), await p.$$eval('#recDlg .ckrow input', (e) => e.map((x) => x.value)).catch(() => null));
+  await p.keyboard.press('Escape');
+  await until(() => !document.querySelector('#recDlg'));
 
   // ---------- the Checks view and a check tile ----------
   await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [1], mode: 'gauges' }]));

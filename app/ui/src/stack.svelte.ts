@@ -168,7 +168,7 @@ export const stack = $state({
 /** Decimals each channel's values show, by `file:channel`: from the whole file's range once it is read, and until then
  * from the first range that drew it. */
 export const decs: Record<string, number> = $state({});
-/** The `file:channel`s whose decimals came from the whole file's range: they no longer change. */
+/** The `file:channel`s whose decimals came from the whole file's range: they no longer change, unless the file's values do. */
 const wholeDecs = new Set<string>();
 
 /** The decimals for values from `lo` to `hi`: four digits at the largest magnitude, and enough to tell values three
@@ -195,6 +195,12 @@ export function learnDecimals(file: number, ch: number, lo: number, hi: number, 
   const changed = whole && decs[k] !== dec;
   decs[k] = dec;
   return changed;
+}
+
+/** The file's values changed (a scale, a derived channel): its channels keep the decimals they show until its whole range
+ *  is read again (`learnDecimals`). */
+export function relearnDecimals(file: number): void {
+  for (const k of [...wholeDecs]) if (k.startsWith(`${file}:`)) wholeDecs.delete(k);
 }
 
 /** Whether channel `ch`'s decimals came from its whole file. */
