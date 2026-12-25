@@ -354,9 +354,12 @@ try {
     await p.click('#impGo');
     await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((t) => t.textContent === 'big.csv') && !window.__tlmApp.building(), null, 120000);
     await rail('checks');
+    // no charts meanwhile: a check over half a second says "Running checks…" under the top bar, which moves them, and with no
+    // graphics card (GitHub's machines) drawing them again holds the page for 0.2 to 0.3 s
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }]));
     await p.waitForTimeout(1500);
     // from the click on Run here to the results: the longest the page's thread was held up until they came, and the longest
-    // without a frame, their drawing included. That one goes by the machine: with no graphics card (GitHub's) it is 0.2 to 0.3 s
+    // without a frame, their drawing included
     const run = await p.evaluate(async () => {
       const t0 = performance.now();
       let last = t0;
