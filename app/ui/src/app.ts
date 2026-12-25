@@ -5445,12 +5445,13 @@ async function adjustChanged(): Promise<void> {
   for (const f of seen) if (f.adjustKey !== key) await reapply(f, true);
 }
 
-/** After labels or limits change: derived channels whose expressions name one are computed again. */
+/** After labels or limits change: derived channels whose expressions name one, or use a recipe that may, are computed
+ *  again (the core keeps those that don't). */
 async function labelsChanged(): Promise<void> {
   await syncExprEnv();
   scheduleChecks();
   const f = state.file;
-  if (f?.derived.some((d) => d.expr.includes("'") || d.expr.includes('past_'))) await reapply(f);
+  if (f?.derived.length && [...f.derived, ...recipes.list].some((r) => /'|past_/i.test(r.expr))) await reapply(f);
 }
 
 /** Recipes renamed by the edit being applied: old name → new. */

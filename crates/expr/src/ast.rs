@@ -100,6 +100,17 @@ impl Expr {
         }
     }
 
+    /// Whether its values depend on a channel's value labels or limits (`mode == 'cruise'`, `past_warn(x)`).
+    pub fn reads_labels_or_limits(&self) -> bool {
+        match self {
+            Expr::Label { .. } => true,
+            Expr::Un { a, .. } => a.reads_labels_or_limits(),
+            Expr::Bin { a, b, .. } => a.reads_labels_or_limits() || b.reads_labels_or_limits(),
+            Expr::Call { f, args, .. } => f.starts_with("past_") || args.iter().any(Expr::reads_labels_or_limits),
+            Expr::Num(_) | Expr::Dur { .. } | Expr::Name { .. } => false,
+        }
+    }
+
     /// The channel names the expression reads, in order of first use.
     pub fn names(&self) -> Vec<&str> {
         fn walk<'a>(e: &'a Expr, out: &mut Vec<&'a str>) {
@@ -206,6 +217,16 @@ impl fmt::Display for Expr {
 mod tests {
     use super::*;
     use crate::parse;
+
+    #[test]
+    fn what_reads_labels_or_limits() {
+        for t in ["mode == 'cruise'", "-(1 + PAST_WARN(x))", "if(a > 1, past_alarm(b), 0)", "max(mode == 'a')"] {
+            assert!(parse(t).unwrap().reads_labels_or_limits(), "{t}");
+        }
+        for t in ["a + 2 * max(b)", "\"past_warn\" + 1", "rate(a) > 5s"] {
+            assert!(!parse(t).unwrap().reads_labels_or_limits(), "{t}");
+        }
+    }
 
     /// `e` without where each name stood in the text.
     fn bare(e: &Expr) -> String {

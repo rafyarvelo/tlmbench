@@ -143,6 +143,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   a scaled channel kept the decimals of its first values.
 - Checks and rules run again when a channel's scale, offset or missing values change, or a recipe they use. In a tab of one
   file they kept the old result, a Pass that no longer held included, until the tab was left and opened again.
+- A check that names a recipe is run again when a recipe inside that one changes. It kept its old result, a Pass that no
+  longer held included, in the app, `tlmbench check` and reports, also after a restart. A derived channel whose recipe
+  reads a label or a limit through another recipe follows a change to it too. Results kept from before are worked out
+  again.
 - Rows that Apply to charts had left out were missing from the charts again when the table was closed and the file's last
   derived channel then removed.
 
