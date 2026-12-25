@@ -57,7 +57,8 @@ The prototype is frozen: it isn't developed further.
 ## Fuzzing
 
 `crates/decode/fuzz` has targets for the CSV, packet, Parquet, reference-format, MAT v5 and HDF5 readers; `just fuzz-smoke` runs each
-briefly on the nightly pinned in `ci/versions.env`. In CI it builds with one job and no sanitizer (AddressSanitizer's
+briefly on the nightly pinned in `ci/versions.env` (HDF5's with its seeds only: a made-up input can find a flaw of the C library, which isn't ours to
+print in a public log; `just fuzz decode hdf5` makes them up). In CI it builds with one job and no sanitizer (AddressSanitizer's
 build of `tlmbench-decode`, with HDF5, ran the runner out of memory); `just fuzz` keeps AddressSanitizer. `seeds/<target>` holds committed starting inputs; corpora are not committed.
 
 ## Read-only
