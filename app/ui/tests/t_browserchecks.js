@@ -355,8 +355,8 @@ try {
     await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].some((t) => t.textContent === 'big.csv') && !window.__tlmApp.building(), null, 120000);
     await rail('checks');
     await p.waitForTimeout(1500);
-    // from the click on Run here to the results, the longest the page's thread was held up, and the longest without a frame.
-    // The last says how fast the machine draws too: without a graphics card the chart's own drawing takes 0.25 s
+    // from the click on Run here to the results: the longest the page's thread was held up until they came, and the longest
+    // without a frame, their drawing included. That one goes by the machine: with no graphics card (GitHub's) it is 0.2 to 0.3 s
     const run = await p.evaluate(async () => {
       const t0 = performance.now();
       let last = t0;
@@ -366,6 +366,7 @@ try {
       let beat = t0;
       const timer = setInterval(() => {
         const t = performance.now();
+        if (Object.values(window.__tlmApp.checkRuns())[0]?.Big) return;
         held = Math.max(held, t - beat);
         beat = t;
       }, 10);
@@ -376,11 +377,11 @@ try {
         last = t;
         frames++;
         const r = Object.values(window.__tlmApp.checkRuns())[0]?.Big;
-        if (r) return clearInterval(timer), { ms: Math.round(t - t0), held: Math.round(Math.max(held, performance.now() - beat)), longest: Math.round(longest), frames, verdicts: r.outcomes.map((o) => o.verdict).join() };
+        if (r) return clearInterval(timer), { ms: Math.round(t - t0), held: Math.round(held), longest: Math.round(longest), frames, verdicts: r.outcomes.map((o) => o.verdict).join() };
       }
       return null;
     });
-    console.log(`  time  ${ROWS.toLocaleString('en-US')} rows, 5 rows of checks: ${run?.ms} ms from the click to the results, held up for ${run?.held} ms at most, longest gap between frames ${run?.longest} ms (${run?.frames} frames)`);
+    console.log(`  time  ${ROWS.toLocaleString('en-US')} rows, 5 rows of checks: ${run?.ms} ms from the click to the results, held up for ${run?.held} ms at most before them, longest gap between frames ${run?.longest} ms (${run?.frames} frames)`);
     check('a big file is checked', run?.verdicts === 'fail,pass,pass,fail,mark', run);
     check('and the page was never held up while it was', !!run && run.held < 200, run);
     check('and kept drawing', !!run && run.frames > 5 && run.longest < 1000, run);
