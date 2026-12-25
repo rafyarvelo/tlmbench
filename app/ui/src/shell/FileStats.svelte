@@ -4,9 +4,8 @@
      and the table's numbers are in filestats.svelte.ts. -->
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { channelsIn, colKey, colWords, columnsOf, fileStats, markOdd, otherUnit, pickStats, readFileStats, rowsOf, sorted, startText, statText, STAT_WORDS, statsCsv, statsFiles, statsKey, type Column, type Nums, type Row } from '../filestats.svelte';
+  import { channelsIn, colKey, colWords, columnsOf, fileStats, markOdd, otherUnit, pickStats, readFileStats, readWith, rowsOf, sorted, startText, statText, STAT_WORDS, statsCsv, statsFiles, statsKey, type Column, type Nums, type Row } from '../filestats.svelte';
   import { duration } from '../axes';
-  import { adjustList } from '../display.svelte';
   import { ICON } from '../icons';
   import type { StatKey } from '../settings.svelte';
   import { tabs } from '../tabs.svelte';
@@ -40,9 +39,9 @@
     actions.saveSession();
   };
   // the tab came to the front, lists other files or shows another channel, or what was read may no longer be so (import
-  // settings, recipes, limits, a channel's scale): read what it lacks. Also when its folder is listed after it came up, as
+  // settings, recipes, limits, a channel's scale, a plugin): read what it lacks. Also when its folder is listed after it came up, as
   // at a start on a slow drive
-  const adjusted = $derived(JSON.stringify(adjustList()));
+  const adjusted = $derived(readWith());
   const listed = $derived(files.length > 0);
   $effect(() => {
     void [spec && statsKey(spec), spec?.channels?.join('\n'), fileStats.stale, adjusted, listed];

@@ -99,7 +99,7 @@ The **File stats** tab has a row for each file and the statistics of the channel
 - The folder's menu at the top of Explorer, or a right-click on a folder in the tree. The folder's sub-folders are included.
 - A right-click on several files selected in Explorer: just those.
 
-The files are read as soon as the tab opens, three at a time, and rows fill in as they come. **Stop** starts no more files and keeps the ones read; **Read the other N** goes on. What was read is kept while the app is open, so coming back to the tab or showing another number is immediate. A new channel or a file whose size changed is read then. When you change import settings, a recipe, a channel's scale, or a limit that a derived channel uses, the numbers it touches are read again by themselves. **Read again** reads every file. Your other tabs are not touched.
+The files are read as soon as the tab opens, three at a time, and rows fill in as they come. **Stop** starts no more files and keeps the ones read; **Read the other N** goes on. What was read is kept while the app is open, so coming back to the tab or showing another number is immediate. A new channel or a file whose size changed is read then. When you change import settings, a recipe, a channel's scale, a plugin, or a limit that a derived channel uses, the numbers it touches are read again by themselves. **Read again** reads every file. Your other tabs are not touched.
 
 ![The File stats tab: a row per flight, three channels with Min, Max and Mean, and the flight whose temperature stands out marked.](../images/manual/file-stats.png)
 

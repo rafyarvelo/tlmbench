@@ -5,6 +5,8 @@
 // from the other files' is marked (the core's `stand_out`, which `tlmbench stats` marks files by too).
 
 import { adjustList, dispOf } from './display.svelte';
+import { pluginsState } from './plugins.svelte';
+import { cfg } from './share.svelte';
 import { invoke } from './busy.svelte';
 import { setSetting, settings, type StatKey } from './settings.svelte';
 import { decimalsOver, enoughDigits } from './stack.svelte';
@@ -179,6 +181,10 @@ export function statsName(s: StatsSpec): string {
 
 /** Sizes as Explorer lists them, so a file written since it was read is read again. */
 const sizes = (): Map<string, number> => new Map(ui.folder ? recordingsIn(ui.folder.children).map((c) => [c.path, c.bytes]) : []);
+/** What every file is read with: channels' scales, and the plugins that decode (whether each is on, its settings and files,
+ *  and the ones the folder shares). */
+export const readWith = (): string =>
+  JSON.stringify([adjustList(), pluginsState.list.filter((p) => p.kind !== 'estimator').map((p) => [p.path, p.version, p.status.state, p.choice, cfg.pluginSettings[p.name]])]);
 const stampOf = (path: string, size: Map<string, number>, adjust: string): string =>
   JSON.stringify([epoch, size.get(path) ?? null, adjust, settings.fileRecipes[path] ?? [], settings.fileRecipesOff[path] ?? []]);
 
@@ -205,7 +211,7 @@ export async function readFileStats(files: () => string[], spec: StatsSpec, all 
     return;
   }
   const adjust = adjustList();
-  const adjusted = JSON.stringify(adjust);
+  const adjusted = readWith();
   const size = sizes();
   if (all) for (const p of files()) read.delete(p);
   const lacks = (): (readonly [string, string[] | null])[] =>
@@ -297,7 +303,7 @@ function showSoon(): void {
 
 /** The rows of `files`, in their order. */
 export function rowsOf(files: string[], root: string | undefined): Row[] {
-  const adjusted = JSON.stringify(adjustList());
+  const adjusted = readWith();
   const size = sizes();
   return files.flatMap((path): Row[] => {
     const r = read.get(path);

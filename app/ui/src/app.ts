@@ -3944,7 +3944,10 @@ async function showFolder(path: string): Promise<void> {
 let watching = '';
 // a plugin built again, added or removed in a plugins folder: the core read them again (hot reload); Settings follows
 void listen('plugins-changed', () => {
-  void readPlugins().then(() => note('Plugins changed on disk: read them again.'));
+  void readPlugins().then(() => {
+    fileStatsStale();
+    note('Plugins changed on disk: read them again.');
+  });
 });
 
 // another window's Settings chose something for a plugin

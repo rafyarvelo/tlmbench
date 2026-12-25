@@ -196,9 +196,27 @@ run(
     await p.click('#wsTabs [aria-selected="true"] .tm');
     check('its tab menu has no layout actions, and says what it is', !(await p.$('.tabmenu [data-ws="saveas"]')) && /Every file's statistics/.test(await text('#wsStatus')), await text('#wsStatus'));
     await p.keyboard.press('Escape');
+    // a Report tab among them, and the next launch's folder is read late: the tabs still come back where they were
+    await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /File stats · archive/.test(t.innerText)).querySelector('.tx').click());
+    await p.click('[data-rail="checks"]');
+    await p.click('#checksBody [data-cfolder]');
+    await until(() => !!document.querySelector('#reportTab'));
+    await p.click('[data-rail="explorer"]');
+    await p.click('#explorer .row.dir[data-path$="archive"]', { button: 'right' });
+    await p.click('.filemenu [data-dm="stats"]');
+    await toStats();
+    const strip = () => p.$$eval('#wsTabs .wstab .nm', (n) => n.map((x) => x.textContent));
+    const was = await strip();
+    check('a Report tab stands between File stats tabs', was.findIndex((n) => /^Report · /.test(n)) === was.length - 2 && /archive/.test(was.at(-1)), was);
+    await until((n) => window.__tlmSettings.get('sessions')?.['/data/flights']?.reports?.length === 1 && window.__tlmSettings.get('sessions')['/data/flights'].stats.length === n, 3);
+    await p.evaluate(() => sessionStorage.setItem('late', '1'));
     await p.reload();
-    await until(() => !!window.__tlmApp);
-    check('a restart brings the tab back in front and reads it', await until(() => /File stats · flights/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 8000) && (await idle()) && (await p.$$eval('#statsTab [data-sch]', (c) => c.map((x) => x.dataset.sch))).join() === 'temp,volt', await tab());
+    await until((n) => !!window.__tlmFake?.releaseListing && document.querySelectorAll('#wsTabs .wstab').length === n && !!document.querySelector('#statsTab'), was.length - 1, 8000);
+    check('before the folder is read, the tabs but the Report are back in order, and nothing is read', (await strip()).join() === was.filter((n) => !/^Report/.test(n)).join() && (await reads()).length === 0, [await strip(), (await reads()).length]);
+    await p.evaluate(() => sessionStorage.removeItem('late'));
+    await fake(() => ((window.__tlmFake.holdListing = false), window.__tlmFake.releaseListing()));
+    check('...then the Report takes its place among them', await until((w) => [...document.querySelectorAll('#wsTabs .wstab .nm')].map((x) => x.textContent).join() === w, was.join()), [was, await strip()]);
+    check('a restart brings the tab back in front and reads it once the folder is', await until(() => /File stats · flights/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? ''), null, 8000) && (await idle()) && (await p.$$eval('#statsTab [data-sch]', (c) => c.map((x) => x.dataset.sch))).join() === 'temp,volt', await tab());
 
     // a derived channel's numbers follow its recipe, and what its expression names (review, Dec 24)
     const GPS = `${DIR}/archive/gps.csv`;
@@ -240,6 +258,18 @@ run(
     await p.evaluate(() => window.__tlmSettings.set('chdisp', { volt: { scale: 2 } }));
     check('a channel’s scale changed: read again with it, with the tab in front', await until((n) => window.__tlmFake.fileStatReads.length === n, n3 + N) && (await fake(() => window.__tlmFake.fileStatReads.at(-1).adjust[0]?.scale)) === 2, (await since(n3)).length);
     await idle();
+
+    // a plugin that decodes files: its settings chosen in another window, then its own file built again
+    n3 = (await reads()).length;
+    await fake(() => window.__tlmFake.chosenElsewhere('demo', { settings: { scale: '2' }, files: {} }));
+    check('a plugin’s settings changed: read again', (await until((n) => window.__tlmFake.fileStatReads.length === n, n3 + N)) && (await idle()), (await since(n3)).length);
+    n3 = (await reads()).length;
+    await fake(() => window.__tlmFake.pluginsChanged());
+    check('a plugin built again: read again', (await until((n) => window.__tlmFake.fileStatReads.length === n, n3 + N)) && (await idle()), (await since(n3)).length);
+    n3 = (await reads()).length;
+    await fake(() => window.__tlmFake.chosenElsewhere('peak', { settings: { hold: '1' }, files: {} }));
+    await p.waitForTimeout(400);
+    check('an alignment plugin reads no file: nothing is read again', (await reads()).length === n3, (await since(n3)).length);
 
     // another tab clicked while the core is busy: it is the one shown, and keeps its file (review, Dec 24)
     await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /run-2/.test(t.innerText)).click());
@@ -294,5 +324,14 @@ run(
     await rowClick('gps', '[data-scol="alt\\a max"] [data-sat]');
     check('a type its file’s tab no longer holds opens by itself, its channel charted', await until(() => /log\.bin · gps/.test(document.querySelector('#wsTabs [aria-selected="true"]')?.innerText ?? '') && window.__tlmApp.panes().flat().includes(0), null, 6000) && (await until((t) => String(window.__tlmApp.cursors()?.A) === t, at4)), [await tab(), await charted()]);
   },
-  { files, launch: null },
+  {
+    files,
+    launch: null,
+    setup: (fake) => {
+      if (sessionStorage.getItem('late')) fake.holdListing = true;
+      fake.checkSets = [{ schema: 1, name: 'Limits', runs_on_any_file: false, info_groups: [], check: [{ name: 'Volts', kind: 'check', group: 'Power', expect: 'volt > 20', severity: 'fail', grace: 0, settle: 0, enabled: true }] }];
+      const plugin = (name, kind) => ({ file: `${name}.wasm`, path: `/plugins/${name}.wasm`, tier: 'wasm', kind, name, version: '0.1.0', description: null, shared: false, status: { state: 'loaded' }, choice_key: name, choice: { settings: {}, files: {} } });
+      fake.plugins = fake.pluginFiles = [plugin('demo', 'decoder'), plugin('peak', 'estimator')];
+    },
+  },
 );
