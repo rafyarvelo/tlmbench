@@ -63,26 +63,26 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
   await p.click('[data-keep]');
   await p.waitForTimeout(900); // kept a moment after the change
 
-  // ---------- a table's summary over both, and a scale on the second file ----------
+  // ---------- a table's summary over both, and a scale ----------
   // the channels' numbers in the tab, from their chips
   await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1, 2, 3, 4, 5] }]));
   await until(() => document.querySelectorAll('#stack .chip[data-ch]').length === 6);
   const names = await p.$$eval('#stack .chip[data-ch]', (r) => Object.fromEntries(r.map((e) => [e.dataset.ch, e.textContent])));
   const at = (name) => Number(Object.keys(names).find((c) => names[c].includes(name)));
   const [rpm, volts] = [at('rpm'), at('volts')];
-  await p.evaluate(([rpm, volts]) => window.__tlmApp.setPanes([{ channels: [volts] }, { channels: [rpm, volts], mode: 'table' }]), [rpm, volts]);
+  await p.evaluate(([rpm, volts]) => window.__tlmApp.setPanes([{ channels: [rpm] }, { channels: [rpm, volts], mode: 'table' }]), [rpm, volts]);
   await p.click('#stack [data-pane="1"] [data-summary]');
   await p.click('[data-ts="on"]');
   await p.keyboard.press('Escape');
-  const max = (want) => until(([c, want]) => parseFloat(document.querySelector(`#stack [data-sumcell="max:${c}"]`)?.textContent.replace(/[,\s]/g, '')) === want, [volts, want]);
+  const max = (ch, want) => until(([c, want]) => parseFloat(document.querySelector(`#stack [data-sumcell="max:${c}"]`)?.textContent.replace(/[,\s]/g, '')) === want, [ch, want]);
   const said = () => p.$$eval('#stack [data-sumcell]', (e) => e.map((x) => `${x.dataset.sumcell} ${x.textContent}`));
-  check("a table's summary has the second file's numbers", await max(899), [names, await said()]);
-  await p.click(`#stack [data-pane="0"] .chip[data-ch="${volts}"]`);
+  check("a table's summary has both files' numbers", (await max(rpm, 1199)) && (await max(volts, 899)), [names, await said()]);
+  await p.click(`#stack [data-pane="0"] .chip[data-ch="${rpm}"]`);
   await p.fill('#chEditor [data-d="scale"]', '10');
   await p.dispatchEvent('#chEditor [data-d="scale"]', 'change');
-  check('a scale on that file changes them, with the view left alone', await max(8990), await said());
+  check('a scale changes them, with the view left alone', (await max(rpm, 11990)) && (await max(volts, 899)), await said());
   await p.click('#chEditor [data-dreset]');
-  check('and back', await max(899), await said());
+  check('and back', await max(rpm, 1199), await said());
   await p.click('#chEditor [data-close]');
   await p.click('#wsTabNew');
   await until(() => !!document.querySelector('.addmenu'));
