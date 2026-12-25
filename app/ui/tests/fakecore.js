@@ -203,7 +203,9 @@
   const dtNs = (r) => BigInt(Math.round(1e9 / r.rate));
   /** What a check gets: its entry in `fake.checkOutcomes`, else a pass (a rule: no events). The core's wire shapes. */
   const outcomeOf = (r, k) => {
-    const o = fake.checkOutcomes[k.name] ?? {};
+    // an entry can be a function of the recording as it is open now (its scales, the library's recipes)
+    const given = fake.checkOutcomes[k.name];
+    const o = (typeof given === 'function' ? given(r) : given) ?? {};
     const runs = (o.runs ?? []).map(([a, b]) => ({ start: String(timeAt(r, 0) + BigInt(Math.round(a * 1e9))), end: String(timeAt(r, 0) + BigInt(Math.round(b * 1e9))) }));
     const verdict = !k.enabled ? 'off' : (o.verdict ?? (k.kind === 'rule' ? 'mark' : 'pass'));
     const names = [...new Set([...(k.expect + ' ' + (k.when ?? '')).matchAll(/"[^"]+"|[A-Za-z_][A-Za-z0-9_]*/g)].map((m) => m[0].replace(/"/g, '')).filter((n) => r.chans.some((c) => c.name === n)))];
