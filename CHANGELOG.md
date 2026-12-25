@@ -34,6 +34,13 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - HDF5's own filter plugins (native libraries in a system folder, for compressions such as Blosc) are no longer loaded
   because a file names one; the message says which array is compressed that way.
 
+### Changed
+- The colours the app gives channels are kept with a file's panes and with a saved or shared layout, so they are the same
+  after a restart. Layouts from 1.0.1 open as before.
+- With Reconnect off, Connect says at once when nothing is listening at a TCP address, while it keeps trying for about
+  3 seconds.
+- On a window under 1,300 px wide the top bar leaves out how much time is visible, so tab names have more room.
+
 ### Fixed
 - Checking a recording with no samples (a CSV with only its header) no longer crashes: its checks say that there is
   nothing to check.
@@ -51,6 +58,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   the average time between samples, which in the fast part is many samples, so values outside **When** were checked too,
   and the preview, a file and live data could give different answers. Recordings with a steady rate keep their results.
 - A binary file that a plugin claims but can't open now says why; the form for describing a binary file opened instead.
+- A file's alignment **Lock**, ticked or taken off, is kept at once with the session. It was kept only when the view, a cursor or
+  the alignment changed after it, so quitting right after could bring the file back unlocked.
 - Browser-only mode: a file in a folder that changed since the last visit showed its earlier values after a reload.
 - After a plugin's new version, or a change to its `params` in a descriptor, Stats and the zoomed-out view of a file
   that the plugin decodes could still show the earlier decode's values.
@@ -70,6 +79,28 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - An HDF5 file whose groups link to each other in more ways than can be followed is refused; it never finished opening.
 - An array reached through a link to a group in another HDF5 file shows its own values. It was left out, or showed the
   values of an array with the same name in the file itself.
+- Gauges: a layout that names a widget that isn't here (another folder's, or a deleted one) shows the channel's automatic
+  widget. The card was empty.
+- Gauges: the ends of a tank, a bar and your own widgets have no zeros after the last decimal. A range of 60 to 80 on a
+  channel of three decimals read 60.000 to 80.000.
+- Rules & checks: a set for every file with its channels, none of whose checks can run on the file, is listed as Not for
+  this file, as in the Report. It read "can't run".
+- On a Report tab, the Rules & checks panel no longer says to open a recording.
+- A file with no time has its sample numbers at whole, round steps along the time axis, each once. An array of one sample
+  read -0, and long ones 21,600 and 43,200. Zero on a value axis is never -0.
+- A chart under a Spectrum pane is drawn where it is after the peaks' line arrives. Its labels could be left over its title.
+- A long recording name stays on one line on the start page.
+- A tab's name that is cut short shows whole in its tooltip every time.
+- The Cursors panel, Values tiles and Stats show the same decimals for a channel. What was read before the whole file's
+  range was known kept other ones.
+- A table marks the sample nearest a cursor, the one the Cursors panel reads. It marked the one before it.
+- With Reconnect on and nothing listening at a TCP address, the live tab opens at once. It took about 3 seconds.
+- A layout's tab keeps the layout's name when a file is added to it or closed. It took the files' names.
+- Alignment: with Event matching, Event name lists the events both files have. It listed their channels.
+- Share: import profiles of files that start with the same columns are told apart, and one with a name goes by it. Two with
+  exactly the same columns show their files' names.
+- Times over 292 years apart (a damaged file): resampling on import or export, a rate worked out from the times, and the
+  spectrum. The difference didn't fit in 64 bits, so the row count was wrong.
 
 ### For developers
 - `just fuzz decode hdf5` fuzzes the HDF5 path, with the C library built for it.

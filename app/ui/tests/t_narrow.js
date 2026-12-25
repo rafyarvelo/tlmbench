@@ -15,6 +15,11 @@ run('narrow', async ({ p, check, fake, until, wait, text }) => {
     await p.click('.moremenu .mi:has-text("Open recording")');
     await wait(250);
   }
+  // the span in words leaves its room to the tabs' names under 1300 px (1.0.0's pass: names cut short beside it)
+  check('wide: how much time is visible is written out', / visible$/.test((await text('#spanTxt')) ?? ''), await text('#spanTxt'));
+  await p.setViewportSize({ width: 1299, height: 800 });
+  await wait(400);
+  check('under 1300 px it is not, and the time range stays', !(await exists('#spanTxt')) && /→/.test(await text('#rangeTxt')), await text('.rangebar'));
   await p.setViewportSize({ width: 760, height: 800 });
   await wait(400);
   check('narrow: those icons leave the bar', !(await exists('#b-fit')) && !(await exists('#b-back')) && !(await exists('#b-play')) && !(await exists('#b-lock')) && (await exists('#b-more')));
@@ -37,5 +42,5 @@ run('narrow', async ({ p, check, fake, until, wait, text }) => {
   await p.emulateMedia({ reducedMotion: 'no-preference' });
   await p.setViewportSize({ width: 1440, height: 900 });
   await wait(400);
-  check('wide again: the icons return', (await exists('#b-fit')) && (await exists('#b-lock')));
+  check('wide again: the icons and the span return', (await exists('#b-fit')) && (await exists('#b-lock')) && (await exists('#spanTxt')));
 }, { files, launch: '/data/alpha_flight.tlm' });

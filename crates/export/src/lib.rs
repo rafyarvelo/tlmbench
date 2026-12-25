@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use tlmbench_core::chunks::CHUNK_SAMPLES;
-use tlmbench_core::{Column, Recording, TimeSource, Timestamp};
+use tlmbench_core::{Column, Recording, TimeSource, Timestamp, nanos_between};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -290,11 +290,11 @@ pub fn export_with(rec: &dyn Recording, extra: &[&dyn Recording], opts: &Options
                 if start < end {
                     let (t0, t1) = (rec.time_at(start), rec.time_at(end - 1));
                     let period = 1e9 / hz;
-                    let steps = ((t1 - t0) as f64 / period).floor() as u64 + 1;
+                    let steps = (nanos_between(t0, t1) / period).floor() as u64 + 1;
                     for s0 in (0..steps).step_by(CHUNK_SAMPLES) {
                         let s1 = (s0 + CHUNK_SAMPLES as u64).min(steps);
                         let times: Vec<Timestamp> =
-                            (s0..s1).map(|k| t0 + (k as f64 * period).round() as Timestamp).collect();
+                            (s0..s1).map(|k| (t0 as i128 + (k as f64 * period).round() as i128) as Timestamp).collect();
                         // the last sample at or before each step, within start..end
                         let idx: Vec<usize> = times
                             .iter()

@@ -44,6 +44,8 @@ The dialog lists everything you have, grouped by kind: **Layouts**, **Events you
 | **Same** | Identical (hidden unless you tick the box at the bottom) | none |
 | **Only in the folder** | You don't have it | **Use the folder's** |
 
+An import profile goes by its own name, or by its first three columns; when several start with the same columns, the row adds what sets each apart, such as **(with temp)**. Two with exactly the same columns (a file copied by hand) show their files' names.
+
 For a row that differs you pick **Share mine** or **Use the folder's**; for events, **Share (merges)** joins your events with the folder's. Nothing is shared and nothing overwrites a colleague's file unless you choose it. **Share all** picks Share on every row that can take it; **Clear** puts every row back to **Leave**.
 
 The button at the bottom says what it will do, for example **Share 3, use 1**. It writes only what changed: an object that is the same as the folder's is not touched, and nothing else in the folder is written. In a git repository, **Keep recordings out of git (adds them to .gitignore)** is ticked by default.
@@ -56,7 +58,7 @@ Once a folder with a `.tlmbench/` is open, the app reads it next to your own: it
 
 ### Layouts: shared views
 
-A layout is shared from its tab: open the tab's **⌄** menu and choose **Share with this folder…**, give it a name, and it is written to `.tlmbench/views/`. A shared layout carries the panes (with the widths and heights you dragged them to), the file (by its path in the folder) and the time range it was saved with. If you change a layout you opened from the folder, **Update shared copy…** writes it back, and **Save as…** keeps your own copy instead.
+A layout is shared from its tab: open the tab's **⌄** menu and choose **Share with this folder…**, give it a name, and it is written to `.tlmbench/views/`. A shared layout carries the panes (with the widths and heights you dragged them to), the colours the app gave its channels, the file (by its path in the folder) and the time range it was saved with. If you change a layout you opened from the folder, **Update shared copy…** writes it back, and **Save as…** keeps your own copy instead.
 
 Shared layouts show in the **+** menu under **Shared in this folder · .tlmbench/**, and in the Explorer as a `.tlmbench` entry. They open like your own and can be pinned to the top bar. Opening one opens its file straight into the layout's tab; a file you already have open in a tab of its own keeps that tab, and the layout opens beside it.
 

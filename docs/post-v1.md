@@ -52,9 +52,6 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 - **Several files:** two tabs aligning the same pair differently overwrite one pair's saved time map (the last wins); an XY
   plot across files needs interpolation.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
-- **Damaged times over 292 years apart:** resampling a CSV on import (`crates/decode/src/cache.rs`, `crates/web/src/import.rs`)
-  and the spectrum (`crates/store/src/derived.rs`, `crates/web/src/ops.rs`) subtract the first time from the last
-  unguarded, so such a file gives a wrong row count there. Opening it as recorded is guarded (Dec 22).
 - **Copy as CSV** stops at 100,000 rows (owner, Nov 8); a bigger copy would be an export.
 - **The folder run's lockstep test** (`crates/store/src/checks.rs`, `mod lockstep`) allows a worker the window plus
   the longest stride plus a step back (142 samples, owner Dec 20: keep 142), measured where the gate is entered. A
@@ -141,8 +138,5 @@ are for v1, each with the audit's recommendation; none was answered either way.
   Recommendation: keep, it shows where Fit is.
 - **The viewer's provenance text is cut with an ellipsis at 1440 px**; the whole text is in the pill's tooltip.
   Recommendation: keep; the version is the part that matters least.
-- **On a Report tab, the Rules & checks panel says "Open a recording to run checks on it."** though a report is open
-  (from the Nov 24 docs pass, `docs-findings.md`). Unclear, not broken: no file is in front. Recommendation: say that
-  the report's checks run from the files' tabs, or Run on folder.
 - **Real browsers other than Chromium** for browser-only mode and exports: folders need `showDirectoryPicker` (Chromium
   only); plugins need module Workers and `FileReaderSync`. The browser test plan covers Chromium.

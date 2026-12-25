@@ -239,6 +239,7 @@ pub fn serve<R: Runtime>(
         "plugins-changed",
         "menu-action",
         "plugin-choices",
+        "live-waiting",
     ] {
         let clients = clients.clone();
         app.listen_any(name, move |e| {
@@ -580,6 +581,61 @@ mod tests {
             }
         }
         assert!(got > 0 && got < EVENTS, "it got {got} of {EVENTS}: some were dropped");
+    }
+
+    /// Connect with nothing listening: the page hears so at the first try that fails, before the reply that gives up.
+    #[test]
+    fn connect_says_nothing_answers_while_it_keeps_trying() {
+        let dir = tempfile::tempdir().unwrap();
+        let desc = dir.path().join("frames.toml");
+        std::fs::write(
+            &desc,
+            "schema = 1\nname = \"Frames\"\nfiles = [\"*.frames\"]\nendian = \"little\"\nrecord_size = 12\n\
+             [time]\nsource = \"field\"\nfield = \"t\"\nunit = \"us\"\n\
+             [[fields]]\nname = \"t\"\ntype = \"u64\"\noffset = 0\n\
+             [[fields]]\nname = \"x\"\ntype = \"f32\"\noffset = 8\n",
+        )
+        .unwrap();
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let endpoint = format!("tcp://127.0.0.1:{port}");
+        let (server, _app, _clients) = start(None);
+        let mut c = connect(&server, "token=tok").unwrap();
+        c.read().unwrap();
+        let mut args = serde_json::json!({ "args": {
+            "endpoint": endpoint, "descriptor": desc.to_string_lossy(), "dir": dir.path().to_string_lossy(),
+        } });
+        let asked = std::time::Instant::now();
+        c.send(Message::text(serde_json::json!({ "id": 1, "cmd": "live_connect", "args": args }).to_string())).unwrap();
+        let mut said = Vec::new();
+        let why = loop {
+            if let Message::Binary(b) = c.read().unwrap() {
+                match b[0] {
+                    5 => {
+                        let v: serde_json::Value = serde_json::from_slice(&b[5..]).unwrap();
+                        said.push((v["event"].clone(), v["payload"]["endpoint"].clone(), asked.elapsed()));
+                    }
+                    2 => break String::from_utf8_lossy(&b[5..]).into_owned(),
+                    k => assert_ne!(k, 0, "it can't connect"),
+                }
+            }
+        };
+        let waiting: Vec<_> = said.iter().filter(|s| s.0 == "live-waiting").collect();
+        assert_eq!(waiting.len(), 1, "once: {said:?} {why}");
+        assert_eq!(waiting[0].1, endpoint.as_str());
+        assert!(waiting[0].2 + Duration::from_millis(500) < asked.elapsed(), "well before it gives up: {said:?}");
+        assert!(why.contains(&format!("nothing is listening at 127.0.0.1:{port}")), "{why}");
+
+        // with Reconnect the tab opens on the first try that fails, not after the 3 s, with no sample yet (Windows
+        // takes a second for that try)
+        args["args"]["reconnect"] = true.into();
+        let asked = std::time::Instant::now();
+        let (kind, reply) = ask(&mut c, 2, "live_connect", args);
+        assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&reply));
+        assert!(asked.elapsed() < Duration::from_secs(3), "{:?}", asked.elapsed());
+        let opened: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+        assert!(opened["range"].is_null(), "{opened}");
+        let (kind, state) = ask(&mut c, 3, "live_stop", serde_json::json!({ "file": opened["id"] }));
+        assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&state));
     }
 
     #[test]

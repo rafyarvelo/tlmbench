@@ -130,7 +130,7 @@ impl Env for DsEnv<'_> {
         Some(match (&info.time, info.t_first, info.t_last) {
             (TimeSource::Rate { hz }, ..) => *hz,
             (TimeSource::Column { .. }, Some(a), Some(b)) if b > a && info.samples > 1 => {
-                (info.samples - 1) as f64 / ((b - a) as f64 / 1e9)
+                (info.samples - 1) as f64 / (tlmbench_core::nanos_between(a, b) / 1e9)
             }
             _ => 1.0,
         })

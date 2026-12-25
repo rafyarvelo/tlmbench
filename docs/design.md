@@ -678,7 +678,7 @@ While locked, swipes over a chart scroll the page instead of zooming, and a bloc
 
 Everything works from the app cache against read-only folders; only actions you start (Share, Export to HTML) write into a folder.
 
-**Workspace files** save the layout, channel assignments, each pane's view (chart, table or both) with its sort and filters, styling, cursors and annotations as JSON, so a setup can be reopened against a new recording of the same format. Export: visible range or selection to CSV/Parquet, and the view to PNG/SVG.
+**Workspace files** save the layout, channel assignments, each pane's view (chart, table or both) with its sort and filters, styling, the automatic colours its channels had, cursors and annotations as JSON, so a setup can be reopened against a new recording of the same format. Export: visible range or selection to CSV/Parquet, and the view to PNG/SVG.
 
 **Files and multiple recordings.** Real use is a folder of runs, so the app opens a folder and lets several files be open at once. Each open file is another `Source` in the chunk store; this costs UI and time-alignment logic, not new storage.
 
@@ -1085,7 +1085,8 @@ This section folds in everything the code settled after the sections above were 
 ### The window
 
 - Menus and keys (owner): a native menu bar (File, Edit, View, Pane, Window, Help) built from one command table, which the keyboard handler also reads; a combination with ⌘/Ctrl or ⌥ is bound by the menu, a single key (E, L, T, F, Esc) never is. ⌘Z and ⇧⌘Z undo and redo; Backspace goes back a view; End jumps to a live tab's edge. Shortcuts read Ctrl+, Alt+ and Shift+ on Windows and Linux. The copy key on a drag is Option or ⌘ on the Mac and Ctrl elsewhere, with a "+" on the cursor. Help has User manual (the PDF bundled with the app) and Online manual.
-- The top bar has an Export menu (HTML, data, image). The ⋯ menu holds View (the bar's buttons when narrow, links, overview), All panes and Window; New pane, Remove every channel or pane and Export are the menu bar's and the top bar's, except in a browser page and the viewer, which have no menu bar.
+- The top bar has an Export menu (HTML, data, image). The ⋯ menu holds View (the bar's buttons when narrow, links, overview), All panes and Window; New pane, Remove every channel or pane and Export are the menu bar's and the top bar's, except in a browser page and the viewer, which have no menu bar. The bar writes out how much time is visible from 1,300 px; below that the room is the tabs' names'.
+- A channel's automatic colour belongs to the tab: the least-used palette slot when it is first plotted. A file's remembered panes and every saved or shared layout keep it, so a restart doesn't change it and a layout shows its own colours on any recording. A layout saved before 1.1.0 has none and takes the ones the file's tab has.
 - One reset: Reset app… with a list of what the app remembers (unticked). Opening one file twice at once makes one tab.
 - One Lock (owner, Nov 16): the prototype's padlock holds the time view and the layout; cursors and table sort and filter still work (settings); L toggles it. The app saves it, and "Also lock the layout" is on by default. An export always opens locked, and an unlock is not kept across reloads. This is decision 6's "Read-only view" header.
 - One Undo (owner): moves of channels into categories, pane edits, and a layout's rename or delete are steps of the same ⌘Z history; a toast's Undo is the same step.
@@ -1161,7 +1162,7 @@ This section folds in what the code settled from Nov 25 to Dec 16, up to 1.0.0-r
 - Readouts of an absolute time over a view of more than a day say the date first. Measure's statistics and Δ keep at least three significant digits beyond the channel's decimals, and learned decimals follow the range's span (up to 9).
 - A values tile without limits shows "Click to set limits" only while pointed at in the selected pane, and never with Quiet interface on. Quiet interface stays off by default (owner, Dec 12).
 - Files opened for the first time get light starter charts (owner, Dec 2): a pane for each of the first three groups, up to two channels of one unit each, never more than six channels charted. One table, every channel stays a choice and opens at twice a table's height. The overview draws one channel (the pinned one, else the selected pane's first). A pane header draws at most 48 chips, the rest in "+N", whose list has × and a right-click menu.
-- Tabs: a layout's tab reads "layout · file", the file part smaller and cut first, its tooltip the path. A layout tab's right-click has Pin to the top bar or Unpin; a rename carries the pin.
+- Tabs: a layout's tab reads "layout · file" (files added to it don't change the layout's name), the file part smaller and cut first, its tooltip the path. A layout tab's right-click has Pin to the top bar or Unpin; a rename carries the pin.
 - Start page: Live recordings (each session newest first, × deletes a finished one after asking) and Recent folders (the last six, each reopening the folder with its session; a missing one says Not found).
 - Closing the last window with its close button keeps only that window for the next start; Quit keeps them all. Settings ends with `TelemetryBench <version>`. Install command-line tool shows the PATH line in a dialog with Copy. Help › Third-party licences opens the bundled notices.
 
@@ -1217,7 +1218,7 @@ This section folds in what the code settled from Nov 25 to Dec 16, up to 1.0.0-r
 - A device's clock going back: the recording keeps the times as written; the live view's decoded records start their next part there, and the tab says "The device's clock went back". The live view reads records decoded into the cache's `live/`, dropped with the tab.
 - Decoder plugins on live streams: the WIT gains a `growing-decoder` world (`follows-growth`); the host calls `next` again once the file has grown. A plain `decoder` component is decoded by reopening the whole file at most once a second. Native plugins may export `tlm_follows_growth`. Connect's Decode with picks a loaded plugin; `tlmbench record --plugin` is the same.
 - A following live tab asks the core how far it has recorded about every frame, and a pane appends only what changed since its newest point. The display updates about every frame, not 30 Hz; rc.10's gate 3 measured latency p95 42 ms.
-- With Reconnect on, a TCP or serial source whose first connection fails opens its tab at once, Reconnecting, and records when the device comes up. With it off, Connect fails within about 3 s: "nothing is listening at host:port".
+- With Reconnect on, a TCP or serial source whose first connection fails opens its tab at once, Reconnecting, and records when the device comes up. With it off, Connect fails within about 3 s: "nothing is listening at host:port". Meanwhile the dialog says so from the first try that fails: "Nothing is listening at host:port yet. Still trying…".
 - A live tab's panes are its recording's layout, so the recording reopens with them.
 
 ### Sharing and folder configuration

@@ -1263,8 +1263,13 @@
     // siblings (D-ingest-11), recorded raw to one `source-N.<ext>` (owner, Dec 1: `args.ext`, else `spec.rawExt`, else bin)
     // a stream a decoder plugin decodes (`args.plugin`, owner Dec 1): one source, recorded raw to `source-N.<ext>`
     // (`args.ext`, else the plugin's `ext` in `fake.decoderPlugins`, else bin); a plugin that isn't loaded is refused
-    live_connect({ args }) {
+    async live_connect({ args }) {
       const spec = fake.sources[args.endpoint];
+      // `fake.connectTries` (ms): with nothing listening, the core says so at once and keeps trying that long
+      if (fake.connectTries && args.endpoint.startsWith('tcp://') && (!spec || spec.listening === false)) {
+        emit('live-waiting', { endpoint: args.endpoint });
+        await new Promise((ok) => setTimeout(ok, fake.connectTries));
+      }
       if (args.plugin) {
         const pl = (fake.plugins ?? []).find((p) => p.kind === 'decoder' && p.name === args.plugin && p.status.state === 'loaded');
         if (!pl) throw `The plugin "${args.plugin}" isn't loaded: Settings › Plugins lists the plugins and why one isn't`;

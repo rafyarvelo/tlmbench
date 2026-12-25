@@ -225,7 +225,7 @@
     </div>
   </div>
   <!-- outside the part that scrolls: at the form's end it could be out of view, and Connect seemed to do nothing -->
-  {#if live.error}<p class="lverr" id="lvErr" role="alert">{live.error}</p>{/if}
+  {#if live.error}<p class="lverr" id="lvErr" role="alert">{live.error}</p>{:else if live.waiting}<p class="lverr lvwait" id="lvWait" role="status">{live.waiting}</p>{/if}
   <footer>
     <span class="muted">{adding ? 'Joins this session as another source' : record ? 'Opens in a new live tab, recorded' : 'Opens in a new live tab'}</span><span class="spacer"></span>
     <button class="tbtn" onclick={() => (live.connect = false)}>Cancel</button>
@@ -415,6 +415,9 @@
     overflow-wrap: anywhere;
     color: var(--danger);
     font-size: 12px;
+  }
+  .lvwait {
+    color: var(--fg-muted);
   }
   .livedlg > footer {
     display: flex;

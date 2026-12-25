@@ -462,6 +462,21 @@ mod tests {
         Options { idle_end: Some(Duration::from_millis(400)), ..Options::default() }
     }
 
+    /// For a file the test goes on writing: 400 ms could run out between two writes on a loaded machine (a coverage
+    /// build, Dec 11; Windows in CI, Dec 25), and the source would end before the rest of the file was there.
+    fn growing() -> Options {
+        Options { idle_end: Some(Duration::from_secs(2)), ..opts() }
+    }
+
+    /// Waits until `n` records are written.
+    fn written(src: &Source, n: u64) {
+        let t = Instant::now();
+        while src.records_written() < n {
+            assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// Each recorded part's records, read back: (descriptor, rows of f64 with the time first when there is one).
     fn parts(h: &Health) -> Vec<(Descriptor, Vec<Vec<f64>>)> {
         h.decoded
@@ -505,7 +520,7 @@ mod tests {
         // some rows before the tail starts (recorded too), the rest appended in chunks that cut lines and CRLFs
         let head = format!("time_s,count,volts [V],note\r\n{}", csv_rows(0, 1500, true));
         write(&csv, head.as_bytes());
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("source-1"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("source-1"), &growing()).unwrap();
         let _keep = src.scratch();
         let rest = csv_rows(1500, 5000, true);
         for chunk in rest.as_bytes().chunks(997) {
@@ -545,7 +560,7 @@ mod tests {
     fn waits_for_the_file_and_its_header() {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("later.csv");
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
         thread::sleep(Duration::from_millis(100));
         write(&csv, b""); // exists, empty
@@ -563,12 +578,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("log.csv");
         write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 100, false)).as_bytes());
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("source-1"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("source-1"), &growing()).unwrap();
         let _keep = src.scratch();
-        thread::sleep(Duration::from_millis(150));
+        written(&src, 100);
         // truncated in place, times starting over
         std::fs::write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 30, false))).unwrap();
-        thread::sleep(Duration::from_millis(150));
+        written(&src, 130);
         // then replaced by another file (rename), with an extra column
         let next = dir.path().join("log.csv.new");
         std::fs::write(&next, "time_s,count,volts [V],note,amps\n1.000,1,1.5,x,0.5\n2.000,2,2.5,y,0.25\n").unwrap();
@@ -623,7 +638,7 @@ mod tests {
         reference::write_header(&mut head, &d).unwrap();
         let body: Vec<u8> = (0u32..5000).flat_map(|s| [s.to_le_bytes(), (s as f32).to_le_bytes()].concat()).collect();
         write(&path, &head[..10]); // even the header arrives in pieces
-        let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
         thread::sleep(Duration::from_millis(60));
         write(&path, &head[10..]);
@@ -649,7 +664,7 @@ mod tests {
         reference::write_header(&mut head, &d).unwrap();
         let body: Vec<u8> = (0u32..2000).flat_map(|s| [s.to_le_bytes(), (s as f32).to_le_bytes()].concat()).collect();
         write(&path, &head[..3]); // fewer bytes than the magic: undecided until more come
-        let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
         thread::sleep(Duration::from_millis(60));
         write(&path, &head[3..]);
@@ -681,7 +696,7 @@ mod tests {
         let rows: String =
             (0..400).map(|i| format!("{}.{:03},{},\"note {i},\nsecond line\"\n", i / 1000, i % 1000, i * 3)).collect();
         write(&csv, b"time_s,count,note\n");
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
         // chunks of 7 bytes cut rows inside their quotes, often right after the quoted line end
         for chunk in rows.as_bytes().chunks(7) {
@@ -793,7 +808,7 @@ mod tests {
         reference::write_header(&mut head, &d).unwrap();
         assert!(head.len() > 20);
         write(&path, &head[..20]);
-        let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(path.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
         thread::sleep(Duration::from_millis(100));
         assert_eq!(src.records_written(), 0);
@@ -838,7 +853,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("late-quotes.csv");
         write(&csv, b"time_s,count,note\n0.000,0,a\n0.001,1,b\n0.002,2,c\n");
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
         let t = Instant::now();
         while src.records_written() < 3 {
@@ -896,16 +911,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("log.csv");
         write(&csv, format!("time_s,count,volts [V],note\n{}", csv_rows(0, 50, false)).as_bytes());
-        // a still file ends the source after idle_end, timed from the last read; the writer counts records later, so
-        // on a loaded machine (the coverage build, Dec 11) 400 ms could run out before the check below: 2 s can't
-        let opts = Options { idle_end: Some(Duration::from_secs(2)), ..opts() };
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts).unwrap();
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
-        let t = Instant::now();
-        while src.records_written() < 50 {
-            assert!(t.elapsed() < Duration::from_secs(10), "{:?}", src.health());
-            thread::sleep(Duration::from_millis(5));
-        }
+        written(&src, 50);
         // moved, not deleted: the old file keeps its identity, so the new one can't share it
         std::fs::rename(&csv, dir.path().join("log.csv.1")).unwrap();
         thread::sleep(Duration::from_millis(120));
@@ -922,7 +930,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let csv = dir.path().join("skipped.csv");
         write(&csv, b"t,v\n1,10\n2,20\n3,30\n");
-        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &opts()).unwrap();
+        let src = Source::start(Endpoint::File(csv.clone()), None, &dir.path().join("s"), &growing()).unwrap();
         let _keep = src.scratch();
         let t = Instant::now();
         while src.records_written() < 3 {
