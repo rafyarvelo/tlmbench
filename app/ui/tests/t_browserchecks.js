@@ -380,7 +380,7 @@ try {
         const r = Object.values(window.__tlmApp.checkRuns())[0]?.Big;
         if (r) {
           await new Promise((r) => setTimeout(r, 300));
-          return { ms: Math.round(t - t0), longest: Math.round(longest), at, frames, verdicts: r.outcomes.map((o) => o.verdict).join(), slow, passes: window.__tlmApp.checkPasses.slice(-3), ev: window.__tlmApp.eventList().length };
+          return { ms: Math.round(t - t0), longest: Math.round(longest), at, frames, verdicts: r.outcomes.map((o) => o.verdict).join(), slow, ev: window.__tlmApp.eventList().length };
         }
       }
       return null;
