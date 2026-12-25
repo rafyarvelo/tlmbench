@@ -7,7 +7,7 @@ const F = '/data/flight.tlm';
 const row = (name, expect) => ({ name, kind: 'check', group: 'Limits', expect, severity: 'fail', grace: 0, settle: 0, enabled: true });
 const SET = { schema: 1, name: 'Limits', runs_on_any_file: true, info_groups: [], check: [row('Accel under 2', 'max(accel_x) < 2'), row('Twice under 3', 'max(Twice) < 3')] };
 
-run('checksagain', async ({ p, check, until }) => {
+run('checksagain', async ({ p, check, until, fake }) => {
   const verdicts = () => p.evaluate(() => ({
     panel: [...document.querySelectorAll('#checksBody .crow')].map((e) => [...e.classList].find((c) => c.startsWith('v-'))).join(),
     tiles: [...document.querySelectorAll('#stack [data-cktile]')].map((e) => e.dataset.verdict).join(),
@@ -36,7 +36,7 @@ run('checksagain', async ({ p, check, until }) => {
 
   // ---- a recipe that a check names ----
   await p.click('[data-rail="explorer"]');
-  await p.click('#explorer .row.chan[data-derived]', { button: 'right' });
+  await p.click('#explorer .row.chan[data-ch="6"]', { button: 'right' });
   await p.click('.chanmenu [data-cm="edit"]');
   await until(() => !!document.querySelector('#deriveDlg'));
   await p.fill('#deriveDlg [data-r="expr"]', 'accel_x * 20');
@@ -45,6 +45,16 @@ run('checksagain', async ({ p, check, until }) => {
   await until(() => !document.querySelector('#deriveDlg') && window.__tlmFake.derivedApplied.length > 0);
   await p.click('[data-rail="checks"]');
   check('an edited recipe: the check that names it fails', await say('pass', 'fail'), await verdicts());
+
+  // ---- a limit that a channel's recipe reads through another recipe ----
+  await p.click('#stack [data-pane="0"] .chip[data-ch="0"]');
+  const applied = await fake(() => window.__tlmFake.derivedApplied.length);
+  await p.click('#chEditor [data-tab="limits"]');
+  await p.fill('#chEditor [data-lim="wh"]', '1');
+  await p.dispatchEvent('#chEditor [data-lim="wh"]', 'change');
+  check('a new limit: the channel whose recipe reads it through another one is computed again', await until((n) => window.__tlmFake.derivedApplied.length > n, applied), [applied, await fake(() => window.__tlmFake.derivedApplied.length)]);
+  await p.click('#chEditor [data-close]');
+  await p.waitForTimeout(600);
 
   const n = (await verdicts()).runs;
   await p.waitForTimeout(600);
@@ -55,7 +65,7 @@ run('checksagain', async ({ p, check, until }) => {
   setupArg: SET,
   setup: (fake, SET) => {
     fake.checkSets = [SET];
-    fake.recipes = [{ name: 'Twice', expr: 'accel_x * 2', automatic: true }];
+    fake.recipes = [{ name: 'Twice', expr: 'accel_x * 2', automatic: true }, { name: 'Over', expr: 'past_warn(accel_x)', automatic: false }, { name: 'Alarmed', expr: 'Over * 1', automatic: true }];
     // accel_x runs to ±1.3
     fake.checkOutcomes = {
       'Accel under 2': (r) => ({ verdict: 1.3 * (r.adj?.accel_x?.scale ?? 1) < 2 ? 'pass' : 'fail', runs: r.adj ? [[3, 4]] : [], channels: ['accel_x'] }),

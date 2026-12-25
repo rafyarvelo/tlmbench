@@ -178,6 +178,30 @@ fn results_are_cached_and_follow_the_set() {
     assert_eq!(std::fs::read_dir(cache.path().join("checks-results")).unwrap().count(), 2);
 }
 
+/// A set names a recipe of the folder that uses another one: editing that one is a new result, not the kept one.
+#[test]
+fn a_kept_result_follows_a_recipe_inside_a_recipe() {
+    let (data, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let f = folder(data.path());
+    let good = f.join("good.csv");
+    let recipes = |factor: u32| {
+        let r =
+            |name: &str, expr: &str| format!("\n[[recipe]]\nname = \"{name}\"\nexpr = \"{expr}\"\nautomatic = false\n");
+        let library = format!(
+            "schema = 1\n{}{}",
+            r("Power", "Watts + 0"),
+            r("Watts", &format!("battery_v * current_a * {factor}"))
+        );
+        std::fs::write(f.join(".tlmbench/recipes/power.toml"), library).unwrap();
+        text(&run(cache.path(), &[good.to_str().unwrap(), "--set", "Acceptance", "--allow-cant-run"]))
+    };
+    let first = recipes(1); // 26 W
+    assert!(!first.contains("Power under 50 W"), "{first}");
+    let second = recipes(10);
+    assert!(second.contains("Power under 50 W"), "260 W is over the limit: {second}");
+    assert_eq!(recipes(1), first);
+}
+
 #[test]
 fn a_profile_names_its_sets() {
     let (data, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
