@@ -361,6 +361,11 @@ try {
       let last = t0;
       let longest = 0;
       let frames = 0;
+      // what the long frames did, named when one is too long: the script's place in the build and its ms, then style and layout
+      const slow = [];
+      const note = (l) => l.getEntries().forEach((f) => slow.push([Math.round(f.startTime - t0), Math.round(f.duration), f.scripts.map((s) => `${s.invoker} ${s.sourceURL.split('/').pop()}:${s.sourceCharPosition} ${Math.round(s.duration)}`), Math.round(f.startTime + f.duration - f.styleAndLayoutStart)]));
+      const seen = new PerformanceObserver(note);
+      seen.observe({ type: 'long-animation-frame' });
       document.querySelector('#checksBody [data-cattach="Big"]').click();
       while (performance.now() - t0 < 120000) {
         const t = await new Promise((r) => requestAnimationFrame(() => r(performance.now())));
@@ -368,7 +373,10 @@ try {
         last = t;
         frames++;
         const r = Object.values(window.__tlmApp.checkRuns())[0]?.Big;
-        if (r) return { ms: Math.round(t - t0), longest: Math.round(longest), frames, verdicts: r.outcomes.map((o) => o.verdict).join() };
+        if (r) {
+          await new Promise((r) => setTimeout(r, 300));
+          return { ms: Math.round(t - t0), longest: Math.round(longest), frames, verdicts: r.outcomes.map((o) => o.verdict).join(), slow };
+        }
       }
       return null;
     });
