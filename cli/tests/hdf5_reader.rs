@@ -216,13 +216,14 @@ fn a_link_to_a_file_in_the_same_folder_is_read() {
     f.link_external("good.h5", "/time", "time").unwrap();
     f.link_external("good.h5", "/v", "linked").unwrap();
     f.close().unwrap();
-    let mut ways = vec![path.clone()];
     #[cfg(unix)]
-    {
+    let ways = {
         let elsewhere = b.dir.path().join("elsewhere.h5");
         std::os::unix::fs::symlink(&path, &elsewhere).unwrap();
-        ways.push(elsewhere);
-    }
+        [path, elsewhere]
+    };
+    #[cfg(not(unix))]
+    let ways = [path];
     for p in &ways {
         let o = b.run(&["info"], &[p], &[]);
         assert!(text(&o.stdout).contains("linked"), "{p:?}: {}{}", text(&o.stdout), text(&o.stderr));
