@@ -139,6 +139,10 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Two windows that sorted or filtered tables at the same time could show each other's rows.
 - A table kept its old values after a channel's scale, offset, missing values or formula changed, a derived channel was
   removed or a file was moved in time, until the view moved. Its filter and Apply to charts are worked out again too.
+  So did a Gauges pane's trend lines and automatic ranges, and an XY or Spectrum pane after a file was moved in time; and
+  a scaled channel kept the decimals of its first values.
+- Rows that Apply to charts had left out were missing from the charts again when the table was closed and the file's last
+  derived channel then removed.
 
 ### For developers
 - `just fuzz decode hdf5` fuzzes the HDF5 path, with the C library built for it.

@@ -814,6 +814,11 @@ async fn derive_apply(
     let (shown, derived, skipped) = spawn_blocking(move || with_derived(&store, &b, &recipes, &exclude, &foreign))
         .await
         .map_err(|e| e.to_string())??;
+    // another recording is shown over the file's own: what a table left out of the own one mustn't be back with it later
+    // (the tables leave their rows out of the new one again)
+    if !Arc::ptr_eq(&shown, &base) {
+        base.drop_masks(|_| true);
+    }
     let info = shown.recording().info().clone();
     let range = info.t_first.zip(info.t_last).map(|(a, b)| (a.to_string(), b.to_string()));
     let status = shown.status();
