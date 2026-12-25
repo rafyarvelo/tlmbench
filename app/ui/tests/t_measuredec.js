@@ -3,7 +3,7 @@
 // enough to tell them apart.
 import { run } from './lib.js';
 
-run('measuredec', async ({ p, check }) => {
+run('measuredec', async ({ p, check, fake, until }) => {
   const learn = (ch, lo, hi) => p.evaluate(([ch, lo, hi]) => window.__tlmApp.learnDecimals(99, ch, lo, hi), [ch, lo, hi]);
   const m = (ch, v) => p.evaluate(([ch, v]) => window.__tlmApp.fmtMeasure(99, ch, v), [ch, v]);
   await learn(0, -2, 12);
@@ -28,6 +28,22 @@ run('measuredec', async ({ p, check }) => {
   await learnWhole(3, 59.5, 60.4);
   check('as does a second whole-file range', (await m(3, 59.99)) === '59.99', await m(3, 59.99));
 
+  // 1.0.0's pass: speed at A read 22.38 in the Cursors panel and 22.378 in a Values tile. What was written before the
+  // whole file's range came kept its decimals; both are written again once it does. `speed` runs to ±11, two decimals;
+  // the first draw gives it three or more (its axis is ±1 until the trace is in, then 40 ms of the channel), and the
+  // whole file's range is held back so that both places are written with those first
+  await fake(() => (window.__tlmFake.slowIf = (cmd, a) => (cmd === 'stats' && a.channels.includes(10) && BigInt(a.span.t1) - BigInt(a.span.t0) > 1_000_000_000n ? 2500 : 0)));
+  await p.evaluate(() => {
+    window.__tlmApp.setPanes([{ channels: [10], mode: 'cv' }]);
+    const t0 = BigInt(window.__tlmApp.view().t0) + 4_400_000_000n; // where speed is near its highest
+    window.__tlmApp.setCursor('A', String(t0 + 20_000_000n));
+    window.__tlmApp.setView(String(t0), String(t0 + 40_000_000n));
+  });
+  const read = () => p.evaluate(() => [document.querySelector('#stack [data-tile="10"] .tval')?.textContent ?? '', document.querySelector('#mpCur [data-mrow="10"] td:nth-child(2)')?.textContent ?? '']);
+  const bothRead = (re) => until((re) => [document.querySelector('#stack [data-tile="10"] .tval'), document.querySelector('#mpCur [data-mrow="10"] td:nth-child(2)')].every((e) => new RegExp(re).test(e?.textContent ?? '')), re, 8000);
+  check("before the whole file's range comes, a tile and the Cursors panel read in the first view's decimals", await bothRead('^11\\.\\d{3,}'), await read());
+  check("once it comes, both are written again in the whole file's", (await bothRead('^11\\.\\d{2}(?!\\d)')) && (await read())[0] === (await read())[1], await read());
+
   // widgets (gauges, sparklines) and readouts (Values, tables, cursors) keep small numbers too (owner, Dec 3)
   const g = (v, d) => p.evaluate(([v, d]) => window.__tlmApp.gNum(v, d ?? undefined), [v, d ?? null]);
   // a duration rounds to tenths before it carries (owner's 1.0.0 pass: Stats read "In view · 00:04:60.0")
@@ -36,4 +52,4 @@ run('measuredec', async ({ p, check }) => {
   check('a widget shows 0.0004123 as 0.000412, not 0.000', (await g(0.0004123)) === '0.000412', await g(0.0004123));
   check("...and keeps a widget's own decimals for ordinary values", (await g(12.3456)) === '12.35' && (await g(12.3456, 3)) === '12.346', [await g(12.3456), await g(12.3456, 3)]);
   check('...tiny ones in exponent form, big ones grouped', (await g(3e-12)) === '3.00e-12' && (await g(123456)) === (123456).toLocaleString(), [await g(3e-12), await g(123456)]);
-});
+}, { files: { '/data/flight.tlm': { channels: ['accel_x', 'accel_y', 'roll', 'pitch', 'motor_rpm', 'motor_rpm_target', 'yaw', 'altitude', 'current', 'temp', 'speed'] } }, settings: { layouts: { '/data/flight.tlm': [{ channels: [0, 1] }] } } });

@@ -13,6 +13,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4.13"
 tlmbench-core = { path = "../../core" }
 tlmbench-decode = { path = ".." }
+hdf5 = { package = "hdf5-metno", version = "0.15.5", features = ["static", "zlib"] }
 tempfile = "3.27.0"
 
 # its own workspace: the root workspace excludes it
@@ -50,6 +51,13 @@ bench = false
 [[bin]]
 name = "mat5"
 path = "fuzz_targets/mat5.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "hdf5"
+path = "fuzz_targets/hdf5.rs"
 test = false
 doc = false
 bench = false

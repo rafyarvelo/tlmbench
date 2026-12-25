@@ -5,7 +5,7 @@ import type { AlignRule, ChannelShared } from './settings.svelte';
 // the app knows about the folder it reads configuration from. The core compares and writes; the dialog only picks.
 
 /** The kinds of object a `.tlmbench/` holds, in the order the dialog lists them. */
-export const KINDS = ['views', 'events', 'checks', 'categories', 'recipes', 'profiles', 'decoders', 'widgets', 'icons', 'timemaps', 'alignment', 'channels'] as const;
+export const KINDS = ['views', 'events', 'checks', 'categories', 'recipes', 'profiles', 'decoders', 'widgets', 'icons', 'timemaps', 'alignment', 'channels', 'plugin-settings'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const KIND_TITLE: Record<Kind, string> = {
@@ -21,6 +21,7 @@ export const KIND_TITLE: Record<Kind, string> = {
   timemaps: 'Time maps (alignment)',
   alignment: 'Alignment of new files',
   channels: 'Channel units, limits and looks',
+  'plugin-settings': 'Plugin settings',
 };
 
 /** One object: yours only (new), both but different (changed), equal (same), or only the folder's (folder). */
@@ -75,6 +76,8 @@ export const cfg = $state({
   alignRule: null as AlignRule | null,
   /** The folder's channel entries by name (`.tlmbench/channels.toml`). */
   channels: {} as Record<string, ChannelShared>,
+  /** The settings the folder shares for plugins, by the plugin's name (`.tlmbench/plugin-settings/`). */
+  pluginSettings: {} as Record<string, Record<string, string>>,
 });
 
 export const rowKey = (r: { kind: string; key: string }): string => `${r.kind}:${r.key}`;

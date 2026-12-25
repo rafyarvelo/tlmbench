@@ -33,6 +33,11 @@ pub trait Env {
     fn hz(&self) -> Option<f64> {
         None
     }
+    /// How long one sample counts for in a check, in seconds: the time between samples, which a long gap doesn't stretch
+    /// where the recording knows its gaps.
+    fn step(&self) -> Option<f64> {
+        self.hz().filter(|h| *h > 0.0).map(|h| 1.0 / h)
+    }
     /// The stored number for value label `text` of `channel` (`state == 'flight'`).
     fn label(&self, _channel: &str, _text: &str) -> Option<f64> {
         None

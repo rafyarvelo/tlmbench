@@ -94,11 +94,12 @@
   const T0 = 1767225600000000000n; // 2026-01-01T00:00:00Z
   /** A recording: `rate` Hz for `samples` samples; channel k is a few sines, with NaNs where `gaps` says. It starts
    *  on 2026-01-01, or at 0 when `relative`; `time: 'index'` is a file with no time (a sample a second, as the core).
+   *  `start` (ms since 1970) starts it elsewhere.
    *  `timeColumn` names the channel that is also the file's time column (a CSV's, since rc.6): the info says so. */
-  function recording(path, { channels = ['accel_x', 'accel_y', 'roll', 'pitch', 'motor_rpm', 'motor_rpm_target'], units, samples = 200000, rate = 1000, built = true, relative = false, time = 'rate', labels, timeColumn } = {}) {
+  function recording(path, { channels = ['accel_x', 'accel_y', 'roll', 'pitch', 'motor_rpm', 'motor_rpm_target'], units, samples = 200000, rate = 1000, built = true, relative = false, time = 'rate', labels, timeColumn, start } = {}) {
     const chans = channels.map((name, k) => ({ name, unit: units?.[k] ?? (name.includes('rpm') ? 'rpm' : name.startsWith('accel') ? 'g' : 'deg'), dtype: 'f32', ...(labels?.[name] ? { labels: labels[name] } : {}) }));
     const index = time === 'index';
-    return { path, chans, samples, rate: index ? 1 : rate, built, done: built ? samples : 0, progress: null, t0: index || relative ? 0n : T0, index, timeCol: timeColumn };
+    return { path, chans, samples, rate: index ? 1 : rate, built, done: built ? samples : 0, progress: null, t0: start ? BigInt(start) * 1000000n : index || relative ? 0n : T0, index, timeCol: timeColumn };
   }
   // several files in one tab: a group is a composite recording (channels slot after slot, `·n` on the later files)
   // whose views, values and stats route to each file through its time map, as the core's `Group` does
@@ -406,6 +407,10 @@
     events: {},
     eventSaves: [],
     /** The core's check sets, what each check gets on a file (by check name: { verdict, runs: [[from, to] seconds after the start], worst, value, function, limit, message, channels }), the runs and previews it was asked for. */
+    fileStatReads: [],
+    fileStatsHeld: [],
+    fileStatsStopped: new Set(),
+    releaseFileStats: () => fake.fileStatsHeld.shift()?.go(),
     checkSets: [],
     /** Several files in one tab: each group_set's files, group_map and align_estimate calls, and what a method returns instead of the default (`{ knots, residuals, quality, note, channel }`, or an Error to fail). */
     /** Shared configuration: the Share dialog's rows (`cfgRows`), what the folder gives (`cfgFrom`: categories and widgets; `cfgPull`: what Use brings back), the commands seen, and the saved time maps. */
@@ -542,6 +547,12 @@
     /** A file appeared in the watched folder: the core tells the UI. */
     folderChanged(path) {
       emit('folder-changed', { path: path ?? fake.watched });
+    },
+    /** Another window's Settings chose `choice` for the plugin under `key`: kept, and every window hears of it. */
+    chosenElsewhere(key, choice) {
+      const put = (list) => (list ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      [fake.pluginFiles, fake.plugins] = [put(fake.pluginFiles), put(fake.plugins)];
+      emit('plugin-choices', { from: 'w2' });
     },
     /** A plugins folder changed and the core read it again (hot reload): the event it sends every window. */
     pluginsChanged() {
@@ -866,6 +877,55 @@
         fake.checkOutcomes = saved;
       }
     },
+    /** A file's row in File stats, from the file's spec: `nums` (channel → the numbers over it, with its `unit`), `seconds`
+     *  it runs, `start` (ms since 1970), `parts` (a spec per packet type) or `broken` (why it can't be read). What was asked is in
+     *  `fileStatReads`; a test holds the reads with `holdFileStats` and lets them go one at a time with `releaseFileStats()`. */
+    file_stats({ path, channels, token, recipes, adjust }) {
+      const one = (spec, part) => {
+        const names = spec.channels ?? ['accel_x', 'accel_y'];
+        const has = (spec.derived ?? []).concat(names);
+        const t0 = spec.start ? BigInt(spec.start) * 1000000n : spec.relative ? 0n : T0;
+        const secs = spec.seconds ?? 200;
+        return {
+          path, ...(part ? { part } : {}), samples: secs * 10, timed: spec.time !== 'index', time: spec.timeColumn,
+          t_first: String(t0), t_last: String(t0 + BigInt(Math.round(secs * 1e9))), duration: secs * 1e9,
+          channels: names.map((name, k) => ({ name, unit: spec.nums?.[name]?.unit ?? spec.units?.[k], ...(spec.labels?.[name] ? { text: true } : {}) })).concat((spec.derived ?? []).map((name) => ({ name, unit: 'W', derived: true }))),
+          stats: channels.filter((c) => has.includes(c)).map((channel) => {
+            const n = { min: 0, max: 1, mean: 0.5, std: 0.1, count: secs * 10, missing: 0, ...spec.nums?.[channel] };
+            const at = (k) => (n[k] == null ? null : String(t0 + BigInt(Math.round((n[`${k}At`] ?? secs / 2) * 1e9))));
+            return { channel, unit: n.unit ?? spec.units?.[names.indexOf(channel)], count: n.count, min: n.min, min_t: at('min'), max: n.max, max_t: at('max'), mean: n.mean, std: n.std, missing: n.missing };
+          }),
+        };
+      };
+      const now = () => {
+        const spec = fake.files[path] ?? fake.bins[path]?.spec ?? {};
+        if (spec.broken) throw spec.broken;
+        return spec.parts ? Object.entries(spec.parts).map(([part, x]) => one(x, part)) : [one(spec)];
+      };
+      if (fake.fileStatsStopped.has(token)) return null;
+      fake.fileStatReads.push({ path, channels: [...channels], token, recipes, adjust });
+      if (!fake.holdFileStats) return now();
+      return new Promise((res, rej) => fake.fileStatsHeld.push({ token, go: (stopped) => { try { res(stopped ? null : now()); } catch (e) { rej(e); } } }));
+    },
+    /** A read being stopped answers nothing; one stopped before it began never starts. */
+    file_stats_stop({ token }) {
+      fake.fileStatsStopped.add(token);
+      const k = fake.fileStatsHeld.findIndex((h) => h.token === token);
+      if (k >= 0) fake.fileStatsHeld.splice(k, 1)[0].go(true);
+    },
+    /** The core's rule (crates/core/src/odd.rs): over six typical distances from the middle, five values or more. */
+    stand_out({ columns }) {
+      const median = (v) => { const s = [...v].sort((a, b) => a - b); const n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+      return columns.map((c) => {
+        const real = c.filter((x) => x != null);
+        if (real.length < 5) return c.map(() => 0);
+        const mid = median(real);
+        const far = real.map((x) => Math.abs(x - mid));
+        const same = median(far) === 0;
+        const typical = same ? (far.reduce((a, b) => a + b, 0) / far.length) * 1.2533 : median(far) * 1.4826;
+        return c.map((x) => (x == null || Math.abs(x - mid) <= 6 * typical || Math.abs(x - mid) <= (same ? 0.01 : 1e-6) * Math.max(Math.abs(x), Math.abs(mid)) ? 0 : (x - mid) / typical));
+      });
+    },
     write_text_file({ path, text }) {
       fake.written = { path, text };
       return null;
@@ -898,6 +958,8 @@
     },
     set_expr_env({ labels, limits }) {
       fake.exprEnv = { labels, limits };
+      // `holdExprEnv`: the reply waits for `releaseExprEnv()`
+      if (fake.holdExprEnv) return new Promise((res) => (fake.releaseExprEnv = () => ((fake.holdExprEnv = false), res(null))));
     },
     /** An open file opened again with other adjustments: every open or apply's list is in `adjusts`. */
     adjust_apply({ file, adjust, recipes, exclude }) {
@@ -1322,8 +1384,13 @@
     // siblings (D-ingest-11), recorded raw to one `source-N.<ext>` (owner, Dec 1: `args.ext`, else `spec.rawExt`, else bin)
     // a stream a decoder plugin decodes (`args.plugin`, owner Dec 1): one source, recorded raw to `source-N.<ext>`
     // (`args.ext`, else the plugin's `ext` in `fake.decoderPlugins`, else bin); a plugin that isn't loaded is refused
-    live_connect({ args }) {
+    async live_connect({ args }) {
       const spec = fake.sources[args.endpoint];
+      // `fake.connectTries` (ms): with nothing listening, the core says so at once and keeps trying that long
+      if (fake.connectTries && args.endpoint.startsWith('tcp://') && (!spec || spec.listening === false)) {
+        emit('live-waiting', { endpoint: args.endpoint });
+        await new Promise((ok) => setTimeout(ok, fake.connectTries));
+      }
       if (args.plugin) {
         const pl = (fake.plugins ?? []).find((p) => p.kind === 'decoder' && p.name === args.plugin && p.status.state === 'loaded');
         if (!pl) throw `The plugin "${args.plugin}" isn't loaded: Settings › Plugins lists the plugins and why one isn't`;
@@ -1574,6 +1641,14 @@
       if (fake.exportFails) throw fake.exportFails;
       return { out: req.out, viewer: true, report: { mode: req.mode === 'light' ? 'light' : 'full', bytes: 4_200_000, trimmed: false }, bytes: req.single ? 5_600_000 : 4_200_000 };
     },
+    // Save report…: what the page asked the core to write
+    async save_check_report(req) {
+      (fake.pdfReports ??= []).push(req);
+      emit('check-report-progress', { done: 1, total: 2 });
+      if (fake.holdPdf) await new Promise((r) => (fake.releasePdf = r));
+      if (fake.exportFails) throw fake.exportFails;
+      return { path: req.out, pages: fake.pdfPages ?? 3, charts: 2, bytes: 123_456 };
+    },
     save_file({ path, bytes }) {
       fake.saved_files.push({ path, bytes });
       return null;
@@ -1667,6 +1742,7 @@
       return null;
     },
     reveal_path({ path }) {
+      if (fake.revealFails) throw fake.revealFails;
       (fake.revealedPaths ??= []).push(path);
       return null;
     },
@@ -1736,6 +1812,14 @@
         if (p.shared && p.tier === 'wasm' && p.waiting) return fake.trustedFolders.includes(p.folder) ? { ...p, kind: p.kindWhenTrusted, status: { state: 'loaded' } } : { ...p, kind: null, status: { state: 'untrusted' } };
         return p;
       });
+      return fake.plugins;
+    },
+    // what is chosen for a plugin's files and settings, kept under its key: the core answers with the plugins read again
+    plugin_choose({ key, choice }) {
+      if (fake.chooseFails) throw fake.chooseFails;
+      (fake.choices ??= []).push({ key, choice });
+      fake.pluginFiles = (fake.pluginFiles ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      fake.plugins = (fake.plugins ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
       return fake.plugins;
     },
     plugins_reveal() {

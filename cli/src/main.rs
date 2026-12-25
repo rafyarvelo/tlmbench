@@ -13,6 +13,7 @@ use std::process::ExitCode;
 
 mod check;
 mod export_html;
+mod stats;
 
 use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
@@ -177,6 +178,11 @@ enum Command {
     /// Run check sets on recordings and report: exit 0 all pass, 1 a check failed, 2 a file or check couldn't run, 3 a
     /// configuration error (the highest applies)
     Check(check::Args),
+    /// Every file's statistics side by side, as CSV with a row per file: its length and each channel's min, max, mean,
+    /// standard deviation, count and missing samples over the whole file, and the numbers that stand out from the other
+    /// files' (over six times the usual distance from the middle one, with five files or more). Exit 2 when a file
+    /// couldn't be read (its row says why)
+    Stats(stats::Args),
     /// Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't
     /// read, and recipes and checks whose expressions don't parse. With --sample, also try the folder on a recording:
     /// it opens (through the folder's decoders and profiles), every recipe computes and every check runs on it; layout
@@ -444,6 +450,8 @@ fn run_export_html(args: Vec<String>) -> Result<(), Fail> {
 }
 
 fn main() -> ExitCode {
+    // before anything else: this may be the process that reads an HDF5 file for another
+    tlmbench_decode::reader::start();
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Plugins { json, check, file, common } => match check {
@@ -476,6 +484,7 @@ fn main() -> ExitCode {
         }
         Command::Export { what: ExportCmd::Html(a) } => export_html::run(a),
         Command::Check(a) => check::run(a),
+        Command::Stats(a) => stats::run(a),
         Command::Validate { dir, sample, mut common } => validate(dir, sample.as_deref(), &mut common),
         Command::Config { action, common } => config(action, &common),
         Command::Record {
@@ -694,6 +703,12 @@ fn check_plugin(plugin: &std::path::Path, file: Option<&std::path::Path>, common
     if let Some(d) = &info.description {
         println!("  {d}");
     }
+    if let Some(d) = decoder {
+        print_needs(
+            tlmbench_decode::plugin::DecoderPlugin::needs(d),
+            tlmbench_decode::plugin::DecoderPlugin::choice(d),
+        );
+    }
     let (Some(dec), Some(file)) = (decoder, file) else {
         if decoder.is_some() {
             println!("  Give a file to see what it decodes.");
@@ -728,6 +743,24 @@ fn check_plugin(plugin: &std::path::Path, file: Option<&std::path::Path>, common
     Ok(())
 }
 
+/// What a plugin asks for besides the recording, each with what counts now: the default, or what `settings.toml` in its
+/// folder says.
+fn print_needs(needs: &tlmbench_decode::companion::Needs, choice: &tlmbench_decode::companion::Choice) {
+    for f in &needs.files {
+        let from = match choice.files.get(&f.id) {
+            Some(p) => format!("chosen: {}", p.display()),
+            None if f.name.is_empty() => "none chosen".into(),
+            None => "from the recording's folder".into(),
+        };
+        let name = if f.name.is_empty() { "-" } else { &f.name };
+        println!("  file {:<20} {name:<16} {}{from}", f.id, if f.required { "" } else { "optional, " });
+    }
+    for s in &needs.settings {
+        let (v, from) = choice.settings.get(&s.key).map_or((&s.default, " (default)"), |v| (v, ""));
+        println!("  setting {:<17} \"{v}\"{from}  {}", s.key, s.label);
+    }
+}
+
 /// `--check` of a payload plugin: with a file and the `--descriptor` that names the plugin, what it decodes.
 fn check_payload(
     p: &tlmbench_plugin::WasmPayload,
@@ -740,6 +773,7 @@ fn check_payload(
     if let Some(d) = &info.description {
         println!("  {d}");
     }
+    print_needs(p.needs(), p.choice());
     let (Some(file), Some(desc)) = (file, common.descriptor.as_ref()) else {
         println!(
             "  Give a file and the --descriptor that names it (plugin = \"{}\") to see what it decodes.",
@@ -958,7 +992,9 @@ fn print_info(info: &RecordingInfo, gaps: Option<&GapsJson>, derived: &[tlmbench
         (Some(a), Some(b)) if info.time == TimeSource::Index => {
             format!("rows {}–{}", a / 1_000_000_000, b / 1_000_000_000)
         }
-        (Some(a), Some(b)) => format!("{} → {} ({})", format_time(a), format_time(b), format_duration(b - a)),
+        (Some(a), Some(b)) => {
+            format!("{} → {} ({})", format_time(a), format_time(b), format_duration(b.saturating_sub(a)))
+        }
         _ => "no samples".into(),
     };
     let source = match &info.time {
@@ -1505,6 +1541,18 @@ fn record(
         idle_end: idle_end.map(Duration::from_secs_f64),
         reconnect,
         raw_ext: ext,
+        // what a plugin asks for: beside the descriptor, then in your own decoders folder
+        places: tlmbench_decode::companion::Places::in_dirs(
+            descriptor.map(|p| p.parent().unwrap_or(std::path::Path::new(".")).to_owned()).into_iter().collect(),
+            &tlmbench_decode::cache::cache_root(None),
+        )
+        // and the plugin settings a folder shares: the descriptor's folder's, else those the recording will reopen with
+        .sharing(
+            tlmbench_decode::descriptor::shared_dirs(descriptor.and_then(|p| p.parent()).unwrap_or(&root))
+                .into_iter()
+                .filter_map(|d| d.parent().map(std::path::Path::to_owned))
+                .collect(),
+        ),
         ..Default::default()
     };
     // one source, or one per packet type of a packet stream (one connection)

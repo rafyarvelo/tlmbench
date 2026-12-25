@@ -1,5 +1,5 @@
 // Browser-only mode in a browser with no folder picker (Safari, Firefox, an embedded browser): the start page says so
-// once and offers no Open folder…; the rail has no Live, Layouts or Rules & checks (rc.4 browser plan A1.1: the owner
+// once and offers no Open folder…; the rail has no Live or Layouts, and Rules & checks no Run on folder… (rc.4 browser plan A1.1: the owner
 // saw it work in Chrome but not in Safari). Chromium with `showDirectoryPicker` taken away stands in for them.
 // Needs the built page (just viewer); without it the test says so and passes.
 import { createReadStream, existsSync, statSync } from 'node:fs';
@@ -46,7 +46,9 @@ try {
   check('(no folder picker in this page)', await page.evaluate(() => typeof window.showDirectoryPicker === 'undefined'));
   check('the start page says this browser can\'t open folders', await page.waitForSelector('#noFolders', { timeout: 8000 }).then(() => true, () => false), await page.$eval('body', (b) => b.innerText.slice(0, 300)));
   check('...and offers Open recording… but no Open folder…', await page.evaluate(() => { const t = document.body.innerText; return /Open recording/.test(t) && !/Open folder/.test(t); }), await page.$eval('body', (b) => b.innerText.slice(0, 300)));
-  check('the rail has no Live, Layouts or Rules & checks', !(await page.$('[data-rail="live"]')) && !(await page.$('[data-rail="layouts"]')) && !(await page.$('[data-rail="checks"]')), await page.$$eval('[data-rail]', (e) => e.map((x) => x.dataset.rail)));
+  check('the rail has no Live or Layouts', !(await page.$('[data-rail="live"]')) && !(await page.$('[data-rail="layouts"]')), await page.$$eval('[data-rail]', (e) => e.map((x) => x.dataset.rail)));
+  await page.evaluate(() => document.querySelector('[data-rail="checks"]').click());
+  check('Rules & checks makes sets, and offers no Run on folder… (this browser opens none)', await page.waitForSelector('#checksBody [data-cnew]', { timeout: 8000 }).then(() => true, () => false) && !(await page.$('#checksBody [data-cfolder]')), await page.$eval('#checksBody', (b) => b.innerText).catch(() => null));
   check('with no script error', errs.length === 0, errs);
 
   // a browser that has the picker but refuses it (a managed Edge: NotAllowedError, Windows test plan note 6): Open

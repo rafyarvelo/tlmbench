@@ -4,7 +4,7 @@ import { run } from './lib.js';
 
 run(
   'spectrum',
-  async ({ p, check, text, until, fake, settingsLS }) => {
+  async ({ p, check, text, until, fake, settingsLS, wait }) => {
     const asked = () => fake(() => window.__tlmFake.spectra);
     await p.click('#stack section.pane [data-vmenu]');
     check('the view menu offers Spectrum', (await p.$$eval('.menu [data-vm]', (e) => e.map((x) => x.dataset.vm))).includes('spectrum'));
@@ -39,6 +39,19 @@ run(
     await p.click('#stack section.pane [data-vmenu]');
     await p.click('.menu [data-vm="chart"]');
     check('back to a chart', await until(() => !!document.querySelector('#stack section.pane .plot')));
+
+    // the charts under a spectrum follow when its line of peaks arrives and moves them down: with more panes than fit, the
+    // stack keeps its size, so nothing drew them again and a chart's labels were left over its title (1.0.0's pass)
+    await fake(() => (window.__tlmFake.slow = { spectrum: 900 }));
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1], mode: 'spectrum' }, ...[2, 3, 4, 5, 0, 1, 2].map((c) => ({ channels: [c] }))]));
+    await wait(500);
+    const before = await p.evaluate(() => ({ peaks: !!document.querySelector('#stack .specinfo'), scrolls: document.getElementById('stack').scrollHeight > document.getElementById('stack').clientHeight, tops: window.__tlmApp.plotTops() }));
+    check('the panes are more than fit, and the peaks are not there yet', before.scrolls && !before.peaks, before);
+    await until(() => !!document.querySelector('#stack .specinfo'));
+    await wait(200);
+    const after = await p.evaluate(() => window.__tlmApp.plotTops());
+    check('the peaks moved the charts under them', after[0].now > before.tops[0].now, { before: before.tops[0], after: after[0] });
+    check('and each chart is drawn where its pane is now', after.length === 7 && after.every((t) => t.drawn === t.now), after);
   },
   { files: { '/data/flight.tlm': {} }, launch: '/data/flight.tlm' },
 );

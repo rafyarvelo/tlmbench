@@ -39,6 +39,7 @@ fn recording(dir: &Path) -> PathBuf {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,
@@ -220,6 +221,25 @@ fn spectrum_of_a_channel_over_the_time_view() {
     assert_eq!(o.spectrum(1, one_second.0, one_second.1, 16384).unwrap().n, 128);
     assert!(o.spectrum(1, t0, t0 + 50_000_000, 16384).is_none());
     assert_eq!(o.spectrum(1, t0, t1, 1024).unwrap().n, 1024);
+}
+
+/// Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference: the span still has its spectrum.
+#[test]
+fn a_spectrum_of_times_too_far_apart_to_subtract() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("wide.csv");
+    let mut text = String::from("time,v\n");
+    for i in 0..=180i64 {
+        text.push_str(&format!("{},{}\n", (i - 90) * 100_000_000, i % 4));
+    }
+    std::fs::write(&src, text).unwrap();
+    let store = Store::new(Some(&tmp.path().join("cache")));
+    let o = store.open(&src, None).unwrap();
+    let info = o.recording().info();
+    let s = o.spectrum(1, info.t_first.unwrap(), info.t_last.unwrap(), 16384).unwrap();
+    assert_eq!(s.n, 128);
+    // one cycle every four samples, a sample every 1e8 s
+    assert!((s.peak_hz * 1e8 - 0.25).abs() < 0.01, "{}", s.peak_hz);
 }
 
 #[test]

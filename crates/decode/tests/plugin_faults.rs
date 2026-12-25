@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::{DType, Descriptor};
 use tlmbench_decode::plugin::*;
 use tlmbench_decode::reference;
@@ -48,7 +49,7 @@ impl DecoderPlugin for Faulty {
     fn sniff(&self, _head: &[u8], _name: &str) -> bool {
         false
     }
-    fn open(&self, path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+    fn open(&self, path: &Path, _lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
         // the fault is the file's extension: `x.dup`, `x.next_error`, ...
         let fault = path.extension().unwrap().to_string_lossy().into_owned();
         if fault == "open_error" {

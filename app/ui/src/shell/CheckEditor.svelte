@@ -295,7 +295,8 @@
           {/if}
           <span class="hint">Runs where it's attached; a check whose channel is missing says "can't run".</span>
           <label class="lvf"><span>Only files named</span><input class="sel" data-sfiles placeholder="Every file" aria-label="Only files named these patterns, separated by commas" value={(ed.set.files ?? []).join(', ')} onchange={(e) => (ed.set.files = e.currentTarget.value.split(',').map((x) => x.trim()).filter(Boolean))} spellcheck="false" data-tip="Patterns, comma-separated: flight-*.csv, rig/*.tlm. Other files don't run this set." /></label>
-          <label class="lvf sdetail"><span>Light export keeps raw data around its violations</span><input class="sel" data-sdetail placeholder="3x,30s,10min" aria-label="Raw windows for this set in a Light export" value={ed.set.detail ?? ''} oninput={(e) => (ed.set.detail = e.currentTarget.value.trim() || undefined)} spellcheck="false" /><small class="muted">A factor of the event's length, the least and the most: 3x,30s,10min. 30s alone is the least; 0 keeps none. The export dialog's own fields win when changed.</small></label>
+          <!-- only an export reads this, and a browser tab makes none -->
+          {#if !ui.browserOnly}<label class="lvf sdetail"><span>Light export keeps raw data around its violations</span><input class="sel" data-sdetail placeholder="3x,30s,10min" aria-label="Raw windows for this set in a Light export" value={ed.set.detail ?? ''} oninput={(e) => (ed.set.detail = e.currentTarget.value.trim() || undefined)} spellcheck="false" /><small class="muted">A factor of the event's length, the least and the most: 3x,30s,10min. 30s alone is the least; 0 keeps none. The export dialog's own fields win when changed.</small></label>{/if}
         </div>
       </div>
 

@@ -1,0 +1,11 @@
+schema = 1
+
+[channels.rpm]
+warn_high = 3400.0
+alarm_high = 4200.0
+
+[channels.current]
+warn_low = 1.5
+
+[channels.armed]
+labels = { "0" = "Safe", "1" = "Armed" }

@@ -38,6 +38,16 @@ export async function loadCore(src: string | Uint8Array): Promise<Core> {
   };
 }
 
+/** A task of its own, so timers, fetches and what the page has to draw come in between. A browser slows a hidden tab's timers
+ *  to one a second and then one a minute, so there it is a message, which it doesn't slow. */
+export const nextTask = (): Promise<void> =>
+  new Promise((done) => {
+    if (!document.hidden) return void setTimeout(done, 0);
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => (port1.close(), done());
+    port2.postMessage(0);
+  });
+
 export type Commands = Record<string, (a: Record<string, unknown>) => unknown | Promise<unknown>>;
 
 /** The IPC the app's `invoke` goes through, answered by `commands`. Returns what the page needs to deliver events to the app. */
@@ -62,7 +72,7 @@ export function installInternals(commands: Commands, debug = false) {
     invoke: async (cmd: string, args?: Record<string, unknown>) => {
       if (debug) console.log('invoke', cmd, JSON.stringify(args ?? {}).slice(0, 200));
       // a real IPC reply comes on a task of its own: answering in microtasks alone would starve timers and fetches
-      await new Promise<void>((r) => setTimeout(r, 0));
+      await nextTask();
       const h = all[cmd];
       if (!h) throw new Error(`${cmd} is not available here`);
       return h(args ?? {});

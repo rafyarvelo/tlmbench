@@ -230,7 +230,7 @@
       anchor,
       items: [
         { heading: `${chName(ch)} · ${word} ${shown}` },
-        ...(k && !ui.viewer && !ui.browserOnly
+        ...(k && !ui.viewer
           ? [{ label: 'Check this…', note: `${k.expect}${k.when ? ` when ${k.when}` : ', over the whole file'}`, run: () => checkThis(ch, k), data: { sm: 'check' } }]
           : []),
         ...(t ? [{ label: 'Put cursor A there', note: at(t), run: () => actions.cursorAAt(t), data: { sm: 'cursor' } }] : []),

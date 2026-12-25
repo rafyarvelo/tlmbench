@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use tlmbench_core::timemap::TimeMap;
+use tlmbench_decode::companion::Lent;
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::payload::PayloadPlugin;
 use tlmbench_decode::plugin::DecoderPlugin;
@@ -81,17 +82,17 @@ fn a_decoder_sniffs_by_its_format_and_refuses_a_file_it_cannot_read() {
     let dir = tempfile::tempdir().unwrap();
     // a file that isn't there
     let gone = dir.path().join("gone.demo");
-    let e = p.open(&gone).err().unwrap();
+    let e = p.open(&gone, &Lent::default()).err().unwrap();
     assert!(e.contains("gone.demo") && e.contains("(os error 2)"), "{e}");
     // a file that isn't a DEMO file: the plugin's own reason
     let bad = dir.path().join("bad.demo");
     std::fs::write(&bad, b"NOPE and more bytes").unwrap();
-    let e = p.open(&bad).err().unwrap();
+    let e = p.open(&bad, &Lent::default()).err().unwrap();
     assert_eq!(e, "can't read this file: not a DEMO file");
     // an empty file has nothing to read either
     let empty = dir.path().join("empty.demo");
     std::fs::write(&empty, b"").unwrap();
-    assert_eq!(p.open(&empty).err().unwrap(), "can't read this file: not a DEMO file");
+    assert_eq!(p.open(&empty, &Lent::default()).err().unwrap(), "can't read this file: not a DEMO file");
 }
 
 #[test]
@@ -107,7 +108,7 @@ fn a_decoder_session_gives_its_schema_then_chunks_then_nothing() {
         b.extend((i as i16).to_le_bytes());
     }
     std::fs::write(&file, b).unwrap();
-    let mut s = p.open(&file).unwrap();
+    let mut s = p.open(&file, &Lent::default()).unwrap();
     let schema = s.schema().clone();
     assert!(schema.timed);
     assert_eq!(
@@ -157,7 +158,7 @@ fn a_payload_plugin_gives_its_schema_decodes_packets_and_fields_and_says_why_not
     let plugin = WasmPayload::load(&build("template-payload", "my_payload.wasm")).unwrap();
     assert_eq!(format!("{plugin:?}"), "WasmPayload(demo-payload)");
     assert!(plugin.info().files.is_empty());
-    let mut s = plugin.session().unwrap();
+    let mut s = plugin.session(&Lent::default()).unwrap();
     let schema = s.packet_schema("status", "{}").unwrap();
     assert!(schema.timed);
     assert_eq!(

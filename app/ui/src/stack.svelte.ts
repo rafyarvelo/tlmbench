@@ -104,6 +104,9 @@ export interface Pane {
   tileStat?: Record<string, TileStat>;
   /** A Gauges pane's check tiles (D-ui-91), by set and check name. */
   checkTiles?: CheckTile[];
+  /** In panes just read from a layout: the automatic colour each channel was drawn in, a palette slot 1 to 8. The tab
+   *  takes them over (`stack.colors`) as it shows the panes. */
+  colors?: Record<number, number>;
 }
 
 /** A tile bound to one check. `snap` is its result as an HTML export took it (owner, Dec 12: a snapshot, no checks run
@@ -145,6 +148,8 @@ export const MAX_PER_ROW = 4;
 export const stack = $state({
   panes: [] as Pane[],
   sel: 0,
+  /** The tab's automatic colours: the palette slot (0 to 7) of each channel it has plotted. */
+  colors: {} as Record<number, number>,
   /** Each channel's value at the pointer, shown in its chips. */
   values: {} as Record<number, string>,
   /** Each channel's value when the pointer is off the charts: at cursor A, else at the end of the view. */
@@ -166,19 +171,30 @@ export const decs: Record<string, number> = $state({});
 /** The `file:channel`s whose decimals came from the whole file's range: they no longer change. */
 const wholeDecs = new Set<string>();
 
-/** Learns channel `ch`'s decimals from a range it was drawn over: four digits at its largest magnitude, and enough to
- * tell values three digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9 decimals. The
- * whole file's range (`whole`) replaces one learned from a view: decimals learned from whichever view drew first
- * changed when the same file was opened again (2 decimals, then 3; owner's macOS pass, Dec 21). */
-export function learnDecimals(file: number, ch: number, lo: number, hi: number, whole = false): void {
-  const k = `${file}:${ch}`;
+/** The decimals for values from `lo` to `hi`: four digits at the largest magnitude, and enough to tell values three
+ * digits apart across the range (1.000004 to 1.000006 read 1.000 in rc.4), 0 to 9; null when the range says nothing. */
+export function decimalsOver(lo: number, hi: number): number | null {
   const m = Math.max(Math.abs(lo), Math.abs(hi));
-  if (wholeDecs.has(k) || (!whole && k in decs) || !Number.isFinite(m)) return;
-  if (whole) wholeDecs.add(k);
-  if (m === 0) return;
+  if (!Number.isFinite(m) || m === 0) return null;
   const span = Math.abs(hi - lo);
   const bySpan = Number.isFinite(span) && span > 0 ? 2 - Math.floor(Math.log10(span)) : 0;
-  decs[k] = Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+  return Math.max(0, Math.min(9, Math.max(3 - Math.floor(Math.log10(m)), bySpan)));
+}
+
+/** Learns channel `ch`'s decimals from a range it was drawn over (`decimalsOver`). The whole file's range (`whole`)
+ * replaces one learned from a view: decimals learned from whichever view drew first changed when the same file was
+ * opened again (2 decimals, then 3; owner's macOS pass, Dec 21). True when the whole file's range changed them: what was
+ * already written with the old ones is due again. */
+export function learnDecimals(file: number, ch: number, lo: number, hi: number, whole = false): boolean {
+  const k = `${file}:${ch}`;
+  const m = Math.max(Math.abs(lo), Math.abs(hi));
+  if (wholeDecs.has(k) || (!whole && k in decs) || !Number.isFinite(m)) return false;
+  if (whole) wholeDecs.add(k);
+  const dec = decimalsOver(lo, hi);
+  if (dec == null) return false;
+  const changed = whole && decs[k] !== dec;
+  decs[k] = dec;
+  return changed;
 }
 
 /** Whether channel `ch`'s decimals came from its whole file. */
@@ -209,7 +225,11 @@ export function fmtCh(file: number | null, ch: number, v: number | null | undefi
  * three significant digits (a std dev of 0.000004 on a channel shown to 3 decimals read 0.000 in rc.4); exponent form
  * below 1e-9. */
 export function fmtMeasure(file: number | null, ch: number, v: number | null | undefined): string {
-  const out = fmtCh(file, ch, v);
+  return enoughDigits(fmtCh(file, ch, v), v);
+}
+
+/** `out`, how `v` reads in its channel's decimals, with more of them when those would hide it. */
+export function enoughDigits(out: string, v: number | null | undefined): string {
   if (v == null || !Number.isFinite(v) || v === 0 || !/^-?\d+\.?\d*$/.test(out)) return out;
   const need = 2 - Math.floor(Math.log10(Math.abs(v)));
   const have = out.includes('.') ? out.length - out.indexOf('.') - 1 : 0;
@@ -251,33 +271,37 @@ export function labelled(i: number): boolean {
   return columns(last).some((c) => c[c.length - 1] === i);
 }
 
-/** The palette slot (0–7) each plotted channel has, by `file:channel`: the least-used one, and not one already in its pane. */
-export const colors: Record<string, number> = $state({});
-
 /** The palette slot of channel `ch` (its number's, until it is plotted and assigned one). */
-export const colorIdx = (ch: number): number => colors[`${ui.view.file}:${ch}`] ?? ch % 8;
+export const colorIdx = (ch: number): number => stack.colors[ch] ?? ch % 8;
 
-/** Gives every plotted channel without one a palette slot. */
-export function assignColors(): void {
-  const file = ui.view.file;
-  if (file == null) return;
+/** Gives every plotted channel without one a palette slot: the one its layout was saved with, else the least-used one,
+ *  and not one already in its pane. */
+function assignColors(): void {
+  const colors = stack.colors;
+  for (const p of stack.panes) {
+    if (!p.colors) continue;
+    for (const [ch, slot] of Object.entries(p.colors)) colors[Number(ch)] = slot - 1;
+    delete p.colors;
+  }
   const used = new Array<number>(8).fill(0);
-  for (const p of stack.panes) for (const ch of p.channels) if (colors[`${file}:${ch}`] != null) used[colors[`${file}:${ch}`]]++;
+  for (const p of stack.panes) for (const ch of p.channels) if (colors[ch] != null) used[colors[ch]]++;
   for (const p of stack.panes) {
     for (const ch of p.channels) {
-      const k = `${file}:${ch}`;
-      if (colors[k] != null) continue;
-      const here = new Set(p.channels.map((c) => colors[`${file}:${c}`]));
+      if (colors[ch] != null) continue;
+      const here = new Set(p.channels.map((c) => colors[c]));
       let best = 0;
       for (let c = 1; c < 8; c++) {
         const [a, b] = [used[best] + (here.has(best) ? 100 : 0), used[c] + (here.has(c) ? 100 : 0)];
         if (b < a) best = c;
       }
-      colors[k] = best;
+      colors[ch] = best;
       used[best]++;
     }
   }
 }
+
+/** The automatic colours pane `p`'s channels are drawn in, as a layout keeps them (palette slots 1 to 8, by channel). */
+export const paneColors = (p: Pane, colors: Record<number, number>): Record<number, number> => Object.fromEntries(p.channels.flatMap((ch) => (colors[ch] != null ? [[ch, colors[ch] + 1]] : [])));
 
 /** Keeps the flags consistent: the first pane starts a row, nothing is both beside and under, rows stay narrow. */
 export function normalize(): void {

@@ -1,7 +1,7 @@
 <!-- One built-in widget. Svelte writes only the attributes and text whose values changed (the design's typed updates),
      so a frame that moves a needle touches one attribute. Geometry is in a 120 × 96 box, as the prototype's. -->
 <script lang="ts">
-  import { arcPath, type Ctx, type Extra, flagBits, fr, gNum, niceStep, polar, stateColor, stateSegs } from '../gauges';
+  import { arcPath, type Ctx, type Extra, flagBits, fr, gEnd, gNum, niceStep, polar, stateColor, stateSegs } from '../gauges';
   import { type Stroke, traceCanvas } from '../tracecanvas';
 
   let { type, x, r = null, members = [], e }: { type: string; x: Ctx; r?: Ctx | null; members?: Ctx[]; e: Extra } = $props();
@@ -152,7 +152,7 @@
     {#if x.ok}<rect x="8" y="52" width={Math.max(0, 104 * x.p).toFixed(1)} height="11" rx="5.5" fill={x.col} />{/if}
     {#each x.zones as [a, b, col]}<rect x={8 + 104 * fr(x, a)} y="66" width={104 * (fr(x, b) - fr(x, a))} height="3" fill={col} />{/each}
     {@render hold('bar', { X: 8, W: 104, Y: 52 }, x)}
-    <text x="8" y="82" class="gtk">{gNum(x.lo, x.dec)}</text><text x="112" y="82" text-anchor="end" class="gtk">{gNum(x.hi, x.dec)}</text>
+    <text x="8" y="82" class="gtk">{gEnd(x.lo, x.dec)}</text><text x="112" y="82" text-anchor="end" class="gtk">{gEnd(x.hi, x.dec)}</text>
   </svg>
 {:else if type === 'tank'}
   <svg viewBox="0 0 120 96" class="gsvg" data-widget="tank">
@@ -161,7 +161,7 @@
     {#if x.ok}<rect x="10" y={(82 - 70 * x.p).toFixed(1)} width="16" height={Math.max(0, 70 * x.p).toFixed(1)} rx="8" fill={x.col} />{/if}
     {#each x.zones as [a, b, col]}<rect x="28" y={82 - 70 * fr(x, b)} width="3" height={70 * (fr(x, b) - fr(x, a))} fill={col} />{/each}
     {@render hold('tank', { X: 10, W: 16, Y: 12, H: 70 }, x)}
-    <text x="35" y="18" class="gtk">{gNum(x.hi, x.dec)}</text><text x="35" y="82" class="gtk">{gNum(x.lo, x.dec)}</text>
+    <text x="35" y="18" class="gtk">{gEnd(x.hi, x.dec)}</text><text x="35" y="82" class="gtk">{gEnd(x.lo, x.dec)}</text>
     <text x="112" y="52" text-anchor="end" class="gval{x.txt.length > 8 ? ' sm' : ''}">{x.txt}</text><text x="112" y="64" text-anchor="end" class="gunit">{x.unit}</text>
   </svg>
 {:else if type === 'spark'}
@@ -221,7 +221,7 @@
     {#if x.ok}<rect x="8" y="58" width={(104 * x.p).toFixed(1)} height="10" rx="5" fill={x.col} />{/if}
     {#if r.ok}<path d="M{(8 + 104 * fr(x, r.v)).toFixed(1)} 53V73" stroke="var(--fg)" stroke-width="2.2" stroke-linecap="round" class="gtarget" />{/if}
     {@render hold('bar', { X: 8, W: 104, Y: 58 }, x)}
-    <text x="8" y="86" class="gtk">{gNum(x.lo, x.dec)}</text><text x="112" y="86" text-anchor="end" class="gtk">{gNum(x.hi, x.dec)}</text>
+    <text x="8" y="86" class="gtk">{gEnd(x.lo, x.dec)}</text><text x="112" y="86" text-anchor="end" class="gtk">{gEnd(x.hi, x.dec)}</text>
   </svg>
 {:else if type === 'group'}
   {@const n = members.length}
@@ -239,7 +239,7 @@
       <text x={cx.toFixed(1)} y="12" text-anchor="middle" class="gtk{lvls.isOdd(k) ? ' odd' : ''}">{m.ok ? gNum(m.v, n > 6 ? 0 : x.dec) : '—'}</text><text x={cx.toFixed(1)} y="76" text-anchor="middle" class="gtk">{m.short}</text>
     {/each}
     {#if Number.isFinite(lvls.med)}<path d="M6 {(66 - 50 * fr(x, lvls.med)).toFixed(1)}H{VW - 6}" stroke="var(--fg-muted)" stroke-dasharray="3 3" stroke-width=".8" />{/if}
-    <text x="8" y="92" class="gtk">spread {Number.isFinite(lvls.spread) ? gNum(lvls.spread, x.dec) : '—'} {x.unit}</text>{#if n >= 4}<text x={VW - 8} y="92" text-anchor="end" class="gtk">{gNum(x.lo, x.dec)} – {gNum(x.hi, x.dec)}</text>{/if}
+    <text x="8" y="92" class="gtk">spread {Number.isFinite(lvls.spread) ? gNum(lvls.spread, x.dec) : '—'} {x.unit}</text>{#if n >= 4}<text x={VW - 8} y="92" text-anchor="end" class="gtk">{gEnd(x.lo, x.dec)} – {gEnd(x.hi, x.dec)}</text>{/if}
   </svg>
 {:else if type === 'flags'}
   {@const cols = bits.length > 8 ? 3 : 2}

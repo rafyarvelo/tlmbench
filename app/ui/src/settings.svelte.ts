@@ -1,6 +1,7 @@
 // Settings: everything configurable, saved in the app's local storage as it changes (CLAUDE.md: production-like).
 // Components and app.ts read `settings` directly; changes go through `setSetting` so they are saved and applied.
 
+import type { StatsSpec } from './filestats.svelte';
 import { invoke } from './busy.svelte';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -136,6 +137,9 @@ export interface ImageOpts {
   scale: 1 | 2;
 }
 
+/** The numbers a File stats table can show of a channel (the stat tiles', over the whole file). */
+export type StatKey = 'min' | 'max' | 'mean' | 'std' | 'count' | 'missing';
+
 export interface Session {
   files: string[];
   active: string | null;
@@ -144,6 +148,9 @@ export interface Session {
   /** Report tabs (S5.3-15): the set each reports, where it was among the tabs; the one in front. */
   reports?: { set: string; at: number }[];
   activeReport?: string;
+  /** File stats tabs: what each lists and shows, where it was among the tabs; the one in front (`statsKey`). */
+  stats?: { spec: StatsSpec; at: number }[];
+  activeStats?: string;
   views?: Record<string, { t0: string; t1: string; A?: string; B?: string }>;
   /** Each file tab's Events panel filters: the categories hidden and whether charts follow them (S5.2-16). */
   events?: Record<string, { hidden: string[]; follow: boolean; /** Files whose events are hidden, in a tab of several. */ files?: string[] }>;
@@ -262,6 +269,8 @@ export interface Settings {
   exportData: ExportOpts;
   exportImage: ImageOpts;
   exportHtml: HtmlOpts;
+  /** Save report…: PDF or HTML, which checks get a chart, and the PDF's page size. */
+  exportReport: { format: 'pdf' | 'html'; charts: 'failing' | 'all' | 'none'; paper: 'letter' | 'a4' };
   /** Derived channels: the recipes added to one file (by path, in the order they were added), and the automatic ones left out of it. */
   fileRecipes: Record<string, string[]>;
   fileRecipesOff: Record<string, string[]>;
@@ -281,6 +290,8 @@ export interface Settings {
   pins: Pin[];
   /** The report of each set's last folder run: the folder, when, its files and each file's result (S5.3-15). */
   folderReports: Record<string, { folder: string; at: number; files: string[]; rows: Record<string, unknown>; stopped?: boolean }>;
+  /** The numbers a new File stats tab shows of each channel. */
+  fileStatsShow: StatKey[];
   /** Play pauses at an event: 'off', 'any', or 'cat:<id>' for one category's events. */
   stopAt: string;
   /** Event markers show on charts and the overview (E); the Events panel's chips decide too unless unlinked. */
@@ -401,6 +412,7 @@ export const DEFAULTS: Settings = {
   exportData: { format: 'csv', range: 'view', channels: 'tab', layout: 'wide', resample: false, hz: 100, time: 'auto', raw: false },
   exportImage: { format: 'png', what: 'all', scale: 2 },
   exportHtml: { format: 'folder', limit: 25, budget: 250, mode: 'auto', range: 'all', channels: 'layout', checks: true, detail: { ...DEFAULT_DETAIL } },
+  exportReport: { format: 'pdf', charts: 'failing', paper: 'letter' },
   fileRecipes: {},
   fileRecipesOff: {},
   filePrefix: {},
@@ -412,6 +424,7 @@ export const DEFAULTS: Settings = {
   userIcons: [],
   pins: [],
   folderReports: {},
+  fileStatsShow: ['min', 'max', 'mean'],
   valueMaps: {},
   stopAt: 'off',
   eventsOn: true,
@@ -528,6 +541,12 @@ function sharedPart(all: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+/** Calls `f` once, when this browser didn't take the settings (no room left, or no storage for the page). */
+export function onUnsaved(f: () => void): void {
+  unsaved = f;
+}
+let unsaved: (() => void) | null = null;
+
 export function saveSettings(): void {
   const all = $state.snapshot(settings) as unknown as Record<string, unknown>;
   const shared = JSON.stringify(sharedPart(all));
@@ -536,6 +555,8 @@ export function saveSettings(): void {
     localStorage.setItem(WINDOW_KEY, JSON.stringify(Object.fromEntries(WINDOW_KEYS.map((k) => [k, all[k]]))));
   } catch {
     /* private mode: settings last this session */
+    unsaved?.();
+    unsaved = null;
   }
   if (shared !== sharedText) {
     const was = parse(sharedText);
@@ -591,7 +612,7 @@ export function setSetting<K extends keyof Settings>(key: K, value: Settings[K])
 /** What the app remembers as it is used, not set on Settings: recent files, each file's panes, channel display and gap
  * factors, the sidebars, the export dialogs' choices, sessions, windows, saved connections. Reset app… resets these only
  * with "Things the app remembers" ticked (sheet R3). */
-export const REMEMBERED: (keyof Settings)[] = ['linkView', 'linkCursors', 'catOverride', 'tipsSeen', 'recent', 'recentFolders', 'recentInfo', 'importWhere', 'exportData', 'exportImage', 'exportHtml', 'fileRecipes', 'fileRecipesOff', 'filePrefix', 'chdisp', 'limits', 'customWidgets', 'folderReports', 'userIcons', 'pins', 'trustedWidgetSources', 'trustedPluginFolders', 'valueMaps', 'eventCats', 'checkAttach', 'leftWidth', 'measureWidth', 'measureCols', 'measureRowsH', 'panelsClosed', 'panelLayout', 'layouts', 'layoutNames', 'workspaces', 'gapFactors', 'leftPanel', 'measureOpen', 'settingsAll', 'folder', 'exExpanded', 'sessions', 'windows', 'recordTo', 'savedConnections', 'liveForm', 'liveTrigger'];
+export const REMEMBERED: (keyof Settings)[] = ['linkView', 'linkCursors', 'catOverride', 'tipsSeen', 'recent', 'recentFolders', 'recentInfo', 'importWhere', 'exportData', 'exportImage', 'exportHtml', 'exportReport', 'fileRecipes', 'fileRecipesOff', 'filePrefix', 'chdisp', 'limits', 'customWidgets', 'folderReports', 'fileStatsShow', 'userIcons', 'pins', 'trustedWidgetSources', 'trustedPluginFolders', 'valueMaps', 'eventCats', 'checkAttach', 'leftWidth', 'measureWidth', 'measureCols', 'measureRowsH', 'panelsClosed', 'panelLayout', 'layouts', 'layoutNames', 'workspaces', 'gapFactors', 'leftPanel', 'measureOpen', 'settingsAll', 'folder', 'exExpanded', 'sessions', 'windows', 'recordTo', 'savedConnections', 'liveForm', 'liveTrigger'];
 
 /** Every setting back to its default, but `keep` (Reset app…, which asks about layouts and widgets on their own). */
 export function resetAllSettings(keep: (keyof Settings)[] = []): void {

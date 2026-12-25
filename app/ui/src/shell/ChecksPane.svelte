@@ -5,7 +5,7 @@
      with Run here, as the sidebar does (owner, Dec 1). -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
-  import { checks, ICONCH, outcomeText, places, setsFor, WORD } from '../checks.svelte';
+  import { checks, ICONCH, isFor, notForFile, outcomeText, places, setsFor, WORD } from '../checks.svelte';
   import { setSetting, settings } from '../settings.svelte';
   import { setFold, stack } from '../stack.svelte';
   import { tabs } from '../tabs.svelte';
@@ -22,7 +22,7 @@
   /** The sets that ran, each with its rows (those that read the pane's channels, when it has some). */
   const shown = $derived(
     checks.sets
-      .filter((s) => results[s.name])
+      .filter((s) => results[s.name] && !notForFile(s, results[s.name]))
       .map((s) => ({
         set: s,
         r: results[s.name],
@@ -34,7 +34,7 @@
   /** The file the pane reports on (a tab of several: the one Checks shows), and the sets not running on it. */
   const cpath = $derived(cur ? cur.path : ui.path);
   const layout = $derived(tabs.list.find((t) => t.key === tabs.active)?.ws ?? null);
-  const idle = $derived(ui.path && !names.length ? checks.sets.filter((s) => !setsFor(cpath, layout).includes(s)) : []);
+  const idle = $derived(ui.path && !names.length ? checks.sets.filter((s) => !setsFor(cpath, layout).includes(s) || notForFile(s, results[s.name])) : []);
   function runHere(set: string) {
     const A = settings.checkAttach;
     setSetting('checkAttach', { ...A, files: { ...A.files, [cpath]: [...new Set([...(A.files[cpath] ?? []), set])] } });
@@ -81,7 +81,7 @@
     <div class="cpother" data-cpother>
       <div class="muted cpot">Not running on this file</div>
       {#each idle as s (s.name)}
-        <div class="cpos" data-cpidle={s.name}><span>{s.name}</span><button class="linkbtn" data-cprun={s.name} onclick={() => runHere(s.name)}>Run here</button></div>
+        <div class="cpos" data-cpidle={s.name}><span>{s.name}</span>{#if !isFor(s, cpath) || notForFile(s, results[s.name])}<span class="muted" data-cpnotfor={s.name}>{isFor(s, cpath) ? 'Not for this file' : 'For other files'}</span>{:else}<button class="linkbtn" data-cprun={s.name} onclick={() => runHere(s.name)}>Run here</button>{/if}</div>
       {/each}
     </div>
   {/if}

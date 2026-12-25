@@ -13,8 +13,9 @@
   import { open as openDialog } from '@tauri-apps/plugin-dialog';
   import { actions, ui } from '../ui.svelte';
   import { cfg } from '../share.svelte';
-  import { type PluginRow, pluginsState, readPlugins, scanPlugins } from '../plugins.svelte';
+  import { canShare, choosePlugin, folderHas, fromFolder, mineInFolder, type PluginField, type PluginRow, pluginsState, readPlugins, scanPlugins, setMineInFolder } from '../plugins.svelte';
   import { limitText } from '../display.svelte';
+  import { fileStatsStale } from '../filestats.svelte';
 
   interface Row {
     key: keyof Settings;
@@ -148,6 +149,56 @@
     await invoke('plugin_remove', { file }).catch(() => {});
     await rescan();
   }
+  /** The files and settings a plugin asks for: each change is kept at once and used by files opened from then on. */
+  let askNote = $state({ path: '', text: '', bad: false });
+  const fileName = (path: string) => path.split(/[/\\]/).at(-1) ?? path;
+  async function chooseFor(p: PluginRow, patch: { settings?: Record<string, string>; files?: Record<string, string | null> }): Promise<boolean> {
+    try {
+      await choosePlugin(p.path, (was) => {
+        const files = Object.fromEntries(Object.entries({ ...was.files, ...patch.files }).filter((e): e is [string, string] => e[1] != null));
+        const settings = { ...was.settings, ...patch.settings };
+        // a value set back to the plugin's own default isn't kept: a new version's default then counts
+        for (const f of p.needs?.settings ?? []) if (settings[f.key] === f.default) delete settings[f.key];
+        return { ...was, settings, files };
+      });
+      askNote = { path: p.path, text: 'Used by files you open from now on.', bad: false };
+      return true;
+    } catch (e) {
+      askNote = { path: p.path, text: String(e).replace(/^Error: /, ''), bad: true };
+      await readPlugins();
+      return false;
+    }
+  }
+  /** A setting's control changed. One that couldn't be kept goes back to the kept value: it is the value the page drew
+   *  last, so nothing would redraw the control. */
+  async function setFor(p: PluginRow, s: PluginField, el: HTMLInputElement | HTMLSelectElement): Promise<void> {
+    const box = el instanceof HTMLInputElement && el.type === 'checkbox' ? el : null;
+    if (await chooseFor(p, { settings: { [s.key]: box ? String(box.checked) : el.value } })) return;
+    const kept = pluginsState.list.find((x) => x.path === p.path)?.choice?.settings?.[s.key] ?? s.default;
+    if (box) box.checked = kept === 'true';
+    else el.value = kept;
+  }
+  /** "Use mine instead" and "Use the folder's", for the settings the open folder shares. */
+  async function setAside(p: PluginRow, mine: boolean): Promise<void> {
+    await setMineInFolder(p, mine).then(
+      () => (askNote = { path: p.path, text: 'Used by files you open from now on.', bad: false }),
+      (e) => (askNote = { path: p.path, text: String(e).replace(/^Error: /, ''), bad: true }),
+    );
+  }
+  async function pickFor(p: PluginRow, id: string, label: string): Promise<void> {
+    const path = await openDialog({ title: label, multiple: false }).catch(() => null);
+    if (typeof path === 'string') await chooseFor(p, { files: { [id]: path } });
+  }
+  async function typedFor(p: PluginRow, s: PluginField, el: HTMLInputElement): Promise<void> {
+    const v = s.kind === 'number' ? el.value.trim() || s.default : el.value;
+    if (s.kind === 'number' && !Number.isFinite(Number(v))) {
+      askNote = { path: p.path, text: `${s.label} takes a number.`, bad: true };
+      el.value = p.choice?.settings?.[s.key] ?? s.default;
+      return;
+    }
+    el.value = v;
+    await setFor(p, s, el);
+  }
   /** The open folder's shared plugins and whether you trust them. */
   const sharedFolders = $derived([...new Set(pluginsState.list.filter((p) => p.shared && p.folder).map((p) => p.folder!))].map((f) => ({ folder: f, trusted: settings.trustedPluginFolders.includes(f), count: pluginsState.list.filter((p) => p.folder === f && p.path.endsWith('.wasm')).length })));
   function trustFolder(folder: string, on: boolean): void {
@@ -224,6 +275,7 @@
   });
   async function forgetProfile(header: string[]) {
     await invoke('profile_delete', { header }).catch(() => {});
+    fileStatsStale();
     await loadProfiles();
   }
   /** Reset app… (owner decision 1): each thing that can go, all ticked to start but what the app remembers (sheet R3). */
@@ -239,8 +291,8 @@
     ['alignments', 'Alignments', 'How files in one tab line up'],
     ['cache', 'Cache', 'File summaries; rebuilt when a file opens'],
   ];
-  /** A browser tab has no checks, layouts, events or alignments to reset (they come after v1). */
-  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['checks', 'layouts', 'events', 'alignments'].includes(k)) : RESET_ALL;
+  /** A browser tab has no layouts, events or alignments to reset (they come later). */
+  const RESET = ui.browserOnly ? RESET_ALL.filter(([k]) => !['layouts', 'events', 'alignments'].includes(k)) : RESET_ALL;
   let resetAsk = $state<Set<string> | null>(null);
 </script>
 
@@ -349,6 +401,41 @@
         {#if p.tier === 'native' && !p.shared}<label class="catchart"><input type="checkbox" data-pluginon={p.file} checked={settings.nativePlugins.includes(p.file)} onchange={(e) => nativeOn(p.file, e.currentTarget.checked)} />On</label>{/if}
         {#if ui.browserOnly && !p.shared}<button class="tbtn" data-plugremove={p.file} onclick={() => void removePlugin(p.file)}>Remove</button>{/if}
       </div>
+      {#if p.needs && (p.needs.files.length || p.needs.settings.length)}
+        <!-- the files and settings the plugin asks for: its own words, a control for each kind -->
+        <div class="plugask" data-plugask={p.file}>
+          {#each p.needs.files as f (f.id)}
+            <div class="urow" data-plugfile={f.id}>
+              <span>{f.label}<br /><small class="muted">{#if p.choice?.files?.[f.id]}<span class="plugpath" data-tip={p.choice.files[f.id]}>{fileName(p.choice.files[f.id])}</span>{f.name ? `, when a folder has no ${f.name}` : ''}{:else if f.name}{`From the recording's folder (${f.name})`}{:else}{f.required ? 'Needed: choose a file' : 'None chosen'}{/if}</small></span>
+              <span class="uctl">{#if p.choice?.files?.[f.id]}<button class="tbtn" data-plugclear={f.id} onclick={() => void chooseFor(p, { files: { [f.id]: null } })}>Clear</button>{/if}<button class="tbtn" data-plugpick={f.id} onclick={() => void pickFor(p, f.id, f.label)}>Choose…</button></span>
+            </div>
+          {/each}
+          {#each p.needs.settings as s (s.key)}
+            {@const theirs = fromFolder(p)[s.key]}
+            {@const v = theirs ?? p.choice?.settings?.[s.key] ?? s.default}
+            <div class="urow" data-plugset={s.key}>
+              <span data-tip={s.personal ? 'Yours alone: never shared with a folder' : undefined}>{s.label}{#if s.help}<br /><small class="muted">{s.help}</small>{/if}{#if theirs != null}<br /><small class="muted" data-plugfrom>From the folder's .tlmbench/</small>{/if}</span>
+              {#if s.kind === 'toggle'}
+                <label class="catchart"><input type="checkbox" aria-label={s.label} disabled={theirs != null} checked={v === 'true'} onchange={(e) => void setFor(p, s, e.currentTarget)} />On</label>
+              {:else if s.kind === 'choice'}
+                <select class="sel" aria-label={s.label} disabled={theirs != null} value={v} onchange={(e) => void setFor(p, s, e.currentTarget)}>{#each s.choices ?? [] as c (c)}<option value={c}>{c}</option>{/each}</select>
+              {:else}
+                <input class="sel plugval" aria-label={s.label} disabled={theirs != null} inputmode={s.kind === 'number' ? 'decimal' : undefined} value={v} placeholder={s.default} spellcheck="false" autocomplete="off" onchange={(e) => void typedFor(p, s, e.currentTarget)} />
+              {/if}
+            </div>
+          {/each}
+          {#if Object.keys(folderHas(p)).length || (canShare(p) && settings.folder && !ui.browserOnly)}
+            <div class="plugfolder" data-plugfoldersets>
+              {#if Object.keys(folderHas(p)).length}
+                {#if mineInFolder(p)}<small class="muted">Yours are used in this folder.</small><button class="linkbtn" data-plugtheirs onclick={() => void setAside(p, false)}>Use the folder's</button>
+                {:else}<button class="linkbtn" data-plugmine onclick={() => void setAside(p, true)}>Use mine instead</button>{/if}
+              {/if}
+              {#if (mineInFolder(p) || canShare(p)) && !Object.keys(fromFolder(p)).length && settings.folder && !ui.browserOnly}<button class="linkbtn" data-plugshare onclick={() => void actions.shareOpen()}>Share with this folder…</button>{/if}
+            </div>
+          {/if}
+          {#if askNote.path === p.path && askNote.text}<small class="plugnote" class:bad={askNote.bad} data-plugasknote role="status">{askNote.text}</small>{/if}
+        </div>
+      {/if}
     {:else}
       <div class="urow"><span class="muted" id="pluginNone">{ui.browserOnly ? 'No plugins yet. Add a WASM decoder plugin to read a format this page doesn’t.' : 'No plugins yet. Decoders for other formats and alignment methods go in your plugins folder.'}</span></div>
     {/each}
@@ -513,6 +600,30 @@
   .urow > span:first-child:not(.icprev) {
     flex: 1 1 120px;
     min-width: 0;
+  }
+  /* what a plugin asks for sits under its row, set in a step */
+  .plugask {
+    padding: 0 0 6px 12px;
+  }
+  .plugval {
+    width: 110px;
+  }
+  .plugfolder {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 2px 0;
+  }
+  .plugpath {
+    color: var(--fg);
+  }
+  .plugnote {
+    display: block;
+    color: var(--fg-muted);
+  }
+  .plugnote.bad {
+    color: var(--danger);
   }
   .urow:has(> .uctl, > button) {
     justify-content: flex-end;

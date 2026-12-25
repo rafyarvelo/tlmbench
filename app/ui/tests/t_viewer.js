@@ -231,8 +231,9 @@ try {
   check('no page errors with two files', errs7.length === 0, errs7);
 
   // a reduced bundle: the editing, importing and exporting dialogs are cut out of the viewer's code, not hidden
-  const code = readdirSync(join(VIEWER, 'assets')).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(VIEWER, 'assets', f), 'utf8')).join('\n');
-  const appCode = readdirSync(join(ROOT, 'app/ui/dist/assets')).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(ROOT, 'app/ui/dist/assets', f), 'utf8')).join('\n');
+  // (the size is the code's: not of the source maps a coverage build has inline)
+  const codeOf = (dir) => readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => readFileSync(join(dir, f), 'utf8').replace(/\/\/# sourceMappingURL=data:\S+/g, '')).join('\n');
+  const [code, appCode] = [codeOf(join(VIEWER, 'assets')), codeOf(join(ROOT, 'app/ui/dist/assets'))];
   const markers = ['htmlDlg', 'recipesDlg', 'importDlg'].filter((m) => appCode.includes(m));
   check('the viewer\'s code has none of the dialogs the app\'s has (export, recipes, import…)', markers.length >= 2 && markers.every((m) => !code.includes(m)), markers.filter((m) => code.includes(m)));
   check('and is smaller for it', code.length < appCode.length * 0.9, [code.length, appCode.length]);
