@@ -20,6 +20,7 @@ fn write(path: &Path, name: &str, rate_hz: f64, n: usize, f: impl Fn(usize) -> f
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,

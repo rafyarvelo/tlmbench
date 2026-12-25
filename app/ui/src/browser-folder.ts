@@ -100,7 +100,8 @@ export async function listFolder(path: string, readers?: Readers): Promise<Folde
     const asked = await root.requestPermission?.({ mode: 'read' }).catch(() => 'denied' as PermissionState);
     if (asked !== 'granted') throw new Error('Choose the folder again: the browser asks for permission on each visit.');
   }
-  fileHandles.clear();
+  // swapped in at the end: a file opened while the folder is listed again still finds the ones beside it
+  const listed = new Map<string, FileSystemFileHandle>();
   async function walk(h: DirHandle, rel: string, depth: number): Promise<FolderEntry | null> {
     const children: FolderEntry[] = [];
     if (depth < 8) {
@@ -112,7 +113,7 @@ export async function listFolder(path: string, readers?: Readers): Promise<Folde
           if (d) children.push(d);
         } else {
           const fp = `${FILE_PREFIX}${name}/${sub}`;
-          fileHandles.set(fp, e as FileSystemFileHandle);
+          listed.set(fp, e as FileSystemFileHandle);
           const f = await (e as FileSystemFileHandle).getFile();
           const own = OPENABLE.test(e.name);
           const claimed = !own && !!readers?.claims(e.name);
@@ -125,13 +126,62 @@ export async function listFolder(path: string, readers?: Readers): Promise<Folde
     if (depth > 0 && !children.length) return null;
     return { path: rel ? `${FOLDER_PREFIX}${name}/${rel}` : `${FOLDER_PREFIX}${name}`, name: h.name, dir: true, bytes: 0, children };
   }
-  return (await walk(root, '', 0)) as FolderEntry;
+  const tree = (await walk(root, '', 0)) as FolderEntry;
+  fileHandles.clear();
+  for (const [p, h] of listed) fileHandles.set(p, h);
+  return tree;
 }
 
-/** A file listed from a folder, by its path (null before the folder is listed, or for a path that is not from one). */
+/** A folder's file by its path (null for a path that is not from one, or that the browser doesn't let the page read). One
+ *  asked for before its folder is listed (a reload brings its tabs back at once) is found through the folder's handle, with
+ *  the files beside it. It asks for no permission: only listing the folder does. */
 export async function folderFile(path: string): Promise<File | null> {
-  const h = fileHandles.get(path);
+  const h = fileHandles.get(path) ?? (await comeBack(path));
   return h ? h.getFile() : null;
+}
+
+/** The folder a file's path is in (`local-folder://name`), or null: a file picked or dropped on the page has none. */
+export const folderOf = (path: string): string | null => {
+  const [name, ...rest] = path.startsWith(FILE_PREFIX) ? path.slice(FILE_PREFIX.length).split('/') : [];
+  return rest.length ? `${FOLDER_PREFIX}${name}` : null;
+};
+
+async function comeBack(path: string): Promise<FileSystemFileHandle | null> {
+  const [name, ...rest] = folderOf(path) ? path.slice(FILE_PREFIX.length).split('/') : [''];
+  if (!name) return null;
+  try {
+    let dir = await rootOf(name);
+    if ((await dir.queryPermission?.({ mode: 'read' })) !== 'granted') return null;
+    for (const d of rest.slice(0, -1)) dir = (await dir.getDirectoryHandle(d)) as DirHandle;
+    const at = path.slice(0, path.lastIndexOf('/') + 1);
+    for await (const e of dir.values()) if (e.kind === 'file' && !e.name.startsWith('.')) fileHandles.set(`${at}${e.name}`, e as FileSystemFileHandle);
+  } catch {
+    /* not kept from an earlier visit, or gone */
+  }
+  return fileHandles.get(path) ?? null;
+}
+
+/** The file a plugin's or descriptor's companion name stands for, for the recording at `path`: beside it, then in the
+ *  folder's `.tlmbench/decoders/` (`matches`: a name against a pattern). Hidden files never count, nor the recording. */
+export async function companionFor(path: string, name: string, matches: (pattern: string, name: string) => boolean): Promise<File | null> {
+  if (/[/\\:]/.test(name) || name.startsWith('.')) throw new Error(`companion "${name}" must be a plain file name`);
+  const one = async (hits: [string, FileSystemFileHandle][], where: string): Promise<File | null> => {
+    if (hits.length > 1) throw new Error(`${hits.length} files in ${where} match the companion file "${name}" (${hits.map((h) => h[0]).sort().slice(0, 4).join(', ')}): keep the one that describes this data`);
+    return hits.length ? hits[0][1].getFile() : null;
+  };
+  const dir = path.slice(0, path.lastIndexOf('/') + 1);
+  const beside = [...fileHandles].filter(([p]) => p !== path && p.startsWith(dir) && !p.slice(dir.length).includes('/') && matches(name, p.slice(dir.length))).map(([p, h]) => [p.slice(dir.length), h] as [string, FileSystemFileHandle]);
+  const found = await one(beside, 'its folder');
+  if (found || !fileHandles.has(path)) return found;
+  const hits: [string, FileSystemFileHandle][] = [];
+  try {
+    const root = await rootOf(path.slice(FILE_PREFIX.length).split('/')[0]);
+    const h = (await (await root.getDirectoryHandle('.tlmbench')).getDirectoryHandle('decoders')) as DirHandle;
+    for await (const e of h.values()) if (e.kind === 'file' && !e.name.startsWith('.') && matches(name, e.name)) hits.push([e.name, e as FileSystemFileHandle]);
+  } catch {
+    /* no shared decoders */
+  }
+  return one(hits, '.tlmbench/decoders');
 }
 
 /** The folder's own `.tlmbench/` as texts by their path inside it (`widgets/dial/widget.toml`), for the core to read as

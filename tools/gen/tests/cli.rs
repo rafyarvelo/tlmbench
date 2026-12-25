@@ -658,3 +658,54 @@ fn stress_files_open_with_the_rows_and_trouble_expected_json_says() {
         }
     }
 }
+
+/// A live recording is kept raw: a tailed log's bytes, or the frames with their descriptor's copy beside them.
+#[test]
+fn verify_reads_a_raw_live_recording_as_it_was_received() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("log.csv");
+    let args = ["--append", s(&log), "--channels", "2", "--rate", "500", "--seconds", "0.2"];
+    assert!(run_gen(&args).status.success());
+    let verify = |p: &Path, expect: &str| run_gen(&["--verify", s(p), "--rate", "500", "--expect", expect]);
+    let o = verify(&log, "100");
+    assert_eq!((o.status.code(), json(&o)["records"].clone()), (Some(0), 100.into()));
+    // cut in the middle of a row, as a recording stopped there is: the whole rows count
+    let text = std::fs::read(&log).unwrap();
+    let cut = dir.path().join("cut.csv");
+    std::fs::write(&cut, &text[..text.len() - 3]).unwrap();
+    assert_eq!(json(&verify(&cut, "99"))["ok"], true);
+    assert_eq!(verify(&cut, "100").status.code(), Some(1), "one is missing");
+    // a changed row is named
+    let bad = dir.path().join("bad.csv");
+    let mut lines: Vec<String> = String::from_utf8(text).unwrap().lines().map(String::from).collect();
+    lines[8].push('9');
+    std::fs::write(&bad, lines.join("\n") + "\n").unwrap();
+    assert_eq!(json(&verify(&bad, "100"))["first_mismatch"], 7);
+
+    // frames: the records alone, and `.tlmbench/decoders/<name>.toml` says how to read them
+    let sock = UdpSocket::bind("127.0.0.1:0").unwrap();
+    sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let (addr, stamp) = (format!("udp://{}", sock.local_addr().unwrap()), dir.path().join("stamp.json"));
+    let args = ["--send", &addr, "--channels", "1", "--rate", "500", "--seconds", "0.1", "--start-stamp", s(&stamp)];
+    let child = Command::new(env!("CARGO_BIN_EXE_tlmbench-gen")).args(args).stdout(std::process::Stdio::null()).spawn();
+    let (mut got, mut buf) = (Vec::new(), vec![0u8; 65536]);
+    while got.len() < 50 * 12 {
+        let n = sock.recv(&mut buf).unwrap();
+        got.extend_from_slice(&buf[..n]);
+    }
+    assert!(child.unwrap().wait().unwrap().success());
+    // the stamp is the system clock's time at the start, for the receiver's latency
+    let at: serde_json::Value = serde_json::from_slice(&std::fs::read(&stamp).unwrap()).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() * 1e3;
+    assert!((0.0..60_000.0).contains(&(now - at["start_unix_ms"].as_f64().unwrap())), "{at}");
+    let raw = dir.path().join("source-1.bin");
+    std::fs::write(&raw, &got).unwrap();
+    let o = verify(&raw, "50");
+    assert!(stderr(&o).contains("no descriptor copy at"), "{}", stderr(&o));
+    let decoders = dir.path().join(".tlmbench/decoders");
+    std::fs::create_dir_all(&decoders).unwrap();
+    let toml = decoders.join("source-1.toml");
+    assert!(run_gen(&["--descriptor-out", s(&toml), "--channels", "1", "--rate", "500"]).status.success());
+    let o = verify(&raw, "50");
+    assert_eq!(o.status.code(), Some(0), "{}{}", stdout(&o), stderr(&o));
+}

@@ -66,6 +66,9 @@ mod checks_core;
 #[path = "../../store/src/events_core.rs"]
 #[allow(dead_code)]
 mod events_core;
+#[path = "../../decode/src/plugin_settings.rs"]
+#[allow(dead_code)]
+mod plugin_settings;
 #[path = "../../decode/src/profile.rs"]
 #[allow(dead_code)]
 mod profile;

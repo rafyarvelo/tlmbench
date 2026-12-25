@@ -42,7 +42,7 @@ Press **⋯** on a card ("Choose the widget, or set its range"). The menu offers
 - **Inputs and settings…** and **Edit this widget…** for a code widget.
 - **Show** and **Over**: the card can show a statistic instead of the live value, as a Values tile can (see [Values at the pointer](04-reading-data.md#values-at-the-pointer)). The needle points at it, and the card's name says what it is.
 
-Widget choices are kept with the layout.
+Widget choices are kept with the layout. When the layout names a widget that isn't here (it belongs to a folder that isn't open, or was deleted), the card shows the automatic one, its menu says so, and the widget is back once its folder is open.
 
 ### Check tiles
 

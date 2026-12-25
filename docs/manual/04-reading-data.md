@@ -86,7 +86,7 @@ Switch a pane to **Table** (or **Chart and table**) from its view button, or use
 
 **Clear sort and filters** removes them all. Sorting and filtering a large file shows progress.
 
-**Rows and cursors.** Point at a row and press **A** or **B** to put a cursor at its time (a click on a row places nothing, as in other panes). Right-click a row for **Set cursor A here**, **Set cursor B here**, **Clear cursors**, **Copy the rows as CSV** (⌘C / Ctrl+C), and **Centre the charts on this row**. **Go to A** and **Go to B** scroll the table to a cursor.
+**Rows and cursors.** Point at a row and press **A** or **B** to put a cursor at its time (a click on a row places nothing, as in other panes). Right-click a row for **Set cursor A here**, **Set cursor B here**, **Clear cursors**, **Copy the rows as CSV** (⌘C / Ctrl+C), and **Centre the charts on this row**. **Go to A** and **Go to B** scroll the table to a cursor. The row a cursor marks is the sample nearest it, the one the Cursors panel reads.
 
 A locked view can still sort and filter tables unless you turned that off in Settings.
 

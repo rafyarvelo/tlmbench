@@ -9,6 +9,7 @@ use std::ops::Range;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tlmbench_core::Recording;
+use tlmbench_core::gaps;
 use tlmbench_core::mask::Mask;
 use tlmbench_core::recording::{ChannelInfo, TimeSource};
 use tlmbench_expr::recipe::{self, Recipe};
@@ -136,10 +137,24 @@ impl Env for DsEnv<'_> {
         Some(match (&info.time, info.t_first, info.t_last) {
             (TimeSource::Rate { hz }, ..) => *hz,
             (TimeSource::Column { .. }, Some(a), Some(b)) if b > a && info.samples > 1 => {
-                (info.samples - 1) as f64 / ((b - a) as f64 / 1e9)
+                (info.samples - 1) as f64 / (tlmbench_core::nanos_between(a, b) / 1e9)
             }
             _ => 1.0,
         })
+    }
+
+    /// As the app's: a long gap doesn't stretch what one sample counts for.
+    fn step(&self) -> Option<f64> {
+        let (d, info) = (self.d, &self.d.info);
+        let without = match (&info.time, info.t_first, info.t_last) {
+            (TimeSource::Column { .. }, Some(a), Some(b))
+                if gaps::may_stretch(info.samples, b - a, |x, y| d.read_times(x, y)) =>
+            {
+                d.gaps.step_without_gaps(info.samples, b - a)
+            }
+            _ => None,
+        };
+        without.or_else(|| self.hz().filter(|h| *h > 0.0).map(|h| 1.0 / h))
     }
 
     fn label(&self, channel: &str, text: &str) -> Option<f64> {

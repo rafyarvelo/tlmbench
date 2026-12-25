@@ -260,6 +260,28 @@ mod tests {
         assert!(seen > 200, "{seen} outcomes compared");
     }
 
+    /// The app's `a_long_gap_does_not_make_a_bad_value_count_for_longer`, here and in the checks Worker.
+    #[test]
+    fn a_long_gap_does_not_make_a_bad_value_count_for_longer() {
+        let row = |i: usize| {
+            let t = i as f64 / 100.0 + if i < 1000 { 0.0 } else { 3600.0 };
+            format!("{t:.2},{}\n", if i == 500 { 90 } else { 20 })
+        };
+        let csv = "time,temp\n".to_string() + &(0..2000).map(row).collect::<String>();
+        call("import_file", json!({ "file": 0, "path": "local://hole.csv" }), csv.as_bytes());
+        let check = |grace: f64| json!({ "name": "k", "expect": "temp < 80", "grace": grace });
+        handed_over(0, 1, &[check(0.0)], &json!([]));
+        for file in [0, 1] {
+            let one = |grace: f64| {
+                call("check_preview", json!({ "file": file, "check": check(grace), "library": [], "env": {} }), &[])
+            };
+            assert_eq!(one(0.2)["verdict"], "pass");
+            let o = one(0.0);
+            assert_eq!((o["count"].as_u64(), o["verdict"].as_str()), (Some(1), Some("fail")));
+            assert!((o["secs"].as_f64().unwrap() - 0.01).abs() < 1e-9, "{o}");
+        }
+    }
+
     #[test]
     fn a_folder_run_leaves_out_a_set_where_nothing_runs() {
         call("import_file", json!({ "file": 0, "path": "local://runs/a.csv" }), b"time,v\n0,1\n1,5\n2,1\n");

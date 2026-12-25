@@ -41,6 +41,7 @@ pub fn descriptor(channels: usize, rate: u64) -> Descriptor {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: Some("tlmbench-gen live sender".into()),

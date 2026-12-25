@@ -275,6 +275,8 @@ export const actions = {
   /** A browser tab's: a set as a download, and sets from files. */
   checkSetExport: (_name: string) => {},
   checkSetsImport: () => {},
+  /** Save report…: the folder run's files and sets, or the tab in front's files with the sets that run on them. */
+  saveCheckReport: (_of: 'folder' | 'tab') => {},
   checkOpenCell: (_path: string, _set: string, _group: string) => {},
   /** Opens (or brings to the front) the Report tab of a set run on the folder; the set reported can change there. */
   openReport: (_set?: string) => {},
@@ -282,6 +284,8 @@ export const actions = {
   /** The Recipes manager: open, close, edit / duplicate / delete a recipe, automatic on or off, Export… and Import… text. */
   /** Share…: the dialog that writes what you pick to the folder's .tlmbench/ (or takes the folder's), and Export…. */
   shareOpen: () => {},
+  /** Keeps what the CLI reads of the settings (`config_mirror`) up to date. */
+  mirrorConfig: () => {},
   shareClose: () => {},
   shareApply: () => {},
   shareExport: () => {},

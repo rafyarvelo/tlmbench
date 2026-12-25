@@ -13,7 +13,7 @@ On the **Display** tab:
 | Field | What it does |
 | --- | --- |
 | **Name shown** | A shorter or clearer name for chips, tables and tiles. Search still finds the original name. |
-| **Colour** | One of eight palette colours, a custom colour (the **+** swatch), or **Auto** to let the app choose. |
+| **Colour** | One of eight palette colours, a custom colour (the **+** swatch), or **Auto** to let the app choose. The app's choice is kept with the file's panes and with every layout you save, so it stays the same after a restart. |
 | **Decimals** | How many decimals values show: **Auto**, or 0 to 6. **Auto** picks them from the file's whole range, so the same file shows the same decimals each time it opens. |
 | **Unit label** | Replaces the unit the file gives. Empty keeps the file's unit. |
 | **Scale** and **Offset** | The shown value is stored × scale + offset, for example ADC counts to volts. A format descriptor can set this for every file from one logger. |

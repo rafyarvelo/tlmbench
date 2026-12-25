@@ -268,6 +268,7 @@ try {
   check("the report's verdicts are the app's, file by file", !wrong.length, wrong[0]);
   if (files['bench.demo']) check('a file a plugin reads is in it', !!kept.Numbers.rows['local://agree/bench.demo'] && !kept.Numbers.rows['local://agree/bench.demo'].error, kept.Numbers.rows['local://agree/bench.demo']);
   else console.log("  (skipped the folder's plugin: just plugin-template builds the template)");
+  check('...with Results as CSV, and no Save report… (a PDF or HTML report needs the app)', (await p.locator('#reportTab [data-fcsv]').count()) === 1 && (await p.locator('#reportTab [data-freport]').count()) === 0);
   const [csv] = await Promise.all([p.waitForEvent('download'), p.click('#reportTab [data-fcsv]')]);
   const lines = readFileSync(await csv.path(), 'utf8').trim().split('\n');
   check('Results as CSV… is a download', csv.suggestedFilename() === 'check-results.csv' && lines[0] === 'file,set,group,check,kind,verdict,count,seconds' && lines.some((l) => /flight\.csv,Numbers,Motor,Peak rpm,check,/.test(l)), [csv.suggestedFilename(), lines.slice(0, 3)]);

@@ -136,6 +136,9 @@ impl Env for Gated<'_> {
     fn hz(&self) -> Option<f64> {
         self.inner.hz()
     }
+    fn step(&self) -> Option<f64> {
+        self.inner.step()
+    }
     fn label(&self, c: &str, t: &str) -> Option<f64> {
         self.inner.label(c, t)
     }
@@ -280,8 +283,11 @@ impl Store {
         h.update(base.fingerprint().as_bytes());
         h.update(&rec.layout_id());
         h.update(set.version().as_bytes());
-        // what a result holds: v2 keeps a failed summary's place (`at`)
-        h.update(b"results v2");
+        // what a result holds: v2 keeps a failed summary's place (`at`); v4 joined the
+        // bad values of a slow recording (v3 is the table summaries branch's, for `median`); v5 doesn't let a long gap
+        // stretch what one value counts for, and goes by the spacing around a value where the rate changes; in v6 a When
+        // doesn't reach past the samples beside it
+        h.update(b"results v6");
         let uses_env = set.checks.iter().any(|k| {
             let t = format!("{}{}", k.expect, k.when.as_deref().unwrap_or(""));
             t.contains('\'')
@@ -307,7 +313,7 @@ impl Store {
         if let Some(r) = fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<SetResult>(&t).ok()) {
             return Ok(r);
         }
-        let env = RecEnv::new(rec).with_labels(shared.labels).with_limits(shared.limits);
+        let env = RecEnv::of(base).with_labels(shared.labels).with_limits(shared.limits);
         let res = run_set_together(&env, set, rec.info().t_first.unwrap_or(0), recipes);
         let dir = path.parent().expect("a file in checks-results/");
         fs::create_dir_all(dir).map_err(Error::io(dir))?;
@@ -333,7 +339,7 @@ impl Store {
         let rec = live.recording();
         let shared = self.expr_env.read().unwrap().clone();
         let key = String::from_utf8_lossy(&shared.digest()).into_owned();
-        let env = RecEnv::new(rec).with_labels(shared.labels).with_limits(shared.limits);
+        let env = RecEnv::of(live).with_labels(shared.labels).with_limits(shared.limits);
         run_set_live(&env, set, rec.info().t_first.unwrap_or(0), recipes, state, &key)
     }
 }
@@ -343,7 +349,7 @@ impl Store {
     pub fn check_one(&self, base: &Opened, k: &Check, recipes: &[Recipe]) -> Outcome {
         let rec = base.recording();
         let shared = self.expr_env.read().unwrap().clone();
-        let env = RecEnv::new(rec).with_labels(shared.labels).with_limits(shared.limits);
+        let env = RecEnv::of(base).with_labels(shared.labels).with_limits(shared.limits);
         run_check(&env, k, rec.info().t_first.unwrap_or(0), recipes)
     }
 }

@@ -1,7 +1,7 @@
 // The Gauges view's logic apart from drawing: which widget a channel gets, pairs and groups found by name, ranges
 // and limit zones (design: Gauges and widgets). The core answers each frame (`widgets_frame`); nothing here reads data.
 
-import { type Limits } from './display.svelte';
+import type { Limits } from './display.svelte';
 import type { WidgetCfg } from './stack.svelte';
 
 /** A channel as the layout sees it. */
@@ -41,6 +41,7 @@ export const TYPES: { type: string; name: string; hint: string }[] = [
   { type: 'group', name: 'Bar group', hint: 'Similar channels side by side on one scale, so the odd one out stands out' },
   { type: 'xy', name: 'XY dot', hint: 'Two channels as a dot with a short trail: g-g diagram, stick position, or GPS track' },
 ];
+export const isBuiltIn = (t: string) => TYPES.some((x) => x.type === t);
 export const typeName = (t: string) => TYPES.find((x) => x.type === t)?.name ?? t;
 
 /** The widget a channel gets on its own, from its unit and name. */
@@ -83,8 +84,10 @@ export function xyPartner(c: GChan, chans: GChan[]): GChan | null {
   return null;
 }
 
-/** What each channel of a pane is drawn as, by channel number; a channel shown inside another's widget is absent. */
-export function layoutOf(chans: GChan[], widgets: Record<string, WidgetCfg> = {}): Map<number, Layout> {
+/** What each channel of a pane is drawn as, by channel number; a channel shown inside another's widget is absent.
+ * `custom` says whether a widget of your own or the folder's is at hand: a layout can name one that isn't (another
+ * folder's, or one since deleted), and that channel gets its automatic widget rather than an empty card. */
+export function layoutOf(chans: GChan[], widgets: Record<string, WidgetCfg> = {}, custom: (id: string) => boolean = () => false): Map<number, Layout> {
   const cfgOf = (c: GChan) => widgets[c.name] ?? {};
   const used = new Set<GChan>();
   const out = new Map<number, Layout>();
@@ -114,7 +117,7 @@ export function layoutOf(chans: GChan[], widgets: Record<string, WidgetCfg> = {}
       continue;
     }
     used.add(c);
-    out.set(c.ch, { type: ex && !MULTI[ex] ? ex : autoWidget(c) });
+    out.set(c.ch, { type: ex && !MULTI[ex] && (isBuiltIn(ex) || custom(ex)) ? ex : autoWidget(c) });
   }
   // pairs are claimed in the order above (a partner last), but the widgets show in the pane's order: a partner split
   // off its pair (Lat, Lon, Alt with the XY dot undone) stays where it is in the header, not at the end (owner, Dec 3)
@@ -180,6 +183,13 @@ export const gNum = (v: number | null | undefined, dec?: number): string => {
   const need = a === 0 ? 0 : 2 - Math.floor(Math.log10(a));
   if (need > 9) return v.toExponential(2);
   return v.toFixed(Math.min(9, Math.max(dec ?? 2, need)));
+};
+
+/** An end of a widget's scale: as `gNum`, without zeros at the end. A channel's three decimals wrote a range of 60 to 80
+ * as 60.000 to 80.000, which reads as thousands. */
+export const gEnd = (v: number, dec?: number): string => {
+  const t = gNum(v, dec);
+  return Math.abs(v) < 10000 && !t.includes('e') ? t.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : t;
 };
 
 export const polar = (cx: number, cy: number, r: number, deg: number): [number, number] => {

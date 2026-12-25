@@ -342,6 +342,14 @@
   ];
   /** A channel dragged out of the +N list: the list fades and lets the drag through to the panes under it. */
   let listDrag = $state(false);
+  /** The charts are drawn on canvases over the stack, at the places their panes have: a row that changes height moves the
+   * plots under it, so they are drawn again. A stack that scrolls keeps its own size meanwhile, and a Spectrum's line of
+   * peaks arriving left the chart under it drawn over its title (1.0.0's pass). */
+  function movesPlots(node: HTMLElement) {
+    const ro = new ResizeObserver(() => actions.redraw());
+    ro.observe(node);
+    return { destroy: () => ro.disconnect() };
+  }
   /** Hides the chips that don't fit the header, from the last, and counts them. */
   function fitChips(node: HTMLElement, arg: [number, number]) {
     // the pane, and its channel count (a change past the chips drawn changes no chip, but changes "+N")
@@ -646,7 +654,7 @@
     {#if carrying || dragging != null}
       <div class="dropgap" class:over={gapOver === r} data-dropgap={r} role="presentation" ondragover={(e) => overGap(e, r)} ondragleave={() => (gapOver = null)} ondrop={(e) => dropGap(e, r)}>{gapText()}</div>
     {/if}
-    <div class="prow">
+    <div class="prow" use:movesPlots>
       {#each columns(row) as col, ci (stack.panes[col[0]])}
         {#if ci > 0}
           <!-- the grip between two panes of a row: drag to share the width, double-click for equal widths (owner, Dec 3) -->

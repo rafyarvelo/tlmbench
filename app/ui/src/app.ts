@@ -35,10 +35,10 @@ import { adjustList, chBase, chColor, chDisp, chUnit, editor, chLevel, chLimits,
 import {
   addChannels,
   addPaneBelowSelected,
-  assignColors,
   clearChannels,
   clearPanes,
   colorIdx,
+  paneColors,
   duplicate,
   fmtCh,
   fmtMeasure,
@@ -80,7 +80,7 @@ import { SvgContext, svg } from './svgctx';
 import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
-import { pluginsState, readPlugins } from './plugins.svelte';
+import { choicesChanged, pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
 import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
@@ -953,7 +953,6 @@ function syncView(): void {
   const [A, B] = [state.A?.toString() ?? null, state.B?.toString() ?? null];
   const [first, end] = [state.file?.first.toString() ?? '0', state.file ? (state.file.last + 1n).toString() : '1'];
   if (v.file !== file || v.t0 !== t0 || v.t1 !== t1 || v.first !== first || v.end !== end || v.A !== A || v.B !== B) ui.view = { file, t0, t1, first, end, A, B };
-  if (v.file !== file) assignColors();
 }
 
 // ---------- drawing ----------
@@ -1013,6 +1012,7 @@ function drawFrame(): void {
   panes().forEach((chans, i) => {
     if (!hasPlot(i)) return;
     const r = plotRect(i);
+    drawnTop[i] = Math.round(r.y);
     if (r.y + r.h + PAD.timeLabels < clip.y || r.y - 4 > clip.y + clip.h) return;
     ctx.save();
     ctx.beginPath();
@@ -1100,6 +1100,8 @@ function drawFrame(): void {
   state.onPaint?.({ coarse, complete });
 }
 
+/** Where each pane's plot was when it was last drawn (tests: the canvases are over the panes, not in them). */
+const drawnTop: number[] = [];
 /** Each pane's axes as last drawn. */
 const paneY: Record<AxisKey, YAxis>[] = [];
 
@@ -1669,14 +1671,15 @@ function updateChips(): void {
   ui.pointer = state.hoverT != null ? `pointer ${readoutTime(state.hoverT, Number(state.t1 - state.t0))}${own}${hit ? ` · ${hit.name}` : ''}` : '';
 }
 
-/** The tab's panes, kept as the layout of `key`: channel numbers, and the names of those that aren't the file's own (a
+/** The tab's panes, kept as the layout of `key`: channel numbers, the automatic colours they have (assigned as channels
+ *  are added, so in another order than a reopened file's), and the names of those that aren't the file's own (a
  *  derived channel's, another file's), whose numbers are only good while the same recipes and files are there. */
 function keepLayout(key: string, f: OpenFile): void {
   const first = f.members?.[0] ?? { count: f.info.channels.length, derived: f.derived };
   const own = first.count - first.derived.length;
   const names: Record<number, string> = {};
   for (const p of stack.panes) for (const ch of [...p.channels, ...(p.hideCols ?? []), ...(p.x != null ? [p.x] : [])]) if (ch >= own && f.info.channels[ch]) names[ch] = f.info.channels[ch].name;
-  settings.layouts[key] = copyPanes(stack.panes);
+  settings.layouts[key] = copyPanes(stack.panes).map((p) => (p.channels.length ? { ...p, colors: paneColors(p, stack.colors) } : p));
   if (Object.keys(names).length) settings.layoutNames[key] = names;
   else delete settings.layoutNames[key];
 }
@@ -1847,8 +1850,15 @@ async function wholeFileDecimals(f: OpenFile): Promise<void> {
     for (const ch of chs) decAsked.delete(`${f.id}:${ch}`);
     return;
   }
-  for (const s of st) if (s.min != null && s.max != null) learnDecimals(f.id, s.channel, s.min, s.max, true);
+  let changed = false;
+  for (const s of st) if (s.min != null && s.max != null && learnDecimals(f.id, s.channel, s.min, s.max, true)) changed = true;
   scheduleDraw();
+  // what was written before the answer came is written again: the Cursors panel read 22.38 and a Values tile 22.378 for
+  // the same sample (1.0.0's pass)
+  if (!changed || state.file !== f) return;
+  updateChips();
+  void requestResting();
+  void refreshMeasure();
 }
 
 async function refreshPaneStats(): Promise<void> {
@@ -2121,6 +2131,8 @@ interface TabData {
   building: typeof state.building;
   panes: Pane[];
   sel: number;
+  /** Its automatic colours (`stack.colors`); none yet in a tab not shown so far. */
+  colors?: Record<number, number>;
   t0: bigint;
   t1: bigint;
   A: bigint | null;
@@ -2149,6 +2161,7 @@ function stashTab(): void {
     building: state.building,
     panes: copyPanes(stack.panes),
     sel: stack.sel,
+    colors: { ...stack.colors },
     t0: state.t0,
     t1: state.t1,
     A: state.A,
@@ -2192,6 +2205,7 @@ async function showTab(key: number): Promise<void> {
   });
   stack.panes = copyPanes(d.panes);
   stack.sel = d.sel;
+  stack.colors = { ...d.colors };
   // the Events panel's filters are the tab's own; a tab that has none yet starts with every category shown and Settings' follow choice
   events.hidden = d.evFilter ? [...d.evFilter.hidden] : [];
   events.hiddenFiles = [...(d.evFilter?.files ?? [])];
@@ -2414,6 +2428,10 @@ async function adoptLive(src: { id: number; name: string; endpoint: string }): P
 async function openLive(a: ConnectArgs, save: boolean, form: ConnectForm): Promise<void> {
   live.connecting = true;
   live.error = '';
+  // the core tries for about 3 s before it gives up: at the first try that fails it says so
+  const stop = await listen<{ endpoint: string }>('live-waiting', (e) => {
+    if (e.payload.endpoint === a.endpoint) live.waiting = `Nothing is listening at ${a.endpoint.replace(/^\w+:\/\//, '')} yet. Still trying…`;
+  });
   try {
     const target = live.addTo != null ? fileOf(live.addTo) : null;
     const addTo = target ? liveId(target) : null;
@@ -2451,6 +2469,8 @@ async function openLive(a: ConnectArgs, save: boolean, form: ConnectForm): Promi
   } catch (e) {
     live.error = `Couldn't connect: ${e}`;
   } finally {
+    stop();
+    live.waiting = '';
     live.connecting = false;
   }
 }
@@ -3122,7 +3142,7 @@ const wsEvents = (): Workspace['events'] => (events.hidden.length || events.foll
 /** A layout of the tab in front: its panes and its Events filters. */
 function wsOfTab(name: string): Workspace {
   const ev = wsEvents();
-  return { ...toWorkspace(name, stack.panes, channelNames()), ...(ev ? { events: ev } : {}) };
+  return { ...toWorkspace(name, stack.panes, channelNames(), stack.colors), ...(ev ? { events: ev } : {}) };
 }
 const wsSnapshot = () => JSON.stringify([toWorkspace('', stack.panes, channelNames()).panes, wsEvents() ?? null]);
 /** Each workspace tab's panes as loaded or last saved. */
@@ -3369,7 +3389,9 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
   const view = shared && ws.view && ws.view[1] > ws.view[0] ? { t0: at(ws.view[0]), t1: at(ws.view[1]) } : {};
   // the layout's Events filters (S5.2-16): a layout saved without any opens with the defaults, as Revert would give
   const evFilter = { hidden: [...(ws.events?.hidden ?? [])], follow: ws.events?.follow ?? settings.evChartsFollow, files: [] as string[] };
-  tabData.set(key, { ...cur, panes, sel: 0, history: [], future: [], play: null, live: null, ...view, evFilter });
+  // a layout's own colours, whatever the file's tab has; one saved without any (before 1.1.0) starts from the file's
+  const colors = panes.some((p) => p.colors) ? {} : cur.colors;
+  tabData.set(key, { ...cur, panes, sel: 0, colors, history: [], future: [], play: null, live: null, ...view, evFilter });
   tabs.list.push({ key, path: f.info.path, name: ws.name, ws: ws.name, shared });
   await showTab(key);
   wsBase.set(key, wsSnapshot());
@@ -3520,7 +3542,7 @@ function exportWs(key: number, name?: string): void {
     const t = frontTab();
     const n = name ?? t?.ws ?? nameOf(t?.path ?? 'view').replace(/\.[^.]*$/, '');
     const view = sharedView(n);
-    const ws = typeof view === 'string' ? toWorkspace(n, stack.panes, channelNames()) : view;
+    const ws = typeof view === 'string' ? toWorkspace(n, stack.panes, channelNames(), stack.colors) : view;
     const path = await saveDialog({ defaultPath: viewFile(n), filters: [{ name: 'TelemetryBench view', extensions: ['json'] }] });
     if (!path) return;
     try {
@@ -3635,6 +3657,7 @@ function ownConfig(): Record<string, unknown> {
     recordings,
     alignment: settings.alignRules[settings.folder] ?? null,
     channels: sharedChannels(),
+    plugin_settings: pluginSettingsToShare(),
   };
 }
 
@@ -3646,11 +3669,11 @@ let configOf = '';
 async function configUse(): Promise<boolean> {
   const folder = settings.folder;
   try {
-    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: folder || null });
+    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared>; plugin_settings?: Record<string, Record<string, string>> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: folder || null });
     // another folder was opened since: its own counts, read again if this one came after it (the core keeps the last)
     if (folder !== settings.folder) return configOf === settings.folder && configUse();
     configOf = folder;
-    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {} });
+    Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {}, pluginSettings: r.from.plugin_settings ?? {} });
     // the folder's labels and limits, for expressions and checks
     void labelsChanged();
     cfg.widgets = r.from.widgets.map((w) => widgetFrom(w, r.dir ?? ''));
@@ -3718,11 +3741,13 @@ async function shareScan(): Promise<void> {
 async function shareApply(): Promise<void> {
   const keys = (p: string) => shareDlg.rows.filter((r) => shareDlg.pick[rowKey(r)] === p).map(rowKey);
   const [mine, theirs] = [keys('share'), keys('use')];
+  const pluginRows = (p: string) => shareDlg.rows.filter((r) => r.kind === 'plugin-settings' && shareDlg.pick[rowKey(r)] === p).map((r) => r.name);
   Object.assign(shareDlg, { busy: true, error: '', done: '' });
   try {
     const parts: string[] = [];
     if (mine.length) {
       const written = await invoke<string[]>('config_share', { folder: settings.folder, own: ownConfig(), keys: mine });
+      await useFolders(pluginRows('share'));
       parts.push(written.length ? `Wrote ${written.length} file${written.length === 1 ? '' : 's'} to .tlmbench/` : 'The folder already had what you picked');
       if (shareDlg.git && shareDlg.ignore && written.length) {
         const added = await invoke<string[]>('config_gitignore', { folder: settings.folder, lines: recordingPatterns() });
@@ -3732,6 +3757,7 @@ async function shareApply(): Promise<void> {
     if (theirs.length) {
       const got = await invoke<{ from: { categories: Record<string, unknown>[]; widgets: Record<string, unknown>[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared> }; views: { file: string; view: Workspace }[]; taken: string[] }>('config_pull', { folder: settings.folder, own: ownConfig(), keys: theirs });
       await takePulled(got);
+      await useFolders(pluginRows('use'));
       parts.push(`took ${theirs.length} from the folder`);
     }
     shareDlg.done = parts.join('; ') + '.';
@@ -3902,6 +3928,11 @@ void listen('plugins-changed', () => {
   void readPlugins().then(() => note('Plugins changed on disk: read them again.'));
 });
 
+// another window's Settings chose something for a plugin
+void listen<{ from: string }>('plugin-choices', (e) => {
+  if (e.payload.from !== WINDOW) choicesChanged();
+});
+
 void listen<{ path: string }>('folder-changed', (e) => {
   if (e.payload.path === settings.folder && ui.folder) void listFolder(settings.folder);
 });
@@ -4038,6 +4069,7 @@ function emptyWindow(): void {
   freeLayers();
   Object.assign(state, { file: null, building: null, A: null, B: null, history: [], future: [] });
   stack.panes = [];
+  stack.colors = {};
   Object.assign(ui, { file: '', path: '', channels: [], range: '', span: '', pointer: '', canBack: false, cursors: false, anyCursor: false, perf: '', slots: [] });
   $('empty').hidden = false;
   renderPanes();
@@ -5057,6 +5089,46 @@ async function checkFolderCsv(): Promise<void> {
   }
 }
 
+/** Save report…: the results and charts as one PDF or HTML file, where the person chooses. The core runs the checks, or
+ *  reads their kept results, and writes the file as `tlmbench check --pdf` and `--html` do. */
+async function saveCheckReport(of: 'folder' | 'tab'): Promise<void> {
+  if (ui.task) return;
+  let entries: { path: string; file?: number; sets: string[] }[];
+  let base: string;
+  let unreached = 0;
+  if (of === 'folder') {
+    // the files of the run shown; a stopped run's report says how many it never got to, as its grid says "not run"
+    entries = folderRun.files.filter((p) => folderRun.rows[p]).map((path) => ({ path, sets: [...folderRun.sets] }));
+    unreached = folderRun.files.length - entries.length;
+    base = nameOf(ui.folder?.path ?? '');
+  } else {
+    const f = state.file;
+    if (!f) return;
+    const ms = severalOf(f) ?? [{ id: f.id, path: f.info.path }];
+    entries = ms.map((m) => ({ path: m.path, file: m.id, sets: setsFor(m.path, layoutNow()).map((s) => s.name) })).filter((e) => e.sets.length);
+    base = nameOf(f.info.path).replace(/\.[^.]+$/, '');
+  }
+  if (!entries.length) return void note('No set runs on this file: there is nothing to report.');
+  const { format, charts, paper } = settings.exportReport;
+  const out = await saveDialog({ defaultPath: `${base || 'checks'}-check-report.${format}`, filters: [{ name: format.toUpperCase(), extensions: [format] }] });
+  if (typeof out !== 'string') return;
+  ui.task = { label: 'Writing the report', done: 0, total: 1 };
+  const stop = await listen<{ done: number; total: number }>('check-report-progress', (e) => ui.task && Object.assign(ui.task, e.payload));
+  try {
+    await syncExprEnv();
+    // files are named from the folder that is open
+    const options = { format, charts, paper, root: ui.folder?.path ?? null, unreached };
+    const w = await invoke<{ pages: number }>('save_check_report', { entries, adjust: adjustList(), options, out });
+    note(`Wrote ${nameOf(out)}${format === 'pdf' ? `: ${w.pages} page${w.pages === 1 ? '' : 's'}` : ''}.`, () => void invoke('reveal_path', { path: out }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
+    ui.noteOk = true;
+  } catch (e) {
+    note(`Couldn't write the report: ${e}`);
+  } finally {
+    stop();
+    ui.task = null;
+  }
+}
+
 // ---------- The Report tab (S5.3-15, owner Nov 17): a folder run of the sets picked, a tab of its own in the strip ----------
 // Several sets at once (owner, Nov 28): the tab's key is its sets, one per line (`reportKey`).
 
@@ -5294,10 +5366,14 @@ async function reapply(file: OpenFile, reopen = false): Promise<void> {
   const fix = (p: Pane) => remapPane(p, to);
   for (const t of tabs.list) {
     const d = tabData.get(t.key);
-    if (d?.file === file && t.key !== tabs.active) d.panes.forEach(fix);
+    if (d?.file === file && t.key !== tabs.active) {
+      d.panes.forEach(fix);
+      d.colors = remapColors(d.colors, to);
+    }
   }
   if (state.file === file) {
     stack.panes.forEach(fix);
+    stack.colors = remapColors(stack.colors, to);
     ui.channels = chanRows(file);
     normalize();
     await tick();
@@ -5369,6 +5445,9 @@ async function reapplyGroup(file: OpenFile, reopen: boolean): Promise<void> {
   });
 }
 
+/** Colours by channel number, under a new numbering. */
+const remapColors = (c: Record<number, number> | undefined, to: (n: number) => number | undefined): Record<number, number> => Object.fromEntries(Object.entries(c ?? {}).flatMap(([k, v]) => (to(+k) == null ? [] : [[to(+k)!, v]])));
+
 /** A pane's channel numbers (and the table state keyed by them) under a new numbering; `to` is undefined for a gone channel. */
 function remapPane(p: Pane, to: (n: number) => number | undefined): void {
   p.channels = p.channels.map(to).filter((n): n is number => n != null);
@@ -5385,6 +5464,7 @@ function remapPane(p: Pane, to: (n: number) => number | undefined): void {
     return n == null ? null : `c${n}`;
   };
   if (p.sort) p.sort = p.sort.flatMap((k) => (col(k.col) == null ? [] : [{ ...k, col: col(k.col)! }]));
+  if (p.colors) p.colors = remapColors(p.colors, to);
   if (p.tileStat) p.tileStat = Object.fromEntries(Object.entries(p.tileStat).flatMap(([k, v]) => (to(+k) == null ? [] : [[to(+k)!, v]])));
   for (const key of ['filters', 'widths'] as const) {
     const rec = p[key] as Record<string, unknown> | undefined;
@@ -5435,7 +5515,11 @@ function mapFacts(knots: [string, string][], own: bigint): { offset: number; dri
 /** Mirrors the tab's files into what the sidebar and the channel names read. */
 function publishSlots(f: OpenFile | null): void {
   const ms = f?.members;
-  if (f && ms && ms.length > 1) saveTimemapsSoon(f);
+  if (f && ms && ms.length > 1) {
+    saveTimemapsSoon(f);
+    // the session keeps each file's alignment too: a Lock changes nothing on the timeline, which is what saved it before
+    scheduleSessionSave();
+  }
   ui.slots = ms && ms.length > 1 ? ms.map((m, i): SlotRow => ({ slot: i + 1, file: m.id, path: m.path, key: runKey(ms, i), name: m.name || shortOf(m.path), first: m.first, count: m.count, align: { ...m.align, residuals: [...m.align.residuals], pairs: [...m.align.pairs] } })) : [];
 }
 
@@ -5509,16 +5593,21 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
   for (const t of tabs.list) {
     const d = tabData.get(t.key);
     if (d?.file !== f) continue;
-    if (t.key !== tabs.active) d.panes.forEach((p) => remapPane(p, to));
+    if (t.key !== tabs.active) {
+      d.panes.forEach((p) => remapPane(p, to));
+      d.colors = remapColors(d.colors, to);
+    }
     // a tab is named for its files ("flight-1 + flight-2", "flight-1 + 2 more"; owner, Nov 16), its tooltip listing each
     t.path = f.info.path;
     // a packet file's types in one tab: the tab is the file's, its tooltip lists the types (S4.3-08)
     const oneFile = order.every((m) => m.part && m.path === order[0].path);
-    if (!t.compare) t.name = order.length > 1 ? (oneFile ? nameOf(order[0].path) : groupTabName(order.map((m) => m.path))) : tabName(f.info.path, f.info.part);
+    // (a layout's tab keeps the layout's name)
+    if (!t.compare && !t.ws) t.name = order.length > 1 ? (oneFile ? nameOf(order[0].path) : groupTabName(order.map((m) => m.path))) : tabName(f.info.path, f.info.part);
     t.tip = order.length > 1 ? order.map((m) => (m.part ? m.name || m.path : m.path)).join('\n') : undefined;
   }
   if (state.file === f) {
     stack.panes.forEach((p) => remapPane(p, to));
+    stack.colors = remapColors(stack.colors, to);
     state.hover.clear();
     ui.file = nameOf(f.info.path);
     ui.path = f.info.path;
@@ -5823,10 +5912,12 @@ async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): 
   const m = f?.members?.[slot - 1];
   if (!f || !m || slot < 2 || m.align.locked) return false;
   const before = m.knots;
+  // Event matching keeps an event's name where the others keep a channel's: neither is a choice for the other
+  if ((m.align.method === 'events') !== (method === 'events')) m.align = { ...m.align, channel: undefined };
   try {
     const a = await invoke<AlignOut>('align_estimate', { group: f.id, slot: slot - 1, method: alignRequest(f, m, method, arg) });
     const res: [number, number][] = a.residuals.map(([t, r]) => [Number(BigInt(t) - f.first) / 1e9, r / 1e6]);
-    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) && !arg.rule ? { knots: before } : null, rule: arg.rule, auto: arg.auto };
+    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: method === 'events' ? arg.channel : (a.channel ?? m.align.channel), inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) && !arg.rule ? { knots: before } : null, rule: arg.rule, auto: arg.auto };
     await setMap(f, slot, a.knots);
     return true;
   } catch (e) {
@@ -6121,7 +6212,7 @@ function profileLayoutFromTab(header: string[]): void {
   const base = cur.profile.name?.trim() || header.slice(0, 2).join(', ');
   let name = `${base} layout`;
   for (let n = 2; findWs(name) && n < 50; n++) name = `${base} layout ${n}`;
-  storeWs(toWorkspace(name, stack.panes, channelNames()));
+  storeWs(toWorkspace(name, stack.panes, channelNames(), stack.colors));
   void profileChange(header, { layout: name });
   note(`Saved the panes in front as the layout "${name}": files with this profile open with it.`);
 }
@@ -6282,7 +6373,7 @@ async function htmlGo(): Promise<void> {
   const chans = o.channels === 'all' ? f.info.channels.map((_, c) => c) : html.layout;
   const raw = html.raw.filter((c) => chans.includes(c));
   const secs = (t: bigint) => Number(t - f.first) / 1e9;
-  const layout = { ...toWorkspace(frontTab()?.ws ?? ctx.base, stack.panes, channelNames()), view: [secs(state.t0), secs(state.t1)] };
+  const layout = { ...toWorkspace(frontTab()?.ws ?? ctx.base, stack.panes, channelNames(), stack.colors), view: [secs(state.t0), secs(state.t1)] };
   // check tiles carry their result as it is now: the export shows that snapshot and runs no checks (owner, Dec 12)
   for (const p of layout.panes)
     p.checkTiles = p.checkTiles?.map((t) => {
@@ -7393,6 +7484,7 @@ Object.assign(actions, {
   checkFolderCsv: () => void checkFolderCsv(),
   checkSetExport: (name: string) => void checkSetExport(name),
   checkSetsImport,
+  saveCheckReport: (of: 'folder' | 'tab') => void saveCheckReport(of),
   checkOpenCell,
   redraw: () => scheduleDraw(),
   hoverAt: (t: bigint | null) => {
@@ -7508,6 +7600,7 @@ Object.assign(actions, {
   },
   deriveRemove: (ch: number, from: 'file' | 'all') => void deriveRemove(ch, from),
   shareOpen: () => void shareOpen(),
+  mirrorConfig,
   shareClose: () => {
     shareDlg.open = false;
   },
@@ -7882,6 +7975,8 @@ export const gateApi = {
   axes: () => paneY.map((r) => r && JSON.parse(JSON.stringify(r))),
   /** The left gutter every pane's plot starts after (it widens for long value labels), and each pane's plot's left. */
   gutter: () => ({ px: PAD.left, lefts: panes().map((_, i) => (hasPlot(i) ? Math.round(plotRect(i).x) : null)) }),
+  /** Each plot's top as last drawn, and where its pane has it now. */
+  plotTops: () => panes().flatMap((_, i) => (hasPlot(i) ? [{ drawn: drawnTop[i] ?? null, now: Math.round(plotRect(i).y) }] : [])),
   sel: () => stack.sel,
   mode: () => settings.mode,
   drawn: () => state.layers.map((l) => (l ? [...l.traces.keys()] : null)),

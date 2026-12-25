@@ -10,7 +10,7 @@ use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Stats, Summary, span};
 use tlmbench_core::recording::{ChannelInfo, ChannelOp, Channels, TimeSource};
 use tlmbench_core::wire;
-use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport};
+use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport, nanos_between};
 
 use crate::Reply;
 use crate::checks_core::{Check, CheckSet};
@@ -940,14 +940,15 @@ fn spectrum(st: &State, a: &Value) -> Result<Reply, String> {
         let (d, m) = (sl[si].ds, &sl[si].map);
         let (t0, t1) = (m.inverse(t0), m.inverse(t1));
         let (Some(first), Some(last), Some(rate)) = (d.info.t_first, d.info.t_last, rate_hz(d)) else { continue };
-        let available = ((t1 - t0) as f64 / 1e9 * rate).floor();
+        let span = nanos_between(t0, t1);
+        let available = (span / 1e9 * rate).floor();
         let Some(n) = tlmbench_expr::fft::points(
             if available.is_finite() && available > 0.0 { available as usize } else { 0 },
             tlmbench_expr::fft::MAX_POINTS,
         ) else {
             continue;
         };
-        let start = t0 as f64 + ((t1 - t0) as f64 - n as f64 / rate * 1e9) / 2.0;
+        let start = t0 as f64 + (span - n as f64 / rate * 1e9) / 2.0;
         let idx: Vec<Option<usize>> = (0..n)
             .map(|i| {
                 let t = (start + i as f64 / rate * 1e9).round() as i64;
@@ -1365,5 +1366,20 @@ mod tests {
         assert!((1.5..3.0).contains(&peak), "{peak}");
         assert!(sp(&st, 0, 90).is_empty(), "the window reads samples the export does not hold");
         assert_eq!(sp(&st, 20, 30).len(), 1, "a window inside the held samples has a spectrum");
+    }
+
+    /// Times over 292 years apart don't fit in 64 bits as a difference: the span still has its spectrum.
+    #[test]
+    fn a_spectrum_of_times_too_far_apart_to_subtract() {
+        let mut text = String::from("time,v\n");
+        for i in 0..=180i64 {
+            text.push_str(&format!("{},{}\n", (i - 90) * 100_000_000, i % 4));
+        }
+        let mut st = State::default();
+        crate::import::import_file(&mut st, 0, "wide.csv", text.as_bytes(), None).unwrap();
+        let t = 9_000_000_000_000_000_000i64;
+        let a = json!({ "file": 0, "channels": [1], "t0": (-t).to_string(), "t1": t.to_string() });
+        let Reply::Json(Value::Array(v)) = spectrum(&st, &a).unwrap() else { unreachable!() };
+        assert_eq!(v[0]["n"], 128);
     }
 }

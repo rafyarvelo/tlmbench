@@ -7,7 +7,7 @@ TelemetryBench can follow a source while it records: a serial port, a TCP server
 1. Press **Connect live source…** on the start page, or the **Live** button in the rail.
 2. Pick the kind of source on the left, then fill in the form.
 3. Check the preview under the form (see below).
-4. Press **Connect**. A live tab opens, following the source. If nothing answers at a TCP address or serial port, the dialog says *nothing is listening* and stays open; with **Reconnect automatically if the link drops** on, the tab opens at once instead and waits (**RECONNECTING**) until the device is there, so you can connect first and power the rig second.
+4. Press **Connect**. A live tab opens, following the source. With **Reconnect automatically if the link drops** off, the dialog says so right away if nothing answers at a TCP address, and keeps trying for about 3 seconds. If nothing answers by then, or a serial port isn't there, it says why and stays open. With it on, the tab opens at once instead and waits (**RECONNECTING**) until the device is there, so you can connect first and power the rig second.
 
 ![The Connect a live source dialog on UDP: the kinds on the left, host and port, descriptor and where to record.](../images/manual/connect-dialog.png)
 
@@ -85,8 +85,8 @@ Press **N sources** to open the Sources panel. Each source has a card with its s
 
 | Source | What is recorded |
 | --- | --- |
-| Serial, UDP or TCP with a descriptor | One file per connection, such as `source-1.bin`. The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it. A packet stream's types share the one file. |
-| Serial, UDP or TCP with a plugin | One file per connection, under one of the plugin's extensions, so it reopens through the plugin. |
+| Serial, UDP or TCP with a descriptor | One file per connection, such as `source-1.bin`. The session keeps a copy of the descriptor in its `.tlmbench/decoders/`, so the file reopens through it, and of the companion file it names, if any. A packet stream's types share the one file. |
+| Serial, UDP or TCP with a plugin | One file per connection, under one of the plugin's extensions, so it reopens through the plugin. The files the plugin asked for are copied beside it, and settings a folder shared for it are kept with the session. |
 | Tail a file | The bytes the file is written with, under its own extension (`source-1.csv`). It reopens as the file does. When the file is rotated or truncated, the new file at the path is the next part, `source-1-2.csv`. |
 | File playback | The records as played, `source-1.bin`, with their layout's copy beside it. |
 

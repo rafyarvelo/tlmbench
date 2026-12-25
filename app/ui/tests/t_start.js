@@ -4,7 +4,8 @@
 // opening with its session, one that is gone said so and removable.
 import { run } from './lib.js';
 
-const files = { '/data/a.tlm': {}, '/data/b.tlm': {}, '/data/c.tlm': {}, '/runs/x/1.tlm': {}, '/runs/y/2.tlm': {} };
+const LONG = '/data/bench/2026-12-20 endurance run with the second battery pack and the new controller firmware.csv';
+const files = { [LONG]: {}, '/data/a.tlm': {}, '/data/b.tlm': {}, '/data/c.tlm': {}, '/runs/x/1.tlm': {}, '/runs/y/2.tlm': {} };
 
 run('start', async ({ p, check, text, visible, fake, until, settingsLS, wait }) => {
   check('no file: the start page', (await p.isVisible('#startPage >> visible=true')) && /Open folder/.test(await text('#startPage')) && /None yet/.test(await text('#startPage')));
@@ -33,6 +34,16 @@ run('start', async ({ p, check, text, visible, fake, until, settingsLS, wait }) 
   await p.click('#b-start');
   await p.click('[data-recent="/data/a.tlm"] >> visible=true');
   check('a recent recording opens its tab and closes the page', !(await p.isVisible('#startPage >> visible=true')) && (await text('#wsTabs [aria-selected=true] .nm')) === 'a.tlm');
+
+  // a long name stays on one line, cut short, with the whole path in the row's tip (1.0.0's pass: it wrapped to three)
+  await p.evaluate((f) => window.__tlmApp.openPaths([f]), LONG);
+  await until(() => document.querySelectorAll('#wsTabs .wstab').length === 4);
+  await p.click('#b-start');
+  const row = await p.$eval(`.start.overlay [data-recent="${LONG}"]`, (e) => ({ row: e.getBoundingClientRect().height, one: document.querySelector('.start.overlay [data-recent="/data/a.tlm"]').getBoundingClientRect().height, tip: e.dataset.tip, over: e.scrollWidth > e.clientWidth }));
+  check('a long name keeps its row to one line, inside the list', row.row === row.one && !row.over && row.tip === LONG, row);
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /endurance/.test(t.innerText)).querySelector('.tx').click());
+  await until(() => document.querySelectorAll('#wsTabs .wstab').length === 3);
 
   // at launch
   await p.reload();
