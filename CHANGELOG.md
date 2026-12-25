@@ -141,6 +141,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   removed or a file was moved in time, until the view moved. Its filter and Apply to charts are worked out again too.
   So did a Gauges pane's trend lines and automatic ranges, and an XY or Spectrum pane after a file was moved in time; and
   a scaled channel kept the decimals of its first values.
+- Checks and rules run again when a channel's scale, offset or missing values change, or a recipe they use. In a tab of one
+  file they kept the old result, a Pass that no longer held included, until the tab was left and opened again.
 - Rows that Apply to charts had left out were missing from the charts again when the table was closed and the file's last
   derived channel then removed.
 

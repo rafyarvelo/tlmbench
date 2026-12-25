@@ -5521,6 +5521,8 @@ async function reapply(file: OpenFile, reopen = false): Promise<void> {
     void requestView('exact');
     void refreshMeasure();
     void requestResting();
+    // what it checks changed too: a verdict, and the marks on charts and tables
+    scheduleChecks();
   }
 }
 
