@@ -8183,7 +8183,7 @@ export const gateApi = {
     return r ? r.traces.map((t) => ({ channel: t.channel, kind: t.kind, t: Array.from(t.x, (x) => String(r.originNs + BigInt(Math.round(x * r.xScaleNs)))), y: Array.from(t.y) })) : null;
   },
   /** Shows a time span (ns, as decimal strings). */
-  setView: (t0: string, t1: string) => setView(BigInt(t0), BigInt(t1)),
+  setView: (t0: string, t1: string) => (stopGlide(), setView(BigInt(t0), BigInt(t1))),
   /** Places cursor A at a time (ns, as a decimal string). */
   setCursor: (which: 'A' | 'B', t: string) => {
     state[which] = BigInt(t);
