@@ -2,6 +2,7 @@
 //!
 //! - CSV and Parquet: decoded once, in parallel, into a columnar cache in the app cache dir (never beside the
 //!   source), then read through memory maps.
+//! - HDF5 and MAT: into the same cache; HDF5 by a second process of the program when it can (see [`reader`]).
 //! - Fixed-width records: read in place from the memory-mapped file, laid out by a format [`descriptor`]. The
 //!   tlmbench [`reference`] format carries its descriptor in its header; other files take one with
 //!   `OpenOptions::descriptor`.
@@ -18,6 +19,7 @@ mod backwards;
 mod bytes;
 pub mod cache;
 pub mod companion;
+mod confine;
 pub mod csv;
 pub mod descriptor;
 mod error;
@@ -33,7 +35,9 @@ pub mod plugin;
 pub mod plugin_settings;
 pub mod preview;
 pub mod profile;
+pub mod reader;
 pub mod reference;
+mod sources;
 mod strided;
 
 use std::path::{Path, PathBuf};

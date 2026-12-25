@@ -34,7 +34,8 @@ Every change keeps these. They are why the design looks the way it does.
 - **Nothing is written next to the data** except by a user action: Share (to the folder's `.tlmbench/`) and exports.
 - **Exports are static files.** An HTML export opens from any static host or file share, with no install.
 - **The app never runs Python or other external programs.** Custom code is a WASM plugin (sandboxed) or a native
-  plugin; Python users work through the bindings, outside the app.
+  plugin; Python users work through the bindings, outside the app. The one program it starts is itself: a second copy
+  reads each HDF5 file, so a damaged one can't take the app down ([Security](security.md#the-guards)).
 - **Everything in the design is v1.** Ideas that come later go to [`docs/post-v1.md`](../post-v1.md).
 
 ## Contribution rules

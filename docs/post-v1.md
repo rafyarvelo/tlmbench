@@ -102,9 +102,9 @@ holds the decisions. Left for later, when someone asks:
 
 ## Security and accessibility (Dec 11)
 
-- **Read HDF5 in a separate process (security review, Dec 11).** The HDF5 C library parses a file in the app's own
-  process, so a flaw in it is a flaw in the app. The CLI already ships beside the app: decode HDF5 (and MAT v7.3) there
-  into the cache, as a child process with no network, and fuzz the HDF5 path (a `hdf5` target beside `mat5`).
+- **The HDF5 reader's limits on Windows (Dec 24).** HDF5 files are read in a second process of the app
+  (`crates/decode/src/reader.rs`). On Windows it can start no program and its time is bounded, but the network and the
+  person's files stay in reach: an AppContainer, given the file and the cache entry, would close both.
 - **Clear the advisory warnings (owner, Dec 21).** `just advisories` finds no vulnerabilities at 1.0.0 but prints
   warnings no release can fix yet: chrono unmaintained (RUSTSEC-2026-0543, through arrow and parquet 60.2, in every
   lock file), and on Linux only, through Tauri's gtk3 stack, zbus_names, zvariant, zvariant_derive and

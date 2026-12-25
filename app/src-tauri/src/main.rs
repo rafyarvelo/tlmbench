@@ -4704,6 +4704,8 @@ mod menu;
 mod plugins;
 
 fn main() {
+    // before anything else: this may be the process that reads an HDF5 file for the app
+    tlmbench_decode::reader::start();
     if let Some(args) = daemon::Args::from_env() {
         return daemon::run(args);
     }

@@ -108,7 +108,7 @@ pub fn inspect(arrays: &[Array], head: &[Vec<f64>], format: &'static str) -> cra
         (0..rows).map(|r| head.iter().map(|v| v.get(r).map_or(String::new(), |x| format!("{x}"))).collect()).collect();
     let rate_hz = pick.time.and_then(|(i, unit_ns)| {
         let t = times(head.get(i)?, unit_ns);
-        let mut steps: Vec<i64> = t.windows(2).map(|w| w[1] - w[0]).filter(|&d| d > 0).collect();
+        let mut steps: Vec<i64> = t.windows(2).map(|w| w[1].saturating_sub(w[0])).filter(|&d| d > 0).collect();
         steps.sort_unstable();
         steps.get(steps.len() / 2).map(|&d| 1e9 / d as f64)
     });
@@ -429,6 +429,15 @@ pub(crate) mod tests {
             }
         }
         out
+    }
+
+    /// Times from one end of the clock to the other (a damaged file's: found by the HDF5 fuzz target): the rate is asked
+    /// of their distance, which is more than a time can hold.
+    #[test]
+    fn times_over_292_years_apart_dont_overflow_the_rate() {
+        let list = [Array { name: "time_ns".into(), unit: None, len: 2 }];
+        let i = inspect(&list, &[vec![-9e18, 9e18]], "HDF5");
+        assert!(i.rate_hz.is_some_and(|hz| hz > 0.0 && hz < 1e-9), "{:?}", i.rate_hz);
     }
 
     #[test]
