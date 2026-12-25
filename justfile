@@ -99,7 +99,7 @@ lint: ui
 
 # Rust unit, property and doc tests, then the Python binding tests
 test: ui
-    if [ -f Cargo.toml ]; then cargo nextest run --workspace --no-tests=pass && cargo test --workspace --doc; \
+    if [ -f Cargo.toml ]; then cargo nextest run --workspace --no-tests=pass --no-fail-fast && cargo test --workspace --doc; \
     else echo "test: no Cargo workspace yet, skipping Rust tests"; fi
     # the WASM crates' own tests, run natively (their own targets)
     cd crates/web && cargo test && cd ../web-parquet && cargo test
