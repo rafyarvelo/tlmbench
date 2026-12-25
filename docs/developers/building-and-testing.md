@@ -116,6 +116,14 @@ pull request and weekly (an advisory can appear with no change here): `just advi
 lock file and `npm audit --omit=dev` in `app/ui`. A vulnerability fails it; warnings are justified in
 [`security.md`](security.md).
 
+`.github/workflows/coverage.yml` measures the test coverage of `main` every Monday, Rust and the UI, on Linux in the CI
+image. It is a report that nothing waits for ([Test coverage](coverage.md)).
+
+`.github/workflows/ui-tests.yml` runs the app's UI tests for one branch, by hand, when your machine is busy or slow: Actions ›
+UI tests › Run workflow, or `gh workflow run ui-tests.yml -f branch=<name>` (`-f tests="t_view t_checks"` runs some). It
+takes about 27 minutes on one Linux machine and no Mac or Windows ones; CI runs the same tests with everything else. A branch
+that changes a pinned tool version needs a CI run first, which builds its image.
+
 When a Linux job fails and you need a shell in the same environment, open the repo in GitHub Codespaces: it builds
 `.devcontainer/` from the same Dockerfile, with the fixture folder mounted read-only at `/data/ro`. Or build it locally
 (`docker build -f ci/Dockerfile -t tlmbench-ci .`, about 6 GB) and remove it afterwards.

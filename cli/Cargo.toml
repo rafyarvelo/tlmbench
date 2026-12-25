@@ -24,6 +24,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+hdf5.workspace = true
+hdf5-sys.workspace = true
 tempfile.workspace = true
 blake3.workspace = true
 

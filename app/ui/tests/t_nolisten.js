@@ -38,6 +38,14 @@ run(
     });
     check('...in view without scrolling, in a window too short for the form', seen.scrolls && seen.top === 0 && seen.inView, seen);
 
+    // while the core keeps trying (about 3 s) the dialog says so: it said only Connecting… until it gave up
+    await fake(() => (window.__tlmFake.connectTries = 1200));
+    await p.click('#lvConnect');
+    check('at the first try that fails it says nothing is listening yet', await until(() => document.getElementById('lvWait')?.textContent === 'Nothing is listening at 127.0.0.1:9100 yet. Still trying…' && document.getElementById('lvConnect')?.textContent.trim() === 'Connecting…', null, 900), await text('#liveDlg footer'));
+    check('...not as an error', !(await p.$('#lvErr')) && (await p.getAttribute('#lvWait', 'role')) === 'status');
+    check('...and when it gives up, the reason takes its place', (await until(() => /Couldn't connect: nothing is listening at/.test(document.getElementById('lvErr')?.textContent ?? ''))) && !(await p.$('#lvWait')), await text('#lvErr'));
+    await fake(() => (window.__tlmFake.connectTries = 0));
+
     await p.check('#lvReconnect');
     await p.click('#lvConnect');
     check('Reconnect on: the tab opens at once', await until(() => !document.querySelector('#liveDlg')));

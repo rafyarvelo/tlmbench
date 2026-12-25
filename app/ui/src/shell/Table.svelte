@@ -24,6 +24,7 @@
   import { fmtMeasure, learnDecimals, moveChannel, newPaneBelowSelected, newPaneEach, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
+  import { isNearest } from '../nearest';
   import { decodeRows, type Rows } from '../wire';
   import Menu, { type MenuItem } from './Menu.svelte';
 
@@ -380,12 +381,12 @@
   }
 
   /** Whether event `e` names channel `ch` (by its name in the file; an event with no channels concerns none in particular). */
-  /** A click on an event tag shows the event in the Events panel. */
+  /** A click on an event tag shows the event in the Events panel; in a browser tab, which has none, what made it. */
   function revealEvent(id: string): void {
     events.q = '';
     events.hidden = [];
     events.reveal = id;
-    setSetting('leftPanel', 'events');
+    setSetting('leftPanel', ui.browserOnly ? 'checks' : 'events');
   }
 
   const concerns = (e: TlmEvent, ch: number): boolean => !!e.channels?.length && e.channels.includes(ui.channels[ch]?.name ?? '');
@@ -613,16 +614,15 @@
     if (bandAt !== i) dropBand(bandAt);
   });
 
-  /** Whether row `r` is the sample a cursor sits on (the last at or before it). */
+  /** Whether row `r` is the sample a cursor reads: the nearest, as the Cursors panel's (1.0.0's pass: it was the last at
+   * or before the cursor, so the two could name neighbouring samples). */
   function at(r: number, c: string | null): boolean {
     const x = row(r);
     if (!x || c == null) return false;
     const t = BigInt(c);
     // a sorted list has no 'next sample': the row at the cursor's time
     if (querying) return x.t === t;
-    const next = row(r + 1);
-    // the next row not read yet: this one is taken as the cursor's
-    return x.t <= t && (next == null || next.t > t);
+    return isNearest(t, x.t, row(r - 1)?.t ?? null, row(r + 1)?.t ?? null);
   }
 
   /** Whether row `r` lies between the cursors. */

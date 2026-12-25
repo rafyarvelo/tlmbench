@@ -66,8 +66,27 @@ run(
     check('it shows a fit and the residuals', /90%/.test(await text('[data-quality]')) && (await p.$$('.fit circle')).length === 2);
     await p.click('[data-undo]');
     check('Undo takes the map back', await until(() => !document.querySelector('[data-preview]') && !/−1\.2/.test(document.querySelector('[data-offset]')?.textContent ?? '')), await offset());
+    // the names are the events both files have (they were the channels both have)
+    const picks = () => p.$$eval('[data-fchan="2"] option', (o) => o.map((x) => x.textContent));
+    check('with no event in both files there is only Automatic, and no channel is offered', await until(() => [...document.querySelectorAll('[data-fchan="2"] option')].map((o) => o.textContent).join() === 'Automatic'), await picks());
+    await fake(([A, B]) => {
+      const ev = (id, name, s) => ({ id, name, start: String(1767225600000000000n + BigInt(s) * 1000000000n), duration: '0', category: '', source: 'user', channels: [] });
+      window.__tlmFake.events[A] = [ev('a1', 'Takeoff', 4), ev('a2', 'Armed', 2), ev('a3', 'Armed', 9), ev('a4', 'Bump', 6)];
+      window.__tlmFake.events[B] = [ev('b1', 'Armed', 1), ev('b2', 'Takeoff', 3), ev('b3', 'GPS fix', 2)];
+      return window.__tlmApp.loadEvents();
+    }, [A, B]);
+    check('the picker lists the events both files have, each once', await until(() => [...document.querySelectorAll('[data-fchan="2"] option')].map((o) => o.textContent).join() === 'Automatic,Armed,Takeoff'), await picks());
+    await p.selectOption('[data-fchan="2"]', 'Armed');
+    check('one picked goes to the core by name', await until(() => window.__tlmFake.aligns.at(-1)?.method.name === 'Armed' && window.__tlmFake.aligns.at(-1).method.method === 'events'), await last());
+    await fake((B) => ((window.__tlmFake.events[B] = []), window.__tlmApp.loadEvents()), B);
+    check('one that a file no longer has stays picked, and says so', await until(() => { const s = document.querySelector('[data-fchan="2"]'); return s.value === 'Armed' && s.selectedOptions[0].textContent === 'Armed (not in both files)'; }), await picks());
+    // the event's name is no channel: the next method starts at Automatic
+    await p.selectOption('[data-falign="2"]', 'xcorr');
+    check('another method is not given the event\'s name as its channel', await until(() => window.__tlmFake.aligns.at(-1)?.method.method === 'xcorr') && (await last()).method.channel === null, await last());
+    await p.selectOption('[data-falign="2"]', 'events');
     await fake(() => Reflect.deleteProperty(window.__tlmFake.alignResults, 'events'));
     await p.selectOption('[data-falign="2"]', 'xcorr');
+    check('Cross-correlation still lists the channels both files have', await until(() => [...document.querySelectorAll('[data-fchan="2"] option')].map((o) => o.textContent).join() === 'Automatic,accel_x'), await picks());
     await p.selectOption('[data-falign="2"]', 'events');
     check("events that can't be matched say so", await until(() => /No clear match/.test(document.querySelector('.align .anote')?.textContent ?? '')), await text('.align .anote'));
 

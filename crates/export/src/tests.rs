@@ -170,6 +170,22 @@ fn resampling_holds_the_last_value() {
     assert_eq!(open(&out, &cache).info().samples, 3);
 }
 
+/// Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference: the rows still span them.
+#[test]
+fn resampling_times_too_far_apart_to_subtract() {
+    let tmp = tempfile::tempdir().unwrap();
+    let csv = tmp.path().join("in.csv");
+    fs::write(&csv, "t,v\n-9000000000,1\n9000000000,2\n").unwrap();
+    let src = open(&csv, &tmp.path().join("cache"));
+    let out = tmp.path().join("grid.csv");
+    let mut o = Options::new(Format::Csv, vec![1], 0, usize::MAX);
+    o.resample_hz = Some(1e-9);
+    export(src.as_ref(), &o, &out).unwrap();
+    let text = fs::read_to_string(&out).unwrap();
+    assert_eq!(text.lines().count(), 21, "a note, the header and a row every 1e9 s: {text}");
+    assert!(text.ends_with("2255-03-14T16:00:00Z,2\n"), "{text}");
+}
+
 /// D-cli-04: a resampled block reads its samples a stretch at a time across the channels, rather than the block's
 /// whole span channel by channel; sparser and denser than the data, each row still holds every channel's last value.
 #[test]

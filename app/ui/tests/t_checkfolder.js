@@ -13,6 +13,7 @@ const files = {
   [`${DIR}/gps_logger.csv`]: { channels: ['lat', 'lon'] },
   // in a sub-folder: the run goes into folders too (S5.3-15)
   [`${DIR}/archive/flight_0301.tlm`]: { channels: CH },
+  '/data/bench/esc.csv': { channels: ['rpm'] },
 };
 const day = (d) => String(BigInt(Date.UTC(2026, 9, d)) * 1000000n);
 const SET2 = {
@@ -50,6 +51,7 @@ run(
     // audit Nov 22: the run's time written as the trend's dates are, not in the locale's form beside them
     check("the run's time reads 2026-11-22 19:57", /^Run \d{4}-\d\d-\d\d \d\d:\d\d$/.test(await text('#reportTab [data-fwhen]')), await text('#reportTab [data-fwhen]'));
     // audit Nov 22: the all-panes Charts, Tables, Both had nothing to act on here
+    check('the sidebar says where the checks of a file show, not to open a recording', await until(() => /Open a file from it/.test(document.querySelector('#checksBody [data-creport]')?.textContent ?? '')) && !/Open a recording/.test(await text('#checksBody')), await text('#checksBody'));
     check('the Report tab has no panes for Charts, Tables or Both', await p.$$eval('[data-allmode]', (b) => b.length === 3 && b.every((x) => x.disabled)));
     const grid = await p.evaluate(() => [...document.querySelectorAll('#reportTab .cgrid tbody tr')].map((tr) => [...tr.children].map((td) => td.innerText.replace(/\s+/g, ' ').trim()).join(' | ')));
     check("files × groups, the sub-folder's too", grid.length === 5 && grid.some((r) => /flight_0301/.test(r)) && grid.some((r) => /flight_0418/.test(r)) && grid.some((r) => /gps_logger/.test(r)), grid);
@@ -198,6 +200,163 @@ run(
     check('it is attached to the file, and a note says so', (await p.evaluate(() => window.__tlmSettings.get('checkAttach').files['/data/flights/flight_0418.tlm'] ?? [])).includes('Power check') && /Power check runs on flight_0418\.tlm now/.test(await text('#wsNote')), await text('#wsNote'));
     await p.click('#wsNote .tbtn');
     check("the note's Undo takes it off the file", await until(() => !!document.querySelector('#checksBody [data-cother="Power check"]')) && !(await p.evaluate(() => window.__tlmSettings.get('checkAttach').files['/data/flights/flight_0418.tlm'] ?? [])).includes('Power check'), await side());
+
+    // the next launch, with a folder (and the sets it shares) that is slow to answer, or doesn't: nothing waits for it, and the
+    // Report tab comes back in front with its results once it is read, however long that takes
+    await p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].find((t) => /Report · /.test(t.textContent)).querySelector('.nm').click());
+    await until(() => !!document.querySelector('#reportTab .cgrid'));
+    const strip = () => p.evaluate(() => [...document.querySelectorAll('#wsTabs .wstab')].map((t) => (t.getAttribute('aria-selected') === 'true' ? '> ' : '') + t.querySelector('.nm').textContent));
+    const was = await strip();
+    const others = was.filter((n) => !/Report · /.test(n));
+    const session = (d = DIR) => p.evaluate((d) => window.__tlmSettings.get('sessions')?.[d], d);
+    await until((d) => !!window.__tlmSettings.get('sessions')?.[d]?.activeReport, DIR);
+    const kept0 = await session();
+    await p.evaluate(() => sessionStorage.setItem('late', '1'));
+    const relaunch = async () => {
+      await p.reload();
+      // the start page is the last thing the app's start does
+      return until((n) => !!window.__tlmFake?.releaseListing && document.querySelectorAll('#wsTabs .wstab').length === n && !!document.querySelector('.start.overlay'), others.length, 8000);
+    };
+    const answer = () => fake((l) => ((window.__tlmFake.checkSets = l), window.__tlmFake.releaseListing()), [SET, SET2]);
+    const reports = (s) => JSON.stringify([s?.reports, s?.activeReport]);
+    check('at the next launch the files are back and the start goes on while the folder is read', !!(await relaunch()), await strip());
+    check('...the session keeps the Report tab still to come, and that it was in front', reports(await session()) === reports(kept0), [await session(), kept0]);
+    await p.waitForTimeout(11000);
+    await answer();
+    check('a folder that took over 10 s brings the Report back in front, in its place, with its results', await until((w) => [...document.querySelectorAll('#wsTabs .wstab')].map((t) => (t.getAttribute('aria-selected') === 'true' ? '> ' : '') + t.querySelector('.nm').textContent).join() === w && document.querySelectorAll('#reportTab .cgrid tbody tr').length === 5, was.join()), [was, await strip()]);
+    check('...without running again', (await fake(() => window.__tlmFake.checkRuns.filter((r) => r.folder).length)) === 0);
+
+    // a tab chosen meanwhile stays in front
+    await until((d) => !!window.__tlmSettings.get('sessions')?.[d]?.activeReport, DIR);
+    await relaunch();
+    await p.keyboard.press('Escape');
+    const other = await p.evaluate(() => {
+      const t = [...document.querySelectorAll('#wsTabs .wstab')].find((x) => x.getAttribute('aria-selected') !== 'true');
+      t.querySelector('.nm').click();
+      return t.querySelector('.nm').textContent;
+    });
+    await until((n) => document.querySelector('#wsTabs [aria-selected="true"] .nm')?.textContent === n, other);
+    await answer();
+    check('a tab chosen while the folder is read stays in front, and the Report takes its place', await until((n) => document.querySelectorAll('#wsTabs .wstab').length === n, was.length) && (await strip()).includes(`> ${other}`) && (await strip()).map((n) => n.replace('> ', '')).join() === was.map((n) => n.replace('> ', '')).join(), [other, await strip()]);
+
+    // another folder opened meanwhile has its own tabs, and the first keeps its Report for later
+    const B = '/data/bench';
+    await p.evaluate(([B, f]) => window.__tlmSettings.set('sessions', { ...window.__tlmSettings.get('sessions'), [B]: { files: [f], active: f } }), [B, `${B}/esc.csv`]);
+    await relaunch();
+    await p.keyboard.press('Escape');
+    if (!(await p.isVisible('#exFolder'))) await p.click('[data-rail="explorer"]');
+    await fake((d) => Object.assign(window.__tlmFake, { holdListing: false, pickFolder: d }), B);
+    await p.click('#exFolder');
+    check('another folder opened while the first is read shows its own tabs', await until(() => [...document.querySelectorAll('#wsTabs .wstab .nm')].map((t) => t.textContent).join() === 'esc.csv'), await strip());
+    await p.waitForTimeout(600);
+    check('...and each folder keeps its session', (await session(B)).files.join() === `${B}/esc.csv` && !(await session(B)).reports && (await session()).reports?.length === kept0.reports.length && (await session()).files.length === kept0.files.length, [await session(B), await session()]);
+
+    // the first folder answers after all: the one opened since stays open, with its tabs, and what is saved for each stays
+    const names = () => p.evaluate(() => [document.querySelector('#exFolder')?.textContent.trim(), window.__tlmSettings.get('folder'), [...document.querySelectorAll('#wsTabs .wstab .nm')].map((t) => t.textContent).join()]);
+    const files0 = async () => JSON.stringify([(await session()).files, (await session()).reports, (await session(B)).files]);
+    const saved = await files0();
+    const stays = async (what) => {
+      await p.waitForTimeout(800);
+      const now = await names();
+      check(what, /bench/.test(now[0]) && now[1] === B && now[2] === 'esc.csv' && (await files0()) === saved && !/Couldn't list/.test((await text('#wsNote').catch(() => '')) ?? ''), [now, saved, await files0()]);
+    };
+    await answer();
+    await stays('a first folder that answers after another was opened changes nothing: the open folder, its tabs and both sessions stay');
+    check('...and no notice says it is still being read', !(await p.$('#explorer [data-listing]')));
+
+    // the same while the app runs: a slow folder chosen, then another before it answers (and a change on disk in between)
+    const choose = async (d, hold) => {
+      await fake(([d, hold]) => Object.assign(window.__tlmFake, { pickFolder: d, holdListing: hold }), [d, hold]);
+      await p.click('#exFolder');
+      await p.click('.exmenu [data-ex="open-folder"]');
+    };
+    await choose(DIR, true);
+    check('a slow folder chosen puts the tabs away', await until(() => !document.querySelector('#wsTabs .wstab') && /flights/.test(document.querySelector('#explorer [data-listing]')?.textContent ?? '')), await names());
+    await fake((d) => ((window.__tlmFake.holdListing = false), window.__tlmFake.folderChanged(d)), B);
+    await answer();
+    check('a change in the folder still shown meanwhile does not call it off', await until((n) => /flights/.test(document.querySelector('#exFolder')?.textContent ?? '') && document.querySelectorAll('#wsTabs .wstab').length === n, was.length), await names());
+    await p.waitForTimeout(600);
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await p.waitForTimeout(600);
+    await choose(DIR, true);
+    await until(() => !document.querySelector('#wsTabs .wstab') && !!document.querySelector('#explorer [data-listing]'));
+    await choose(B, false);
+    check('another chosen before the slow one answers opens with its own tabs', await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv'), await names());
+    await answer();
+    await stays('...and stays open when the slow one answers');
+    // one that fails late says nothing either
+    await choose(DIR, true);
+    await until(() => !!document.querySelector('#explorer [data-listing]'));
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await fake((d) => {
+      const F = window.__tlmFake;
+      window.__files = F.files;
+      F.files = Object.fromEntries(Object.entries(F.files).filter(([f]) => !f.startsWith(d)));
+      F.releaseListing();
+    }, DIR);
+    await stays('...and when it fails instead');
+    await fake(() => (window.__tlmFake.files = window.__files));
+
+    // a folder opened while the last session's files are still opening (each takes 2.5 s here) gets its own tabs, not theirs
+    const flights = () => fake((d) => [...window.__tlmFake.open.values()].filter((o) => o.r.path.startsWith(d)).length, DIR);
+    const restart = async (how, ready) => {
+      await p.evaluate(([d, how]) => (sessionStorage.setItem('late', how), window.__tlmSettings.set('folder', d)), [DIR, how]);
+      await p.reload();
+      await until(ready, null, 8000);
+      await p.keyboard.press('Escape');
+      if (!(await p.isVisible('#exFolder'))) await p.click('[data-rail="explorer"]');
+    };
+    const opens = () => /flights/.test(document.querySelector('#exFolder')?.textContent ?? '') && window.__tlmFake.calls.includes('open') && !!document.querySelector('#wsTabs .wstab.opening');
+    await restart('files', opens);
+    await choose(B, false);
+    check("a folder opened while the last session's files are still opening shows its own tabs", await until(() => [...document.querySelectorAll('#wsTabs .wstab')].map((t) => t.textContent.trim()).join().startsWith('esc.csv') && document.querySelectorAll('#wsTabs .wstab').length === 1, null, 2000), await names());
+    await p.waitForTimeout(3000);
+    await stays('...a file that arrives after that adds no tab, and both sessions stay');
+    check('...and is closed again', (await flights()) === 0, await flights());
+
+    // back before the file on its way has arrived: it is asked for again, and every tab comes back once
+    await restart('files', opens);
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await choose(DIR, false);
+    check('back in the first folder meanwhile, all its tabs come back, once each', await until((w) => [...document.querySelectorAll('#wsTabs .wstab .nm')].map((t) => t.textContent).join() === w, was.map((n) => n.replace('> ', '')).join(), 15000), [was, await strip()]);
+    await p.waitForTimeout(800);
+    check('...and the sessions stay', (await files0()) === saved, [saved, await files0()]);
+
+    // a file the app was asked to open is still opened, in front of the other folder's tabs
+    await restart('asked', opens);
+    await choose(B, false);
+    check('the file the app was asked to open at launch opens all the same, beside the tabs of the folder opened since', await until(() => [...document.querySelectorAll('#wsTabs .wstab')].map((t) => (t.getAttribute('aria-selected') === 'true' ? '> ' : '') + t.querySelector('.nm').textContent).join() === 'esc.csv,> flight_0415.tlm', null, 12000), await strip());
+    check('...and the first folder keeps its session', JSON.stringify([(await session()).files, (await session()).reports]) === JSON.stringify(JSON.parse(saved).slice(0, 2)), await session());
+    await p.evaluate(([B, f]) => window.__tlmSettings.set('sessions', { ...window.__tlmSettings.get('sessions'), [B]: { files: [f], active: f } }), [B, `${B}/esc.csv`]);
+
+    // a folder opened before the start has come to the last session's files
+    await restart('start', () => /flights/.test(document.querySelector('#exFolder')?.textContent ?? ''));
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await p.waitForTimeout(3000);
+    await stays("a folder opened before the last session's files are asked for keeps its own tabs, and both sessions stay");
+
+    // a shared configuration read late: the one of the folder opened since is what the core is left with
+    await fake((d) => (window.__tlmFake.slowIf = (cmd, a) => (cmd === 'config_use' && a.folder === d ? 1500 : 0)), DIR);
+    await choose(DIR, false);
+    await until((n) => /flights/.test(document.querySelector('#exFolder')?.textContent ?? '') && document.querySelectorAll('#wsTabs .wstab').length === n, others.length);
+    await choose(B, false);
+    await until(() => document.querySelector('#wsTabs .wstab .nm')?.textContent === 'esc.csv');
+    await p.waitForTimeout(2000);
+    const used = await fake(() => window.__tlmFake.cfgCalls.filter((c) => c.cmd === 'use').map((c) => c.folder));
+    check("a first folder's shared configuration that is read late does not stay in place of the open one's", used.includes(DIR) && used.at(-1) === B, used);
+    await stays('...and its sets and sessions stay');
+    await p.evaluate(() => sessionStorage.setItem('late', '1'));
+
+    // a folder that is gone: the files' tabs stay, and its session keeps the Report for when it is back
+    await p.evaluate((d) => window.__tlmSettings.set('folder', d), DIR);
+    await relaunch();
+    await fake(() => ((window.__tlmFake.files = {}), window.__tlmFake.releaseListing()));
+    check("a folder that can't be read says so, and the files' tabs stay", await until((d) => (document.querySelector('#wsNote')?.textContent ?? '').includes(`Couldn't list ${d}`), DIR) && (await strip()).length === others.length, [await text('#wsNote'), await strip()]);
+    check('...and its session keeps the Report', (await session()).reports?.length === kept0.reports.length, await session());
   },
   {
     files,
@@ -206,6 +365,11 @@ run(
     setup: (fake, [SET, DIR, d12, d15, d18, d16, SET2]) => {
       fake.checkSets = [SET, SET2];
       fake.checkOutcomes = {};
+      // the later launches: no file asked for, and the folder with its sets is read late
+      const late = sessionStorage.getItem('late');
+      if (late === '1') Object.assign(fake, { launch: null, holdListing: true, checkSets: [] });
+      // or its files are slow to open, one the app was asked for too, or the start itself is
+      else if (late) Object.assign(fake, { launch: late === 'asked' ? `${DIR}/flight_0415.tlm` : null, slowIf: (cmd, a) => (late === 'start' ? cmd === 'launch' && 2500 : cmd === 'open' && a.path.startsWith(DIR) && 2500) });
       fake.checkFileTimes = { [`${DIR}/archive/flight_0301.tlm`]: d12, [`${DIR}/flight_0412.tlm`]: d12, [`${DIR}/flight_0415.tlm`]: d15, [`${DIR}/flight_0418.tlm`]: d18, [`${DIR}/gps_logger.csv`]: d16 };
       const cant = (c) => ({ verdict: 'cant', message: `There's no channel called ${c}` });
       fake.checkFileOutcomes = {

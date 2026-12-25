@@ -66,7 +66,8 @@
   /** The bar's width: under 900 px Clear, Back, Fit, Play and Lock move into ⋯. */
   let barW = $state(1200);
   const narrow = $derived(barW < 900);
-  /** a wide bar shows Remove every channel and Remove every pane as icons (the ⋯ menu keeps them otherwise) */
+  /** a wide bar shows Remove every channel and Remove every pane as icons (the ⋯ menu keeps them otherwise), and how much
+   *  time is visible in words; a narrower one gives that room to the tabs' names */
   const wide = $derived(barW >= 1300);
   /** The menu on the time range: how times read. */
   let timeMenu = $state<HTMLElement | null>(null);
@@ -124,7 +125,7 @@
   const viewItems = (): MenuItem[] => [
     { label: '‹ Back', data: { more: 'views-back' }, keep: true, run: () => (moreViews = false) },
     { heading: 'Every pane with channels as' },
-    ...VIEWS.filter(([m]) => !(m === 'checks' && ui.browserOnly)).map(([m, label, tip]): MenuItem => ({ label: label[0].toUpperCase() + label.slice(1), checked: allView() === m, radio: true, data: { allview: m }, disabled: lk, tip: lk ? LOCKED : tip, run: () => setAllViews(m) })),
+    ...VIEWS.map(([m, label, tip]): MenuItem => ({ label: label[0].toUpperCase() + label.slice(1), checked: allView() === m, radio: true, data: { allview: m }, disabled: lk, tip: lk ? LOCKED : tip, run: () => setAllViews(m) })),
   ];
   const moreItems = (): MenuItem[] => moreViews ? viewItems() : [
     ...(ui.viewer ? [] : [{ label: 'Open recording…', kbd: '⌘O', run: actions.open }]),
@@ -139,7 +140,7 @@
     { heading: 'View' },
     ...(narrow
       ? [
-          ...(ui.browserOnly ? [] : [{ label: 'Event markers', kbd: 'E', checked: settings.eventsOn, run: () => setSetting('eventsOn', !settings.eventsOn) } as MenuItem]),
+          { label: 'Event markers', kbd: 'E', checked: settings.eventsOn, run: () => setSetting('eventsOn', !settings.eventsOn) },
           { label: 'Lock the view', kbd: 'L', checked: isLocked(), run: () => setLocked(!isLocked()) },
           { label: 'Clear cursors', kbd: 'Esc', disabled: !ui.anyCursor, run: actions.clearCursors },
         ]
@@ -239,7 +240,7 @@
           dragTab = null;
         }}
       >
-        {@html t.report ? ICON.checks : t.ws ? ICON.layout : ICON.file}<span class="nm">{t.name}</span>{#if t.ws && t.path}<span class="wsfile" data-wsfile>· {t.path.split(/[\\/]/).pop()}</span>{/if}<CheckBadge path={t.path} show={() => actions.showTab(t.key)} />{#if t.live}<span class="livedot" data-live-tab aria-label="live"></span>{/if}{#if t.dirty}<span class="dirty" data-dirty aria-label="unsaved changes" data-tip="Unsaved changes: Save layout (⌘S) or Revert changes in the tab menu"></span>{/if}
+        {@html t.report ? ICON.checks : t.ws ? ICON.layout : ICON.file}<span class="nm" data-tip={t.tip || t.path || undefined} data-tip-keep>{t.name}</span>{#if t.ws && t.path}<span class="wsfile" data-wsfile>· {t.path.split(/[\\/]/).pop()}</span>{/if}<CheckBadge path={t.path} show={() => actions.showTab(t.key)} />{#if t.live}<span class="livedot" data-live-tab aria-label="live"></span>{/if}{#if t.dirty}<span class="dirty" data-dirty aria-label="unsaved changes" data-tip="Unsaved changes: Save layout (⌘S) or Revert changes in the tab menu"></span>{/if}
         <span
           class="tm"
           role="button"
@@ -292,7 +293,7 @@
   {/if}
   <div class="rangebar">
     <button class="num rangebtn" id="rangeTxt" aria-haspopup="menu" aria-expanded={!!timeMenu} data-tip="Time format: click to change how times read" onclick={(e) => (timeMenu = timeMenu ? null : (e.currentTarget as HTMLElement))}>{ui.range}</button>
-    <span class="muted" id="spanTxt">{ui.span}</span>
+    {#if wide}<span class="muted" id="spanTxt">{ui.span}</span>{/if}
     <span class="num muted" id="hoverTxt">{ui.pointer}</span>
   </div>
   <div class="seg" role="group" aria-label="Mouse mode">
@@ -314,7 +315,7 @@
   {/if}
   {#if !narrow}<span class="vsep" aria-hidden="true"></span>{/if}
   {#if !narrow}
-    {#if !ui.browserOnly}<button class="tb" id="b-events" aria-pressed={settings.eventsOn} aria-label="Event markers" data-tip="Show or hide event markers on the charts and the overview (E)" onclick={() => setSetting('eventsOn', !settings.eventsOn)}>{@html ICON.events}</button>{/if}
+    <button class="tb" id="b-events" aria-pressed={settings.eventsOn} aria-label="Event markers" data-tip="Show or hide event markers on the charts and the overview (E)" onclick={() => setSetting('eventsOn', !settings.eventsOn)}>{@html ICON.events}</button>
   {/if}
   {#if !narrow || isLocked()}
     <!-- one lock, in the app and in exports (owner, Nov 16, D-ui-62); a narrow bar keeps it while it's on, so the way out shows -->

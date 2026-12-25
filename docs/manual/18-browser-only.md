@@ -11,11 +11,20 @@ Browser-only mode is TelemetryBench in a browser tab, with nothing to install. I
 - **Parquet**: snappy, LZ4, gzip, brotli and Zstandard, with the app's rules for the time column, units and nulls. The reader is a separate module of about 1 MB that the page fetches only when a Parquet file opens.
 - **MATLAB files** (`.mat`) saved as v5 or v7 (MATLAB's default), read as the app reads them. A v7.3 file, and any HDF5 file, needs the app: the HDF5 library doesn't run in the page.
 - **Fixed-width and packet files through descriptors**. A descriptor is kept in the browser and found by file name.
-- **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*.
+- **WASM decoder plugins**, run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*. A file or setting a plugin asks for is found in the open folder or set in **Settings › Plugins**, as in the app, and kept in this browser. Settings the folder shares for a plugin win over yours, as in the app, until you choose **Use mine instead**; sharing your own needs the app.
 
 A CSV or MAT file opens through the **import dialog** the first time its columns are seen, as in the app (see [Opening data](03-opening-data.md)): the time column or array, names, units, categories, types and the rate. The choices are kept in this browser by the file's header, so a file with the same columns opens with them without asking; **Import settings…** in a file's right-click menu changes them, and **Settings › Import profiles** lists and forgets them.
 
-**Derived channels** and a channel's **scale, offset and missing values** work as in the app (see [Derived channels](05-channels.md#derived-channels) and [Missing values and gaps](05-channels.md#missing-values-and-gaps)): **Derive…** is the **ƒ** in Explorer's header, in the selection bar and in a channel's right-click menu, and the channel's settings have **Scale**, **Offset**, **Treat as missing**, **Valid from**, **Valid to** and **Missing when**. Your recipes are kept in this browser; **Recipes and profiles…** in Explorer's **⋯** lists, exports and imports them, and **Reset app…** forgets them. A recipe is computed again each time its file opens, since the page keeps only the file's own values. For a descriptor's channel with a scale, the values that **Treat as missing**, the range and the condition compare are the scaled ones (the app compares the stored integers).
+**Derived channels** and a channel's **scale, offset and missing values** work as in the app (see [Derived channels](05-channels.md#derived-channels) and [Missing values and gaps](05-channels.md#missing-values-and-gaps)): **Derive…** is the **ƒ** in Explorer's header, in the selection bar and in a channel's right-click menu, and the channel's settings have **Scale**, **Offset**, **Treat as missing**, **Valid from**, **Valid to** and **Missing when**. Your recipes are kept in this browser, and an open folder's are used beside them (yours win a name); **Recipes and profiles…** in Explorer's **⋯** lists, exports and imports them, and **Reset app…** forgets them. A recipe is computed again each time its file opens, since the page keeps only the file's own values. For a descriptor's channel with a scale, the values that **Treat as missing**, the range and the condition compare are the scaled ones (the app compares the stored integers).
+
+**Rules and checks** work as in the app (see [Rules and checks](08-rules-and-checks.md)): **Rules & checks** in the rail, the set editor with its preview, **Mark when…** and **Add check…** in a channel's menu, violations and rule events marked on the charts and the overview, the **Checks** view and check tiles, and **Run on folder…** with its Report. The page runs the app's own check code, so a set gives the same verdicts, counts and times here as in the app and in `tlmbench check`.
+
+![Browser-only mode with Rules & checks open: a flight that fails its battery check, the violations marked on its charts.](../images/manual/browser-checks.png)
+
+- **Your sets are kept in this browser**, and **Reset app…** forgets them. The **⋯** of Rules & checks has **Import sets…** and **Export a set ▸**: each set is a `.toml` file, the same as in a folder's `.tlmbench/checks/`, so a set made here can go to a folder, to the app or to `tlmbench check --sets-from`.
+- **An open folder's sets** run on its files, read-only. Edit one and your copy is kept in this browser under the same name and wins; delete your copy and the folder's is back. A set file that doesn't read is left out without a message (the app names it in Settings, and `tlmbench validate` does too).
+- **Results last as long as the tab.** They are worked out again when a file opens (the app keeps them in its cache).
+- **A big file** is checked beside the page, not in it, so you can keep looking at charts. A check needs memory for the channels it reads, on top of the open file's own: when the tab runs out, Rules & checks says so and the app is the place for that file.
 
 The parse runs in a Worker, so a big file doesn't freeze the tab. What was read is kept in the browser's private storage; the same file opens from it next time, and a reload brings back the files that were open. **Settings › Clear cache** empties it.
 
@@ -23,11 +32,15 @@ The parse runs in a Worker, so a big file doesn't freeze the tab. What was read 
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Plugins the folder shares load only when you trust the folder. Recipes, check sets, layouts and events in the folder aren't used in a tab (your own recipes are) (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, its `plugin-settings/` give its plugins their settings, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Layouts and events in the folder aren't used in a tab (see [What the browser builds don't do](#what-the-browser-builds-dont-do)).
+
+**Run on folder…** in Rules & checks runs sets on every recording in the folder, as in the app: up to three files at a time, fewer when they are big. It carries on at full speed while you use another tab. A file it only reads for the report isn't kept in the browser's storage. Each set's last report is, apart from your settings, so it is there after a reload; **Reset app…** forgets it with **Things the app remembers**. If the browser has no room for it, the page says so and the report lasts until the tab closes. **Results as CSV…** saves as a download.
+
+![The Report in a browser tab: a verdict for each flight and group.](../images/manual/browser-report.png)
 
 ## What the browser builds don't do
 
-This is the one complete list. It covers both browser builds: browser-only mode (this chapter) and the viewer of an HTML export ([Exporting](12-exporting.md)). A browser build shows only controls that can act: what isn't on this list works as in the app. Each item says whether it **needs the app** (a browser page can't do it) or comes **after v1** (planned for a browser page, not in this release).
+This is the one complete list. It covers both browser builds: browser-only mode (this chapter) and the viewer of an HTML export ([Exporting](12-exporting.md)). A browser build shows only controls that can act: what isn't on this list works as in the app. Each item says whether it **needs the app** (a browser page can't do it) or comes **later** (planned for a browser page, not in this release).
 
 ### Browser-only mode
 
@@ -37,17 +50,17 @@ Needs the app:
 - **Writing anything beside your data**: Share…, Save and Export file… in the tab menu, and sharing a descriptor to the folder. A folder is read-only in a tab.
 - **Native plugins**. WASM decoder and payload plugins work.
 - **Export to HTML** and **Export data**. Save the view as an image works, and saves as a download.
+- **A check report as PDF or HTML** (Save report…). The Report's **Results as CSV…** works.
 - **Windows**: more than one window, dragging a tab out, linking time views or cursors between windows. A tab can't be dragged between browser tabs.
 - **Browser access** (another browser showing the app's core), the menu bar, Install command-line tool, opening files from the file manager (Open With, double-click).
 - **Showing the cache, a folder or a file in the file manager** (Show in Finder). Settings › Clear cache empties it.
 
-After v1:
+Later:
 
 - **Several files in one tab**: Add to tab, Open together, Compare runs, alignment and its methods. A packet file with several types opens a tab per type.
-- **Events**: the Events panel and event markers. Events from a recording's own file aren't shown either.
-- **Rules and checks**: Rules & checks in the rail, the Checks view of a pane, Mark when… and Add check…, the Report.
+- **Events**: the Events panel, and events you add, that a recording's own file holds or that the folder shares. What rules and checks mark is shown.
 - **Saved layouts**: Layouts in the rail, Save as…, the + menu's layouts; a folder's shared views. A tab keeps the panes its file opened with.
-- **A folder's recipes, check sets, layouts and events** in its `.tlmbench/` (its categories, widgets, icons, `channels.toml`, decoders and plugins are used).
+- **A folder's layouts and events** in its `.tlmbench/` (everything else in it is used).
 - **A phone layout**: the page works on a phone, laid out as on a computer.
 
 ### The HTML export viewer

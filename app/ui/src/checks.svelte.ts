@@ -189,6 +189,12 @@ export function setsFor(path: string, layout: string | null, profile: string[] =
   return checks.sets.filter((s) => (s.runs_on_any_file || names.has(s.name)) && isFor(s, path));
 }
 
+/** A set for every file with its channels, none of whose checks could run on this file: the file isn't one it is for
+ *  (design: files where nothing can run don't show it; a folder run leaves it out the same way). One with an expression
+ *  that fails, or with every row off, stays: that is about the set. */
+export const notForFile = (set: CheckSet, r: SetResult | undefined): boolean =>
+  !!r && set.runs_on_any_file && !r.rollup.applies && !r.rollup.events && r.outcomes.some((o) => o.verdict === 'cant') && r.outcomes.every((o) => o.verdict === 'cant' || o.verdict === 'off');
+
 export const resultsOf = (path: string): SetResult[] => Object.values(checks.runs[path] ?? {}).filter((r) => r.rollup.applies || r.rollup.events > 0 || r.rollup.verdict === 'mark');
 
 /** What a file's badge says: checks (not rules) that failed and warned, over the sets that ran on it. */

@@ -1,6 +1,7 @@
 //! HDF5 and MATLAB files (MAT v5/v7, and v7.3, which is HDF5), decoded once into the columnar cache (see
 //! [`crate::cache`]) and read through maps after that. Which arrays become channels, and the time, follow
-//! [`crate::arrays`].
+//! [`crate::arrays`]. The app and the command line have the HDF5 library read a file in a process of its own
+//! ([`crate::reader`]); this is what runs there.
 //!
 //! HDF5: every numeric dataset in the file, groups walked in order, named by its path (`imu/ax`); a vector, or a
 //! matrix of up to 64 columns read as one channel per column (`name_1`…). A `unit` or `units` attribute gives the
@@ -17,17 +18,16 @@ use crate::csv::Inspection;
 use crate::descriptor::DType;
 use crate::error::{Result, format_err, io_err};
 use crate::profile::ImportProfile;
+use crate::reader;
+use crate::sources::{Lost, Sources};
 
 /// Opens an HDF5 file, or a MAT v7.3 one, through the cache under `root`, with an import profile's choices (keyed by
 /// the names of its arrays; see [`inspect_file`]).
 pub fn open_hdf5(path: &Path, root: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<CachedRecording> {
     let source = Source::open(path)?;
     let dir = root.join("hdf5").join(cache::profiled_key(source.fingerprint()?, profile));
-    let manifest = match cache::read_manifest(&dir) {
-        Some(m) => m,
-        None => cache::build_entry(&dir, |tmp| build_hdf5(&source, tmp, mat, profile))?,
-    };
-    cache::load(path, &dir, manifest, if mat { "MAT" } else { "HDF5" })
+    let format = if mat { "MAT" } else { "HDF5" };
+    cache::open_with_outside(path, &dir, format, |tmp| reader::build(&source, tmp, mat, profile))
 }
 
 /// Opens a MAT v5/v7 file through the cache under `root`, with an import profile's choices.
@@ -52,7 +52,6 @@ pub fn open_mat5(path: &Path, root: &Path, profile: Option<&ImportProfile>) -> R
 /// What the import dialog shows of an HDF5 or MAT file: its arrays, the detected time and the first values (see
 /// [`arrays::inspect`]). The arrays' names are the key its import profile is saved by.
 pub fn inspect_file(path: &Path) -> Result<Inspection> {
-    const SHOWN: usize = 8;
     // as much as opening reads: a MAT v7.3 file's HDF5 signature is at 512, after a user block (up to 2048)
     let head = crate::bytes::read_head(path, 4096)?;
     let head = &head[..];
@@ -68,14 +67,25 @@ pub fn inspect_file(path: &Path) -> Result<Inspection> {
         return Err(format_err(path, "not an HDF5 or MAT file"));
     }
     let mat = arrays::looks_like_mat73(head);
+    let (list, first) = reader::heads(path, mat)?;
+    Ok(arrays::inspect(&list, &first, if mat { "MAT" } else { "HDF5" }))
+}
+
+/// How many values of each array the import dialog shows.
+const SHOWN: usize = 8;
+
+/// A file's arrays, with the first values of each.
+pub(crate) type Heads = (Vec<Array>, Vec<Vec<f64>>);
+
+/// The arrays of an HDF5 (or MAT v7.3) file and the first values of each, read by the library in this process.
+pub(crate) fn read_heads(path: &Path, mat: bool) -> Result<Heads> {
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
     let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
-    let (mut found, mut skipped) = (Vec::new(), Vec::new());
-    walk(&file, "", mat, &mut found, &mut skipped);
+    let Walk { found, .. } = Walk::over(&file, path, mat).map_err(|e| bad(&e))?;
     let first: Vec<Vec<f64>> = found
         .iter()
         .map(|(a, loc)| {
-            let m = a.len.min(SHOWN);
+            let m = if loc.missing.is_some() { 0 } else { a.len.min(SHOWN) };
             let Ok(ds) = file.dataset(&loc.path) else { return Vec::new() };
             let shape = ds.shape();
             let read = match (loc.col, shape.as_slice()) {
@@ -97,8 +107,7 @@ pub fn inspect_file(path: &Path) -> Result<Inspection> {
             read.unwrap_or_default()
         })
         .collect();
-    let list: Vec<Array> = found.into_iter().map(|f| f.0).collect();
-    Ok(arrays::inspect(&list, &first, if mat { "MAT" } else { "HDF5" }))
+    Ok((found.into_iter().map(|f| f.0).collect(), first))
 }
 
 /// Where an array's values are: a dataset, and for a matrix the column (or, MATLAB's being column-major, the row).
@@ -107,25 +116,44 @@ struct Loc {
     col: Option<(usize, usize)>,
     /// MATLAB's layout: an n×k matrix is (k, n) in HDF5, column `j` its row `j`.
     rows: bool,
+    /// Why the values can't be had, when they are in another file (see [`Sources::missing`]).
+    missing: Option<String>,
 }
 
-fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<Manifest> {
+/// Decodes the file into the cache entry `tmp`, read by the library in this process.
+pub(crate) fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportProfile>) -> Result<Manifest> {
     let path = source.path.as_path();
     let bad = |e: &dyn std::fmt::Display| format_err(path, format!("{}: {e}", if mat { "MAT" } else { "HDF5" }));
     let file = hdf5::File::open(path).map_err(|e| bad(&e))?;
-    let (mut found, mut skipped) = (Vec::new(), Vec::new());
-    walk(&file, "", mat, &mut found, &mut skipped);
+    let Walk { found, skipped, sources, .. } = Walk::over(&file, path, mat).map_err(|e| bad(&e))?;
     let list: Vec<Array> = found.iter().map(|f| f.0.clone()).collect();
-    write(
+    // an array whose values are in a file that can't be read is an error and not zeros. It isn't left out quietly
+    // either: the entry would be kept, and be wrong once the file is there
+    let whole = |i: usize| match &found[i] {
+        (a, Loc { missing: Some(why), .. }) => {
+            Err(bad(&format!("{} {why}. To open the rest, skip it in the import settings.", a.name)))
+        }
+        (_, loc) => Ok(loc),
+    };
+    let manifest = write(
         source,
         tmp,
         &list,
         skipped,
         profile,
         |i| {
-            let loc = &found[i].1;
+            let loc = whole(i)?;
             let ds = file.dataset(&loc.path).map_err(|e| bad(&e))?;
-            let all: Vec<f64> = ds.read_raw::<f64>().map_err(|e| bad(&e))?;
+            let all: Vec<f64> = ds.read_raw::<f64>().map_err(|e| {
+                // a compression the library was built without, and that no plugin may add (see `reader`)
+                if e.to_string().contains("filter plugins disabled") {
+                    let name = &found[i].0.name;
+                    return bad(&format!(
+                        "{name} is compressed in a way TelemetryBench doesn't read. Save it with gzip."
+                    ));
+                }
+                bad(&e)
+            })?;
             Ok(match loc.col {
                 None => all,
                 Some((j, k)) if loc.rows => {
@@ -137,7 +165,7 @@ fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportPro
         |i| {
             // an integer time (nanoseconds since 1970 need all 64 bits) is read as it is, not through f64
             use hdf5::types::TypeDescriptor as T;
-            let loc = &found[i].1;
+            let loc = whole(i)?;
             let ds = file.dataset(&loc.path).map_err(|e| bad(&e))?;
             let int = matches!(ds.dtype().and_then(|t| t.to_descriptor()), Ok(T::Integer(_) | T::Unsigned(_)));
             if !int || loc.col.is_some() {
@@ -145,65 +173,134 @@ fn build_hdf5(source: &Source, tmp: &Path, mat: bool, profile: Option<&ImportPro
             }
             ds.read_raw::<i64>().map(Some).map_err(|e| bad(&e))
         },
-    )
+    )?;
+    Ok(Manifest { outside: Some(sources.outside), ..manifest })
 }
 
-/// Every numeric dataset under `g`, in order, with what can't be read listed with why.
-fn walk(g: &hdf5::Group, prefix: &str, mat: bool, out: &mut Vec<(Array, Loc)>, skipped: &mut Vec<String>) {
-    let sep = if mat { "." } else { "/" };
-    let Ok(names) = g.member_names() else { return };
-    for n in names {
-        // MATLAB's own: the targets of cell references, its subsystem data
-        if mat && n.starts_with('#') {
-            continue;
+/// The most links followed in a file. Groups that link to each other can be reached in more ways than any time allows
+/// (40 of them, two links each: a million million); a real file has as many as it has arrays and groups.
+const MOST_LINKS: usize = 1_000_000;
+
+/// A walk over a file's groups: every numeric array in order, and what is left out, with why.
+struct Walk {
+    mat: bool,
+    found: Vec<(Array, Loc)>,
+    skipped: Vec<String>,
+    /// The groups the walk is in: a link in a group can lead back to one of them, and is left alone.
+    inside: Vec<(u64, hdf5::LocationToken)>,
+    links: usize,
+    sources: Sources,
+}
+
+impl Walk {
+    fn over(file: &hdf5::File, path: &Path, mat: bool) -> std::result::Result<Self, String> {
+        let mut w = Self {
+            mat,
+            found: Vec::new(),
+            skipped: Vec::new(),
+            inside: Vec::new(),
+            links: 0,
+            sources: Sources::of(path),
+        };
+        w.group(file, "", "")?;
+        Ok(w)
+    }
+
+    /// Everything in `g`, whose name is shown as `prefix` and which the file has at `place` (its own name may be the one
+    /// it has in another file, that a link led to).
+    fn group(&mut self, g: &hdf5::Group, prefix: &str, place: &str) -> std::result::Result<(), String> {
+        let Ok(here) = g.loc_info().map(|i| (i.fileno, i.token)) else { return Ok(()) };
+        if self.inside.contains(&here) {
+            return Ok(());
         }
-        let shown = if prefix.is_empty() { n.clone() } else { format!("{prefix}{sep}{n}") };
-        let at = if g.name() == "/" { format!("/{n}") } else { format!("{}/{n}", g.name()) };
-        if let Ok(sub) = g.group(&n) {
-            walk(&sub, &shown, mat, out, skipped);
-            continue;
+        self.inside.push(here);
+        let sep = if self.mat { "." } else { "/" };
+        for n in g.member_names().unwrap_or_default() {
+            // MATLAB's own: the targets of cell references, its subsystem data
+            if self.mat && n.starts_with('#') {
+                continue;
+            }
+            self.links += 1;
+            if self.links > MOST_LINKS {
+                return Err("it has more than a million links between its groups, so it is probably damaged".into());
+            }
+            let shown = if prefix.is_empty() { n.clone() } else { format!("{prefix}{sep}{n}") };
+            let at = format!("{place}/{n}");
+            // a link that leads nowhere in the file itself is left alone
+            let (holder, name) = match self.sources.follow(g, &n) {
+                Ok(place) => place,
+                Err(Lost::Gone) => continue,
+                Err(Lost::Because(why)) => {
+                    self.skipped.push(format!("{shown} ({why})"));
+                    continue;
+                }
+            };
+            if let Ok(sub) = holder.group(&name) {
+                self.group(&sub, &shown, &at)?;
+            } else if let Ok(ds) = holder.dataset(&name) {
+                self.array(&ds, shown, at);
+            }
         }
-        let Ok(ds) = g.dataset(&n) else { continue };
-        let class = text_attr(&ds, "MATLAB_class");
+        self.inside.pop();
+        Ok(())
+    }
+
+    /// The array `ds`, shown as `shown` and in the file at `place`, as a channel or one per column.
+    fn array(&mut self, ds: &hdf5::Dataset, shown: String, place: String) {
+        let class = text_attr(ds, "MATLAB_class");
         if ds.attr("MATLAB_empty").is_ok() {
-            continue;
+            return;
         }
-        if mat && matches!(class.as_deref(), Some("char" | "cell" | "function_handle" | "string")) {
-            skipped.push(format!("{shown} ({})", class.unwrap_or_default()));
-            continue;
+        if self.mat && matches!(class.as_deref(), Some("char" | "cell" | "function_handle" | "string")) {
+            self.skipped.push(format!("{shown} ({})", class.unwrap_or_default()));
+            return;
         }
         use hdf5::types::TypeDescriptor as T;
         let numeric =
             matches!(ds.dtype().and_then(|t| t.to_descriptor()), Ok(T::Integer(_) | T::Unsigned(_) | T::Float(_)));
         if !numeric {
-            skipped.push(format!("{shown} (not numbers)"));
-            continue;
+            self.skipped.push(format!("{shown} (not numbers)"));
+            return;
         }
-        let unit = text_attr(&ds, "unit").or_else(|| text_attr(&ds, "units"));
+        let unit = text_attr(ds, "unit").or_else(|| text_attr(ds, "units"));
         let (name, unit) = arrays::name_and_unit(&shown, unit);
-        let shape = ds.shape();
+        let missing = self.sources.missing(ds);
+        // one that grows with its sources has no size when one of them can't be read
+        let Ok(shape) = ds.space().map(|s| s.shape()) else {
+            let why = missing.unwrap_or_else(|| "its size can't be read".into());
+            self.skipped.push(format!("{shown} ({why})"));
+            return;
+        };
         let vector = shape.iter().filter(|&&d| d > 1).count() <= 1;
         if vector {
             let len = shape.iter().product();
-            out.push((Array { name, unit, len }, Loc { path: at, col: None, rows: mat }));
-            continue;
+            // or has no values at all without the first
+            if let (0, Some(why)) = (len, &missing) {
+                self.skipped.push(format!("{shown} ({why})"));
+                return;
+            }
+            self.found.push((
+                Array { name, unit, len },
+                Loc { path: place, col: None, rows: self.mat, missing: missing.clone() },
+            ));
+            return;
         }
         // a matrix: samples along MATLAB's rows (HDF5's last axis for MAT, its first otherwise)
-        let (n, k) = match (shape.as_slice(), mat) {
+        let (n, k) = match (shape.as_slice(), self.mat) {
             ([k, n], true) | ([n, k], false) => (*n, *k),
             _ => {
-                skipped.push(format!("{shown} ({} dimensions)", shape.len()));
-                continue;
+                self.skipped.push(format!("{shown} ({} dimensions)", shape.len()));
+                return;
             }
         };
         if k > MAX_COLUMNS || n <= k {
-            skipped.push(format!("{shown} (a {}×{} matrix)", shape[0], shape[1]));
-            continue;
+            self.skipped.push(format!("{shown} (a {}×{} matrix)", shape[0], shape[1]));
+            return;
         }
         for j in 0..k {
-            out.push((
+            self.found.push((
                 Array { name: format!("{name}_{}", j + 1), unit: unit.clone(), len: n },
-                Loc { path: at.clone(), col: Some((j, k)), rows: mat },
+                Loc { path: place.clone(), col: Some((j, k)), rows: self.mat, missing: missing.clone() },
             ));
         }
     }
@@ -286,6 +383,8 @@ fn write(
         rate: pick.rate.map(|hz| ManifestRate { t0: 0, hz }),
         backwards,
         notes: arrays::left_out_note(&skipped).into_iter().collect(),
+        outside: None,
+        mark: None,
     };
     match pick.resample {
         Some(hz) => cache::resample(manifest, hz, tmp, &source.path),
@@ -295,6 +394,8 @@ fn write(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::CStr;
+
     use tlmbench_core::Recording;
     use tlmbench_core::chunks::Held;
 
@@ -338,6 +439,423 @@ mod tests {
         assert!(info.skipped.iter().any(|s| s.starts_with("gain (2 values")), "{:?}", info.skipped);
         assert!(info.skipped.iter().any(|s| s.starts_with("cube (3 dimensions")), "{:?}", info.skipped);
         assert!(info.notes.iter().any(|n| n.starts_with("left out: ") && n.contains("gain")), "{:?}", info.notes);
+    }
+
+    /// Links can make a group part of itself, directly or through others: each group is read once on the way down, and
+    /// one that is linked from two places is read at both.
+    #[test]
+    fn a_group_linked_into_itself_is_read_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("round.h5");
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            let run = f.create_group("run").unwrap();
+            run.new_dataset_builder().with_data(&[1.0f64, 2.0]).create("v").unwrap();
+            run.link_hard("/run", "itself").unwrap();
+            run.link_soft("/", "top").unwrap();
+            f.link_soft("/run", "latest").unwrap();
+        }
+        let i = inspect_file(&path).unwrap();
+        let mut names: Vec<_> = i.columns.iter().map(|c| c.source.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["latest/v", "run/v"]);
+        assert_eq!(open_hdf5(&path, &tmp.path().join("cache"), false, None).unwrap().info().channels.len(), 2);
+    }
+
+    /// A file of arrays named `v`, `t`, … of `n` values, each `i` times its place in the list.
+    fn plain(path: &Path, names: &[&str], n: usize) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let f = hdf5::File::create(path).unwrap();
+        for (k, name) in names.iter().enumerate() {
+            let v: Vec<f64> = (0..n).map(|i| (i * (k + 1)) as f64).collect();
+            f.new_dataset_builder().with_data(&v).create(*name).unwrap();
+        }
+    }
+
+    /// `name` in `f`: a virtual array over the first `n` values of `array` in the file `from`.
+    fn virtually(f: &hdf5::Group, name: &str, from: &str, array: &str, n: usize) {
+        let b = f.new_dataset_builder().empty::<f64>().shape(n);
+        b.virtual_map(from, array, n, 0..n, n, 0..n).create(name).unwrap();
+    }
+
+    /// `name` in `f`: a virtual array of as many blocks of `n` values as there are files `from` (`%b` is the block's
+    /// number), `array` in each. The crate has no unlimited selection, so the library's own calls.
+    fn numbered(f: &hdf5::File, name: &CStr, from: &CStr, array: &CStr, n: u64) {
+        use hdf5_sys::{h5d::*, h5p::*, h5s::*, h5t::H5T_NATIVE_DOUBLE};
+        use std::ptr::null;
+        hdf5::sync::sync(|| {
+            // SAFETY: one dimension throughout, so each size passed points at one value; every name ends in NUL.
+            unsafe {
+                let whole = H5Screate_simple(1, &0, &H5S_UNLIMITED);
+                assert!(H5Sselect_hyperslab(whole, H5S_SELECT_SET, &0, &n, &H5S_UNLIMITED, &n) >= 0);
+                let (block, plan) = (H5Screate_simple(1, &n, null()), H5Pcreate(*H5P_CLS_DATASET_CREATE));
+                assert!(H5Pset_virtual(plan, whole, from.as_ptr(), array.as_ptr(), block) >= 0);
+                let ds = H5Dcreate2(f.id(), name.as_ptr(), *H5T_NATIVE_DOUBLE, whole, 0, plan, 0);
+                assert!(ds >= 0);
+                H5Dclose(ds);
+                H5Pclose(plan);
+                H5Sclose(block);
+                H5Sclose(whole);
+            }
+        });
+    }
+
+    /// A virtual array whose values can't be had is an error that says where they are, whatever keeps them away, and never
+    /// the zeros that the library gives; nothing is kept in the cache, so the file opens once they are there.
+    #[test]
+    fn a_virtual_array_without_its_values_is_an_error_not_zeros() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (dir, cache) = (tmp.path().join("run"), tmp.path().join("cache"));
+        plain(&dir.join("raw.h5"), &["v"], 10);
+        std::fs::write(dir.join("notes.h5"), "words").unwrap();
+        {
+            // a source whose own values are elsewhere
+            let f = hdf5::File::create(dir.join("middle.h5")).unwrap();
+            virtually(&f, "v", "gone.h5", "v", 10);
+            virtually(&f, "round", "middle.h5", "round", 10);
+            f.link_external("gone.h5", "/v", "linked").unwrap();
+            f.link_external("raw.h5", "/w", "way").unwrap();
+            f.link_soft("/loop", "loop").unwrap();
+            f.create_group("group").unwrap();
+        }
+        // a whole path with something there: `raw.h5` beside the recording is another file, and not to be taken for it
+        std::fs::create_dir(tmp.path().join("taken")).unwrap();
+        std::fs::write(tmp.path().join("taken/raw.h5"), "words").unwrap();
+        let taken = tmp.path().join("taken/raw.h5").to_string_lossy().into_owned();
+        let away = tmp.path().join("run/gone.h5").to_string_lossy().into_owned();
+        for (from, array, why) in [
+            ("gone.h5", "v", "gone.h5, which isn't there"),
+            (away.as_str(), "v", "gone.h5, which isn't there"),
+            ("raw.h5", "w", "w in raw.h5, which isn't there"),
+            (".", "w", "w in this file, which isn't there"),
+            ("notes.h5", "v", "notes.h5, which isn't an HDF5 file that can be read"),
+            ("middle.h5", "round", "itself, through other files"),
+            ("middle.h5", "linked", "linked in middle.h5, a link to gone.h5, which isn't there"),
+            ("middle.h5", "way", "way in middle.h5, a link to /w in raw.h5, which isn't there"),
+            ("middle.h5", "group", "group in middle.h5, which isn't there"),
+            ("middle.h5", "loop", "loop in middle.h5, which isn't there"),
+            (taken.as_str(), "v", "taken/raw.h5, which isn't an HDF5 file that can be read"),
+            ("middle.h5", "v", "gone.h5, which isn't there"),
+        ] {
+            let path = dir.join("main.h5");
+            {
+                let f = hdf5::File::create(&path).unwrap();
+                f.new_dataset_builder().with_data(&[0.0f64; 10]).create("time").unwrap();
+                virtually(&f, "far", from, array, 10);
+            }
+            let e = open_hdf5(&path, &cache, false, None).unwrap_err().to_string();
+            assert!(e.contains("main.h5: HDF5: far takes its values from ") && e.contains(why), "{from}: {e}");
+            assert!(e.ends_with("To open the rest, skip it in the import settings."), "{e}");
+            assert_eq!(std::fs::read_dir(cache.join("hdf5")).unwrap().count(), 0, "{from}");
+            // the import dialog lists it, with no first values
+            let i = inspect_file(&path).unwrap();
+            let far = i.columns.iter().position(|c| c.source == "far").unwrap();
+            assert!(i.columns[far].len == Some(10) && i.preview.iter().all(|r| r[far].is_empty()), "{:?}", i.preview);
+        }
+        // skipped, as the message says, the rest opens
+        use crate::profile::{ColumnChoice, ColumnKind};
+        let skip = ColumnChoice { source: "far".into(), kind: Some(ColumnKind::Skip), ..Default::default() };
+        let p = ImportProfile { columns: vec![skip], ..Default::default() };
+        let rec = open_hdf5(&dir.join("main.h5"), &cache, false, Some(&p)).unwrap();
+        assert_eq!(rec.info().channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["time"]);
+        // and all of it, once the last source is there
+        plain(&dir.join("gone.h5"), &["v"], 10);
+        let rec = open_hdf5(&dir.join("main.h5"), &cache, false, None).unwrap();
+        let far = rec.info().channels.iter().position(|c| c.name == "far").unwrap();
+        assert_eq!(rec.value_at(far, 7, &Held::default()), 7.0);
+    }
+
+    /// Virtual arrays with their sources where the library looks for them read as they did: beside the file, in the file
+    /// itself, by a whole path, by a whole path that has moved here, and numbered.
+    #[test]
+    fn a_virtual_array_with_its_values_reads_them() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("run");
+        plain(&dir.join("raw.h5"), &["v"], 10);
+        plain(&dir.join("part-0.h5"), &["v"], 5);
+        plain(&dir.join("part-1.h5"), &["v"], 5);
+        let whole = dir.join("raw.h5").to_string_lossy().into_owned();
+        let moved = if cfg!(windows) { r"C:\long\gone\raw.h5" } else { "/long/gone/raw.h5" };
+        let path = dir.join("main.h5");
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            f.new_dataset_builder().with_data(&[2.0f64; 10]).create("own").unwrap();
+            for (name, from, array) in
+                [("beside", "raw.h5", "v"), ("whole", &whole, "v"), ("moved", moved, "v"), ("here", ".", "own")]
+            {
+                virtually(&f, name, from, array, 10);
+            }
+            numbered(&f, c"numbered", c"part-%b.h5", c"v", 5);
+        }
+        let rec = open_hdf5(&path, &tmp.path().join("cache"), false, None).unwrap();
+        let at = |name: &str, i: usize| {
+            let c = rec.info().channels.iter().position(|c| c.name == name).unwrap_or_else(|| panic!("no {name}"));
+            rec.value_at(c, i, &Held::default())
+        };
+        assert_eq!([at("beside", 9), at("whole", 9), at("moved", 9), at("here", 9)], [9.0, 9.0, 9.0, 2.0]);
+        assert_eq!([at("numbered", 4), at("numbered", 9)], [4.0, 4.0]);
+
+        // one there and unreadable would end the array too soon
+        std::fs::write(dir.join("part-2.h5"), "words").unwrap();
+        let rec = open_hdf5(&path, &tmp.path().join("third"), false, None).unwrap();
+        let why = "numbered (takes its values from part-2.h5, which isn't an HDF5 file that can be read)";
+        assert!(rec.info().skipped.iter().any(|s| s == why), "{:?}", rec.info().skipped);
+        std::fs::remove_file(dir.join("part-2.h5")).unwrap();
+
+        // the first of the numbered ones gone: the array has no length, and the note says why
+        std::fs::remove_file(dir.join("part-0.h5")).unwrap();
+        let rec = open_hdf5(&path, &tmp.path().join("other"), false, None).unwrap();
+        let why = "numbered (takes its values from part-0.h5, which isn't there)";
+        assert!(rec.info().skipped.iter().any(|s| s == why), "{:?}", rec.info().skipped);
+    }
+
+    /// Links to arrays and groups of another file are read there, also where this file has an array by the same name; one
+    /// that leads nowhere is listed with why.
+    #[test]
+    fn links_to_another_file_are_followed_or_listed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("run");
+        plain(&dir.join("other.h5"), &["a", "b"], 10);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        {
+            let f = hdf5::File::create(dir.join("sub/deep.h5")).unwrap();
+            let g = f.create_group("imu").unwrap();
+            g.new_dataset_builder().with_data(&[5.0f64; 10]).create("ax").unwrap();
+        }
+        let path = dir.join("main.h5");
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            let g = f.create_group("imu").unwrap();
+            g.new_dataset_builder().with_data(&[1.0f64; 10]).create("ax").unwrap();
+            f.link_external("other.h5", "/b", "b").unwrap();
+            f.link_external("sub/deep.h5", "/imu", "other").unwrap();
+            f.link_soft("/other/ax", "through").unwrap();
+            f.link_soft("no_file/x", "through_none").unwrap();
+            f.link_soft("nothing", "dangling").unwrap();
+            f.link_external("other.h5", "/c", "no_array").unwrap();
+            f.link_external("gone.h5", "/a", "no_file").unwrap();
+        }
+        let rec = open_hdf5(&path, &tmp.path().join("cache"), false, None).unwrap();
+        let info = rec.info();
+        let at = |name: &str| {
+            let c = info.channels.iter().position(|c| c.name == name).unwrap_or_else(|| panic!("no {name}"));
+            rec.value_at(c, 9, &Held::default())
+        };
+        assert_eq!([at("b"), at("imu/ax"), at("other/ax"), at("through")], [18.0, 1.0, 5.0, 5.0]);
+        let mut left = info.skipped.clone();
+        left.sort();
+        let why = [
+            "no_array (a link to /c in other.h5, which isn't there)",
+            "no_file (a link to gone.h5, which isn't there)",
+            "through_none (a link to gone.h5, which isn't there)",
+        ];
+        assert_eq!(left, why);
+        assert!(info.notes.iter().any(|n| n.contains("no_file (a link to gone.h5")), "{:?}", info.notes);
+    }
+
+    /// An array can be the bytes of plain files, a part in each: one that ends too soon is an error, where the library gives
+    /// zeros, and nothing else changes.
+    #[test]
+    fn bytes_in_a_file_cut_short_are_an_error_not_zeros() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bytes: Vec<u8> = (0..60).flat_map(|i| f64::from(i).to_ne_bytes()).collect();
+        let part = |name: &str, b: &[u8]| {
+            std::fs::write(tmp.path().join(name), b).unwrap();
+            tmp.path().join(name).to_string_lossy().into_owned()
+        };
+        let (one, two) = (part("one.bin", &bytes), part("two.bin", &[&[9; 8], &bytes[..]].concat()));
+        let path = tmp.path().join("main.h5");
+        let open = |cache: &str| open_hdf5(&path, &tmp.path().join(cache), false, None);
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            // the first 20 of one file, then the other after its first 8 bytes, as far as it goes
+            let b = f.new_dataset_builder().empty::<f64>().shape(80);
+            b.external(&one, 0, 160).external(&two, 8, 0).create("v").unwrap();
+        }
+        let rec = open("a").unwrap();
+        let at = |i| rec.value_at(0, i, &Held::default());
+        assert_eq!([at(19), at(20), at(79)], [19.0, 0.0, 59.0]);
+        part("two.bin", &bytes);
+        let e = open("b").unwrap_err().to_string();
+        assert!(
+            e.contains("main.h5: HDF5: v takes its values from ") && e.contains("two.bin, which is cut short"),
+            "{e}"
+        );
+        // gone is the library's error
+        std::fs::remove_file(&one).unwrap();
+        let e = open("b").unwrap_err().to_string();
+        assert!(e.contains("two.bin, which is cut short") || e.contains("H5Dread()"), "{e}");
+    }
+
+    /// A cache entry is used again as long as the other files it was made from are what they were, and made again when one
+    /// of them changes, goes, or appears where the library would look first; its name stays the recording's.
+    #[test]
+    fn an_entry_follows_the_files_it_was_made_from() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (dir, cache) = (tmp.path().join("run"), tmp.path().join("cache"));
+        // `v` in the file `name`: ten times `x`
+        let flat = |name: &str, x: f64| {
+            let _ = std::fs::remove_file(dir.join(name));
+            let f = hdf5::File::create(dir.join(name)).unwrap();
+            f.new_dataset_builder().with_data(&[x; 10]).create("v").unwrap();
+        };
+        std::fs::create_dir(&dir).unwrap();
+        flat("raw.h5", 1.0);
+        flat("other.h5", 2.0);
+        let bytes = dir.join("v.bin");
+        std::fs::write(&bytes, 3.0f64.to_ne_bytes().repeat(10)).unwrap();
+        plain(&dir.join("part-0.h5"), &["v"], 5);
+        plain(&dir.join("part-1.h5"), &["v"], 5);
+        let (path, first) = (dir.join("main.h5"), tmp.path().join("first/raw.h5"));
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            virtually(&f, "array", first.to_str().unwrap(), "v", 10);
+            f.link_external("other.h5", "/v", "link").unwrap();
+            let b = f.new_dataset_builder().empty::<f64>().shape(10);
+            b.external(bytes.to_str().unwrap(), 0, 0).create("bytes").unwrap();
+            numbered(&f, c"parts", c"part-%b.h5", c"v", 5);
+        }
+        // the first value of each channel (-1: the entry's own files, changed below, so it was used again)
+        let values = |path: &Path| {
+            let rec = open_hdf5(path, &cache, false, None).unwrap();
+            let c = &rec.info().channels;
+            let v = |name: &str| c.iter().position(|c| c.name == name).map(|c| rec.value_at(c, 0, &Held::default()));
+            (["array", "link", "bytes"].map(|n| v(n).unwrap()), v("parts").is_some())
+        };
+        let entries = || std::fs::read_dir(cache.join("hdf5")).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
+        let used_again = |path: &Path| {
+            let [entry] = &entries()[..] else { panic!("{:?}", entries()) };
+            for f in std::fs::read_dir(entry).unwrap().map(|e| e.unwrap().path()) {
+                if f.extension().is_some_and(|e| e == "f64") {
+                    std::fs::write(f, (-1.0f64).to_ne_bytes().repeat(10)).unwrap();
+                }
+            }
+            values(path).0 == [-1.0; 3]
+        };
+        assert_eq!(values(&path), ([1.0, 2.0, 3.0], true));
+        assert!(used_again(&path));
+        flat("raw.h5", 10.0);
+        assert_eq!(values(&path), ([10.0, 2.0, 3.0], true));
+        assert!(used_again(&path));
+        flat("other.h5", 20.0);
+        assert_eq!(values(&path), ([10.0, 20.0, 3.0], true));
+        assert!(used_again(&path));
+        std::fs::write(&bytes, 30.0f64.to_ne_bytes().repeat(11)).unwrap();
+        assert_eq!(values(&path), ([10.0, 20.0, 30.0], true));
+        assert!(used_again(&path));
+        // a third part: the array is longer than the others now, and left out
+        plain(&dir.join("part-2.h5"), &["v"], 5);
+        assert_eq!(values(&path), ([10.0, 20.0, 30.0], false));
+        assert!(used_again(&path));
+        // the file at the whole path, where there was none, is the one the library takes
+        plain(&first, &["v"], 10);
+        assert_eq!(values(&path).0, [0.0, 20.0, 30.0]);
+        assert!(used_again(&path));
+
+        // the same recording in another folder has the same name in the cache, and not the same files
+        std::fs::remove_file(&first).unwrap();
+        let there = tmp.path().join("there");
+        std::fs::create_dir(&there).unwrap();
+        for f in ["main.h5", "other.h5", "part-0.h5", "part-1.h5", "part-2.h5"] {
+            std::fs::copy(dir.join(f), there.join(f)).unwrap();
+        }
+        let at = std::fs::metadata(&path).unwrap().modified().unwrap();
+        File::options().write(true).open(there.join("main.h5")).unwrap().set_modified(at).unwrap();
+        plain(&there.join("raw.h5"), &["w", "v"], 10);
+        assert_eq!(values(&path).0, [10.0, 20.0, 30.0]);
+        assert_eq!(values(&there.join("main.h5")).0, [0.0, 20.0, 30.0]);
+        assert_eq!(entries().len(), 1);
+
+        // gone, it is an error again, and not what was kept
+        std::fs::remove_file(there.join("raw.h5")).unwrap();
+        let e = open_hdf5(&there.join("main.h5"), &cache, false, None).unwrap_err().to_string();
+        assert!(e.contains("raw.h5, which isn't there"), "{e}");
+        assert_eq!(entries().len(), 1, "nothing is left beside the entry");
+    }
+
+    /// Two copies of a recording beside different files share an entry's name, and each replaces the other's: opened at the
+    /// same moment, again and again, each gives its own values under its own key, and no error (but on Windows, where one
+    /// that is open can't be replaced).
+    #[test]
+    fn copies_opened_at_the_same_moment_keep_their_own_values() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache");
+        let copies = [1.0, 2.0].map(|x| {
+            let dir = tmp.path().join(format!("day{x}"));
+            std::fs::create_dir(&dir).unwrap();
+            let f = hdf5::File::create(dir.join("raw.h5")).unwrap();
+            f.new_dataset_builder().with_data(&[x; 10]).create("v").unwrap();
+            (dir.join("main.h5"), x)
+        });
+        virtually(&hdf5::File::create(&copies[0].0).unwrap(), "v", "raw.h5", "v", 10);
+        std::fs::copy(&copies[0].0, &copies[1].0).unwrap();
+        let at = std::fs::metadata(&copies[0].0).unwrap().modified().unwrap();
+        File::options().write(true).open(&copies[1].0).unwrap().set_modified(at).unwrap();
+        let key = |path: &Path| Recording::layout_id(&open_hdf5(path, &cache, false, None).unwrap());
+        let keys = [key(&copies[0].0), key(&copies[1].0)];
+        assert_ne!(keys[0], keys[1]);
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        std::thread::scope(|s| {
+            for k in 0..4 {
+                let ((path, x), key, cache) = (&copies[k % 2], &keys[k % 2], &cache);
+                s.spawn(move || {
+                    while std::time::Instant::now() < end {
+                        let rec = match open_hdf5(path, cache, false, None) {
+                            Err(e) if cfg!(windows) && e.to_string().contains("in use") => continue,
+                            rec => rec.unwrap(),
+                        };
+                        assert_eq!((rec.value_at(0, 9, &Held::default()), &Recording::layout_id(&rec)), (*x, key));
+                    }
+                });
+            }
+        });
+        assert_eq!(std::fs::read_dir(cache.join("hdf5")).unwrap().count(), 1);
+    }
+
+    /// An entry from 1.0.1 may hold zeros for a file it couldn't read, and doesn't say: it is made again, once. A plain
+    /// file's entry is used from then on.
+    #[test]
+    fn an_entry_of_an_older_version_is_made_again_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (path, cache) = (tmp.path().join("run.h5"), tmp.path().join("cache"));
+        plain(&path, &["v"], 10);
+        let last = || open_hdf5(&path, &cache, false, None).unwrap().value_at(0, 9, &Held::default());
+        assert_eq!(last(), 9.0);
+        let entry = std::fs::read_dir(cache.join("hdf5")).unwrap().next().unwrap().unwrap().path();
+        let older = |changes: fn(&mut serde_json::Value)| {
+            std::fs::write(entry.join("c0.f64"), [0u8; 80]).unwrap();
+            let at = entry.join("manifest.json");
+            let mut m: serde_json::Value = serde_json::from_slice(&std::fs::read(&at).unwrap()).unwrap();
+            changes(&mut m);
+            std::fs::write(at, serde_json::to_vec(&m).unwrap()).unwrap();
+        };
+        older(|_| {});
+        assert_eq!(last(), 0.0, "used as it is");
+        older(|m| assert!(m.as_object_mut().unwrap().remove("outside").is_some()));
+        assert_eq!(last(), 9.0);
+        older(|m| m["version"] = 1.into());
+        assert_eq!(last(), 9.0);
+        assert_eq!(std::fs::read_dir(cache.join("hdf5")).unwrap().count(), 1);
+    }
+
+    /// Groups that link to each other twice each can be reached in 2^40 ways: the walk stops and says so.
+    #[test]
+    fn a_file_of_endless_links_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("maze.h5");
+        {
+            let f = hdf5::File::create(&path).unwrap();
+            for k in 0..=40 {
+                f.create_group(&format!("g{k}")).unwrap();
+            }
+            for k in 0..40 {
+                for l in ["a", "b"] {
+                    f.link_hard(&format!("/g{}", k + 1), &format!("/g{k}/{l}")).unwrap();
+                }
+            }
+        }
+        let e = inspect_file(&path).unwrap_err().to_string();
+        assert!(e.contains("maze.h5: HDF5: it has more than a million links between its groups"), "{e}");
     }
 
     /// MAT v7.3 is HDF5 under MATLAB's header: a struct's fields are `data.field`, vectors are (1, n), an n×k matrix

@@ -3,10 +3,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use tlmbench_decode::companion::{Choice, Lent, Needs};
 use tlmbench_decode::descriptor::DType;
 use tlmbench_decode::plugin::{Chunk, DecoderPlugin, DecoderSession, PluginChannel, PluginInfo, PluginSchema, Tier};
 use wasmtime::Store;
-use wasmtime::component::{Component, HasSelf, Linker};
+use wasmtime::component::{Component, HasSelf, Instance, Linker};
 
 use crate::wasm::{self, Host, Limits};
 
@@ -59,6 +60,9 @@ pub struct WasmDecoder {
     sniffer: Mutex<Option<(Store<Host>, Decoder)>>,
     /// Built for `growing-decoder` and says it follows a growing file.
     grows: bool,
+    /// Built for `asking-decoder`: the files and settings it asks for, and what the person chose for them.
+    needs: Needs,
+    choice: Choice,
 }
 
 impl std::fmt::Debug for WasmDecoder {
@@ -72,27 +76,28 @@ fn instantiate(
     linker: &Linker<Host>,
     limits: Limits,
     file: Option<std::fs::File>,
+    lent: &Lent,
 ) -> Result<(Store<Host>, Decoder), String> {
-    instantiate_with(component, linker, limits, file).map(|(s, d, _)| (s, d))
+    instantiate_with(component, linker, limits, file, lent).map(|(s, d, _)| (s, d))
 }
 
 /// The `growing-decoder` world's `follows-growth`.
 type GrowsFunc = wasmtime::component::TypedFunc<(), (bool,)>;
 
-/// Also says what the `growing-decoder` world's `follows-growth` answers (None: a plugin built for `decoder`).
+/// Also gives the instance, for the exports that only the larger worlds have.
 fn instantiate_with(
     component: &Component,
     linker: &Linker<Host>,
     limits: Limits,
     file: Option<std::fs::File>,
-) -> Result<(Store<Host>, Decoder, Option<GrowsFunc>), String> {
-    let mut store = wasm::store(limits, file);
+    lent: &Lent,
+) -> Result<(Store<Host>, Decoder, Instance), String> {
+    let mut store = wasm::store(limits, file, lent);
     wasm::arm(&mut store, limits);
     let starting = |e| wasm::describe_error(e, "starting");
     let instance = linker.instantiate(&mut store, component).map_err(starting)?;
     let d = Decoder::new(&mut store, &instance).map_err(starting)?;
-    let grows = instance.get_typed_func::<(), (bool,)>(&mut store, "follows-growth").ok();
-    Ok((store, d, grows))
+    Ok((store, d, instance))
 }
 
 impl WasmDecoder {
@@ -104,9 +109,10 @@ impl WasmDecoder {
         let component = wasm::load(path)?;
         let mut linker = wasm::linker().map_err(|e| e.to_string())?;
         Decoder::add_to_linker::<Host, HasSelf<Host>>(&mut linker, |h| h).map_err(|e| e.to_string())?;
-        let (mut store, d, grows) = instantiate_with(&component, &linker, limits, None)?;
+        let (mut store, d, instance) = instantiate_with(&component, &linker, limits, None, &Lent::default())?;
         wasm::arm(&mut store, limits);
         let about = d.call_describe(&mut store).map_err(|e| wasm::describe_error(e, "describe"))?;
+        let grows: Option<GrowsFunc> = instance.get_typed_func(&mut store, "follows-growth").ok();
         let grows = match grows {
             Some(f) => {
                 wasm::arm(&mut store, limits);
@@ -114,6 +120,7 @@ impl WasmDecoder {
             }
             None => false,
         };
+        let needs = crate::needs::of(&mut store, &instance, limits)?;
         let info = PluginInfo {
             name: about.name,
             version: about.version,
@@ -122,7 +129,22 @@ impl WasmDecoder {
             files: about.files,
             path: PathBuf::from(path),
         };
-        Ok(Self { component, linker, info, limits, sniffer: Mutex::new(Some((store, d))), grows })
+        Ok(Self {
+            component,
+            linker,
+            info,
+            limits,
+            sniffer: Mutex::new(Some((store, d))),
+            grows,
+            needs,
+            choice: Choice::default(),
+        })
+    }
+
+    /// With what the person chose for it in Settings.
+    pub fn with_choice(mut self, choice: Choice) -> Self {
+        self.choice = choice;
+        self
     }
 }
 
@@ -133,6 +155,14 @@ impl DecoderPlugin for WasmDecoder {
 
     fn follows_growth(&self) -> bool {
         self.grows
+    }
+
+    fn needs(&self) -> &Needs {
+        &self.needs
+    }
+
+    fn choice(&self) -> &Choice {
+        &self.choice
     }
 
     fn sniff(&self, head: &[u8], name: &str) -> bool {
@@ -147,14 +177,14 @@ impl DecoderPlugin for WasmDecoder {
             }
         }
         if guard.is_none() {
-            *guard = instantiate(&self.component, &self.linker, self.limits, None).ok();
+            *guard = instantiate(&self.component, &self.linker, self.limits, None, &Lent::default()).ok();
         }
         ok
     }
 
-    fn open(&self, path: &Path) -> Result<Box<dyn DecoderSession>, String> {
+    fn open(&self, path: &Path, lent: &Lent) -> Result<Box<dyn DecoderSession>, String> {
         let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let (mut store, d) = instantiate(&self.component, &self.linker, self.limits, Some(file))?;
+        let (mut store, d) = instantiate(&self.component, &self.linker, self.limits, Some(file), lent)?;
         wasm::arm(&mut store, self.limits);
         let schema = d
             .call_start(&mut store)

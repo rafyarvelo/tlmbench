@@ -9,14 +9,15 @@ Each item says who placed it here and when.
 The design promises a tab that opens raw files dropped on it, with descriptors and WASM plugins working there, and its
 cache in the browser's private storage; the owner added read-only folders, as the prototype has (sheet F2). Those are v1
 (ledger S5.10-04, D-brow-01 to D-brow-10). What a browser page leaves out until after v1 (several files in one tab,
-events, rules and checks, saved layouts, a folder's recipes and sets, a phone layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
+events, saved layouts, a phone layout) is listed item by item in the manual, `docs/manual/18-browser-only.md`, "What the browser builds don't do": that
 is the one list (owner, Nov 28). Notes for whoever builds them:
 
 - Several files in one tab: `browser-only.ts` doesn't wire `group_set`, `group_state` and `group_map` as `viewer.ts`
   does, and `align_estimate` (Sync points, Event matching, Cross-correlation, Time channel, estimator plugins) needs
   `tlmbench_store::align` in the WASM core (found Nov 15). The simple methods need no data.
-- A folder's recipes: the page's core computes recipes now (owner, Dec 14: derived channels and missing values in v1),
-  so `config_of` reading `.tlmbench/recipes/` and `browser-only.ts` adding them under yours is what's left.
+- Rules, checks and the folder's report, and a folder's recipes and check sets, came first (owner, Dec 23: D-brow-16 and
+  D-brow-17). Left there: results kept across a reload (the app's cache keys them by contents and the set's version), and
+  a PDF of the report, once the app has one.
 - A phone layout: the prototype's `t_phone` (release review decision 8).
 
 ## Distribution (owner, Nov 15)
@@ -42,15 +43,16 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   (kqueue or inotify would shorten the window a truncation loses); live checks re-read the whole recording every 2 s (the
   changed tail would do for rules and sample checks).
 - **Checks:** `tlmbench check` streams each row on one thread (rows could run in parallel).
+- **Checks on bursts and short dropouts** (review of the check fixes, Dec 24, 2026): a file with bursts of three or more
+  values once a second has one violation for each burst, so a longer grace lets them pass, as in 1.0.1; whether the time
+  between bursts is missing data is the owner's to say. In a recording that is mostly slow, two bad values on either
+  side of a short dropout in its fast part can join, since the usual spacing is long (rare).
 - **Derived channels:** replay for rolling windows by time; two passes of a one-number recipe in one read.
 - **Plugins:** compile once into the app cache (`Engine::precompile_component`) instead of at each scan; reload a plugin
   when its file changes; WASI's secure random still comes from the OS.
 - **Several files:** two tabs aligning the same pair differently overwrite one pair's saved time map (the last wins); an XY
   plot across files needs interpolation.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
-- **Damaged times over 292 years apart:** resampling a CSV on import (`crates/decode/src/cache.rs`, `crates/web/src/import.rs`)
-  and the spectrum (`crates/store/src/derived.rs`, `crates/web/src/ops.rs`) subtract the first time from the last
-  unguarded, so such a file gives a wrong row count there. Opening it as recorded is guarded (Dec 22).
 - **Copy as CSV** stops at 100,000 rows (owner, Nov 8); a bigger copy would be an export.
 - **The folder run's lockstep test** (`crates/store/src/checks.rs`, `mod lockstep`) allows a worker the window plus
   the longest stride plus a step back (142 samples, owner Dec 20: keep 142), measured where the gate is entered. A
@@ -75,11 +77,22 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
   - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
 
+## Companion files and settings for plugins (owner, Dec 23): built
+
+Built on a branch after 1.0.1; [the decoder guide](developers/decoder-plugins.md#companion-files-and-settings) says how
+it works, and the design doc's [Companion files and plugin settings](design.md#companion-files-and-plugin-settings-dec-23-2026)
+holds the decisions. Left for later, when someone asks:
+
+- **Native and alignment plugins** can't ask for files or settings (native ones need a change to the C interface).
+- An open tab doesn't reload by itself when a companion file changes; the next open reads it.
+- **Share…** shares the descriptor and a plugin's settings, not a companion file kept only in your own `decoders/`:
+  copy it into the folder by hand.
+
 ## Security and accessibility (Dec 11)
 
-- **Read HDF5 in a separate process (security review, Dec 11).** The HDF5 C library parses a file in the app's own
-  process, so a flaw in it is a flaw in the app. The CLI already ships beside the app: decode HDF5 (and MAT v7.3) there
-  into the cache, as a child process with no network, and fuzz the HDF5 path (a `hdf5` target beside `mat5`).
+- **The HDF5 reader's limits on Windows (Dec 24).** HDF5 files are read in a second process of the app
+  (`crates/decode/src/reader.rs`). On Windows it can start no program and its time is bounded, but the network and the
+  person's files stay in reach: an AppContainer, given the file and the cache entry, would close both.
 - **Clear the advisory warnings (owner, Dec 21).** `just advisories` finds no vulnerabilities at 1.0.0 but prints
   warnings no release can fix yet: chrono unmaintained (RUSTSEC-2026-0543, through arrow and parquet 60.2, in every
   lock file), and on Linux only, through Tauri's gtk3 stack, zbus_names, zvariant, zvariant_derive and
@@ -94,13 +107,12 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
 
 ## Exports (owner, Dec 14)
 
-- **A printable report (PDF), from the app and the CLI (owner, Dec 14).** For a file's or a folder's checks to sign, file
-  or attach (flight test, QA, a customer): a layout that is the same on every machine and prints. The CLI must make it
-  too (e.g. `tlmbench check flights/ --set "Flight limits" --pdf report.pdf`), and the app runs no external programs,
-  so the PDF is written by the core (a Rust PDF writer in `crates/export`), one writer for both: the checks summary as
-  a table, each chart drawn as vector paths from the pyramid, the file name and time span in a header. A print
-  stylesheet for the HTML export's viewer is still worth having for a browser's own Print, but isn't the report.
-  Looking at data stays the HTML export's job, and one picture the image export's (an SVG prints sharp).
+- **A print stylesheet for the HTML export's viewer (owner, Dec 14)**, for a browser's own Print. The report of
+  check results (PDF and HTML) is built: `crates/export/src/check_report.rs`, the manual's chapter 8.
+- **The check report's next steps (found Dec 23, while building it).** Charts of a saved layout's panes rather than
+  the checks' own (`--layout`, as `export html` has); limits from a channel's warn and alarm limits on checks that use
+  `past_warn` and `past_alarm`; tagged PDF for screen readers and PDF/A for archives; fonts for scripts the report's
+  don't have (Chinese, Japanese and Korean file and channel names print as boxes; the HTML shows them).
 
 ## UI findings left open (from `ui-audits.md` and `docs-findings.md`, Nov 14 to Dec 12; moved Dec 21)
 
@@ -117,8 +129,5 @@ are for v1, each with the audit's recommendation; none was answered either way.
   Recommendation: keep, it shows where Fit is.
 - **The viewer's provenance text is cut with an ellipsis at 1440 px**; the whole text is in the pill's tooltip.
   Recommendation: keep; the version is the part that matters least.
-- **On a Report tab, the Rules & checks panel says "Open a recording to run checks on it."** though a report is open
-  (from the Nov 24 docs pass, `docs-findings.md`). Unclear, not broken: no file is in front. Recommendation: say that
-  the report's checks run from the files' tabs, or Run on folder.
 - **Real browsers other than Chromium** for browser-only mode and exports: folders need `showDirectoryPicker` (Chromium
   only); plugins need module Workers and `FileReaderSync`. The browser test plan covers Chromium.

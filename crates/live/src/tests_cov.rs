@@ -255,11 +255,17 @@ fn a_tcp_source_connects_when_the_device_comes_up_late() {
     let opts = Options { connect_timeout: Duration::from_secs(10), ..Options::default() };
     let src = Source::start(Endpoint::Tcp(addr.clone()), Some(&desc()), &dir.path().join("s"), &opts).unwrap();
     let _keep = src.scratch();
+    // Windows takes about 2 s to refuse a local address: the first try ends unanswered after 1 s there
+    until("the first try to fail", || src.unanswered());
     thread::sleep(Duration::from_millis(350));
-    assert!(src.health().error.is_none() && !src.health().ended, "still trying");
+    assert!(src.health().error.is_none() && !src.health().ended && src.unanswered(), "still trying");
     let listener = TcpListener::bind(&addr).unwrap();
     let (mut s, _) = listener.accept().unwrap();
     s.write_all(&records(0..10)).unwrap();
+    while src.records_written() < 10 {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!src.unanswered(), "it answered");
     drop(s);
     let h = src.wait();
     assert_eq!((h.records_written, h.error.as_deref()), (10, None), "{h:?}");

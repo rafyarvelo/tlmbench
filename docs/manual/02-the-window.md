@@ -21,7 +21,7 @@ The narrow strip on the left. Click an icon to open its view in the left sidebar
 
 Panels can move: drag a panel's title to reorder it or put it on the other side, or use its swap button. **Reset UI layout** in Settings undoes that. Window › **Collapse or expand the sidebar panels** folds them all at once. **Focus mode** (⌘. / Ctrl+.) hides the sidebars and toolbar; **Exit focus** or Esc brings them back.
 
-In a browser tab (browser-only mode) Events, Rules & checks, Layouts and Live are not there.
+In a browser tab (browser-only mode) Events, Layouts and Live are not there.
 
 ## Explorer
 
@@ -44,7 +44,7 @@ Select several files and the bar offers **Open** (a tab each), **Open together**
 The tab strip sits at the top. Every open thing is a tab:
 
 - A **file tab** (file icon) shows one file, or several on one timeline, with the panes it opened with.
-- A **layout tab** (layout icon) is a saved layout applied to a file. It reads the layout's name, then the file's ("compare · flight-2.csv"); point at it for the file's path.
+- A **layout tab** (layout icon) is a saved layout applied to a file. It reads the layout's name, then the file's ("compare · flight-2.csv"), also when you add files to it; point at it for the file's path.
 - A **live tab** has a dot while it is streaming.
 
 Click a tab to bring it forward, middle-click or click its **×** to close it, drag it to reorder. Ctrl+PageUp and Ctrl+PageDown switch tabs; add Shift to move the tab. Drag a tab out of the window to move it to a new window. When tabs do not fit, ‹ › scroll the strip.
@@ -92,7 +92,7 @@ The header shows the pane's number, an optional name, and one chip per channel (
 
 On the right of the header:
 
-- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, and **Checks** (not in a browser tab).
+- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, and **Checks**.
 - A **coarse** label when the pane is drawn from summaries (see chapter 4).
 - On hover or selection, **⋯** (also right-click on the header).
 
@@ -115,7 +115,7 @@ Under the panes (or above them) is the overview: the whole recording as a min/ma
 From left to right:
 
 1. The tabs and **+**, then your pinned layouts and recipes, if any (right-click a pin to unpin).
-2. The **time range** in view, its span, and the time under the pointer. Click the range to choose how times read (chapter 4).
+2. The **time range** in view, its span (on a window at least 1,300 px wide), and the time under the pointer. Click the range to choose how times read (chapter 4).
 3. **Mouse mode**: **Box zoom** (B), **Pan** (P), **Cursors** (C).
 4. **Clear cursors** (Esc), **Back** (⌥← / Alt+←), **Fit** (F), **Play back** (Space), **Event markers** (E), **Lock** (L).
 5. On a window at least 1,200 px wide, **Charts / Tables / Both** set every pane's view at once. Values, gauges, spectrum, checks and XY panes stay as they are, and a note says so. At 1,300 px, **Remove every channel** and **Remove every pane** appear too.

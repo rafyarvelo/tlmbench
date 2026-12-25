@@ -108,14 +108,15 @@ and draws its first chart in 0.4 s from a local static host (`just gate5`).
 - **Sharing:** a folder's `.tlmbench/` holds layouts, check sets, recipes, import profiles, events, widgets, decoders, channel
   settings (`channels.toml`) and how new pairs line up (`alignment.toml`) as small files ready for git; Share… writes
   only what changed, and a read-only folder offers Export… instead.
-- **Plugins:** WASM components in a sandbox (no files, network or clock; a time and memory limit per call), or native
+- **Plugins:** WASM components in a sandbox (no network or clock, no files but the ones the app lends; a time and memory limit per call), or native
   libraries that stay off until you turn them on. `plugins/template-decoder`, `plugins/template-estimator` and
   `plugins/template-payload` are crates to start from.
 - **Export to HTML:** a folder (any size, from any static host) or one HTML file (opens from anywhere), with raw samples
   when they fit and exact summaries when they don't. The viewer is the app's own UI over the core compiled to WASM; it opens
   Locked, and Unlock lets a reader rearrange it without changing the export.
 - **In a browser, no install:** `app/browser/dist` is the same UI with the core in WASM. Open CSV, Parquet, MAT (v5/v7)
-  or `.tlm` files in the tab; nothing leaves the machine and the files come back after a reload.
+  or `.tlm` files in the tab, or a whole folder with its check sets; rules, checks and their report run in the page, nothing
+  leaves the machine, and the files come back after a reload.
 - **The CLI and Python** over the same core and cache:
 
   ```

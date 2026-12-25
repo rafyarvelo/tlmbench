@@ -13,7 +13,7 @@ use crate::descriptor::{DType, Descriptor, Endian, TimeSpec, counter_range};
 use crate::profile::{ImportProfile, RateChoice};
 use crate::strided::{CounterTimes, FieldTimes, decode, wrap_positions};
 use crate::{Reply, ops};
-use tlmbench_core::Times;
+use tlmbench_core::{Times, nanos_between};
 
 /// Reads whatever the bytes are into file `k`: a tlmbench reference file by its magic, else a CSV.
 /// `profile`: the import dialog's choices for a CSV or MAT file (as the app's `OpenOptions::profile`).
@@ -73,7 +73,7 @@ fn resample_mem(t: &[i64], cols: &mut [Vec<f64>], hz: f64) -> Result<(i64, usize
     let (Some(&t0), Some(&t1)) = (t.first(), t.last()) else {
         return Err("can't resample: the file has no rows".into());
     };
-    let n = ((t1 - t0) as f64 * hz / 1e9).floor() as usize + 1;
+    let n = (nanos_between(t0, t1) * hz / 1e9).floor() as usize + 1;
     if n > (1 << 28) {
         return Err(format!("resampling at {hz} Hz would make {n} rows"));
     }
@@ -89,7 +89,7 @@ fn resample_mem(t: &[i64], cols: &mut [Vec<f64>], hz: f64) -> Result<(i64, usize
             out.push(if t[j] == tk {
                 y[j]
             } else if j + 1 < t.len() && t[j] < tk {
-                let f = (tk - t[j]) as f64 / (t[j + 1] - t[j]) as f64;
+                let f = nanos_between(t[j], tk) / nanos_between(t[j], t[j + 1]);
                 y[j] + (y[j + 1] - y[j]) * f
             } else {
                 f64::NAN
@@ -304,7 +304,16 @@ pub fn config_of(files: &Value) -> Result<Value, String> {
             Some(json!({ "id": n.trim_end_matches(".toml"), "descriptor": d }))
         })
         .collect();
-    Ok(json!({ "from": from, "decoders": decoders }))
+    // the folder's recipes and check sets, read as the app reads them: a file that doesn't parse is left out
+    let texts = |dir: &str| -> Vec<String> {
+        crate::config_core::Tree::files(&l, dir, ".toml")
+            .into_iter()
+            .filter_map(|n| l.0.get(&format!("{dir}/{n}")).cloned())
+            .collect()
+    };
+    let checks = crate::checks::shared(texts("checks").into_iter());
+    let recipes = crate::derive::shared_recipes(texts("recipes").into_iter());
+    Ok(json!({ "from": from, "decoders": decoders, "checks": checks, "recipes": recipes }))
 }
 
 /// The packet types of a descriptor kept in the page, each a recording of its own: their names, or one empty name for a
@@ -908,6 +917,16 @@ offset = 6
         assert_eq!(st.files[3].as_ref().unwrap().info.channels.len(), 4);
     }
 
+    /// As the app's (`crates/decode/src/cache.rs`): times over 292 years apart don't fit in 64 bits as a difference.
+    #[test]
+    fn a_resample_of_times_too_far_apart_to_subtract() {
+        let profile = ImportProfile { rate: RateChoice::Resample { hz: 1e-6 }, ..Default::default() };
+        let mut st = State::default();
+        import_file(&mut st, 0, "wide.csv", b"time,v\n-9000000000,0\n9000000000,18\n", Some(&profile)).unwrap();
+        let d = st.files[0].as_ref().unwrap();
+        assert_eq!((d.len, d.cols[1].raw.get(9_000)), (18_001, Some(9.0)));
+    }
+
     #[test]
     fn a_mat_file_opens_with_the_import_dialogs_choices() {
         use crate::profile::ColumnChoice;
@@ -1042,6 +1061,8 @@ unit = "V"
             "icons/flag.svg": "<svg id='flag'/>",
             "decoders/esc.toml": FIELD_TIME.replace("name = \"t\"\nrecord_size", "name = \"t\"\nfiles = [\"*.esc\"]\nrecord_size"),
             "decoders/bad.toml": "not toml [",
+            "plugin-settings/my-format.toml": "schema = 1\nplugin = \"My format\"\nsettings = { gain = 2.5 }\n",
+            "plugin-settings/bad.toml": "schema = 9\nplugin = \"x\"\n",
             "views/a.tlmview.json": "{}",
         });
         let c = config_of(&files).unwrap();
@@ -1050,6 +1071,7 @@ unit = "V"
         assert_eq!(c["from"]["widgets"][0]["id"], "dial");
         assert_eq!(c["from"]["widgets"][0]["svg"], "<svg/>");
         assert_eq!(c["from"]["icons"][0]["name"], "flag");
+        assert_eq!(c["from"]["plugin_settings"], json!({ "My format": { "gain": "2.5" } }));
         let d = c["decoders"].as_array().unwrap();
         assert_eq!(d.len(), 1, "a descriptor that doesn't parse is left out");
         assert_eq!((d[0]["id"].as_str(), d[0]["descriptor"]["files"][0].as_str()), (Some("esc"), Some("*.esc")));

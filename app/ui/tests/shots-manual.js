@@ -209,7 +209,7 @@ scene('check-editor', { viewport: WIDE, open: { setup: (f, [a, b]) => { f.checkS
   await p.click('#recDlg [data-kaddr]');
   await p.waitForTimeout(600);
 });
-scene('report-tab', { viewport: WIDE, open: { setupArg: [LIMITS, DIR, [day(1), day(2), day(3), day(4)]], setup: (f, [SET, DIR, days]) => {
+const REPORT = { viewport: WIDE, open: { setupArg: [LIMITS, DIR, [day(1), day(2), day(3), day(4)]], setup: (f, [SET, DIR, days]) => {
   f.checkSets = [SET];
   f.checkOutcomes = {};
   const names = ['flight-1', 'flight-2', 'flight-bad', 'flight-gap'];
@@ -220,15 +220,25 @@ scene('report-tab', { viewport: WIDE, open: { setupArg: [LIMITS, DIR, [day(1), d
     [`${DIR}/flight-bad.csv`]: { 'Battery above 12 V': { verdict: 'fail', runs: [[40, 50]], value: 11.4 }, 'Temperature under 50': { verdict: 'warn', runs: [[30, 35]], value: 52 } },
     [`${DIR}/flight-gap.csv`]: { 'Battery above 12 V': { value: 12.9 }, 'Temperature under 50': { value: 35.1 } },
   };
-} } }, async (p) => {
+} } };
+const reportTab = async (p) => {
   await folder(p);
   await p.click('[data-rail="checks"]');
   await p.click('#checksBody [data-cfolder]');
   await p.waitForSelector('#reportTab');
   await p.click('#reportTab [data-frun]');
   await p.waitForFunction(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again', null, { timeout: 10000 });
+};
+scene('report-tab', REPORT, async (p) => {
+  await reportTab(p);
   await p.click('#reportTab [data-ftab="report"]');
   await p.waitForTimeout(600);
+});
+scene('report-menu', { ...REPORT, clip: { x: 640, y: 0, width: 800, height: 500 } }, async (p) => {
+  await reportTab(p);
+  await p.click('#reportTab [data-freport]');
+  await p.waitForSelector('.reportmenu');
+  await p.waitForTimeout(400);
 });
 scene('settings-all', { viewport: WIDE }, async (p) => {
   await p.click('#b-settings');
@@ -270,6 +280,59 @@ scene('share-dialog', { viewport: WIDE, open: { setupArg: [DIR], setup: (f, [d])
   await p.click('.exmenu [data-ex="share"]');
   await p.waitForSelector('#shareDlg');
   await p.waitForTimeout(500);
+});
+/** A payload plugin that reads a definition file and asks for a calibration table and settings, as Settings lists it. */
+const MESSAGES = {
+  path: '/home/you/plugins/messages.wasm',
+  file: 'messages.wasm',
+  folder: null,
+  tier: 'wasm',
+  kind: 'payload',
+  name: 'messages',
+  version: '1.2.0',
+  description: 'Messages in pieces, read as a definition file says',
+  files: [],
+  shared: false,
+  status: { state: 'loaded' },
+  choice_key: 'messages',
+  needs: {
+    files: [
+      { id: 'companion', name: '*.msgdef', label: 'Message definition', required: true },
+      { id: 'table', name: '', label: 'Calibration table', required: false },
+    ],
+    settings: [
+      { key: 'gain', label: 'Gain', help: 'Multiplies every raw value', kind: 'number', default: '1' },
+      { key: 'hold', label: 'Hold values between messages', help: 'Off: a channel has a value only where its own message came', kind: 'toggle', default: 'true' },
+      { key: 'bus', label: 'Bus', help: null, kind: 'choice', choices: ['A', 'B'], default: 'A' },
+      { key: 'operator', label: 'Operator', help: null, kind: 'text', default: '', personal: true },
+    ],
+  },
+  choice: { settings: { gain: '2.5', bus: 'B' }, files: { table: '/home/you/calibration/bench-3.csv' } },
+};
+const withMessages = { setupArg: [DIR, MESSAGES], setup: (f, [d, plugin]) => {
+  f.pickFolder = d;
+  f.pluginFiles = [plugin];
+  f.plugins = [plugin];
+  f.cfgRows = [
+    { kind: 'decoders', key: 'decoders/bench-messages.toml', name: 'Bench messages', state: 'same', detail: null },
+    { kind: 'channels', key: 'channels.toml', name: 'Channels', state: 'changed', detail: null },
+    { kind: 'plugin-settings', key: 'plugin-settings/messages.toml', name: 'messages', state: 'new', detail: 'bus B, gain 2.5, hold true' },
+  ];
+} };
+scene('plugin-settings', { viewport: WIDE, open: withMessages }, async (p) => {
+  await withFolder(p);
+  await p.click('#b-settings');
+  await p.waitForSelector('[data-plugask="messages.wasm"]');
+  await p.$eval('[data-plugin="messages.wasm"]', (e) => e.scrollIntoView({ block: 'start' }));
+  await p.waitForTimeout(400);
+});
+scene('share-plugin-settings', { viewport: WIDE, open: withMessages }, async (p) => {
+  await withFolder(p);
+  await p.click('#b-settings');
+  await p.click('[data-plugask="messages.wasm"] [data-plugshare]');
+  await p.waitForSelector('[data-share-row^="plugin-settings"] select');
+  await p.selectOption('[data-share-row^="plugin-settings"] select', 'share');
+  await p.waitForTimeout(400);
 });
 scene('shortcuts-menu', { viewport: WIDE }, async (p) => {
   await p.click('#b-more');
@@ -354,18 +417,23 @@ scene('tab-strip', { viewport: WIDE }, async (p) => {
 });
 
 
-scene('gauges-pane', { viewport: WIDE, files: { [`${DIR}/flight-1.csv`]: { channels: ['altitude', 'speed', 'battery_v', 'temp', 'heading', 'armed'], units: ['m', 'm/s', 'V', '°C', 'deg', 'state'], samples: 6000, rate: 100 } } }, async (p) => {
-  await gaugePane(p);
-  const types = { altitude: 'arc', speed: 'ring', battery_v: 'bar', temp: 'tank', armed: 'state', heading: 'compass' };
-  for (const [ch, t] of Object.entries(types)) {
-    const card = `#stack [data-gw="${ch}"]`;
-    if (!(await p.$(card))) continue;
-    await p.hover(card);
-    await p.click(`${card} [data-gwt]`);
-    await p.click(`.widgetmenu [data-wt="${t}"]`).catch(() => p.keyboard.press('Escape'));
-    await p.waitForTimeout(150);
-  }
+// one Gauges pane with six widgets, each at a value that looks like its channel; battery_v is below its warn limit
+const GAUGES = { altitude: { type: 'arc', min: 0, max: 200 }, speed: { type: 'ring', min: 0, max: 40 }, battery_v: { type: 'bar', min: 12, max: 17 }, temp: { type: 'tank', min: 0, max: 80 }, armed: { type: 'state' }, heading: { type: 'compass' } };
+const GAUGE_FILE = { channels: ['altitude', 'speed', 'battery_v', 'temp', 'armed', 'heading'], units: ['m', 'm/s', 'V', '°C', 'flag', 'deg'], labels: { armed: ['Disarmed', 'Armed'] }, samples: 6000, rate: 100 };
+scene('gauges-pane', { viewport: { width: 1440, height: 560 }, files: { [`${DIR}/flight-1.csv`]: GAUGE_FILE }, open: { settings: { limits: { battery_v: { wl: 14.4, al: 13.6 } } } } }, async (p) => {
+  await p.evaluate((widgets) => {
+    // samples of 10 ms, the view's end is what the cards read
+    Object.assign(window.__tlmFake.frameValue, { altitude: (i) => 130 + 32 * Math.sin(i / 1500), speed: (i) => 21 + 7 * Math.sin(i / 1100), battery_v: (i) => 16.4 - i / 2700, temp: (i) => 28 + i / 260, armed: () => 1, heading: () => 72 });
+    window.__tlmApp.setPanes([{ channels: [0, 1, 2, 3, 4, 5], widgets }]);
+  }, GAUGES);
+  // from the menu, as a person does: the app then learns every channel's decimals, which the hook above doesn't ask for
+  await viewMenu(p, 0, 'gauges');
   await park(p);
+  // the picture is right only with all six, one of them in warn colour, and temp in its own three decimals
+  await p.waitForFunction((widgets) => {
+    const cards = [...document.querySelectorAll('#stack [data-gw]')];
+    return cards.length === 6 && cards.every((c) => c.dataset.gtype === widgets[c.dataset.gw].type) && cards.filter((c) => c.classList.contains('warn')).map((c) => c.dataset.gw).join() === 'battery_v' && /51\.073(?!\d)/.test(cards.find((c) => c.dataset.gw === 'temp').textContent);
+  }, GAUGES);
   await p.waitForTimeout(500);
 });
 
@@ -425,20 +493,25 @@ custom('viewer-unlock', async (out) => {
   srv.close();
   await compose(join(out, 'viewer-unlock.png'), [locked, unlocked], { column: true });
 });
-custom('browser-folder', async (out) => {
+/** Browser-only mode with make.py's flights as its folder (their `.tlmbench/` too), one flight open: `fn` takes the picture. */
+const browserFlights = async (name, fn) => {
   const SITE = join(ROOT, 'app/browser/dist');
   if (!existsSync(join(SITE, 'tlmbench_web.wasm'))) throw new Error('needs just viewer (app/browser/dist)');
   const flights = join(td(), 'flights');
-  const csvs = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv'].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
+  const files = Object.fromEntries(['flight-1.csv', 'flight-2.csv', 'flight-bad.csv', 'flight-gap.csv', '.tlmbench/checks/flight-limits.toml'].map((n) => [n, readFileSync(join(flights, n), 'utf8')]));
   const srv = await serve(SITE);
   const b = await chromium.launch();
   const p = await (await b.newContext({ viewport: { width: 1280, height: 720 }, colorScheme: 'light' })).newPage();
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => {
     window.showDirectoryPicker = async () => {
       const root = await navigator.storage.getDirectory();
       const dir = await root.getDirectoryHandle('flights', { create: true });
-      for (const [n, t] of Object.entries(window.__csvs)) {
-        const w = await (await dir.getFileHandle(n, { create: true })).createWritable();
+      for (const [path, t] of Object.entries(window.__files)) {
+        const at = path.split('/');
+        let d = dir;
+        for (const n of at.slice(0, -1)) d = await d.getDirectoryHandle(n, { create: true });
+        const w = await (await d.getFileHandle(at.at(-1), { create: true })).createWritable();
         await w.write(t);
         await w.close();
       }
@@ -446,20 +519,42 @@ custom('browser-folder', async (out) => {
     };
   });
   await p.goto(`http://127.0.0.1:${srv.address().port}/index.html`, { waitUntil: 'domcontentloaded' });
-  await p.evaluate((c) => (window.__csvs = c), csvs);
+  await p.evaluate((f) => (window.__files = f), files);
   await p.click('#startPage [data-start="folder"]');
-  await p.waitForSelector('#explorer .row.file[data-path$="flight-1.csv"]');
-  await p.dblclick('#explorer .row.file[data-path$="flight-1.csv"]');
+  await p.waitForSelector(`#explorer .row.file[data-path$="${name}"]`);
+  await p.dblclick(`#explorer .row.file[data-path$="${name}"]`);
   // a CSV seen for the first time asks how to read it, as in the app (D-brow-12): as detected
-  await p.waitForSelector('#impGo', { timeout: 20000 });
+  await p.waitForSelector('#impGo');
   await p.click('#impGo');
-  await p.waitForFunction(() => document.querySelectorAll('#stack section.pane').length > 0, null, { timeout: 20000 });
+  await p.waitForFunction(() => document.querySelectorAll('#stack section.pane').length > 0);
   await p.waitForTimeout(1500);
-  await p.mouse.move(5, 700);
-  await p.screenshot({ path: join(out, 'browser-folder.png') });
+  await fn(p);
   await b.close();
   srv.close();
-});
+};
+custom('browser-folder', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.mouse.move(5, 700);
+    await p.screenshot({ path: join(out, 'browser-folder.png') });
+  }));
+custom('browser-checks', (out) =>
+  browserFlights('flight-bad.csv', async (p) => {
+    await p.click('[data-rail="checks"]');
+    await p.waitForSelector('#checksBody .crow.v-fail');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-checks.png') });
+  }));
+custom('browser-report', (out) =>
+  browserFlights('flight-1.csv', async (p) => {
+    await p.click('[data-rail="checks"]');
+    await p.click('#checksBody [data-cfolder]');
+    await p.click('#reportTab [data-frun]');
+    await p.waitForFunction(() => document.querySelector('#reportTab [data-frun]')?.textContent === 'Run again');
+    await p.mouse.move(5, 700);
+    await p.waitForTimeout(500);
+    await p.screenshot({ path: join(out, 'browser-report.png') });
+  }));
 custom('python-show', async (out) => {
   const venv = process.env.TLMBENCH_VENV || join(ROOT, '.venv');
   const PY = [join(venv, 'bin/python'), join(venv, 'Scripts/python.exe')].find(existsSync);
@@ -515,6 +610,17 @@ custom('cli-check', async (out) => {
   await p.setContent(`<body style="margin:0;background:#e8ebef"><pre id=t style="display:inline-block;margin:14px;padding:16px 20px;border-radius:10px;background:#0d1117;color:#e6edf3;font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;box-shadow:0 1px 6px #0004"><span style="color:#8b949e">$</span> ${esc(cmd)}\n${body.replace(/&/g, '&amp;').replace(/&amp;lt;/g, '&lt;')}<span style="color:#8b949e">$</span> echo $?\n${r.status}\n</pre></body>`);
   await p.locator('#t').screenshot({ path: join(out, 'cli-check.png') });
   await b.close();
+});
+
+// a page of the printable report, as the CLI writes it (the app's is the same); pdftoppm (Poppler) makes the picture
+custom('check-report', async (out) => {
+  const CLI = join(ROOT, 'target/release/tlmbench');
+  if (!existsSync(CLI)) throw new Error('needs the release CLI (cargo build --release -p tlmbench)');
+  td();
+  const pdf = join(testdata, 'report.pdf');
+  spawnSync(CLI, ['check', 'flight-bad.csv', '--set', 'Flight limits', '--cache', join(testdata, 'cache'), '--pdf', pdf], { cwd: join(td(), 'flights') });
+  const r = spawnSync('pdftoppm', ['-r', '110', '-png', '-singlefile', pdf, join(out, 'check-report')], { encoding: 'utf8' });
+  if (r.error || r.status) throw new Error(`needs pdftoppm (Poppler): ${r.error?.message ?? r.stderr}`);
 });
 
 /** Runs the scenes (all, or the ids given) into `out`. */

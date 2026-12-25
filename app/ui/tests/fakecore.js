@@ -510,6 +510,12 @@
     folderChanged(path) {
       emit('folder-changed', { path: path ?? fake.watched });
     },
+    /** Another window's Settings chose `choice` for the plugin under `key`: kept, and every window hears of it. */
+    chosenElsewhere(key, choice) {
+      const put = (list) => (list ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      [fake.pluginFiles, fake.plugins] = [put(fake.pluginFiles), put(fake.plugins)];
+      emit('plugin-choices', { from: 'w2' });
+    },
     /** A plugins folder changed and the core read it again (hot reload): the event it sends every window. */
     pluginsChanged() {
       emit('plugins-changed', (fake.plugins ?? []).length);
@@ -1257,8 +1263,13 @@
     // siblings (D-ingest-11), recorded raw to one `source-N.<ext>` (owner, Dec 1: `args.ext`, else `spec.rawExt`, else bin)
     // a stream a decoder plugin decodes (`args.plugin`, owner Dec 1): one source, recorded raw to `source-N.<ext>`
     // (`args.ext`, else the plugin's `ext` in `fake.decoderPlugins`, else bin); a plugin that isn't loaded is refused
-    live_connect({ args }) {
+    async live_connect({ args }) {
       const spec = fake.sources[args.endpoint];
+      // `fake.connectTries` (ms): with nothing listening, the core says so at once and keeps trying that long
+      if (fake.connectTries && args.endpoint.startsWith('tcp://') && (!spec || spec.listening === false)) {
+        emit('live-waiting', { endpoint: args.endpoint });
+        await new Promise((ok) => setTimeout(ok, fake.connectTries));
+      }
       if (args.plugin) {
         const pl = (fake.plugins ?? []).find((p) => p.kind === 'decoder' && p.name === args.plugin && p.status.state === 'loaded');
         if (!pl) throw `The plugin "${args.plugin}" isn't loaded: Settings › Plugins lists the plugins and why one isn't`;
@@ -1509,6 +1520,14 @@
       if (fake.exportFails) throw fake.exportFails;
       return { out: req.out, viewer: true, report: { mode: req.mode === 'light' ? 'light' : 'full', bytes: 4_200_000, trimmed: false }, bytes: req.single ? 5_600_000 : 4_200_000 };
     },
+    // Save report…: what the page asked the core to write
+    async save_check_report(req) {
+      (fake.pdfReports ??= []).push(req);
+      emit('check-report-progress', { done: 1, total: 2 });
+      if (fake.holdPdf) await new Promise((r) => (fake.releasePdf = r));
+      if (fake.exportFails) throw fake.exportFails;
+      return { path: req.out, pages: fake.pdfPages ?? 3, charts: 2, bytes: 123_456 };
+    },
     save_file({ path, bytes }) {
       fake.saved_files.push({ path, bytes });
       return null;
@@ -1602,6 +1621,7 @@
       return null;
     },
     reveal_path({ path }) {
+      if (fake.revealFails) throw fake.revealFails;
       (fake.revealedPaths ??= []).push(path);
       return null;
     },
@@ -1671,6 +1691,14 @@
         if (p.shared && p.tier === 'wasm' && p.waiting) return fake.trustedFolders.includes(p.folder) ? { ...p, kind: p.kindWhenTrusted, status: { state: 'loaded' } } : { ...p, kind: null, status: { state: 'untrusted' } };
         return p;
       });
+      return fake.plugins;
+    },
+    // what is chosen for a plugin's files and settings, kept under its key: the core answers with the plugins read again
+    plugin_choose({ key, choice }) {
+      if (fake.chooseFails) throw fake.chooseFails;
+      (fake.choices ??= []).push({ key, choice });
+      fake.pluginFiles = (fake.pluginFiles ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
+      fake.plugins = (fake.plugins ?? []).map((p) => (p.choice_key === key ? { ...p, choice } : p));
       return fake.plugins;
     },
     plugins_reveal() {

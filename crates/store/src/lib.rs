@@ -36,6 +36,7 @@ mod seq {
 }
 pub mod align;
 pub mod checks;
+mod checks_core;
 mod chunks;
 #[cfg(feature = "native")]
 pub mod config;
@@ -43,6 +44,7 @@ mod config_core;
 mod derived;
 mod error;
 pub mod events;
+mod events_core;
 pub mod group;
 mod joined;
 #[cfg(feature = "native")]
@@ -58,11 +60,14 @@ pub mod xy;
 #[cfg(feature = "native")]
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
+
+// `config_core.rs` is also a source file of `crates/web`, where this module is the crate's own
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 #[cfg(feature = "native")]
 use std::time::SystemTime;
+pub(crate) use tlmbench_decode::plugin_settings;
 
 pub use chunks::ChunkCache;
 pub use error::{Error, Result};
@@ -74,7 +79,7 @@ use rayon::prelude::*;
 use seq::ParIter;
 use serde::Serialize;
 use tlmbench_core::chunks::{CHUNK_SAMPLES, Held, chunk_of};
-use tlmbench_core::gaps::{DEFAULT_FACTOR, MIN_FACTOR};
+use tlmbench_core::gaps::{DEFAULT_FACTOR, GapIndex, MIN_FACTOR};
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Pyramid, Stats};
 use tlmbench_core::table::{self, Col, Filter, Query, Rows, SortKey};
@@ -1093,12 +1098,17 @@ impl Opened {
 
     /// Indexes of the samples that start after a gap, for `gap_factor` (empty until the gap index is built).
     pub fn breaks(&self, gap_factor: f64) -> Vec<usize> {
-        self.loaded.read().unwrap().as_ref().filter(|l| l.complete).map_or_else(Vec::new, |l| l.gaps.breaks(gap_factor))
+        self.with_gaps(|g| g.breaks(gap_factor)).unwrap_or_default()
     }
 
     /// The median sample interval from the gap index, once built.
     pub fn median_interval_ns(&self) -> Option<i64> {
-        self.loaded.read().unwrap().as_ref().filter(|l| l.complete).map(|l| l.gaps.median_ns)
+        self.with_gaps(|g| g.median_ns)
+    }
+
+    /// Runs `f` with the gap index, once built.
+    pub(crate) fn with_gaps<R>(&self, f: impl FnOnce(&GapIndex) -> R) -> Option<R> {
+        self.loaded.read().unwrap().as_ref().filter(|l| l.complete).map(|l| f(&l.gaps))
     }
 
     /// Runs `f` with channel `channel`'s pyramid, if any of it is built.
@@ -1279,6 +1289,7 @@ mod tests {
             files: Vec::new(),
             packet_types: Vec::new(),
             events: Vec::new(),
+            companion: None,
             packets: None,
             schema: SCHEMA,
             name: None,
