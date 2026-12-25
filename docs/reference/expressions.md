@@ -87,6 +87,7 @@ The manual's [function reference](../manual/05-channels.md) says what each one d
 | `since` | 1 |
 | `first_time` | 1 |
 | `last_time` | 1 |
+| `p0` to `p100`, any percentile (`p95`, `p99.9`) | 1 |
 
 ## Dropouts: a sample's time, whether it has a value, and the gaps between those that do
 

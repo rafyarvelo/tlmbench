@@ -3,7 +3,7 @@
 
 import { quoteName } from './derive.svelte';
 
-export type Agg = 'each' | 'max' | 'min' | 'mean' | 'abs';
+export type Agg = 'each' | 'max' | 'min' | 'mean' | 'median' | 'p95' | 'p99' | 'std' | 'abs';
 export type Op = '<' | '<=' | '>' | '>=' | '==' | '!=' | 'is' | 'isnt' | 'outside' | 'warn' | 'alarm';
 
 export interface Pick {
@@ -27,7 +27,7 @@ export function parsePick(text: string): Pick | null {
   if ((m = new RegExp(`^past_(warn|alarm)\\(\\s*(${NAME})\\s*\\)$`).exec(t))) return { agg: 'each', ch: unq(m[2]), op: m[1] as Op, v: '', v2: '' };
   if ((m = new RegExp(`^(${NAME})\\s*<\\s*(${NUM})\\s*\\|\\|\\s*(${NAME})\\s*>\\s*(${NUM})$`).exec(t)) && same(m[1], m[3])) return { agg: 'each', ch: unq(m[1]), op: 'outside', v: m[2], v2: m[4] };
   if ((m = new RegExp(`^(${NAME})\\s*(==|!=)\\s*'([^']*)'$`).exec(t))) return { agg: 'each', ch: unq(m[1]), op: m[2] === '==' ? 'is' : 'isnt', v: m[3], v2: '' };
-  if ((m = new RegExp(`^(abs|max|min|mean)\\(\\s*(${NAME})\\s*\\)\\s*(<=|>=|<|>|==|!=)\\s*(${NUM})$`).exec(t))) return { agg: m[1] as Agg, ch: unq(m[2]), op: m[3] as Op, v: m[4], v2: '' };
+  if ((m = new RegExp(`^(abs|max|min|mean|median|p95|p99|std)\\(\\s*(${NAME})\\s*\\)\\s*(<=|>=|<|>|==|!=)\\s*(${NUM})$`).exec(t))) return { agg: m[1] as Agg, ch: unq(m[2]), op: m[3] as Op, v: m[4], v2: '' };
   if ((m = new RegExp(`^(${NAME})\\s*(<=|>=|<|>|==|!=)\\s*(${NUM})$`).exec(t))) return { agg: 'each', ch: unq(m[1]), op: m[2] as Op, v: m[3], v2: '' };
   return null;
 }

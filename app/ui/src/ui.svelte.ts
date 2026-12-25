@@ -125,12 +125,17 @@ export const ui = $state({
   /** A Report tab is in front: the set it reports (S5.3-15); no file is then. */
   /** The Report tab in front: its key (`reportKey`, its sets one per line). */
   report: null as null | { set: string },
+  /** A File stats tab is in front: what it shows is its tab's `stats`; no file is then. */
+  fileStats: false,
   /** The time widgets and tiles read at (ns): the pointer, the playhead, cursor A or the end of the view; null with no file. */
   readAt: null as string | null,
   /** The pointer's time over a chart (ns), for panes that mark it (XY). */
   hover: null as string | null,
   /** Focus mode: only the panes and the range show. */
   focus: false,
+  /** How often each open file's values changed under the same file id and view (`valuesChanged`): a scale, missing values,
+   *  derived channels, a time map. What a pane keeps by file and view is read again when it goes up. */
+  revs: {} as Record<number, number>,
   /** The open file's id, the time view and the cursors (exact ns as decimal strings), for table panes. */
   view: { file: null as number | null, t0: '0', t1: '1', first: '0', end: '1', A: null as string | null, B: null as string | null },
   /** What the charts mark: where the filter of table pane `pane` matches, and the rows Apply to charts leaves out,
@@ -266,6 +271,7 @@ export const actions = {
   checkShow: (_start: string, _end: string) => {},
   /** A table's filters as a new rule in Event rules (Save as rule). */
   filterRule: (_pane: number) => {},
+  checkRow: (_ch: number, _k: { name: string; expect: string; when?: string }) => {},
   /** Brings back the reports kept for these sets' last folder runs, side by side. */
   checkFolderLoad: (_sets: string[]) => {},
   checkEditor: (_name: string | null, _focus?: number, _rule?: boolean, _fromLimits?: boolean) => {},
@@ -277,13 +283,27 @@ export const actions = {
   /** A browser tab's: a set as a download, and sets from files. */
   checkSetExport: (_name: string) => {},
   checkSetsImport: () => {},
+  /** Save report…: the folder run's files and sets, or the tab in front's files with the sets that run on them. */
+  saveCheckReport: (_of: 'folder' | 'tab') => {},
   checkOpenCell: (_path: string, _set: string, _group: string) => {},
   /** Opens (or brings to the front) the Report tab of a set run on the folder; the set reported can change there. */
   openReport: (_set?: string) => {},
   reportSets: (_sets: string[]) => {},
+  /** Opens the File stats tab of a folder (Explorer's, or `paths[0]`), the files in tabs or the ones named, or brings it to the front; `here` changes the one in front instead. */
+  openFileStats: (_from: 'folder' | 'tabs' | 'files', _paths?: string[], _here?: boolean) => {},
+  stopFileStats: () => {},
+  saveFileStats: (_csv: string) => {},
+  /** The files open in tabs, live sources aside. */
+  openFilePaths: (): string[] => [],
+  /** Opens a file with cursor A at a time (ns, decimal), its channel charted. */
+  openFileOf: (_path: string, _part?: string) => {},
+  openFileAt: (_path: string, _part: string | undefined, _channel: string, _t: string) => {},
+  syncExprEnv: async () => {},
   /** The Recipes manager: open, close, edit / duplicate / delete a recipe, automatic on or off, Export… and Import… text. */
   /** Share…: the dialog that writes what you pick to the folder's .tlmbench/ (or takes the folder's), and Export…. */
   shareOpen: () => {},
+  /** Keeps what the CLI reads of the settings (`config_mirror`) up to date. */
+  mirrorConfig: () => {},
   shareClose: () => {},
   shareApply: () => {},
   shareExport: () => {},
@@ -393,3 +413,6 @@ export function setLocked(on: boolean): void {
 }
 /** Whether the layout can't be changed now (a viewer's lock always holds its layout). */
 export const viewLocked = (): boolean => (ui.viewer ? ui.locked : settings.locked && settings.lockLayout);
+
+/** File `file`'s count in `ui.revs`: how often its values changed under the same id and view. */
+export const revOf = (file: number | null): number => (file == null ? 0 : (ui.revs[file] ?? 0));

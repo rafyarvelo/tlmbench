@@ -21,6 +21,10 @@ for (const [entry, id] of [
   [`x.pkt-9-${H}-${D}-gps`, `9-${H}-gps`],
   [`x.pkt-9-${H}-${D}-gps-2_x`, `9-${H}-gps-2_x`],
   [`x.demo-9-${H}-p${D}`, `9-${H}`],
+  [`x.demo-9-${H}-p${D}-a${H}`, `9-${H}`],
+  [`x.pkt-9-${H}-${D}-a${H}`, `9-${H}`],
+  [`x.pkt-9-${H}-${D}-gps-a${H}`, `9-${H}-gps`],
+  [`x.pkt-9-${H}-${D}-p${D}-a${H}`, `9-${H}`],
   ['odd', 'odd'],
 ]) check(`${entry} is ${id}`, identityOf(entry) === id, identityOf(entry));
 
@@ -68,6 +72,31 @@ const gap = await p.invoke('values_at', { file: a.id, tab: 1, channels: [3], t: 
 check('...the two runs apart, as lined up', near(gap[0].value, 0, 0.2), gap);
 const alone = await p.invoke('derive_apply', { file: a.id, recipes: ['gap'], exclude: [], group: null });
 check('alone, the file says what it lacks', alone.skipped[0]?.name === 'gap' && /no channel called b sig/.test(alone.skipped[0].why), alone.skipped);
+
+// ---------- a table's summary, and checks, once the values change ----------
+const all = { t0: '0', t1: '13000000000' };
+const sum = (query = null) => p.invoke('table_summary', { file: g.id, channel: 5, span: all, query, percentiles: [0.5], token: 71 });
+const scale = (file, by) => p.invoke('adjust_apply', { file, adjust: by === 1 ? [] : [{ channel: 'tow', scale: by }], recipes: [], exclude: [], progress: null });
+const own900 = await sum();
+check("a table's summary reads the second file's own samples", own900.count === 900 && near(own900.min, 100.4, 1e-6) && near(own900.percentiles[0], 104.895, 1e-6), own900);
+await p.invoke('table_query', { file: g.id, span: all, filters: [{ col: 'c2', expr: '>= 105' }], sort: [], token: 70, dropToken: null });
+const filtered = await sum(70);
+check("...and its values at the first file's rows, once a filter keeps some", filtered.count === 700 && near(filtered.min, 105, 0.02), filtered);
+await scale(b.id, 10);
+check('a scale on the second file: both have the new values', near((await sum()).min, 1004, 1e-6) && near((await sum(70)).min, 1050, 0.2), [await sum(), await sum(70)]);
+const inner = (expr) => p.invoke('recipe_save', { recipe: { name: 'inner', expr, automatic: false }, replacing: null });
+await inner('tow');
+await p.invoke('recipe_save', { recipe: { name: 'outer', expr: 'inner + 0', automatic: false }, replacing: null });
+await p.invoke('check_set_save', { set: { schema: 1, name: 'Limits', runs_on_any_file: true, info_groups: [], check: [{ name: 'Outer', kind: 'check', group: 'Limits', expect: 'max(outer) < 200', severity: 'fail', grace: 0, settle: 0, enabled: true }] }, replacing: null });
+const verdict = async (file) => (await p.invoke('checks_run', { file, sets: ['Limits'] }))[0].result.outcomes[0].verdict;
+check('each file of the tab has its own verdict, on the values as scaled', (await verdict(a.id)) === 'pass' && (await verdict(b.id)) === 'fail', [await verdict(a.id), await verdict(b.id)]);
+await scale(b.id, 1);
+check('the scale undone, the second passes', (await verdict(b.id)) === 'pass');
+await inner('tow * 100');
+check('a recipe inside the one a check names is edited: both fail', (await verdict(a.id)) === 'fail' && (await verdict(b.id)) === 'fail');
+for (const name of ['outer', 'inner']) await p.invoke('recipe_delete', { name });
+await p.invoke('check_set_delete', { name: 'Limits' });
+await p.invoke('table_query', { file: g.id, span: all, filters: [], sort: [], token: 72, dropToken: 70 });
 
 // ---------- how a pair was left ----------
 const find = (primary, file, f = path) => p.invoke('timemap_find', { folder: f, primary, file });

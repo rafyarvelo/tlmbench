@@ -18,6 +18,7 @@ fn descriptor(name: &str) -> Descriptor {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,
@@ -276,6 +277,26 @@ fn tables_sort_and_filter_and_xy_pairs_by_another_files_held_column() {
     assert_eq!(keys[0], 2.0);
     assert!(keys[..80].is_sorted(), "{keys:?}");
     assert!(keys[80..].iter().all(|k| k.is_nan()));
+
+    // a table's summary: b over the rows kept is its held value at each (ten rows at 9, ten at 8); over a
+    // span, b's own samples through its map; a's column is the primary's, and percentiles are read from the samples
+    use tlmbench_core::summary::{Kept, Rows};
+    let kept = Kept::new(40, &(20..40).collect::<Vec<u32>>());
+    let rows = Rows { first: 0, count: 40, kept: Some(&kept) };
+    let s = g.column_summary(1, rows, &[0.5], &go).unwrap();
+    assert_eq!((s.stats.count, s.stats.min, s.stats.max), (20, Some((8.0, 30)), Some((9.0, 20))));
+    assert_eq!((s.stats.mean, s.percentiles[0]), (8.5, 8.5));
+    assert!((s.stats.std - 0.5).abs() < 1e-12);
+    let s = g.column_summary(0, rows, &[0.5], &go).unwrap();
+    assert_eq!((s.stats.count, s.percentiles[0]), (20, 29.5));
+    let s = g.span_summary(1, (20_000_000, 60_000_000), &[0.5, 0.25], &go).unwrap();
+    assert_eq!((s.stats.count, s.stats.max), (4, Some((9.0, 0))));
+    assert_eq!(s.percentiles, [7.5, 6.75]);
+    assert!(g.span_summary(9, all, &[], &go).is_none(), "no such channel");
+    assert!(g.span_summary(0, all, &[], &|_| false).is_none(), "cancelled");
+    let a = &g.slots()[0].opened;
+    let s = a.column_summary(7, a.rows_in(all), &[0.5], None, &go).unwrap();
+    assert_eq!(s.stats.count, 0, "a column of another file with nothing to read it");
 
     // Apply to charts by b's column hides a's other rows
     let mask = g.filter_mask(all, vec![(Col::Channel(1), f("<= 2"))], &go).unwrap();

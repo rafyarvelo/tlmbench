@@ -136,6 +136,9 @@ impl Env for Gated<'_> {
     fn hz(&self) -> Option<f64> {
         self.inner.hz()
     }
+    fn step(&self) -> Option<f64> {
+        self.inner.step()
+    }
     fn label(&self, c: &str, t: &str) -> Option<f64> {
         self.inner.label(c, t)
     }
@@ -257,10 +260,30 @@ fn result_path(root: &Path, key: &str) -> PathBuf {
     root.join("checks-results").join(format!("{key}.json"))
 }
 
+/// The recipes the checks of `set` might read: any whose name appears in one, and any whose name appears in one of those,
+/// as far down as they go; in the order of `recipes`, each once (they can name each other in a circle). With them the
+/// texts they were found in: the checks' and theirs.
+fn recipes_used<'a>(set: &'a CheckSet, recipes: &'a [Recipe]) -> (Vec<&'a Recipe>, Vec<&'a str>) {
+    let mut texts: Vec<&str> =
+        set.checks.iter().flat_map(|k| [Some(&*k.expect), k.when.as_deref()]).flatten().collect();
+    let mut used = vec![false; recipes.len()];
+    let mut next = 0;
+    while let Some(&text) = texts.get(next) {
+        for (r, u) in recipes.iter().zip(&mut used) {
+            if !*u && text.contains(&*r.name) {
+                *u = true;
+                texts.push(&r.expr);
+            }
+        }
+        next += 1;
+    }
+    (recipes.iter().zip(used).filter_map(|(r, u)| u.then_some(r)).collect(), texts)
+}
+
 impl Store {
     /// Runs `set` on an opened recording, or reads the result kept for this recording's contents, this version of
-    /// the set, the recipes it names and (for expressions that use them) the value labels and limits. Nothing is
-    /// written beside the recording.
+    /// the set, the recipes it names and those they use, and (for expressions that use them) the value labels and
+    /// limits. Nothing is written beside the recording.
     pub fn run_checks(&self, base: &Opened, set: &CheckSet, recipes: &[Recipe]) -> Result<SetResult> {
         let shared = self.expr_env.read().unwrap().clone();
         self.run_checks_with(base, set, recipes, shared)
@@ -280,26 +303,20 @@ impl Store {
         h.update(base.fingerprint().as_bytes());
         h.update(&rec.layout_id());
         h.update(set.version().as_bytes());
-        // what a result holds: v2 keeps a failed summary's place (`at`)
-        h.update(b"results v2");
-        let uses_env = set.checks.iter().any(|k| {
-            let t = format!("{}{}", k.expect, k.when.as_deref().unwrap_or(""));
-            t.contains('\'')
-                || t.contains("past_")
-                || recipes.iter().any(|r| r.expr.contains('\'') || r.expr.contains("past_"))
-        });
-        if uses_env {
+        // what a result holds: v2 keeps a failed summary's place (`at`); in v3 `median(x)` is the whole channel's, where it
+        // was the moving median up to 1.0.1; v4 joined the bad values of a slow recording; v5 doesn't let a long gap
+        // stretch what one value counts for, and goes by the spacing around a value where the rate changes; in v6 a When
+        // doesn't reach past the samples beside it; v7 goes by the recipes inside the recipes a check names too
+        h.update(b"results v7");
+        let (used, texts) = recipes_used(set, recipes);
+        // function names are read in any case
+        if texts.iter().any(|t| t.contains('\'') || t.to_lowercase().contains("past_")) {
             h.update(&shared.digest());
         }
-        // recipes a check might name: any whose name appears in it
-        for r in recipes {
-            if set
-                .checks
-                .iter()
-                .any(|k| k.expect.contains(&r.name) || k.when.as_deref().is_some_and(|w| w.contains(&r.name)))
-            {
-                h.update(r.name.as_bytes());
-                h.update(r.expr.as_bytes());
+        for r in used {
+            for part in [&r.name, &r.expr] {
+                h.update(&(part.len() as u64).to_le_bytes());
+                h.update(part.as_bytes());
             }
         }
         let key = h.finalize().to_hex()[..32].to_owned();
@@ -307,7 +324,7 @@ impl Store {
         if let Some(r) = fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<SetResult>(&t).ok()) {
             return Ok(r);
         }
-        let env = RecEnv::new(rec).with_labels(shared.labels).with_limits(shared.limits);
+        let env = RecEnv::of(base).with_labels(shared.labels).with_limits(shared.limits);
         let res = run_set_together(&env, set, rec.info().t_first.unwrap_or(0), recipes);
         let dir = path.parent().expect("a file in checks-results/");
         fs::create_dir_all(dir).map_err(Error::io(dir))?;
@@ -333,7 +350,7 @@ impl Store {
         let rec = live.recording();
         let shared = self.expr_env.read().unwrap().clone();
         let key = String::from_utf8_lossy(&shared.digest()).into_owned();
-        let env = RecEnv::new(rec).with_labels(shared.labels).with_limits(shared.limits);
+        let env = RecEnv::of(live).with_labels(shared.labels).with_limits(shared.limits);
         run_set_live(&env, set, rec.info().t_first.unwrap_or(0), recipes, state, &key)
     }
 }
@@ -343,7 +360,7 @@ impl Store {
     pub fn check_one(&self, base: &Opened, k: &Check, recipes: &[Recipe]) -> Outcome {
         let rec = base.recording();
         let shared = self.expr_env.read().unwrap().clone();
-        let env = RecEnv::new(rec).with_labels(shared.labels).with_limits(shared.limits);
+        let env = RecEnv::of(base).with_labels(shared.labels).with_limits(shared.limits);
         run_check(&env, k, rec.info().t_first.unwrap_or(0), recipes)
     }
 }

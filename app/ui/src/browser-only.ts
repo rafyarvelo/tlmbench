@@ -14,11 +14,12 @@
 // hold (browser-kept.ts). What a tab leaves out is listed in docs/manual/18-browser-only.md.
 
 import { browserChecks, farCore, forgetSets } from './browser-checks';
-import { folderFile, listFolder, pickFolder, readConfig, readPluginsDir, readViews } from './browser-folder';
+import { companionFor, folderFile, folderOf, listFolder, pickFolder, readConfig, readPluginsDir, readViews } from './browser-folder';
 import type { CheckSet } from './checks.svelte';
 import { eventsOf, findMap, forgetEvents, forgetMaps, identityOf, keepEvents, type Known, ownEvents, recordingName, saveMap, setSharedEvents, setSharedMaps, type SharedMap } from './browser-kept';
 import * as plugins from './browser-plugins';
 import { forgetReports, keepReport, readReport } from './browser-reports';
+import type { PluginChoice } from './plugins.svelte';
 import type { TlmEvent } from './events.svelte';
 import { isParquet, parquetDump } from './parquet-wasm';
 import { type Commands, installInternals, loadCore, nextTask, stubs, TABLE_COMMANDS } from './wasmcore';
@@ -191,6 +192,8 @@ function keptDescriptors(): Kept[] {
 
 /** The open folder's `.tlmbench/decoders/`, read with it (shared: the form edits a copy, never the folder's file). */
 let sharedDescriptors: Kept[] = [];
+/** The open folder, and the plugin settings its `.tlmbench/` shares. */
+let sharedIn: { name: string; dir: string; settings: Record<string, Record<string, string>> } = { name: '', dir: '', settings: {} };
 /** Every descriptor the page knows, best first: the folder's, then this browser's (as the app looks: the folder's, then its cache). */
 const allDescriptors = (): (Kept & { shared: boolean })[] => [...sharedDescriptors.map((k) => ({ ...k, shared: true })), ...keptDescriptors().map((k) => ({ ...k, shared: false }))];
 
@@ -214,6 +217,14 @@ const keptAsKnown = (k: Kept & { shared?: boolean }, path: string) => ({ id: k.i
 const names = (k: Kept, name: string) => (k.descriptor.files ?? []).some((g) => nameMatches(g, name));
 /** The descriptor that names this file, if one does. */
 const claimOf = (path: string) => allDescriptors().find((k) => names(k, fileName(path))) ?? null;
+
+/** The payload plugins a descriptor names for packet type `part` (its own fields', when it has no types). */
+function payloadsOf(d: Kept['descriptor'], part: string | null): string[] {
+  type Layout = { name?: string; plugin?: string; fields?: { plugin?: string }[] };
+  const types = (d.packet_types as Layout[] | undefined) ?? [];
+  const of = types.length ? (part == null ? types.slice(0, 1) : types.filter((t) => t.name === part)) : [d as Layout];
+  return [...new Set(of.flatMap((t) => [t.plugin, ...(t.fields ?? []).map((f) => f.plugin)]).filter((n): n is string => !!n))];
+}
 
 /** Save in the descriptor form: kept in this browser under an id from its name (`replace`: the one being edited). */
 function saveDescriptor(descriptor: Kept['descriptor'], replace: string | null): ReturnType<typeof keptAsKnown> {
@@ -371,9 +382,11 @@ export async function installBrowserOnly(): Promise<void> {
    *  folder that doesn't answer. */
   let reading: Promise<unknown> = Promise.resolve();
   const read = () => Promise.race([reading, new Promise((r) => setTimeout(r, 3000))]);
+  /** The same, for a file that needs what the folder shares to open (null: no folder read yet). */
+  let sharing: Promise<Shared | null> | null = null;
   /** Reads a folder's `.tlmbench/` (null: it has none) and keeps what it shares. */
   function readShared(folder: string): Promise<Shared | null> {
-    const r = readSharedNow(folder);
+    const r = (sharing = readSharedNow(folder));
     reading = r.catch(() => {});
     return r;
   }
@@ -381,6 +394,7 @@ export async function installBrowserOnly(): Promise<void> {
     const files = folder.startsWith('local-folder://') ? await readConfig(folder).catch(() => null) : null;
     const c = files ? (core('config_of', { files }) as Shared) : null;
     sharedDescriptors = c?.decoders ?? [];
+    sharedIn = { name: folder.slice('local-folder://'.length).split('/')[0], dir: `${folder}/.tlmbench`, settings: (c?.from as { plugin_settings?: Record<string, Record<string, string>> } | undefined)?.plugin_settings ?? {} };
     sharedRecipes = c?.recipes ?? [];
     checks.setFolder(c?.checks ?? []);
     setSharedMaps(c?.timemaps ?? []);
@@ -458,6 +472,11 @@ export async function installBrowserOnly(): Promise<void> {
       }
       throw new Error(`${path.slice(LOCAL_PREFIX.length)} isn't open in this tab: choose it again, or drop it on the page.`);
     }
+    // a tab that a reload brings back opens before its folder's .tlmbench/ is read: its decoders, plugins and settings count
+    const inFolder = folderOf(path);
+    // (the page's own formats need none of them, and wait for its recipes only as long as `read` does)
+    const shared = inFolder ? (sharing ?? readShared(inFolder)).catch(() => null) : null;
+    if (!OWN_FORMAT.test(f.name)) await shared;
     // anything else is read through the descriptor that names it (the app then asks for its packet types, or the form), or a
     // plugin: the app asks a descriptor first, then the plugins (their patterns, then their sniff), then its own formats
     const claim = OWN_FORMAT.test(f.name) ? null : claimOf(path);
@@ -470,6 +489,14 @@ export async function installBrowserOnly(): Promise<void> {
       if (parts.length > 1) throw new Error(`${f.name} has ${parts.length} packet types: open the file to see them, each a slot of its tab.`);
     }
     const described = claim ? { descriptor: claim.descriptor, part } : undefined;
+    // what its plugins ask for (a companion file, their settings), found before the page's storage is asked: a changed one
+    // is another decode
+    const around = { beside: (name: string) => companionFor(path, name, nameMatches), ...(path.startsWith(`${LOCAL_PREFIX}${sharedIn.name}/`) ? { dir: sharedIn.dir, settings: sharedIn.settings } : {}) };
+    const decoder = plugin ? await plugins.ready(plugin, null, around) : null;
+    const payloads = new Map<string, plugins.Ready>();
+    if (claim)
+      for (const n of payloadsOf(claim.descriptor, part)) payloads.set(n, await plugins.payloadReady(n, (claim.descriptor.companion as string | undefined) ?? null, trustedFolders(), around));
+    const asked = [decoder, ...payloads.values()].map((r) => r?.key ?? '').join('');
     // the import dialog's choices for its header, when it has some (D-brow-12)
     const imported = !claim && !plugin ? await profileFor(path, f) : null;
     const profile = imported?.profile ?? null;
@@ -481,7 +508,8 @@ export async function installBrowserOnly(): Promise<void> {
       (await keyOf(f)) +
       (reads === asDetected ? '' : `-i${reads}`) +
       (claim ? `-${(await digest(JSON.stringify(claim.descriptor))).slice(0, 12)}${part ? `-${part.replace(/[^\w.-]+/g, '_')}` : ''}` : '') +
-      (plugin ? `-p${plugin.id.slice(0, 12)}` : '');
+      (plugin ? `-p${plugin.id.slice(0, 12)}` : '') +
+      (asked ? `-a${(await digest(asked)).slice(0, 16)}` : '');
     if (!into) (known.set(k, { id: identityOf(key), path }), remember(slot, key));
     /** Hands on a file this page's core had to read. */
     const handOver = (): Promise<unknown> => {
@@ -505,7 +533,7 @@ export async function installBrowserOnly(): Promise<void> {
     // a descriptor that names a payload plugin (D-ingest-09): the core lists the plugin's work, the plugin runs in its own
     // Worker, then the core reads the file with what it gave
     if (described && /"plugin"/.test(JSON.stringify(described.descriptor))) {
-      const r = await openWithPayload(f, k, path, described);
+      const r = await openWithPayload(f, k, path, described, payloads);
       if (into) return handOver();
       (window as unknown as { __tlmCache?: string; __tlmParse?: string }).__tlmCache = 'miss';
       (window as unknown as { __tlmParse?: string }).__tlmParse = 'payload';
@@ -520,7 +548,7 @@ export async function installBrowserOnly(): Promise<void> {
     }
     if (plugin) {
       // decoded in the plugin's own Worker, then loaded by the page's core
-      const { meta, bin } = await plugins.decode(plugin, f);
+      const { meta, bin } = await plugins.decode(decoder!, f);
       const r = core('import_columns', { file: k, path, meta }, new Uint8Array(bin));
       if (into) return handOver();
       (window as unknown as { __tlmCache?: string; __tlmParse?: string }).__tlmCache = 'miss';
@@ -565,7 +593,7 @@ export async function installBrowserOnly(): Promise<void> {
 
   /** Reads a described file whose descriptor names a payload plugin: a plugin packet type's rows load as a plugin's
    *  columns; plugin fields' values join the descriptor's channels. */
-  async function openWithPayload(f: File, k: number, path: string, described: { descriptor: unknown; part: string | null }): Promise<unknown> {
+  async function openWithPayload(f: File, k: number, path: string, described: { descriptor: unknown; part: string | null }, payloads: Map<string, plugins.Ready>): Promise<unknown> {
     const bytes = new Uint8Array(await f.arrayBuffer());
     const out = new Uint8Array(core('payload_requests', { descriptor: described.descriptor, part: described.part }, bytes) as ArrayBuffer);
     const n = Number(new DataView(out.buffer, out.byteOffset).getBigUint64(0, true));
@@ -582,7 +610,7 @@ export async function installBrowserOnly(): Promise<void> {
     const work = out.slice(8 + n);
     const args = { file: k, path, descriptor: described.descriptor, part: described.part };
     if (meta.kind === 'packets') {
-      const r = await plugins.payloadRun(meta.plugin!, { kind: 'packets', type: meta.type!, params: meta.params!, packets: meta.packets!, bin: work.buffer }, trustedFolders());
+      const r = await plugins.payloadRun(payloads.get(meta.plugin!)!, { kind: 'packets', type: meta.type!, params: meta.params!, packets: meta.packets!, bin: work.buffer });
       if (r.kind !== 'decoded') throw new Error(`${meta.plugin}: no rows`);
       const notes = meta.damaged ? [`${meta.damaged} damaged packet${meta.damaged === 1 ? '' : 's'} skipped`] : [];
       return core('import_columns', { file: k, path, meta: { ...r.meta, notes } }, new Uint8Array(r.bin));
@@ -595,7 +623,7 @@ export async function installBrowserOnly(): Promise<void> {
     let at = 0;
     for (const [i, fd] of fields.entries()) {
       const len = fd.size * records;
-      const r = await plugins.payloadRun(fd.plugin, { kind: 'fields', records, fields: [{ name: fd.name, params: fd.params, dtype: fd.dtype, size: fd.size }], bin: work.slice(at, at + len).buffer }, trustedFolders());
+      const r = await plugins.payloadRun(payloads.get(fd.plugin)!, { kind: 'fields', records, fields: [{ name: fd.name, params: fd.params, dtype: fd.dtype, size: fd.size }], bin: work.slice(at, at + len).buffer });
       at += len;
       if (r.kind !== 'values') throw new Error(`${fd.plugin}: no values`);
       values.set(new Float64Array(r.bin), i * records);
@@ -689,7 +717,9 @@ export async function installBrowserOnly(): Promise<void> {
       // a file a descriptor or the folder's plugin names isn't asked about (that plugin may wait for trust: it says so)
       if (OWN_FORMAT.test(path) || claimOf(path) || plugins.folderPluginNaming(fileName(path))) return false;
       const head = await headOf(path, 4096).catch(() => new Uint8Array());
-      return head.length > 0 && (core('looks_binary', {}, head) as boolean);
+      if (!head.length || !(core('looks_binary', {}, head) as boolean)) return false;
+      // nor one your plugin claims: why it didn't open (a missing companion file, say) is what helps
+      return !(await plugins.claim(new File([head as BlobPart], fileName(path)), trustedFolders()).catch(() => null));
     },
     descriptor_list: (a) => allDescriptors().map((k) => keptAsKnown(k, String(a.path))),
     descriptor_save: (a) => saveDescriptor(a.descriptor as Kept['descriptor'], (a.replace as string | null) ?? null),
@@ -704,6 +734,10 @@ export async function installBrowserOnly(): Promise<void> {
     },
     plugin_remove: async (a) => {
       await plugins.removePlugin(String(a.file));
+      return plugins.rows(trustedFolders());
+    },
+    plugin_choose: async (a) => {
+      await plugins.choose(String(a.key), a.choice as PluginChoice, (p) => files.get(p));
       return plugins.rows(trustedFolders());
     },
     descriptor_share: () => {

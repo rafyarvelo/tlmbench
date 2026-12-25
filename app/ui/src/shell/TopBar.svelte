@@ -66,7 +66,8 @@
   /** The bar's width: under 900 px Clear, Back, Fit, Play and Lock move into ⋯. */
   let barW = $state(1200);
   const narrow = $derived(barW < 900);
-  /** a wide bar shows Remove every channel and Remove every pane as icons (the ⋯ menu keeps them otherwise) */
+  /** a wide bar shows Remove every channel and Remove every pane as icons (the ⋯ menu keeps them otherwise), and how much
+   *  time is visible in words; a narrower one gives that room to the tabs' names */
   const wide = $derived(barW >= 1300);
   /** The menu on the time range: how times read. */
   let timeMenu = $state<HTMLElement | null>(null);
@@ -239,7 +240,7 @@
           dragTab = null;
         }}
       >
-        {@html t.report ? ICON.checks : t.ws ? ICON.layout : ICON.file}<span class="nm">{t.name}</span>{#if t.ws && t.path}<span class="wsfile" data-wsfile>· {t.path.split(/[\\/]/).pop()}</span>{/if}<CheckBadge path={t.path} show={() => actions.showTab(t.key)} />{#if t.live}<span class="livedot" data-live-tab aria-label="live"></span>{/if}{#if t.dirty}<span class="dirty" data-dirty aria-label="unsaved changes" data-tip="Unsaved changes: Save layout (⌘S) or Revert changes in the tab menu"></span>{/if}
+        {@html t.report ? ICON.checks : t.stats ? ICON.vstats : t.ws ? ICON.layout : ICON.file}<span class="nm" data-tip={t.tip || t.path || undefined} data-tip-keep>{t.name}</span>{#if t.ws && t.path}<span class="wsfile" data-wsfile>· {t.path.split(/[\\/]/).pop()}</span>{/if}<CheckBadge path={t.path} show={() => actions.showTab(t.key)} />{#if t.live}<span class="livedot" data-live-tab aria-label="live"></span>{/if}{#if t.dirty}<span class="dirty" data-dirty aria-label="unsaved changes" data-tip="Unsaved changes: Save layout (⌘S) or Revert changes in the tab menu"></span>{/if}
         <span
           class="tm"
           role="button"
@@ -292,7 +293,7 @@
   {/if}
   <div class="rangebar">
     <button class="num rangebtn" id="rangeTxt" aria-haspopup="menu" aria-expanded={!!timeMenu} data-tip="Time format: click to change how times read" onclick={(e) => (timeMenu = timeMenu ? null : (e.currentTarget as HTMLElement))}>{ui.range}</button>
-    <span class="muted" id="spanTxt">{ui.span}</span>
+    {#if wide}<span class="muted" id="spanTxt">{ui.span}</span>{/if}
     <span class="num muted" id="hoverTxt">{ui.pointer}</span>
   </div>
   <div class="seg" role="group" aria-label="Mouse mode">
@@ -364,6 +365,7 @@
           <div class="tmhead"><b class="tmname" id="tmName">{menuTab.name}</b>{#if !ui.viewer}<button class="tmx" id="tmClose" aria-label="Close tab" data-tip="Close this tab" onclick={() => tabAct(actions.closeTab)}>{@html ICON.close}</button>{/if}</div>
           <div class="tmstat" id="wsStatus">
             {#if menuTab.report}{@html ICON.checks}<span>The folder report of {menuTab.report}, kept with the set. Run again from the tab.</span>
+            {:else if menuTab.stats}{@html ICON.vstats}<span>{menuTab.tip}. Files are only read.</span>
             {:else if menuTab.live}<span class="dot live"></span><span>Live session. Its panes live with the tab.</span>
             {:else if menuTab.shared}
               {#if menuTab.dirty}<span class="dot warn"></span><span>Unsaved changes. Shared views are read-only here: Save as makes your own copy.</span>
@@ -373,15 +375,15 @@
             {:else if ui.viewer}{@html ICON.file}<span>The view this export was made with.</span>
             {:else}{@html ICON.file}<span>The panes this file opened with. Save as keeps them as a layout.</span>{/if}
           </div>
-          {#if !menuTab.live && !menuTab.report}<div class="tmfiles" id="tabFiles"><span>This tab shows</span>{#if menuTab.key === tabs.active && ui.slots.length > 1}{#each ui.slots as r (r.slot)}<span class="fchip" data-tip={r.path}>{r.slot} · {r.name}</span>{/each}{:else}<span class="fchip" data-tip={menuTab.path}>1 · {(menuTab.path.split(/[\\/]/).pop() ?? menuTab.path) + (menuTab.part ? ` · ${menuTab.part}` : '')}</span>{/if}</div>{/if}
+          {#if !menuTab.live && !menuTab.report && !menuTab.stats}<div class="tmfiles" id="tabFiles"><span>This tab shows</span>{#if menuTab.key === tabs.active && ui.slots.length > 1}{#each ui.slots as r (r.slot)}<span class="fchip" data-tip={r.path}>{r.slot} · {r.name}</span>{/each}{:else}<span class="fchip" data-tip={menuTab.path}>1 · {(menuTab.path.split(/[\\/]/).pop() ?? menuTab.path) + (menuTab.part ? ` · ${menuTab.part}` : '')}</span>{/if}</div>{/if}
           <div class="msep"></div>
         {/if}
         <!-- a viewer saves nothing, shares nothing and has one window: those items are left out, not disabled; a browser tab shares nothing and has one window either -->
         {#if !ui.viewer}
-        {#if !(menuTab?.live || menuTab?.report) && !menuTab?.shared}
+        {#if !(menuTab?.live || menuTab?.report || menuTab?.stats) && !menuTab?.shared}
           <button class="mi" role="menuitem" data-ws="save" disabled={!menuTab?.ws || !menuTab.dirty} onclick={() => tabAct(actions.saveWs)}><span class="nm">Save layout</span><kbd>{keyName('⌘S')}</kbd></button>
         {/if}
-        {#if !(menuTab?.live || menuTab?.report)}
+        {#if !(menuTab?.live || menuTab?.report || menuTab?.stats)}
           <button
             class="mi"
             role="menuitem"
@@ -390,16 +392,16 @@
             ><span class="nm">Save as…</span>{#if menuTab?.shared}<span class="hint">your copy</span>{/if}</button
           >
         {/if}
-        {#if !(menuTab?.live || menuTab?.report)}
+        {#if !(menuTab?.live || menuTab?.report || menuTab?.stats)}
           <button class="mi" role="menuitem" data-ws="revert" disabled={!menuTab?.ws || !menuTab.dirty} onclick={() => tabAct(actions.revertWs)}><span class="nm">Revert changes</span></button>
         {/if}
         {#if ui.browserOnly}
-          {#if !menuTab?.report}<button class="mi" role="menuitem" data-ws="export" data-tip="Downloads a .tlmview.json with the layout, the file (by its path in the folder) and the time range. In a folder's .tlmbench/views/ it is a shared view." onclick={() => tabAct(actions.exportWs)}><span class="nm">Export file…</span></button>{/if}
-        {:else if !(menuTab?.live || menuTab?.report) && !cfg.writable}
+          {#if !menuTab?.report && !menuTab?.stats}<button class="mi" role="menuitem" data-ws="export" data-tip="Downloads a .tlmview.json with the layout, the file (by its path in the folder) and the time range. In a folder's .tlmbench/views/ it is a shared view." onclick={() => tabAct(actions.exportWs)}><span class="nm">Export file…</span></button>{/if}
+        {:else if !(menuTab?.live || menuTab?.report || menuTab?.stats) && !cfg.writable}
           <button class="mi" role="menuitem" data-ws="share" data-tip="This folder is read-only, so the layout can't be shared into it. Export file… writes it where you choose." onclick={() => tabAct(actions.exportWs)}
             ><span class="nm">Export file…</span><span class="hint">Folder is read-only</span></button
           >
-        {:else if !(menuTab?.live || menuTab?.report)}
+        {:else if !(menuTab?.live || menuTab?.report || menuTab?.stats)}
           <button
             class="mi"
             role="menuitem"
@@ -426,7 +428,7 @@
             tabAct(() => actions.deleteWs(name));
           }}><span class="nm">Delete layout</span></button>
         {/if}
-        {#if !(menuTab?.live || menuTab?.report)}<div class="msep"></div>{/if}
+        {#if !(menuTab?.live || menuTab?.report || menuTab?.stats)}<div class="msep"></div>{/if}
         {#if !ui.browserOnly}<button class="mi" role="menuitem" data-ws="newwin" onclick={() => tabAct((k) => actions.moveToWindow(k))}><span class="nm">Move to new window</span></button>{/if}
         {/if}
         {#if menuTab?.live}<button class="mi" role="menuitem" data-ws="showwin" data-tip="The source keeps recording once and shows in both windows" onclick={() => tabAct((k) => actions.moveToWindow(k, true))}><span class="nm">Show in new window</span></button>{/if}
@@ -452,6 +454,11 @@
         </form>
       {:else}
         <button class="mi" role="menuitem" data-wsnew disabled={!ui.file} onclick={() => (startNaming(''), (addMenu!.naming = 'new'))}>{@html ICON.plus}<span class="nm">Empty layout…</span></button>
+        {#if !ui.browserOnly}
+        <!-- every file's statistics side by side (owner, Dec 12) -->
+        <button class="mi" role="menuitem" data-newstats="folder" disabled={!ui.folder} onclick={() => ((addMenu = null), actions.openFileStats('folder'))}>{@html ICON.vstats}<span class="nm">File stats</span><span class="hint">{ui.folder ? `every file in ${ui.folder.name}` : 'open a folder first'}</span></button>
+        <button class="mi" role="menuitem" data-newstats="tabs" disabled={!actions.openFilePaths().length} onclick={() => ((addMenu = null), actions.openFileStats('tabs'))}>{@html ICON.vstats}<span class="nm">File stats</span><span class="hint">the files open in tabs</span></button>
+        {/if}
         <div class="mgrp">Your layouts · {ui.browserOnly ? 'this browser' : 'this computer'}</div>
         {#each settings.workspaces as w (w.name)}
           {@const open = tabs.list.some((t) => t.ws === w.name)}

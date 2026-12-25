@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use tlmbench_decode::plugin_settings::{self, PluginSettings};
+
 use crate::events::Event;
 use crate::{Error, Result};
 
@@ -47,10 +49,13 @@ pub enum Kind {
     Alignment,
     /// `channels.toml`: units, decimals, value labels, limits and looks by channel name (one file).
     Channels,
+    /// `plugin-settings/`: the values a plugin's settings have for the folder's data.
+    #[serde(rename = "plugin-settings")]
+    PluginSettings,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 12] = [
+    pub const ALL: [Kind; 13] = [
         Kind::Views,
         Kind::Events,
         Kind::Checks,
@@ -63,6 +68,7 @@ impl Kind {
         Kind::Timemaps,
         Kind::Alignment,
         Kind::Channels,
+        Kind::PluginSettings,
     ];
 
     /// Where its objects live in the folder (a directory; categories are the one single file).
@@ -80,6 +86,7 @@ impl Kind {
             Kind::Timemaps => "timemaps",
             Kind::Alignment => "alignment.toml",
             Kind::Channels => "channels.toml",
+            Kind::PluginSettings => plugin_settings::DIR,
         }
     }
 }
@@ -140,6 +147,8 @@ pub struct Own {
     pub alignment: Option<AlignRule>,
     /// Channel entries for the folder (the app merges yours with the folder's by their precedence).
     pub channels: BTreeMap<String, ChannelEntry>,
+    /// Your settings of each plugin that has any to share, by its name (never a personal one: the app leaves those out).
+    pub plugin_settings: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -154,6 +163,16 @@ struct ProfileFile {
     header: Vec<String>,
     /// The choices for those files.
     profile: tlmbench_decode::profile::ImportProfile,
+}
+
+impl ProfileFile {
+    /// What a list calls it: its own name, else the first columns.
+    fn name(&self) -> String {
+        match self.profile.name.as_deref().map(str::trim) {
+            Some(n) if !n.is_empty() => n.into(),
+            _ => self.header.iter().take(3).cloned().collect::<Vec<_>>().join(", "),
+        }
+    }
 }
 
 impl TimeMapFile {
@@ -382,7 +401,7 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
             let f: ProfileFile = toml::from_str(t).map_err(|e| e.to_string())?;
             schema_ok(f.schema, "profile")?;
             f.profile.validate()?;
-            Ok((f.header.iter().take(3).cloned().collect::<Vec<_>>().join(", "), toml_of(&f)))
+            Ok((f.name(), toml_of(&f)))
         },
         &mut problems,
     ));
@@ -404,6 +423,13 @@ pub fn read_folder(dir: &Path) -> (Vec<Item>, Vec<Problem>) {
             let f = timemap_from_toml(t)?;
             Ok((format!("{} · {}", f.primary, f.file), timemap_to_toml(&f).into_bytes()))
         },
+        &mut problems,
+    ));
+    items.extend(read_dir_items(
+        dir,
+        Kind::PluginSettings,
+        ".toml",
+        &|t| PluginSettings::parse(t).map(|f| (f.plugin.clone(), f.to_toml().into_bytes())),
         &mut problems,
     ));
     // categories: one file
@@ -517,7 +543,7 @@ pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {
         let f = ProfileFile { schema: SCHEMA, header: sp.header.clone(), profile: sp.profile.clone() };
         items.push(Item {
             kind: Kind::Profiles,
-            name: sp.header.iter().take(3).cloned().collect::<Vec<_>>().join(", "),
+            name: f.name(),
             files: vec![(format!("profiles/{}", profile_file_name(&sp.header)), toml_of(&f))],
         });
     }
@@ -555,6 +581,12 @@ pub fn cache_items(root: &Path, own: &Own) -> Vec<Item> {
             name: "Channel units, limits and looks".into(),
             files: vec![("channels.toml".into(), channels_to_toml(&own.channels))],
         });
+    }
+    for (plugin, settings) in &own.plugin_settings {
+        let f = PluginSettings::new(plugin, settings.clone());
+        let file = format!("{}/{}", plugin_settings::DIR, f.file_name());
+        let files = vec![(file, f.to_toml().into_bytes())];
+        items.push(Item { kind: Kind::PluginSettings, name: plugin.clone(), files });
     }
     for w in own.widgets.iter().filter(|w| w.svg.is_some() || w.code.is_some()) {
         items.push(Item { kind: Kind::Widgets, name: w.name.clone(), files: widget_files(w) });
@@ -606,20 +638,26 @@ pub struct Row {
 /// yours is the same as the folder's when the rest matches.
 const VIEW_EXTRAS: [&str; 3] = ["by", "files", "view"];
 
+/// An object's files as they are compared: without who shared it, for a layout or a widget (Share signs what it writes,
+/// so yours would read as changed right after you shared it).
 fn comparable(i: &Item) -> Vec<(String, Vec<u8>)> {
-    if i.kind != Kind::Views {
-        return i.files.clone();
-    }
-    i.files
-        .iter()
-        .map(|(p, b)| {
+    let bare = |p: &str, b: &[u8]| match i.kind {
+        Kind::Views => {
             let mut v: serde_json::Value = serde_json::from_slice(b).unwrap_or_default();
             if let Some(o) = v.as_object_mut() {
                 VIEW_EXTRAS.iter().for_each(|k| drop(o.remove(*k)));
             }
-            (p.clone(), json_of(&v))
-        })
-        .collect()
+            json_of(&v)
+        }
+        Kind::Widgets if p.ends_with("/widget.toml") => {
+            let text = std::str::from_utf8(b).unwrap_or_default();
+            let Ok(mut t) = text.parse::<toml::Table>() else { return b.to_vec() };
+            t.remove("by");
+            t.to_string().into_bytes()
+        }
+        _ => b.to_vec(),
+    };
+    i.files.iter().map(|(p, b)| (p.clone(), bare(p, b))).collect()
 }
 
 /// The cache's objects against the folder's.
@@ -641,6 +679,8 @@ pub fn compare(cache: &[Item], folder: &[Item]) -> Vec<Row> {
         } else {
             state
         };
+        // the values themselves, so a person sees what they share
+        let detail = if i.kind == Kind::PluginSettings { settings_detail(i) } else { detail };
         rows.push(Row {
             kind: i.kind,
             key: key.1,
@@ -654,8 +694,64 @@ pub fn compare(cache: &[Item], folder: &[Item]) -> Vec<Row> {
             rows.push(Row { kind: f.kind, key: f.key(), name: f.name.clone(), state: State::Folder, detail: None });
         }
     }
+    tell_profiles_apart(&mut rows, cache.iter().chain(folder));
     rows.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
     rows
+}
+
+/// Profiles of the same name (files that start with the same columns) get the columns only they have, or lack, after
+/// it: "time, altitude, speed (with temp)". Where that leaves two alike (the app never writes two for the same columns,
+/// but a file in a folder can be copied by hand) their files' names follow: "(without temp, copy.toml)".
+fn tell_profiles_apart<'a>(rows: &mut [Row], items: impl Iterator<Item = &'a Item>) {
+    let columns: BTreeMap<String, Vec<String>> = items
+        .filter(|i| i.kind == Kind::Profiles)
+        .filter_map(|i| {
+            let f: ProfileFile = toml::from_str(&String::from_utf8_lossy(&i.files.first()?.1)).ok()?;
+            Some((i.key(), f.header))
+        })
+        .collect();
+    let mut same: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (k, r) in rows.iter().enumerate().filter(|(_, r)| columns.contains_key(&r.key)) {
+        same.entry(r.name.clone()).or_default().push(k);
+    }
+    let some = |c: &[&String]| {
+        let first = c.iter().take(2).map(|s| s.as_str()).collect::<Vec<_>>().join(", ");
+        if c.len() > 2 { format!("{first} and {} more", c.len() - 2) } else { first }
+    };
+    for ks in same.into_values().filter(|ks| ks.len() > 1) {
+        let headers: Vec<&Vec<String>> = ks.iter().map(|&k| &columns[&rows[k].key]).collect();
+        let mut apart: Vec<String> = Vec::new();
+        for h in &headers {
+            let own: Vec<&String> = h.iter().filter(|c| headers.iter().any(|o| !o.contains(c))).collect();
+            let mut lacks: Vec<&String> = Vec::new();
+            for c in headers.iter().flat_map(|o| o.iter()).filter(|c| !h.contains(c)) {
+                if !lacks.contains(&c) {
+                    lacks.push(c);
+                }
+            }
+            lacks.sort();
+            apart.push(match (own.is_empty(), lacks.is_empty()) {
+                (false, _) => format!("with {}", some(&own)),
+                (true, false) => format!("without {}", some(&lacks)),
+                (true, true) => String::new(),
+            });
+        }
+        for (a, &k) in apart.iter().zip(&ks) {
+            let file = rows[k].key.rsplit('/').next().unwrap_or_default();
+            let words = match (apart.iter().filter(|x| *x == a).count() > 1, a.is_empty()) {
+                (false, _) => a.clone(),
+                (true, true) => file.to_string(),
+                (true, false) => format!("{a}, {file}"),
+            };
+            rows[k].name = format!("{} ({words})", rows[k].name);
+        }
+    }
+}
+
+/// "gain 2.5, unit mV" for a plugin's settings.
+fn settings_detail(i: &Item) -> Option<String> {
+    let f = PluginSettings::parse(&String::from_utf8_lossy(&i.files[0].1)).ok()?;
+    Some(f.settings.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", "))
 }
 
 /// "2 of yours not shared, 1 of theirs not yours" for two event files ("" when yours are all there).
@@ -1168,6 +1264,42 @@ mod tests {
         let text = std::fs::read_to_string(dir.join("events/a.toml")).unwrap();
         assert!(text.contains("archive/a.csv") && !text.contains("runs/a.csv") && text.contains("Spike"), "{text}");
         assert!(renamed_recordings(&dir, &[moved]).is_empty());
+    }
+
+    /// A plugin's settings (owner, Dec 23): Share writes the values yours have, one file a plugin, and says them; a file
+    /// written by hand compares equal; the app and `config export` get what the folder holds, and a broken one is named.
+    #[test]
+    fn a_plugins_settings_are_shared_by_value_one_file_a_plugin() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (root, dir) = (tmp.path().join("cache"), tmp.path().join("runs/.tlmbench"));
+        let settings = BTreeMap::from([("gain".to_owned(), "2.5".to_owned()), ("hold".to_owned(), "true".to_owned())]);
+        let own =
+            Own { plugin_settings: BTreeMap::from([("My format".into(), settings.clone())]), ..Default::default() };
+        let mine = cache_items(&root, &own);
+        let row = |mine: &[Item]| compare(mine, &read_folder(&dir).0).remove(0);
+        let r = row(&mine);
+        assert_eq!((r.state, r.name.as_str()), (State::New, "My format"));
+        assert_eq!(r.key, "plugin-settings/my-format.toml");
+        assert_eq!(r.detail.as_deref(), Some("gain 2.5, hold true"), "a person sees what they share");
+        assert_eq!(serde_json::to_value(r.kind).unwrap(), "plugin-settings");
+        assert_eq!(share(&dir, &mine).unwrap(), ["plugin-settings/my-format.toml"]);
+        assert!(share(&dir, &mine).unwrap().is_empty(), "the same again rewrites nothing");
+        assert_eq!(row(&mine).state, State::Same);
+        let at = dir.join("plugin-settings/my-format.toml");
+        fs::write(&at, "schema = 1\nplugin = \"My format\"\nsettings = { hold = true, gain = 2.5 }\n").unwrap();
+        assert_eq!(row(&mine).state, State::Same, "however it is written");
+        fs::write(&at, "schema = 1\nplugin = \"My format\"\nsettings = { gain = 3 }\n").unwrap();
+        assert_eq!(row(&mine).state, State::Changed);
+        assert_eq!(from_folder(&dir).plugin_settings["My format"]["gain"], "3");
+        // the CLI's export has them too
+        save_mirror(&root, &own).unwrap();
+        let out = tmp.path().join("out");
+        export(&root, &load_mirror(&root), &out).unwrap();
+        assert_eq!(from_folder(&out).plugin_settings["My format"], settings);
+        fs::write(&at, "schema = 1\n").unwrap();
+        let p = validate(&dir);
+        assert!(p[0].path == "plugin-settings/my-format.toml" && p[0].why.contains("plugin"), "{p:?}");
+        assert!(from_folder(&dir).plugin_settings.is_empty());
     }
 
     /// channels.toml (owner, Dec 3): read as an item, written by Share from yours, canonical so an unchanged entry

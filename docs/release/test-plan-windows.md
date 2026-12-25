@@ -119,6 +119,11 @@ app: each tab's filter is still there. Result:
 **3.10** Measure: a channel with small values (derive `battery_v / 1000000`, unit V) and two cursors: Δ, Min, Max,
 Mean show numbers (in e-notation if tiny), not 0. Result:
 
+**3.11** A table's summary: in a Table pane of `flight-1.csv`, press **Summary** in its bar, tick **Summary under the
+table**, **Whole file** and **p95**. A line each for Min, Max, Mean, Std and p95 stays at the bottom while the rows
+scroll. Click temp's max › **Check this…**: the set editor opens on `max(temp) <` a number just above it; the row's
+grey line says it passes. Close it without saving. Result:
+
 ## 4. Panes and layout
 
 **4.1** Drag a channel from the Explorer onto a pane, onto a pane's left and right edges, and between panes. An outline

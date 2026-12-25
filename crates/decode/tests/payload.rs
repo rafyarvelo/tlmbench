@@ -4,17 +4,21 @@
 //! `crates/plugin/tests/payload.rs`.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use tlmbench_core::Viewport;
 use tlmbench_core::chunks::Held;
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{Pyramid, build_levels};
+use tlmbench_decode::companion::{COMPANION, Lent};
 use tlmbench_decode::descriptor::{DType, Descriptor};
 use tlmbench_decode::packets::encode_packet;
 use tlmbench_decode::payload::{PayloadPlugin, PayloadSession, set_payload_plugins};
 use tlmbench_decode::plugin::{Chunk, PluginChannel, PluginInfo, PluginSchema, Tier};
 use tlmbench_decode::{OpenOptions, open_all};
+
+/// Where the companion file's bytes were for each session, in order: one address is one copy.
+static LENT: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
 /// What a test makes the plugin do (the descriptor's params say, as JSON; `no_session` is the plugin's own).
 #[derive(Debug)]
@@ -26,6 +30,8 @@ struct Mock {
 struct Session {
     sent: usize,
     first_call: bool,
+    /// What the companion file says to add to a field's values (0 with none).
+    add: f32,
 }
 
 impl PayloadSession for Session {
@@ -68,7 +74,7 @@ impl PayloadSession for Session {
         if params.contains("\"err\"") {
             return Err("boom".into());
         }
-        let v: Vec<f32> = data.iter().map(|&b| b as f32).collect();
+        let v: Vec<f32> = data.iter().map(|&b| b as f32 + self.add).collect();
         let mut out: Vec<u8> = bytemuck::cast_slice(&v).to_vec();
         if params.contains("short") {
             out.truncate(out.len() - 4);
@@ -81,11 +87,13 @@ impl PayloadPlugin for Mock {
     fn info(&self) -> &PluginInfo {
         &self.info
     }
-    fn session(&self) -> Result<Box<dyn PayloadSession>, String> {
+    fn session(&self, lent: &Lent) -> Result<Box<dyn PayloadSession>, String> {
         if self.no_session {
             return Err("out of memory".into());
         }
-        Ok(Box::new(Session { sent: 0, first_call: true }))
+        LENT.lock().unwrap().extend(lent.file(COMPANION).map(|c| c.bytes().as_ptr() as usize));
+        let add = lent.file(COMPANION).map_or(0.0, |c| String::from_utf8_lossy(c.bytes()).trim().parse().unwrap());
+        Ok(Box::new(Session { sent: 0, first_call: true, add }))
     }
 }
 
@@ -133,6 +141,48 @@ fn open_err(file: &Path, opts: &OpenOptions) -> String {
         Ok(_) => panic!("opened"),
         Err(e) => e.to_string(),
     }
+}
+
+/// Two fields of one plugin read the file their descriptor names: it is noted once, a change to it is another decode
+/// with other values, and without it, or named by a descriptor with no plugin to read it, nothing opens.
+#[test]
+fn a_fields_plugin_reads_the_companion_its_descriptor_names() {
+    let _turn = REGISTRY.lock().unwrap_or_else(|e| e.into_inner());
+    install(false);
+    let tmp = tempfile::tempdir().unwrap();
+    let (file, opts) = fields_file(tmp.path(), "{ scale = 1 }");
+    let toml = opts.descriptor.clone().unwrap();
+    let text = std::fs::read_to_string(&toml).unwrap();
+    let second = r#"plugin = "mock", size = 1 },
+  { name = "x", type = "f32", offset = 1, plugin = "mock", size = 1 }"#;
+    let text = text
+        .replace("schema = 1", "schema = 1\ncompanion = \"add.txt\"")
+        .replace(r#"plugin = "mock", size = 1, params = { scale = 1 } }"#, second);
+    std::fs::write(&toml, &text).unwrap();
+    let e = open_err(&file, &opts);
+    assert!(e.contains("mock") && e.contains("companion file \"add.txt\", which isn't in"), "{e}");
+
+    let read = |add: &str| {
+        std::fs::write(tmp.path().join("add.txt"), add).unwrap();
+        let rec = open_all(&file, &opts).unwrap().pop().unwrap();
+        let h = Held::default();
+        let notes = rec.info().notes.iter().filter(|n| n.starts_with("Read with add.txt")).count();
+        (rec.value_at(1, 3, &h), rec.value_at(2, 3, &h), notes, rec.layout_id())
+    };
+    LENT.lock().unwrap().clear();
+    let (one, two, again) = (read("1000"), read("2000"), read("1000"));
+    let lent = LENT.lock().unwrap().clone();
+    assert_eq!(lent.len(), 4, "two fields, decoded twice");
+    assert!(lent[0] == lent[1] && lent[2] == lent[3], "a file is read once, however many fields use it");
+    assert_eq!((one.0, one.1, one.2), (1247.0, 1003.0, 1));
+    assert_eq!((two.0, two.1), (2247.0, 2003.0));
+    assert!(one.3 != two.3 && one == again);
+
+    let bare = "schema = 1\ncompanion = \"add.txt\"\nrecord_size = 1\ntime = { source = \"index\" }\n\
+                fields = [{ name = \"v\", type = \"u8\", offset = 0 }]\n";
+    std::fs::write(&toml, bare).unwrap();
+    let e = open_err(&file, &opts);
+    assert!(e.contains("companion goes with a plugin: no packet type or field names one"), "{e}");
 }
 
 #[test]

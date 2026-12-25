@@ -275,7 +275,7 @@
     queueMicrotask(() => document.querySelector<HTMLElement>(`.ckrow[data-k="${f}"]`)?.scrollIntoView({ block: 'nearest' }));
   });
   const OPS: [Op, string][] = [['<', '<'], ['<=', '≤'], ['>', '>'], ['>=', '≥'], ['==', '='], ['!=', '≠']];
-  const AGGS: [Agg, string][] = [['each', 'every sample of'], ['max', 'the max of'], ['min', 'the min of'], ['mean', 'the mean of'], ['abs', 'the magnitude of']];
+  const AGGS: [Agg, string][] = [['each', 'every sample of'], ['max', 'the max of'], ['min', 'the min of'], ['mean', 'the mean of'], ['median', 'the median of'], ['p95', 'the 95th percentile of'], ['p99', 'the 99th percentile of'], ['std', 'the standard deviation of'], ['abs', 'the magnitude of']];
 </script>
 
 <svelte:window onkeydowncapture={(e) => ed && key(e)} />

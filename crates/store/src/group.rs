@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::Stats;
+use tlmbench_core::summary::{self, ColumnSummary};
 use tlmbench_core::table::{Col, Filter, Rows, SortKey};
 use tlmbench_core::timemap::TimeMap;
 use tlmbench_core::{RecordingInfo, Timestamp, Viewport};
@@ -413,6 +414,32 @@ impl Group {
     ) -> Option<Mask> {
         let held = |c: usize, own: &[Timestamp]| self.held_at_primary(c, own);
         self.primary().filter_mask(span, filters, Some(&held), progress)
+    }
+
+    /// Channel `channel` over `rows` of the primary, as the table lists them: another file's column is the value held at
+    /// each row (see [`Opened::column_summary`]).
+    pub fn column_summary(
+        &self,
+        channel: usize,
+        rows: summary::Rows,
+        wanted: &[f64],
+        progress: &(dyn Fn(f64) -> bool + Sync),
+    ) -> Option<ColumnSummary> {
+        let held = |c: usize, own: &[Timestamp]| self.held_at_primary(c, own);
+        self.primary().column_summary(channel, rows, wanted, Some(&held), progress)
+    }
+
+    /// Channel `channel` over its own file's samples in the shared span, as [`Group::stats`] takes them.
+    pub fn span_summary(
+        &self,
+        channel: usize,
+        (t0, t1): (Timestamp, Timestamp),
+        wanted: &[f64],
+        progress: &(dyn Fn(f64) -> bool + Sync),
+    ) -> Option<ColumnSummary> {
+        let (si, local) = self.route(channel)?;
+        let (o, m) = (&self.slots[si].opened, self.slots[si].map());
+        o.column_summary(local, o.rows_in((m.inverse(t0), m.inverse(t1))), wanted, None, progress)
     }
 
     /// Another file's column at the primary's own times.

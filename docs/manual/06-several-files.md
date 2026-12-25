@@ -1,6 +1,6 @@
 # Several files in one tab
 
-A tab can hold more than one recording on a shared timeline. Use it to compare two runs, to line up a logger with an external GPS, or to read a channel from one file against another. Each extra file takes a numbered slot, and an alignment method says how its clock maps onto the first file's. Nothing in the data is rewritten: the shift is applied when values are read, so changing it is instant.
+A tab can hold more than one recording on a shared timeline. Use it to compare two runs, to line up a logger with an external GPS, or to read a channel from one file against another. To find the odd run among many, start with [every file's statistics in one table](#every-files-statistics-in-one-table), at the end of this chapter. Each extra file takes a numbered slot, and an alignment method says how its clock maps onto the first file's. Nothing in the data is rewritten: the shift is applied when values are read, so changing it is instant.
 
 ## Slots and names
 
@@ -40,7 +40,7 @@ Choose a method in **Alignment**:
 | **Same clock** | No shift: the recording clocks agree. | Files logged in one session. |
 | **Offset** | Starts aligned, then shifted by the seconds you type (**Seconds after file 1 starts**, may be negative). | Clocks that were never synced. |
 | **Sync points** | You say which moment in file 1 matches which in this file. Two points give an offset and clock drift; more follow the points piece by piece. | Any pair where you can see the same event in both. |
-| **Event matching** | Pairs events with the same name in both files, in order, and fits the shift to them. **Event name** picks which; **Automatic** looks for one both have. | An armed flag or a step that both files recorded as an event. |
+| **Event matching** | Pairs events with the same name in both files, in order, and fits the shift to them. **Event name** lists the events both files have, of those you added or read from a shared folder; **Automatic** takes the name they have the most of. | An armed flag or a step that both files recorded as an event. |
 | **Cross-correlation** | Matches a channel both files have, in windows, to find the offset and track drift. **Channel** picks it, or **Automatic**. | Two loggers that saw the same signal. |
 | **Time channel** | Reads a time channel both files record (such as a GPS time of week, in seconds) as the map. **In file 1** picks it there, **In this file** when this file names it otherwise (Same name by default). | Files that record absolute time as data. |
 | *plugin name* **(plugin)** | An alignment plugin you installed. **Parameters** takes the JSON text the plugin expects. | Anything custom. **Settings › Plugins** lists what is installed. |
@@ -88,3 +88,39 @@ Every file's events show on the tab's timeline through its alignment, labelled w
 ## Lock the view
 
 The **Lock** button on the top bar (press **L**) locks the time view so zoom, pan and fit can't change it. With **Settings › Mouse › Also lock the layout** on, panes and their channels stay put too: no moving, adding, closing or resizing. It is separate from a file's alignment lock.
+
+## Every file's statistics in one table
+
+The **File stats** tab has a row for each file and the statistics of the channels you pick across, so the run that differs from the others is easy to find. It only reads: nothing is plotted, lined up or written.
+
+**To open it**, use the one nearest to hand:
+
+- **+** in the tab strip, then **File stats** for every file in the open folder, or for the files open in tabs.
+- The folder's menu at the top of Explorer, or a right-click on a folder in the tree. The folder's sub-folders are included.
+- A right-click on several files selected in Explorer: just those.
+
+The files are read as soon as the tab opens, three at a time, and rows fill in as they come. **Stop** starts no more files and keeps the ones read; **Read the other N** goes on. What was read is kept while the app is open, so coming back to the tab or showing another number is immediate. A new channel or a file whose size changed is read then. When you change import settings, a recipe, a channel's scale, a plugin, or a limit that a derived channel uses, the numbers it touches are read again by themselves. **Read again** reads every file. Your other tabs are not touched.
+
+![The File stats tab: a row per flight, three channels with Min, Max and Mean, and the flight whose temperature stands out marked.](../images/manual/file-stats.png)
+
+**Choose what it shows.**
+
+- **Files**: every file in the folder, or the files open in tabs. The table follows both: a file that arrives gets a row, and **Read the other 1** reads it.
+- **Channels**: tick the ones to show; type part of a name to find one. A channel only some files have says so ("in 7 of 9"). To start with, the table has the selected pane's channels, else the first three. Text channels have no statistics and are left out.
+- **Numbers**: **Min**, **Max**, **Mean**, **Std**, **Count** and **Missing**, over the whole file and exact. Min, Max and Mean show to start with; your choice is kept for the next table.
+
+**Find the odd file.** A number far from the other files' is marked in the warning colour, with ▲ for above and ▼ for below, and **Stands out** at the row's end names it. "2 stand out" above the table puts those rows first. A click on a column's heading sorts by it: the largest first, and again for the smallest first. Files without that number stay at the bottom.
+
+A number stands out when it is more than six times the usual distance from the middle file's value, where the usual distance is the middle one of all the files' distances. It takes at least five files with that number to tell. It is a hint about where to look, not a check: for a limit that must hold, use a check set on the folder ([Run a set on a folder](08-rules-and-checks.md#run-a-set-on-a-folder)).
+
+**Open a file from its row.** Click its name, or double-click the row. Click a **Min** or a **Max** to open the file with cursor A where it occurred.
+
+**When files differ:**
+
+- A file without a channel shows –.
+- A file that gives a channel in another unit than most shows its own unit beside the number, and that number is not compared. Nothing is converted. A file with no unit is taken to have the others'.
+- A file that can't be read keeps its row, with the reason. The other files are not held up.
+- A packet file with several packet types has a row for each. A click on one opens the file's tab, with that type's channel.
+- Import settings, scale and offset, missing values and derived channels apply as they do when the file is open.
+
+**Save as CSV…** writes the table as it is sorted, with every digit. `tlmbench stats` makes the same table without the app ([chapter 16](16-command-line.md)). Browser-only mode doesn't have the tab.

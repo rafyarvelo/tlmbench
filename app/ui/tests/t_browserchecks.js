@@ -163,6 +163,17 @@ try {
   check('a table tags the rows a rule marked', await until(() => !!document.querySelector('#stack [data-evtag]')));
   await p.evaluate(() => document.querySelector('#stack [data-evtag]')?.click());
   check('a click on the tag shows the event in the Events panel', await until(() => !!document.querySelector('[data-panel="events"]:not([hidden]) .ev.revealed')));
+  // a table's summary offers Check this… in a tab too, now that checks run here
+  await p.click('#stack [data-pane="0"] [data-summary]');
+  await p.click('[data-ts="on"]');
+  await p.keyboard.press('Escape');
+  await until(() => !!document.querySelector('#stack [data-sumcell="max:1"] button'));
+  await p.click('#stack [data-sumcell="max:1"] button');
+  await until(() => !!document.querySelector('.summenu'));
+  await p.click('.summenu [data-sm="check"]', { timeout: 3000 }).catch(() => {});
+  check("Check this… on a table's max opens the set editor with it", await until(() => [...document.querySelectorAll('#recDlg .ckrow.focus input')].some((e) => e.value === 'rpm max')), await p.$$eval('#recDlg .ckrow input', (e) => e.map((x) => x.value)).catch(() => null));
+  await p.keyboard.press('Escape');
+  await until(() => !document.querySelector('#recDlg'));
 
   // ---------- the Checks view and a check tile ----------
   await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'checks' }, { channels: [1], mode: 'gauges' }]));
@@ -268,6 +279,7 @@ try {
   check("the report's verdicts are the app's, file by file", !wrong.length, wrong[0]);
   if (files['bench.demo']) check('a file a plugin reads is in it', !!kept.Numbers.rows['local://agree/bench.demo'] && !kept.Numbers.rows['local://agree/bench.demo'].error, kept.Numbers.rows['local://agree/bench.demo']);
   else console.log("  (skipped the folder's plugin: just plugin-template builds the template)");
+  check('...with Results as CSV, and no Save report… (a PDF or HTML report needs the app)', (await p.locator('#reportTab [data-fcsv]').count()) === 1 && (await p.locator('#reportTab [data-freport]').count()) === 0);
   const [csv] = await Promise.all([p.waitForEvent('download'), p.click('#reportTab [data-fcsv]')]);
   const lines = readFileSync(await csv.path(), 'utf8').trim().split('\n');
   check('Results as CSV… is a download', csv.suggestedFilename() === 'check-results.csv' && lines[0] === 'file,set,group,check,kind,verdict,count,seconds' && lines.some((l) => /flight\.csv,Numbers,Motor,Peak rpm,check,/.test(l)), [csv.suggestedFilename(), lines.slice(0, 3)]);

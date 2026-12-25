@@ -257,7 +257,7 @@ class Page:
 # ---- reading TypeScript (layouts are read by the UI, not the core) -------------------------------------------------
 
 UI = "app/ui/src"
-TS_FILES = [f"{UI}/workspaces.ts", f"{UI}/stack.svelte.ts"]
+TS_FILES = [f"{UI}/workspaces.ts", f"{UI}/stack.svelte.ts", f"{UI}/tablesum.ts"]
 TS_SCALARS = {"string": "text", "number": "number", "boolean": "`true` or `false`"}
 
 
@@ -466,6 +466,14 @@ def config() -> tuple[str, list[str]]:
         *sub("ChannelEntry", f"{store}/config_core.rs"),
         *example("channels.toml"),
         "",
+        "## `plugin-settings/<plugin>.toml`: a plugin's settings",
+        "",
+        "The settings one plugin asks for, as the folder shares them. Values only: never a file or where one is, nor a",
+        "setting its plugin calls personal. The manual's [Settings a folder shares for a plugin](../manual/11-sharing.md#settings-a-folder-shares-for-a-plugin)",
+        "says which value wins; `tlmbench plugins` names each plugin and `tlmbench plugins --check <plugin.wasm>` its keys.",
+        "",
+        *top("PluginSettings", "crates/decode/src/plugin_settings.rs"),
+        "",
         "## `categories.toml`: event categories",
         "",
         *top("CategoryFile", f"{store}/config_core.rs"),
@@ -537,7 +545,7 @@ def layouts(p: Page) -> list[str]:
     """The `views/*.tlmview.json` section, from the UI's own types (`app/ui/src/workspaces.ts`), so it can't drift."""
     ts = Ts()
     heads = [("Workspace", None), ("WsPane", "`panes`"), ("AxisSettings", "`axis`"), ("WidgetCfg", "`widgets`"),
-             ("TileStat", "`tileStat`"), ("CheckTile", "`checkTiles`"), ("SavedAlign", "`files[].align`")]
+             ("TileStat", "`tileStat`"), ("CheckTile", "`checkTiles`"), ("TableSum", "`sum`"), ("SavedAlign", "`files[].align`")]
     for name, head in heads[1:]:
         slug = re.sub(r"[^a-z0-9 _-]", "", head.lower()).replace(" ", "-")
         n = sum(1 for _, a in p.anchors.values() if re.fullmatch(rf"{re.escape(slug)}(-\d+)?", a))

@@ -11,7 +11,7 @@ Browser-only mode is TelemetryBench in a browser tab, with nothing to install. I
 - **Parquet**: snappy, LZ4, gzip, brotli and Zstandard, with the app's rules for the time column, units and nulls. The reader is a separate module of about 1 MB that the page fetches only when a Parquet file opens.
 - **MATLAB files** (`.mat`) saved as v5 or v7 (MATLAB's default), read as the app reads them. A v7.3 file, and any HDF5 file, needs the app: the HDF5 library doesn't run in the page.
 - **Fixed-width and packet files through descriptors**. A descriptor is kept in the browser and found by file name.
-- **WASM plugins** (decoders, payload decoders and alignment methods), run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*.
+- **WASM plugins** (decoders, payload decoders and alignment methods), run in the browser's own WebAssembly engine under the app's sandbox limits. Add one in **Settings** under **Plugins** with **Add plugin…**; **Remove** takes it away. A native plugin shows *Needs the app: a browser tab runs WASM plugins only*. A file or setting a plugin asks for is found in the open folder or set in **Settings › Plugins**, as in the app, and kept in this browser. Settings the folder shares for a plugin win over yours, as in the app, until you choose **Use mine instead**; sharing your own needs the app.
 
 A CSV or MAT file opens through the **import dialog** the first time its columns are seen, as in the app (see [Opening data](03-opening-data.md)): the time column or array, names, units, categories, types and the rate. The choices are kept in this browser by the file's header, so a file with the same columns opens with them without asking; **Import settings…** in a file's right-click menu changes them, and **Settings › Import profiles** lists and forgets them.
 
@@ -60,7 +60,7 @@ The parse runs in a Worker, so a big file doesn't freeze the tab. What was read 
 
 In browsers that have the folder picker (Chromium-based browsers; not Firefox or Safari), **Open folder…** lists a folder in Explorer, read-only: the picker asks for read access only, and nothing is written to the folder. Sub-folders and the files the app can read are listed; dot folders are left out. A file opens from its handle. The folder is remembered, and after a reload the browser asks for permission again. Where there is no picker, the start page says so and offers **Open recording…**.
 
-A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Its shared views are listed in **Layouts**, and its events in **Events**.
+A folder's `.tlmbench/` is read too, read-only: its event categories, widgets and icons are used as in the app, its `channels.toml` gives channels their unit, decimals, value labels, limits and colours as in the app, its `plugin-settings/` give its plugins their settings, and its `decoders/` are found first when a binary file needs one. Its recipes and check sets are used beside your own. Plugins the folder shares load only when you trust the folder. Its shared views are listed in **Layouts**, and its events in **Events**.
 
 **Run on folder…** in Rules & checks runs sets on every recording in the folder, as in the app: up to three files at a time, fewer when they are big. It carries on at full speed while you use another tab. A file it only reads for the report isn't kept in the browser's storage. Each set's last report is kept, apart from your settings, so it is there after a reload; **Reset app…** forgets it with **Things the app remembers**. If the browser has no room for it, the page says so and the report lasts until the tab closes. **Results as CSV…** saves as a download.
 
@@ -78,12 +78,14 @@ Needs the app:
 - **Writing anything beside your data**: Share… and Update shared copy… in the tab menu, and sharing a descriptor to the folder. A folder is read-only in a tab; Export file… saves a layout as a download.
 - **Native plugins**. WASM plugins work.
 - **Export to HTML** and **Export data**. Save the view as an image works, and saves as a download.
+- **A check report as PDF or HTML** (Save report…). The Report's **Results as CSV…** works.
 - **Windows**: more than one window, dragging a tab out, linking time views or cursors between windows. A tab can't be dragged between browser tabs.
 - **Browser access** (another browser showing the app's core), the menu bar, Install command-line tool, opening files from the file manager (Open With, double-click).
 - **Showing the cache, a folder or a file in the file manager** (Show in Finder). Settings › Clear cache empties it.
 
 Later:
 
+- **File stats**: every file's statistics in one table.
 - **A phone layout**: the page works on a phone, laid out as on a computer.
 
 ### The HTML export viewer

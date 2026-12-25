@@ -41,6 +41,11 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
   // ---------- Open together ----------
   await pick('run-1.csv', 'run-2.csv');
   check('two files picked offer Open together and Compare', !!(await p.$('[data-fsel="together"]')) && !!(await p.$('[data-fsel="compare"]')));
+  await p.click(row('run-1.csv'), { button: 'right' });
+  check('so does their menu, without File stats, which needs the app', (await until(() => !!document.querySelector('.filemenu [data-fm="many-together"]'))) && !(await p.$('.filemenu [data-fm="many-stats"]')));
+  await p.keyboard.press('Escape');
+  await until(() => !document.querySelector('.filemenu'));
+  await pick('run-1.csv', 'run-2.csv');
   await p.click('[data-fsel="together"]');
   check('Open together: one tab named for both, a slot each', (await slotCount(2)) && (await front()) === 'run-1 + run-2', [await tabs(), await slots(), await text('#wsNote')]);
   const panes = await p.evaluate(() => window.__tlmApp.panes());
@@ -57,6 +62,32 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
   check('Cross-correlation finds the 0.4 s between them, and says how well it fits', await until(() => /Matched on sig/.test(document.querySelector('.align[data-align="2"]')?.textContent ?? '') && !!document.querySelector('[data-fit]')) && /40\d(\.\d+)? ms|0\.4/.test((await offset()) ?? ''), [await offset(), await text('.align[data-align="2"]')]);
   await p.click('[data-keep]');
   await p.waitForTimeout(900); // kept a moment after the change
+
+  // ---------- a table's summary over both, and a scale on the second file ----------
+  // the channels' numbers in the tab, from their chips
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0, 1, 2, 3, 4, 5] }]));
+  await until(() => document.querySelectorAll('#stack .chip[data-ch]').length === 6);
+  const names = await p.$$eval('#stack .chip[data-ch]', (r) => Object.fromEntries(r.map((e) => [e.dataset.ch, e.textContent])));
+  const at = (name) => Number(Object.keys(names).find((c) => names[c].includes(name)));
+  const [rpm, volts] = [at('rpm'), at('volts')];
+  await p.evaluate(([rpm, volts]) => window.__tlmApp.setPanes([{ channels: [volts] }, { channels: [rpm, volts], mode: 'table' }]), [rpm, volts]);
+  await p.click('#stack [data-pane="1"] [data-summary]');
+  await p.click('[data-ts="on"]');
+  await p.keyboard.press('Escape');
+  const max = (want) => until(([c, want]) => parseFloat(document.querySelector(`#stack [data-sumcell="max:${c}"]`)?.textContent.replace(/[,\s]/g, '')) === want, [volts, want]);
+  const said = () => p.$$eval('#stack [data-sumcell]', (e) => e.map((x) => `${x.dataset.sumcell} ${x.textContent}`));
+  check("a table's summary has the second file's numbers", await max(899), [names, await said()]);
+  await p.click(`#stack [data-pane="0"] .chip[data-ch="${volts}"]`);
+  await p.fill('#chEditor [data-d="scale"]', '10');
+  await p.dispatchEvent('#chEditor [data-d="scale"]', 'change');
+  check('a scale on that file changes them, with the view left alone', await max(8990), await said());
+  await p.click('#chEditor [data-dreset]');
+  check('and back', await max(899), await said());
+  await p.click('#chEditor [data-close]');
+  await p.click('#wsTabNew');
+  await until(() => !!document.querySelector('.addmenu'));
+  check('the + menu leaves it out too', (await p.locator('.addmenu [data-newstats]').count()) === 0 && !!(await p.$('.addmenu [data-wsnew]')));
+  await p.keyboard.press('Escape');
 
   // ---------- a derived channel over both ----------
   await p.click('#exDerive');

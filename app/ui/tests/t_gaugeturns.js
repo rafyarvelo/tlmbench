@@ -82,7 +82,9 @@ run(
     check('...the first updates half of the widgets on screen', Math.abs(a.ch.length - half) <= 1 && a.ch.every((c) => seen.includes(c)), [a.ch.length, seen.length]);
     check('...and a later turn the other half', !!b && b.ch.every((c) => seen.includes(c)) && seen.every((c) => a.ch.includes(c) || b.ch.includes(c)), log.map((x) => x.ch));
     check('...and no widget off screen', log.every((x) => x.ch.every((c) => seen.includes(c))));
-    // once every widget on screen has caught up, the turns stop: 30 animation frames with nothing new pass no turn
+    // once every widget on screen has caught up, the turns stop: 30 animation frames with nothing new pass no turn (after
+    // the reading's second ask: on a slow runner it landed in those frames, GitHub Dec 24)
+    await settle(0.4);
     const quiet = await p.evaluate(async () => {
       const n = window.__tlmGauges.turns.length;
       for (let f = 0; f < 30; f++) await new Promise((r) => requestAnimationFrame(r));

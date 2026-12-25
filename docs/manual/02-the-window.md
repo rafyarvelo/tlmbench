@@ -29,13 +29,13 @@ Explorer is a tree: **folder → file → channel**.
 
 ![Explorer with a folder, two files (one open and expanded) and its channels.](../images/manual/explorer.png)
 
-- **Folder.** The button at the top of Explorer (**Open folder** until one is open, then the folder's name) opens a menu: **Open folder…**, **Refresh**, **Show in Finder**, **Open recording…**, **Import all N files…**, **Recipes and profiles…**, **Share…**, expand and collapse all, **Remove the folder from Explorer**, **Close all files**. New files show by themselves; on a network share, **Refresh** finds them. Explorer lists a folder from its directory listing alone (names and sizes), as the system's file manager does, so a folder of thousands of files lists at once; a binary file no descriptor names is looked into only once its folder is open in the tree, in the background, and then says **no descriptor**. Right-click any folder in the tree for **Show in Finder**: it opens the folder in the system's file manager (**Show in File Explorer** on Windows, **Open in file manager** on Linux).
+- **Folder.** The button at the top of Explorer (**Open folder** until one is open, then the folder's name) opens a menu: **Open folder…**, **Refresh**, **Show in Finder**, **Open recording…**, **Import all N files…**, **Recipes and profiles…**, **File stats** (every file's statistics in one table, [chapter 6](06-several-files.md#every-files-statistics-in-one-table)), **Share…**, expand and collapse all, **Remove the folder from Explorer**, **Close all files**. New files show by themselves; on a network share, **Refresh** finds them. Explorer lists a folder from its directory listing alone (names and sizes), as the system's file manager does, so a folder of thousands of files lists at once; a binary file no descriptor names is looked into only once its folder is open in the tree, in the background, and then says **no descriptor**. Right-click any folder in the tree for **File stats** on the files in it, or **Show in Finder**: it opens the folder in the system's file manager (**Show in File Explorer** on Windows, **Open in file manager** on Linux).
 - **Files.** Hover a file for **Open** and **Only this** (opens it and closes the other tabs). Right-click a file for more: **Open with layout ▸** (the file opens in one tab, laid out with that layout), **Import settings…**, **Format descriptor…**, **Compare runs**, **Add to this tab**, **Open with its default app**, **Show in Finder** (selects the file in the system's file manager), **Close this file**.
 - **Channels.** An open file expands to its channels, grouped by category. The box beside a channel plots it in the selected pane. Select several channels (Shift-click for a range, Ctrl/⌘-click to add) and a bar offers **Add to pane N** (**New chart** when there is no pane), the chart and table icons (a new chart or table with them), for two or more the **One pane each** icon (a chart for each, in a grid, in a row or stacked, as **Settings › Files › One pane each** picks; its icon shows which), the remove icon (a pane with a minus: takes them out of pane N, shown when some of them are in it) and, for one or two channels of one file, **ƒ** (**Derive…**, as in Explorer's header); × clears the selection. Right-click one of them for these and more: **One pane each, stacked**, **in a row** (side by side, four at most a row) or **in a grid** (left to right, then down), each a new chart for every channel in Explorer's order; **Remove from every pane**; and **Derive…** across the files of a tab. Click a category to select it (it also opens or folds): the bar then acts on all its channels, and so does its right-click menu. A file's right-click menu has **One pane each ▸** for all of its channels, with no need to select them. Point at a selected channel, or at a category or the open file, and icons appear at the row's end: **+** adds it to the selected pane, the chart and table icons open it in a new pane below the selected one, and **×** takes a plotted channel out of every pane. Drag a channel onto a pane to add it.
 - **Filter.** Type in the filter box to narrow files and channels. The **.\*** button makes it a regular expression. Under the tree, Explorer says how many files the filter hides, with **Clear filter**; **only open files** says the same, with **Show all**.
 - **Title row.** Buttons add every shown channel to the selected pane, switch **Show categories** between a flat list and groups, make a **New derived channel**, list **only open files**, and expand or collapse everything. The **Explorer actions** menu (⋯) adds **Add all N channels to pane N**, **Open them in a new chart** or **table**, and **Show files that can't be opened**. An open file's right-click menu has the same three for that file's channels.
 
-Select several files and the bar offers **Open** (a tab each), **Open together** (one tab, one timeline), **Compare runs** (for two files) and **Close**.
+Select several files and the bar offers **Open** (a tab each), **Open together** (one tab, one timeline), **Compare runs** (for two files) and **Close**. Their right-click menu also has **File stats**.
 
 ## Tabs
 
@@ -44,14 +44,15 @@ Select several files and the bar offers **Open** (a tab each), **Open together**
 The tab strip sits at the top. Every open thing is a tab:
 
 - A **file tab** (file icon) shows one file, or several on one timeline, with the panes it opened with.
-- A **layout tab** (layout icon) is a saved layout applied to a file. It reads the layout's name, then the file's ("compare · flight-2.csv"); point at it for the file's path.
+- A **layout tab** (layout icon) is a saved layout applied to a file. It reads the layout's name, then the file's ("compare · flight-2.csv"), also when you add files to it; point at it for the file's path.
 - A **live tab** has a dot while it is streaming.
+- A **Report** tab (chapter 8) and a **File stats** tab (chapter 6) show results over many files, not one recording.
 
 Click a tab to bring it forward, middle-click or click its **×** to close it, drag it to reorder. Ctrl+PageUp and Ctrl+PageDown switch tabs; add Shift to move the tab. Drag a tab out of the window to move it to a new window. When tabs do not fit, ‹ › scroll the strip.
 
 A dot on a tab means unsaved changes: **Save layout** (⌘S / Ctrl+S) keeps them.
 
-**The + button** opens a menu: **Empty layout…** and your saved layouts. Choose a layout to open it in a new tab.
+**The + button** opens a menu: **Empty layout…**, **File stats** (for the open folder, or for the files open in tabs) and your saved layouts. Choose a layout to open it in a new tab.
 
 **The tab menu** (the ⌄ on a tab, or right-click it):
 
@@ -115,7 +116,7 @@ Under the panes (or above them) is the overview: the whole recording as a min/ma
 From left to right:
 
 1. The tabs and **+**, then your pinned layouts and recipes, if any (right-click a pin to unpin).
-2. The **time range** in view, its span, and the time under the pointer. Click the range to choose how times read (chapter 4).
+2. The **time range** in view, its span (on a window at least 1,300 px wide), and the time under the pointer. Click the range to choose how times read (chapter 4).
 3. **Mouse mode**: **Box zoom** (B), **Pan** (P), **Cursors** (C).
 4. **Clear cursors** (Esc), **Back** (⌥← / Alt+←), **Fit** (F), **Play back** (Space), **Event markers** (E), **Lock** (L).
 5. On a window at least 1,200 px wide, **Charts / Tables / Both** set every pane's view at once. Values, gauges, spectrum, checks and XY panes stay as they are, and a note says so. At 1,300 px, **Remove every channel** and **Remove every pane** appear too.

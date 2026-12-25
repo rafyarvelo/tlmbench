@@ -112,6 +112,8 @@ export const live = $state({
   preset: null as (Partial<ConnectForm> & { id?: string }) | null,
   error: '',
   connecting: false,
+  /** Nothing answered the first try to connect, and the core keeps trying: what the dialog says meanwhile. */
+  waiting: '',
   /** The session drawn small behind the scrubber: points in 0..1 across and 0..1 up, as an SVG path. */
   trace: '',
 });

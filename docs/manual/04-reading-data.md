@@ -65,7 +65,7 @@ Open **Measure** from the rail (⌥⌘B / Ctrl+Alt+B). It has two panels, which 
 
 **Cursors panel.** Tiles for **A**, **B**, **Δt** and **1 / Δt** (the frequency of that interval), then a table with each plotted channel's value at A, at B, and the difference **Δ**. With no cursors it says how to place them. A name cut short shows in full when you point at it. Drag a column's right edge to set its width, or the line under the table to set how tall it is. Its rows scroll under the header, so the Stats panel stays in view with many channels. Both are kept; double-click either edge to put it back.
 
-**The Stats pane** gives the same numbers for every channel of a pane at once. Choose **Stats** from a pane's view button: a row per channel with **Count**, **Min**, **Max**, **Mean**, **Std** and **Missing**, exact. The toggle at the top takes them over **Whole file**, **In view** (the default; the numbers follow as you zoom) or **A–B** (once both cursors are placed). The line under the table says the span and how long it is. Point at a min or max for where it occurred; a click puts cursor A there. The toggle is kept with the layout, and the pane works in HTML exports.
+**The Stats pane** gives the same numbers for every channel of a pane at once. Choose **Stats** from a pane's view button: a row per channel with **Count**, **Min**, **Max**, **Mean**, **Std** and **Missing**, exact. The toggle at the top takes them over **Whole file**, **In view** (the default; the numbers follow as you zoom) or **A–B** (once both cursors are placed). The line under the table says the span and how long it is. Point at a min or max for where it occurred; a click puts cursor A there. The toggle is kept with the layout, and the pane works in HTML exports. For the same numbers over every file of a folder, see [chapter 6](06-several-files.md#every-files-statistics-in-one-table).
 
 **Stats panel.** The title says what it covers: **Stats · between cursors** with both cursors, or **Stats · visible range** without. Pick a channel in the drop-down. It shows **Samples**, **Min**, **Max**, **Mean**, **RMS**, **Std dev**, and for a channel with gaps, **Missing** and **Missing for**. The stats are exact over the range, computed in the core; while a file is still being read the panel says so and shows a percentage.
 
@@ -86,7 +86,21 @@ Switch a pane to **Table** (or **Chart and table**) from its view button, or use
 
 **Clear sort and filters** removes them all. Sorting and filtering a large file shows progress.
 
-**Rows and cursors.** Point at a row and press **A** or **B** to put a cursor at its time (a click on a row places nothing, as in other panes). Right-click a row for **Set cursor A here**, **Set cursor B here**, **Clear cursors**, **Copy the rows as CSV** (⌘C / Ctrl+C), and **Centre the charts on this row**. **Go to A** and **Go to B** scroll the table to a cursor.
+**Rows and cursors.** Point at a row and press **A** or **B** to put a cursor at its time (a click on a row places nothing, as in other panes). Right-click a row for **Set cursor A here**, **Set cursor B here**, **Clear cursors**, **Copy the rows as CSV** (⌘C / Ctrl+C), and **Centre the charts on this row**. **Go to A** and **Go to B** scroll the table to a cursor. The row a cursor marks is the sample nearest it, the one the Cursors panel reads.
+
+**Summary.** Press **Summary** in the table's bar and tick **Summary under the table** for a line per statistic below the rows, with a number for each column. It stays in view while the rows scroll, and the table grows to make room for it. In a table you made shorter, the rows come first: at least three stay in view, the summary shows the lines that fit, and ▲ ▼ or the wheel steps through the rest. With no room for even one line, the summary hides until the table is taller. In the same menu:
+
+- **In view** or **Whole file** says which rows it covers. While a filter is on, it covers the rows the filter keeps.
+- **Show** picks the statistics: **Min**, **Max**, **Mean** and **Std** to begin with, and **Median**, **p95** and **p99** (95 and 99 of every 100 samples are at or below them).
+
+Min, Max, Mean and Std show at once. The median and percentiles, and every number over a filter's rows, need each sample to be read: the cells stay blank and the summary says "Reading… 40%" until they are in. The numbers are exact and use each sample as it was recorded, so missing values don't count. A column of names, such as a flight mode, shows –. The choice is kept with the table in its layout.
+
+Point at a min or max for its time. Click any number for its menu:
+
+- **Check this…** turns the number into a check: a max of 81.23 becomes `max(temp) < 81.24`, a limit just past today's number, so the check passes now and fails when a recording goes beyond it. The set editor opens on it, in the set named for the channel, to change the limit before you save. With a filter on, the filter goes into the check's **When** (a filter on the time or on blanks can't; the app says so). The check covers the whole file, whatever the summary covers.
+- **Put cursor A there** (a min or a max) and **Copy the number**.
+
+![A table's summary over the whole file, with the menu of temp's maximum open.](../images/manual/table-summary.png)
 
 A locked view can still sort and filter tables unless you turned that off in Settings.
 

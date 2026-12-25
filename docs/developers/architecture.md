@@ -48,7 +48,10 @@ gap detection, masks, time maps (alignment) and the **wire format** of a view re
 Every format opens as a `Recording` that the CLI and the app query the same way. CSV, Parquet, HDF5 and MATLAB's MAT
 (v5/v7, and v7.3, which is HDF5) are decoded once into a columnar cache and then read through memory maps. HDF5 and MAT
 are read by `hdf.rs` (the HDF5 C library, built from source into the binaries) and `arrays.rs` (which arrays make the
-recording and its time, and a pure-Rust MAT v5/v7 reader the browser's build shares). An **import profile**
+recording and its time, and a pure-Rust MAT v5/v7 reader the browser's build shares). The library runs in a process of its
+own: the app and the CLI start their own executable again with `__read-hdf5`, and that process fills the cache entry
+(`reader.rs`) with little else in reach (`confine.rs`), so a file that crashes the library fails alone. A program that
+doesn't call `reader::start()` in its `main`, such as Python, reads in its own process. An **import profile**
 (`profile.rs`) keeps what the user chose about a file's columns, time and rate, keyed by a CSV's header names or an HDF5
 or MAT file's array names. Fixed-width records are read in place from the
 mapped file, laid out by a **descriptor** (a TOML file); the `.tlm` reference format carries its descriptor in its
@@ -97,6 +100,13 @@ A recording's samples to CSV, Parquet, Arrow IPC, HDF5 or MAT v7.3, streamed chu
 [the manual's Exporting chapter](../manual/12-exporting.md) says what a user sees; [`viewer-store.md`](viewer-store.md) says what an
 export holds and the integrity rule: a viewer only ever shows a raw sample or an exact aggregate.
 
+It also writes the **check report** (`check_report.rs`): a run's results and charts as a PDF or one HTML page, the one writer
+behind `tlmbench check --pdf` and `--html` and the app's Save report…. `check_report/plots.rs` picks what a check's chart shows
+and reads it as views from the pyramid; `check_report/layout.rs` lays out the PDF's pages and draws the charts, on a page or into
+an SVG (`check_report/canvas.rs`); `check_report/page.rs` writes the HTML, with no script and nothing to fetch; and `pdf.rs` is a small PDF writer of its own (text, boxes,
+lines, links, bookmarks) with IBM Plex Sans embedded, only the glyphs used. It runs no program and uses nothing of the
+machine's, so the same data gives the same bytes apart from the time it was made.
+
 ## The app (`app/src-tauri`, `app/ui`)
 
 A Tauri shell around the core. The UI calls **commands** (`launch`, `open`, `view`, `values_at`, `stats`, `rows`,
@@ -130,10 +140,14 @@ and `single.pack`, through `tlmbench-export`), so build them first.
 
 ## The CLI and Python (`cli`, `python`)
 
-`tlmbench` is one binary over the same crates: `info`, `inspect`, `derive`, `cache`, `query`, `convert`, `export`,
-`check`, `validate`, `config`, `record`, `plugins`. Exit codes of `check` are fixed (0, 1, 2, 3) so CI can rely on them.
+`tlmbench` is one binary over the same crates: `info`, `inspect`, `derive`, `cache`, `query`, `stats`, `convert`,
+`export`, `check`, `validate`, `config`, `record`, `plugins`. Exit codes of `check` are fixed (0, 1, 2, 3) so CI can rely on them.
 The Python package (`python/`, pyo3 with the stable ABI, built by maturin) wraps the same core: what Python reads is what
-the app reads. [`docs/python-api.md`](../python-api.md) is generated from its docstrings.
+the app reads. [`docs/python-api.md`](../python-api.md) is generated from its docstrings. `Recording.show()`
+(`python/tlmbench/_show.py`) writes an HTML export to a temporary folder and serves it with the standard library's
+`http.server` parts: one server a process, on 127.0.0.1, answering only the files each export wrote, under a random path.
+A script that ends waits until the page has asked for all its data. In a notebook that runs on another computer the
+one-file export goes into the cell's output instead, in a sandboxed frame. It is not a GUI over the Python core.
 
 ## Where state lives
 

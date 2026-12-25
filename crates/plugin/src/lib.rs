@@ -8,9 +8,11 @@
 //! `.tlmbench/plugins/` once the person has trusted that folder (until then they are listed, not loaded). A native library runs with the person's rights, so it loads only from their own folder and
 //! only once they turn it on (by file name): until then it isn't even opened.
 
+pub mod choices;
 mod decoder;
 mod estimator;
 mod native;
+mod needs;
 mod payload;
 mod wasm;
 
@@ -24,6 +26,7 @@ pub use payload::WasmPayload;
 pub use tlmbench_decode::plugin::Tier;
 pub use wasm::Limits;
 
+use tlmbench_decode::companion::{Choice, Needs};
 use tlmbench_decode::payload::PayloadPlugin;
 use tlmbench_decode::plugin::DecoderPlugin;
 use tlmbench_store::align::EstimatorPlugin;
@@ -46,13 +49,30 @@ pub enum Loaded {
     Payload(WasmPayload),
 }
 
-/// Loads one `.wasm` file, whichever world it implements.
+/// Loads one `.wasm` file, whichever world it implements, with what the `settings.toml` beside it chooses for it.
 pub fn load_wasm(path: &Path) -> Result<Loaded, String> {
     match wasm::kind_of(&wasm::load(path)?) {
-        Some(Kind::Decoder) => WasmDecoder::load(path).map(Loaded::Decoder),
+        Some(Kind::Decoder) => {
+            let d = WasmDecoder::load(path)?;
+            let c = chosen(path.parent(), &d.info().name, None, d.needs())?;
+            Ok(Loaded::Decoder(d.with_choice(c)))
+        }
         Some(Kind::Estimator) => WasmEstimator::load(path).map(Loaded::Estimator),
-        Some(Kind::Payload) => WasmPayload::load(path).map(Loaded::Payload),
+        Some(Kind::Payload) => {
+            let p = WasmPayload::load(path)?;
+            let c = chosen(path.parent(), &p.info().name, None, p.needs())?;
+            Ok(Loaded::Payload(p.with_choice(c)))
+        }
         None => Err(format!("{}: it implements no decoder, estimator or payload world", path.display())),
+    }
+}
+
+/// What the person chose for the plugin `name` (from the shared folder `shared`, when it is a folder's) in their
+/// plugins folder `own`. A plugin that asks for nothing has no choice to read.
+fn chosen(own: Option<&Path>, name: &str, shared: Option<&Path>, needs: &Needs) -> Result<Choice, String> {
+    match own {
+        Some(own) if !needs.is_empty() => choices::read(own, &choices::key(name, shared)),
+        _ => Ok(Choice::default()),
     }
 }
 
@@ -88,6 +108,11 @@ pub struct Found {
     pub shared: bool,
     /// For a shared plugin: that plugins folder, which is what trusting it is keyed by.
     pub folder: Option<String>,
+    /// The files and settings it asks for (Settings shows a field for each), what is chosen for them, and the name that
+    /// is kept under ([`choices::write`]). Nothing until loaded.
+    pub needs: Needs,
+    pub choice: Choice,
+    pub choice_key: String,
     pub status: Status,
 }
 
@@ -95,6 +120,13 @@ pub struct Found {
 #[derive(Debug, Default)]
 pub struct Installed {
     pub found: Vec<Found>,
+}
+
+impl Found {
+    fn asks(&mut self, needs: &Needs, choice: &Choice, from: Option<&Path>) {
+        (self.needs, self.choice) = (needs.clone(), choice.clone());
+        self.choice_key = choices::key(&self.name, from);
+    }
 }
 
 fn files_in(dir: &Path) -> Vec<PathBuf> {
@@ -158,8 +190,14 @@ fn install_dirs(own: &[PathBuf], shared: &[PathBuf], trusted: &[String], native_
                 files: Vec::new(),
                 shared: is_shared,
                 folder: is_shared.then(|| dir.to_string_lossy().into_owned()),
+                needs: Needs::default(),
+                choice: Choice::default(),
+                choice_key: String::new(),
                 status: Status::Loaded,
             };
+            // a folder's plugin reads your choices for it, never any the folder brings
+            let (chooser, from) = if is_shared { (own.first(), Some(&dir)) } else { (Some(&dir), None) };
+            let (chooser, from) = (chooser.map(PathBuf::as_path), from.map(PathBuf::as_path));
             let held_back = is_shared && !trusted.contains(&dir.to_string_lossy().into_owned());
             if ext == "wasm" && held_back {
                 f.status = Status::Untrusted;
@@ -169,10 +207,13 @@ fn install_dirs(own: &[PathBuf], shared: &[PathBuf], trusted: &[String], native_
                     Ok((None, _)) => {
                         f.status = Status::Failed("it implements no decoder, estimator or payload world".into())
                     }
-                    Ok((Some(Kind::Decoder), _)) => match WasmDecoder::load(&path) {
-                        Ok(d) => {
+                    Ok((Some(Kind::Decoder), _)) => match WasmDecoder::load(&path)
+                        .and_then(|d| Ok((chosen(chooser, &d.info().name, from, d.needs())?, d)))
+                    {
+                        Ok((c, d)) => {
                             fill(&mut f, Kind::Decoder, d.info());
-                            decoders.push(Arc::new(d));
+                            f.asks(d.needs(), &c, from);
+                            decoders.push(Arc::new(d.with_choice(c)));
                         }
                         Err(e) => f.status = Status::Failed(e),
                     },
@@ -183,10 +224,13 @@ fn install_dirs(own: &[PathBuf], shared: &[PathBuf], trusted: &[String], native_
                         }
                         Err(e) => f.status = Status::Failed(e),
                     },
-                    Ok((Some(Kind::Payload), _)) => match WasmPayload::load(&path) {
-                        Ok(p) => {
+                    Ok((Some(Kind::Payload), _)) => match WasmPayload::load(&path)
+                        .and_then(|p| Ok((chosen(chooser, &p.info().name, from, p.needs())?, p)))
+                    {
+                        Ok((c, p)) => {
                             fill(&mut f, Kind::Payload, p.info());
-                            payloads.push(Arc::new(p));
+                            f.asks(p.needs(), &c, from);
+                            payloads.push(Arc::new(p.with_choice(c)));
                         }
                         Err(e) => f.status = Status::Failed(e),
                     },

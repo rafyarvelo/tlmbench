@@ -21,8 +21,8 @@ const full = {
   recipes: [{ name: 'power', expr: 'volts * amps', unit: 'W', category: 'Energy', decimals: 2 }],
   events: { hidden: ['alarm', ''], follow: false },
   panes: [
-    { channels: ['volts', 'temp·2'], name: 'Power', axis: { u0: { range: 'fixed', min: 0, max: 30, dec: 1, label: 'Bus', log: false }, u1: { range: 'robust' } }, h: 200, grow: 1.5 },
-    { channels: ['volts'], beside: true, view: 'both', widths: { n: 60, 'c:volts': 120 }, tableH: 180, sort: [{ col: 't', desc: true }, { col: 'c:volts', desc: false }], filters: { 'c:volts': '> 1.5 and < 9' }, tfilt: { scope: 'file', apply: true }, hide: ['temp·2'] },
+    { channels: ['volts', 'temp·2'], name: 'Power', axis: { u0: { range: 'fixed', min: 0, max: 30, dec: 1, label: 'Bus', log: false }, u1: { range: 'robust' } }, h: 200, grow: 1.5, colors: { volts: 3, 'temp·2': 8 } },
+    { channels: ['volts'], beside: true, view: 'both', widths: { n: 60, 'c:volts': 120 }, tableH: 180, sort: [{ col: 't', desc: true }, { col: 'c:volts', desc: false }], filters: { 'c:volts': '> 1.5 and < 9' }, tfilt: { scope: 'file', apply: true }, hide: ['temp·2'], sum: { over: 'file', show: ['min', 'max', 'p95'] } },
     { channels: ['lat', 'lon'], under: true, view: 'xy', x: 'lon', xyEqual: true, xyView: [0, 1, -2, 2] },
     { channels: ['volts'], view: 'gauges', widgets: { volts: { type: 'arc', min: 0, max: 30, size: '2x2', hold: false, tol: 5, trail: 10, inputs: { a: 'volts' }, params: { color: 'red' } } }, tileStat: { volts: { show: 'max', over: 'file' } }, checkTiles: [{ set: 'Limits', check: 'Volts' }] },
     { channels: [], view: 'stats', over: 'ab' },

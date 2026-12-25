@@ -116,6 +116,14 @@ pull request and weekly (an advisory can appear with no change here): `just advi
 lock file and `npm audit --omit=dev` in `app/ui`. A vulnerability fails it; warnings are justified in
 [`security.md`](security.md).
 
+`.github/workflows/coverage.yml` measures the test coverage of `main` every Monday, Rust and the UI, on Linux in the CI
+image. It is a report that nothing waits for ([Test coverage](coverage.md)).
+
+`.github/workflows/ui-tests.yml` runs the app's UI tests for one branch, by hand, when your machine is busy or slow: Actions ›
+UI tests › Run workflow, or `gh workflow run ui-tests.yml -f branch=<name>` (`-f tests="t_view t_checks"` runs some). It
+takes about 27 minutes on one Linux machine and no Mac or Windows ones; CI runs the same tests with everything else. A branch
+that changes a pinned tool version needs a CI run first, which builds its image.
+
 When a Linux job fails and you need a shell in the same environment, open the repo in GitHub Codespaces: it builds
 `.devcontainer/` from the same Dockerfile, with the fixture folder mounted read-only at `/data/ro`. Or build it locally
 (`docker build -f ci/Dockerfile -t tlmbench-ci .`, about 6 GB) and remove it afterwards.
@@ -139,7 +147,9 @@ the build isn't there.
 `python/` is the `tlmbench` package (pyo3, abi3, built by maturin; its own workspace and target folder too). `just test` runs
 `maturin develop -m python/Cargo.toml` into the venv and then `pytest python`; if `VIRTUAL_ENV` and `CONDA_PREFIX` are both set,
 unset one (maturin refuses). The package is the same core as the CLI: `python/tests` compares its HTML export with the CLI's
-checksums.
+checksums. The package embeds the viewer as the CLI does, so run `just viewer` first: without it `test_show.py` skips
+(`TLMBENCH_NEED_VIEWER=1`, which `python.yml` sets for the wheels, makes that a failure). `t_pyshow` (`app/ui`) opens
+what `show()` serves in Chromium. An sdist has no viewer: maturin takes no files from outside the package's folder.
 
 Gate 5 (`just gate5`, `ci/gate5.py`): writes a 2 h flight (20 channels at 100 Hz) and two short ones, runs a check set over the
 folder, exports the flight with every channel and its checks, requires it to fit 250 MB in Full mode, serves the folder with a plain

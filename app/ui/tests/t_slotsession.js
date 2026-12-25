@@ -23,12 +23,23 @@ run(
     await p.fill('[data-foff="2"]', '1.5');
     await p.press('[data-foff="2"]', 'Tab');
     await until(() => window.__tlmFake.aligns.at(-1)?.method.seconds === 1.5);
+    /** The session is saved, with file 2's alignment locked or not. */
+    const savedLocked = (want) =>
+      until(([dir, a, want]) => {
+        const all = { ...JSON.parse(localStorage.getItem('tlmbench.settings') || '{}'), ...JSON.parse(localStorage.getItem('tlmbench.settings.window.main') || '{}') };
+        const g = all.sessions?.[dir]?.groups?.[a]?.[0];
+        return g?.seconds === 1.5 && g.locked === want;
+      }, [DIR, A, want], 5000);
+    // the offset's own save comes first: a Lock ticked after it is a change of its own (Dec 24: it was only saved when
+    // something else in the tab changed)
+    await savedLocked(false);
+    await p.waitForTimeout(1000);
     await p.check('[data-lock="2"]');
-    // wait for the session to be saved with the lock (a fixed wait was short on a loaded machine)
-    await until(([dir, a]) => {
-      const all = { ...JSON.parse(localStorage.getItem('tlmbench.settings') || '{}'), ...JSON.parse(localStorage.getItem('tlmbench.settings.window.main') || '{}') };
-      return all.sessions?.[dir]?.groups?.[a]?.[0]?.locked === true;
-    }, [DIR, A], 10000);
+    check('a Lock ticked later is saved', await savedLocked(true));
+    await p.uncheck('[data-lock="2"]');
+    check('...and one taken off', await savedLocked(false));
+    await p.check('[data-lock="2"]');
+    await savedLocked(true);
     const g = (await settingsLS()).sessions?.[DIR]?.groups?.[A];
     check('the session lists the second file with its alignment', g?.length === 1 && g[0].path === B && g[0].method === 'manual' && g[0].locked === true && g[0].knots.length === 1, g);
 

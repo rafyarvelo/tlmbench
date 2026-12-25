@@ -4,6 +4,7 @@
 // doesn't compile.
 
 import type { AxisKey, AxisSettings, CheckTile, PaneMode, StatOver, StatShow, TileStat, WidgetCfg } from './stack.svelte';
+import { sumOf } from './tablesum';
 import { type SavedAlign, slotsUsed, type Workspace, type WsPane } from './workspaces';
 
 /** The files a layout is saved as. */
@@ -110,6 +111,8 @@ const pane: Fields<WsPane> = {
   over,
   tileStat: byName(all(tileStat, 'show')),
   checkTiles: list(all(checkTile, 'set', 'check')),
+  colors: byName((v) => (Number.isInteger(v) ? within(1, 8)(v) : undefined)),
+  sum: sumOf,
 };
 
 /** A time in whole nanoseconds, as text. */

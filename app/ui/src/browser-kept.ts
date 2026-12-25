@@ -6,10 +6,10 @@
 import type { TlmEvent } from './events.svelte';
 import { relIn } from './folderpath';
 
-/** What a file holds, from the name of its cache entry (`<name>-<size>-<hash>[-i<import choices>][-<descriptor>[-<type>]][-p<plugin>]`):
+/** What a file holds, from the name of its cache entry (`<name>-<size>-<hash>[-i<import choices>][-<descriptor>[-<type>]][-p<plugin>][-a<what it asked for>]`):
  *  its contents, the import choices that name its time, and its packet type. A descriptor edited later is the same file. */
 export function identityOf(entry: string): string {
-  const m = /-(\d+-[0-9a-f]{16})(-i[0-9a-f]{12})?(?:-[0-9a-f]{12}(-(?!p[0-9a-f]{12}$).+?)?)?(?:-p[0-9a-f]{12})?$/.exec(entry);
+  const m = /-(\d+-[0-9a-f]{16})(-i[0-9a-f]{12})?(?:-[0-9a-f]{12}(-(?!(?:p[0-9a-f]{12}|(?:p[0-9a-f]{12}-)?a[0-9a-f]{16})$).+?)?)?(?:-p[0-9a-f]{12})?(?:-a[0-9a-f]{16})?$/.exec(entry);
   return m ? `${m[1]}${m[2] ?? ''}${m[3] ?? ''}` : entry;
 }
 

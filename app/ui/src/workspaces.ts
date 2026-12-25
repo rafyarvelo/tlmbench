@@ -3,6 +3,7 @@
 // The format is the one shared views use (`.tlmbench/views/*.tlmview.json`).
 
 import type { AxisKey, AxisSettings, CheckTile, Pane, PaneMode, StatOver, TileStat, WidgetCfg } from './stack.svelte';
+import { sumOf, type TableSum } from './tablesum';
 
 export interface WsPane {
   /** The pane's channels by name, in order; a `·n` suffix names file n of a shared view of several files (`speed·2`). */
@@ -34,6 +35,8 @@ export interface WsPane {
   tfilt?: { scope?: 'file'; apply?: boolean };
   /** Channels (by name) whose columns the table leaves out. */
   hide?: string[];
+  /** The summary under the table (none when left out). */
+  sum?: TableSum;
   /** Gauges: widget choices by channel name. */
   widgets?: Record<string, WidgetCfg>;
   /** XY: the X channel by name (the pane's first channel when left out). */
@@ -48,7 +51,12 @@ export interface WsPane {
   tileStat?: Record<string, TileStat>;
   /** A Gauges pane's check tiles (D-ui-91), with an export's snapshot. */
   checkTiles?: CheckTile[];
+  /** The automatic colour each channel had, by name: a palette slot 1 to 8. A channel left out gets one as it is plotted. */
+  colors?: Record<string, number>;
 }
+
+/** The automatic colours pane `p`'s channels are drawn in, as a layout keeps them (palette slots 1 to 8, by channel). */
+export const paneColors = (p: Pane, colors: Record<number, number>): Record<number, number> => Object.fromEntries(p.channels.flatMap((ch) => (colors[ch] != null ? [[ch, colors[ch] + 1]] : [])));
 
 /** How a shared view's file lines up with the primary: the method and what it found (the knots are the map itself, so the
  * file opens exactly as it was left; the method says how to make it again). */
@@ -106,8 +114,8 @@ export function namesUsed(ws: Workspace): Set<string> {
 /** A shared view's file name for a layout name: `flight-review.tlmview.json`. */
 export const viewFile = (name: string) => `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'view'}.tlmview.json`;
 
-/** A layout of `panes` over a recording whose channels are `names`. */
-export function toWorkspace(name: string, panes: Pane[], names: string[]): Workspace {
+/** A layout of `panes` over a recording whose channels are `names`, with the automatic `colors` they are drawn in. */
+export function toWorkspace(name: string, panes: Pane[], names: string[], colors: Record<number, number> = {}): Workspace {
   return {
     schema: 1,
     name,
@@ -127,6 +135,7 @@ export function toWorkspace(name: string, panes: Pane[], names: string[]): Works
       if (p.filters) w.filters = Object.fromEntries(Object.entries(p.filters).map(([k, v]) => [colName(k), v]));
       if (p.tfilt) w.tfilt = { ...p.tfilt };
       if (p.hideCols?.length) w.hide = p.hideCols.map((c) => names[c]).filter((n) => n != null);
+      if (p.sum) w.sum = JSON.parse(JSON.stringify(p.sum));
       if (p.widgets) w.widgets = JSON.parse(JSON.stringify(p.widgets));
       if (p.x != null && names[p.x] != null) w.x = names[p.x];
       if (p.xyEqual != null) w.xyEqual = p.xyEqual;
@@ -135,6 +144,8 @@ export function toWorkspace(name: string, panes: Pane[], names: string[]): Works
       const ts = Object.entries(p.tileStat ?? {}).flatMap(([k, v]) => (names[Number(k)] != null ? [[names[Number(k)], { ...v }]] : []));
       if (ts.length) w.tileStat = Object.fromEntries(ts);
       if (p.checkTiles?.length) w.checkTiles = JSON.parse(JSON.stringify(p.checkTiles));
+      const cs = Object.entries(paneColors(p, colors)).flatMap(([k, v]) => (names[Number(k)] != null ? [[names[Number(k)], v]] : []));
+      if (cs.length) w.colors = Object.fromEntries(cs);
       return w;
     }),
   };
@@ -177,6 +188,8 @@ export function fromWorkspace(ws: Workspace, names: string[]): { panes: Pane[]; 
     if (w.tfilt) p.tfilt = { ...w.tfilt };
     const hide = (w.hide ?? []).flatMap((n) => (index.has(n) ? [index.get(n)!] : []));
     if (hide.length) p.hideCols = hide;
+    const sum = sumOf(w.sum);
+    if (sum) p.sum = sum;
     if (w.widgets) p.widgets = JSON.parse(JSON.stringify(w.widgets));
     if (w.x != null && index.has(w.x)) p.x = index.get(w.x);
     if (w.xyEqual != null) p.xyEqual = w.xyEqual;
@@ -186,6 +199,8 @@ export function fromWorkspace(ws: Workspace, names: string[]): { panes: Pane[]; 
     if (ts.length) p.tileStat = Object.fromEntries(ts);
     const ck = (w.checkTiles ?? []).filter((t) => t && typeof t.set === 'string' && typeof t.check === 'string');
     if (ck.length) p.checkTiles = JSON.parse(JSON.stringify(ck));
+    const cs = Object.entries(w.colors ?? {}).flatMap(([n, v]) => (index.has(n) && Number.isInteger(v) && v >= 1 && v <= 8 ? [[index.get(n)!, v]] : []));
+    if (cs.length) p.colors = Object.fromEntries(cs);
     return p;
   });
   return { panes, missing: [...missing] };

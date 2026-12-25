@@ -147,6 +147,8 @@ fn build(source: &Source, tmp: &Path) -> Result<Manifest> {
         rate: None,
         backwards,
         notes: Vec::new(),
+        outside: None,
+        mark: None,
     })
 }
 

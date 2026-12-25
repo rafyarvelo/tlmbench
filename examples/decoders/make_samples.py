@@ -12,6 +12,8 @@
               zlib-compressed. Some records have no timestamp (a flag says so), the microsecond counter wraps at
               30 s, and the logger power-cycles at 100 s (a boot number counts up).
 - bench.demo  Tier 4: the decoder template's made-up DEMO format, for the native (C) example.
+- bench.msg   Tier 2 with a companion file: messages cut in pieces, one piece a packet, which bench.msgdef describes.
+- bench.msgdef  That description: about 5 MB of made-up text naming 5,000 messages, of which bench.msg holds a few.
 
 Standard library only. The data is deterministic, so the numbers in the guide come out the same every time.
 """
@@ -111,12 +113,61 @@ def make_demo() -> bytes:
     return bytes(out)
 
 
+MSG_KINDS = (("u8", 1), ("i16", 2), ("u16", 2), ("i32", 4), ("u32", 4), ("f32", 4))
+
+
+def make_msgdef(rpm_scale: float = 0.25) -> bytes:
+    """The definition of bench.msg's messages. `rpm_scale` stands for a later version of it that says otherwise."""
+    out = ["# Bench message definition: made up for the decoder plugin guide"]
+    for k in range(5_000):
+        if k == 1_234:
+            out += ["MESSAGE 0x0101 ENGINE", f"  FIELD rpm u16 0 {rpm_scale} 0 rpm", "  FIELD oil_temp i16 2 0.1 0 degC"]
+        elif k == 4_321:
+            out += ["MESSAGE 0x0103 GPS", "  FIELD altitude f32 0 1 0 m", "  FIELD satellites u8 4 1 0 -"]
+        else:
+            out.append(f"MESSAGE 0x{0x1000 + k:04X} SUBSYSTEM_{k // 50:03}_STATUS_{k:04}")
+            at = 0
+            for j in range(20):
+                kind, size = MSG_KINDS[(k + j) % len(MSG_KINDS)]
+                out.append(f"  FIELD subsystem_{k // 50:03}_word_{j:02} {kind} {at} 0.0009765625 0 V")
+                at += size
+    return ("\n".join(out) + "\n").encode()
+
+
+def make_msg(seconds: int = 60) -> bytes:
+    out = bytearray()
+
+    def message(id_: int, t_us: int, body: bytes, pieces: int) -> None:
+        whole = struct.pack("<HQ", id_, t_us) + body
+        size = -(-len(whole) // pieces)
+        for k in range(pieces):
+            payload = bytes((k, pieces)) + whole[k * size : (k + 1) * size]
+            head = b"\xd5\xc8" + struct.pack("<HBBH", len(payload), 1, 0, 0) + payload
+            out.extend(head + struct.pack("<H", crc16_ccitt(head)))
+
+    for i in range(seconds * 100):  # 100 Hz of ENGINE in two pieces, a GPS every 10th, and one nobody asks to see
+        t = i / 100
+        rpm = int(4 * (3000 + 500 * math.sin(t / 5)))
+        message(0x0101, i * 10_000, struct.pack("<Hh", rpm, int(10 * (80 + t / 10))), 2)
+        message(0x1000, i * 10_000 + 1_000, bytes(12), 1)
+        if i % 10 == 0:
+            message(0x0103, i * 10_000 + 2_000, struct.pack("<fB", 100 + t, 9), 1)
+    return bytes(out)
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
-    for name, data in (("bench.pkt", make_pkt()), ("bench.blog", make_blog()), ("bench.demo", make_demo())):
+    samples = {
+        "bench.pkt": make_pkt(),
+        "bench.blog": make_blog(),
+        "bench.demo": make_demo(),
+        "bench.msg": make_msg(),
+        "bench.msgdef": make_msgdef(),
+    }
+    for name, data in samples.items():
         (out / name).write_bytes(data)
         print(f"{out / name}: {len(data):,} bytes")
 

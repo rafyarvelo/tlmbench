@@ -14,14 +14,14 @@ A *check* says what should be true in a recording and gets a verdict for each fi
 Both can have:
 
 - **When**: only the samples where this holds count, such as `flight_mode == 'Mission'`.
-- **Grace**: how long, in seconds, the condition may break before it counts. Shorter blips are ignored. For a rule, how long the condition must hold before it marks.
+- **Grace**: how long, in seconds, the condition may break before it counts. Shorter blips are ignored. For a rule, how long the condition must hold before it marks. Bad values within 0.25 seconds of one another are one violation. Where values come less often than about five a second, in the whole recording or in the part around them, those that follow one another are one too, even past a single missing value; two missing values in a row, a good value or the end of **When** end it. One bad value on its own lasts as long as the usual time between samples, and a long gap in the recording doesn't change that.
 - **Settle**: seconds to wait after **When** starts before looking.
 - **Missing values fail** (checks only): off by default, so missing values are no data rather than failures.
 - **First only** (rules only): marks just the first stretch where **Mark when** holds (after **Grace**), such as the first takeoff or the first time a battery drops below a level. Off by default, so a rule marks every stretch. In a set's file it is `first_only = true`.
 
 A check's result is one of **Pass**, **Fail**, **Warn**, **Not applicable** (its **When** never held), **Can't run** (a channel it needs is missing), **Error** or **Off**. A check with a channel missing says "can't run" rather than failing.
 
-**Summary checks** compare one number over the file with a limit: `max(esc_temp_1) < 80`, `pct(gps_sats >= 10) >= 95`, `duration(failsafe) < 5`, `occurrences(brownout) == 0`. Its row shows the value ("max 16.2 (limit 20)").
+**Summary checks** compare one number over the file with a limit: `max(esc_temp_1) < 80`, `p95(esc_temp_1) < 70`, `pct(gps_sats >= 10) >= 95`, `duration(failsafe) < 5`, `occurrences(brownout) == 0`. Its row shows the value ("max 16.2 (limit 20)").
 
 ## The expression language for checks
 
@@ -34,7 +34,7 @@ Checks use the same language as derived channels (chapter 5), plus these helpers
 - `first_time(cond)` and `last_time(cond)`: when it first and last held, in seconds from the start: `first_time(armed) < 30` (armed within 30 s), `last_time(present(gps_alt)) - first_time(present(gps_alt)) > 600` (GPS altitude spans 10 min).
 - `longest_gap(x)`, `gaps(x, seconds)` and `pct_present(x)`: dropouts, in every file format: the longest time between samples with a value, how many gaps are longer than that, and the percentage of samples present (chapter 5, Dropouts). For example `longest_gap(gps_alt) < 0.5`; with a **When**, only dropouts inside it count.
 - `past_warn(channel)` and `past_alarm(channel)`: 1 where the channel is at or beyond its warn or alarm limits (chapter 5, Warn and alarm limits). A check or rule that uses them runs again when you change the limits.
-- `max(x)`, `min(x)`, `mean(x)` and the other one-number functions.
+- `max(x)`, `min(x)`, `mean(x)`, `median(x)`, percentiles such as `p95(x)`, and the other one-number functions.
 
 Combine conditions with `&&`, `||` and `!`. Value labels go in single quotes: `flight_mode == 'Mission'`. Channels at different rates are lined up by holding the last value.
 
@@ -55,11 +55,13 @@ For one rule, the panel's **Rule** button is quicker: it opens your **Event rule
 5. Read the grey line at the end of the row: it previews the result on the open file, for example "fails · 3× · 6.58 min · worst 7995 rpm · first at 00:25:47".
 6. Press **Save**.
 
+From a table, **Check this…** on a number of its summary opens this editor with the check filled in (chapter 4, Tables).
+
 ![The set editor: a check in Lists mode, a check in ƒ mode (its toggle reads Lists), and a rule.](../images/manual/check-editor.png)
 
 **Lists or ƒ.** **Expect** and **When** can each be written two ways, and both save the same expression:
 
-- **Lists**: choose "every sample of", "the max of", "the min of", "the mean of" or "the magnitude of", then a channel, a comparison and a value. A channel with value labels offers **is** and **is not** with a list of its labels; **outside** takes two numbers; **past its warn limits** and **past its alarm limits** follow the channel's limits.
+- **Lists**: choose "every sample of", "the max of", "the min of", "the mean of", "the median of", "the 95th percentile of", "the 99th percentile of", "the standard deviation of" or "the magnitude of", then a channel, a comparison and a value. A channel with value labels offers **is** and **is not** with a list of its labels; **outside** takes two numbers; **past its warn limits** and **past its alarm limits** follow the channel's limits.
 - **ƒ**: type an expression. Suggestions complete channel names, functions and value labels, and a mistake is flagged as you type. **Lists** comes back when the expression is simple enough.
 
 Other controls in the editor:
@@ -80,7 +82,7 @@ A quick start: right-click a channel and choose **Add check…** or **Mark when�
 
 In the editor choose any of:
 
-- **Run on every file with these channels.** Files where nothing can run don't show it. Where only some groups can run, those run and the rest are folded into "N checks can't run here".
+- **Run on every file with these channels.** Files where nothing can run don't show its results: the set is under **Not running on this file**, as **Not for this file**. Where only some groups can run, those run and the rest are folded into "N checks can't run here".
 - **This file**. A new set made while a file is open starts with this ticked, so it runs on that file once saved; untick it to save the set without attaching it.
 - **Whenever the layout … is in front**.
 
@@ -117,6 +119,29 @@ A folder of mixed recordings doesn't fill the grid with "can't run": a set runs 
 
 The **Grid** tab shows files down and each set's groups across, with a verdict in each cell; a wide grid scrolls sideways with the file names in place. Click a cell to open that file at its first violation in that group, or double-click a file's row to open it. **Run again** repeats the run; the report is kept with the set and reopens as it was. **Results as CSV…** saves the grid (in a browser tab, as a download).
 
+### A report to print or share
+
+**Save report…** in the Report tab writes the run as one file. For the file in front (or every file of its tab), use **Save report…** in the ⋯ menu of the Rules & checks panel. The choices are remembered:
+
+- **Save as**: **PDF**, to print, sign and file, or **HTML**, one page that opens in any browser, light or dark, with nothing to install.
+- **Charts of**: **Checks that failed or warned** (the default), **Every check** or **None**.
+- **Page** (PDF): **Letter** or **A4**.
+
+![The Report tab with Save report… open: PDF or HTML, what to chart, and the page.](../images/manual/report-menu.png)
+
+Both hold the same things:
+
+- **The result**: Passed, Passed with warnings, Failed, or Not complete when a check couldn't run or a file couldn't be read, with the counts. Groups marked **info only** don't count. The report of a run you stopped says how many files weren't checked, and is **Not complete** unless a check failed. It says so too when a set was renamed or deleted after the run, since its checks can't be run again.
+- **The files**: a row per file with each group's verdict (click a file's name to go to its part), a line for a name, signature and date (in the HTML, when it is printed), and what each check expects. Files no set is for are named under the rows.
+- **Each file**: its time span, size and BLAKE3 fingerprint (which names the exact file the results are for), and every check with its result.
+- **Charts**: the value a check compares over the whole recording, with its limit and every violation marked, a close-up around the worst one, and the other channels the check reads (three strips at most; the rest are named). A check on a recipe or an expression charts that value, computed as a derived channel is. In the HTML, hold the pointer over a violation to read its times.
+
+![A report of one file: the result, its checks, a line to sign, and a chart of each check that didn't pass.](../images/manual/check-report.png)
+
+The rows are the checks of your sets, in their order, so to leave one out turn it off in the set. Every recording the run read is in the report: Explorer's filter doesn't change that, a set's **Only files named** does.
+
+Files are named by their path from the open folder (`rig-a/flight.csv`), so files of one name in different folders stay apart. The path above that folder isn't in the report, since you may send it to others; a file that couldn't be read says why without it. Dates and times are UTC. The PDF looks the same on every machine (its fonts are in the file) and prints sharp at any size; characters outside Latin, Greek and Cyrillic print as a box in it, and show as they are in the HTML. In a recording without times, results count samples (`first at sample 101`), as the charts do. A file that goes away while the report is written keeps its results, and its part says why it has no charts. A live tab has no report: open its recording.
+
 ## The Report tab: pass rates and trends
 
 The **Pass rates and trends** tab lists each check with:
@@ -149,7 +174,8 @@ Paths can be recordings or folders (the files in a folder, in name order). Sets 
 | `--set NAME` | The set to run (repeat for several). |
 | `--sets-from PATH` | A folder of set files (TOML), or one (repeat). |
 | `--sets-from-profile` | Also run the sets each file's import profile (CSV, HDF5 or MAT) names, so CI and the app agree. |
-| `--report junit,csv,json,html` | The reports to write into `--out`. |
+| `--report junit,csv,json,html,pdf` | The reports to write into `--out`. |
+| `--pdf FILE`, `--html FILE` | Write the [report](#a-report-to-print-or-share) to this file. `--charts failing\|all\|none` sets which checks it charts, and `--paper letter\|a4` the PDF's page. |
 | `--out DIR` | Where reports go (created if missing). |
 | `--views` | With `--report html`: also write an HTML export of each file with a failing check, with the violations marked, and link the failing cells to it. |
 | `--jobs N` | Files checked at once (default 1). |

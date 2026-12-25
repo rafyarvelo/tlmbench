@@ -1,4 +1,4 @@
-//! Table sort and filter, as the app's `table_query`, `table_hit`, `table_marks`, `table_mask` and `table_unmask` answer
+//! Table sort, filter and summary, as the app's `table_query`, `table_summary`, `table_hit`, `table_marks`, `table_mask` and `table_unmask` answer
 //! them (same arguments, same replies), over the rows the page holds: the sort and filter themselves are the core's
 //! (`tlmbench_core::table`). The rows are the primary file's samples; in a tab of several files another file's column
 //! is read as the table shows it, held at its last sample at or before each row's time. Times in replies are on the
@@ -10,12 +10,13 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tlmbench_core::Recording;
 use tlmbench_core::mask::Mask;
+use tlmbench_core::summary;
 use tlmbench_core::table::{self, Col, Filter, Query, SortKey};
 
 use crate::Reply;
 use crate::data::State;
 use crate::group::{Slot, route, slots};
-use crate::ops::{MAX_ROWS, arg, time};
+use crate::ops::{MAX_ROWS, arg, stats_json, time};
 
 /// A sorted and filtered list of rows (see [`query`]).
 pub struct RowQuery {
@@ -143,6 +144,44 @@ pub fn query(st: &mut State, a: &Value) -> Result<Reply, String> {
     drop(sl);
     st.queries.insert(token, RowQuery { first, ids, hits });
     Ok(done(matched, count as u64, n))
+}
+
+/// `table_summary`: column `channel` over the rows of query `query` (another file's held at each row), or without one
+/// over its own samples in `span`: exact statistics, and `percentiles` (fractions) in their order. Null when the page
+/// doesn't hold every sample of the channel (a Light export).
+pub fn summary(st: &State, a: &Value) -> Result<Reply, String> {
+    let sl = slots(st, arg(a, "file")?)?;
+    let channel: u32 = arg(a, "channel")?;
+    let wanted: Vec<f64> = arg(a, "percentiles")?;
+    let c = channel as usize;
+    let (si, local) = route(&sl, c).ok_or_else(|| format!("no column {c}"))?;
+    if sl[si].ds.cols[local].raw.slice(sl[si].ds.len).is_none() {
+        return Ok(Reply::Json(Value::Null));
+    }
+    let go = |_: f64| true;
+    let (got, slot) = match a.get("query").and_then(Value::as_u64) {
+        Some(t) => {
+            let q = st.queries.get(&(t as u32)).ok_or("that query is gone")?;
+            let count = q.ids.iter().max().map_or(0, |&i| i as usize + 1);
+            let kept = summary::Kept::new(count, &q.ids);
+            let rows = summary::Rows { first: q.first, count, kept: Some(&kept) };
+            (summary::summarize(rows, &wanted, &|r| read(&sl, Col::Channel(c), r), &go), &sl[0])
+        }
+        None => {
+            let span: Value = arg(a, "span")?;
+            let at = |k: &str| time(span[k].as_str().unwrap_or(""));
+            let s = &sl[si];
+            let first = s.ds.lower_bound(s.map.inverse(at("t0")?));
+            let count = s.ds.lower_bound(s.map.inverse(at("t1")?)).max(first) - first;
+            let values = s.ds.cols[local].raw.slice(s.ds.len).unwrap_or_default();
+            let rows = summary::Rows { first, count, kept: None };
+            (summary::summarize(rows, &wanted, &|r| values[r].to_vec(), &go), s)
+        }
+    };
+    let Some(got) = got else { return Ok(Reply::Json(Value::Null)) };
+    let mut v = stats_json(channel, &got.stats, |i| slot.map.apply(slot.ds.time_at(i)));
+    v["percentiles"] = got.percentiles.iter().map(|&p| json!((!p.is_nan()).then_some(p))).collect();
+    Ok(Reply::Json(v))
 }
 
 /// `table_hit`: the `k`th match of a query's filter, for stepping with ▲ ▼: its run of time (ns as text) and the
@@ -455,6 +494,52 @@ mod tests {
             json!({ "file": 0, "token": 8, "t0": "0", "t1": "3000000000", "widthPx": 3000 }),
         );
         assert_eq!(m["hits"].as_array().unwrap().len(), 3, "{m}");
+    }
+
+    #[test]
+    fn a_summary_covers_a_span_or_the_rows_a_query_keeps() {
+        let mut st = state(3000);
+        let ask = |st: &mut State, c: u32, query: Value| {
+            let span = json!({ "t0": "1000000000", "t1": "2000000000" });
+            let a = json!({ "file": 0, "channel": c, "span": span, "query": query, "percentiles": [0.5, 0.95], "token": 9 });
+            dispatch(st, "table_summary", &a, &[]).map(|r| if let Reply::Json(v) = r { v } else { panic!("bytes") })
+        };
+        // a second of the file: the same count, extremes and mean as the statistics give, and the percentiles
+        let s = ask(&mut st, 0, Value::Null).unwrap();
+        let mut v: Vec<f64> = (1000..2000).map(x).collect();
+        v.sort_by(f64::total_cmp);
+        assert_eq!((s["channel"].as_u64(), s["count"].as_u64()), (Some(0), Some(1000)));
+        assert_eq!(s["percentiles"][0].as_f64(), Some((v[499] + v[500]) / 2.0));
+        let same = json(
+            &mut st,
+            "stats",
+            json!({ "file": 0, "channels": [0], "span": { "t0": "1000000000", "t1": "2000000000" } }),
+        );
+        for k in ["count", "min", "minT", "max", "maxT"] {
+            assert_eq!(s[k], same[0][k], "{k}");
+        }
+        for k in ["mean", "std"] {
+            assert!((s[k].as_f64().unwrap() - same[0][k].as_f64().unwrap()).abs() < 1e-9, "{k}");
+        }
+        // the rows a filter keeps, whatever span is asked and however they are sorted
+        q(&mut st, json!([{ "col": "c0", "expr": ">= 95" }]), json!([{ "col": "c0", "desc": true }]), 3, None);
+        let s = ask(&mut st, 0, json!(3)).unwrap();
+        let kept: Vec<f64> = (0..3000).map(x).filter(|&v| v >= 95.0).collect();
+        assert_eq!(
+            (s["count"].as_u64(), s["min"].as_f64(), s["max"].as_f64()),
+            (Some(kept.len() as u64), Some(95.0), Some(100.0))
+        );
+        let first = (0..3000).find(|&i| x(i) == 95.0).unwrap() as i64 * 1_000_000;
+        assert_eq!(s["minT"], first.to_string());
+        // no row kept: no numbers
+        q(&mut st, json!([{ "col": "c0", "expr": "> 1000" }]), json!([]), 4, Some(3));
+        let s = ask(&mut st, 1, json!(4)).unwrap();
+        assert_eq!((s["count"].as_u64(), &s["mean"], &s["percentiles"]), (Some(0), &Value::Null, &json!([null, null])));
+        // a query that went, a column that isn't there, and a channel this page holds only part of
+        assert_eq!(ask(&mut st, 0, json!(3)).unwrap_err(), "that query is gone");
+        assert_eq!(ask(&mut st, 9, Value::Null).unwrap_err(), "no column 9");
+        st.files[0].as_mut().unwrap().cols[0].raw = Raw::default();
+        assert_eq!(ask(&mut st, 0, Value::Null).unwrap(), Value::Null);
     }
 
     #[test]

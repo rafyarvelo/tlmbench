@@ -185,6 +185,27 @@ fn widgets_categories_and_time_maps_round_trip() {
     assert_eq!(config::timemap_from_toml(&text).unwrap(), t);
 }
 
+/// Share writes your name into a widget that has none: the widget is still yours as shared, not changed by you.
+#[test]
+fn a_widget_signed_by_share_still_matches_yours() {
+    let folder = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let mine = Widget { id: "w".into(), name: "Bar".into(), svg: Some("<svg/>".into()), ..Default::default() };
+    let items = |w: &Widget| {
+        config::cache_items(cache.path(), &Own { widgets: vec![w.clone()], ..Default::default() })
+            .into_iter()
+            .filter(|i| i.kind == Kind::Widgets)
+            .collect::<Vec<_>>()
+    };
+    let signed = Widget { by: Some("ana".into()), ..mine.clone() };
+    config::share(folder.path(), &items(&signed)).unwrap();
+    let (theirs, _) = config::read_folder(folder.path());
+    let state = |w: &Widget| config::compare(&items(w), &theirs)[0].state;
+    assert_eq!(state(&mine), State::Same);
+    assert_eq!(state(&Widget { svg: Some("<svg><g/></svg>".into()), ..mine.clone() }), State::Changed);
+    assert_eq!(state(&Widget { icon: Some("<svg/>".into()), ..mine }), State::Changed);
+}
+
 #[test]
 fn profiles_share_as_toml_and_come_back() {
     use tlmbench_decode::profile::{self, ImportProfile, RateChoice};
@@ -203,6 +224,70 @@ fn profiles_share_as_toml_and_come_back() {
     let third = tempfile::tempdir().unwrap();
     config::pull(third.path(), &back, &Own::default()).unwrap();
     assert_eq!(profile::find(third.path(), &header).exact, Some(p));
+}
+
+/// Profiles of files that start with the same columns were all "time, altitude, speed" in Share (1.0.1's test).
+#[test]
+fn profiles_of_files_that_start_alike_are_told_apart() {
+    use tlmbench_decode::profile::{self, ImportProfile};
+    let cache = tempfile::tempdir().unwrap();
+    let save = |header: &str, name: Option<&str>| {
+        let header: Vec<String> = header.split(' ').map(Into::into).collect();
+        let p = ImportProfile { name: name.map(Into::into), ..Default::default() };
+        profile::save(cache.path(), &header, &p).unwrap();
+    };
+    let names = |folder: &[config::Item]| -> Vec<String> {
+        let rows = config::compare(&config::cache_items(cache.path(), &Own::default()), folder);
+        rows.into_iter().filter(|r| r.kind == Kind::Profiles).map(|r| r.name).collect()
+    };
+    save("time altitude speed", None);
+    save("time price volume", None);
+    assert_eq!(names(&[]), ["time, altitude, speed", "time, price, volume"], "nothing to tell apart");
+    save("time altitude speed temp", None);
+    let base = "time, altitude, speed";
+    assert_eq!(names(&[])[..2], [format!("{base} (with temp)"), format!("{base} (without temp)")]);
+    // a few columns at most; a profile with a name of its own goes by that
+    save("time altitude speed a b c d", None);
+    save("time altitude speed e", Some("Bench 2"));
+    let got = names(&[]);
+    assert_eq!(got[..2], ["Bench 2".to_string(), format!("{base} (with a, b and 2 more)")]);
+    assert!(got[3].starts_with(&format!("{base} (without ")) && got[3].ends_with(" and 3 more)"), "{}", got[3]);
+    // one of the folder's counts too: yours is told apart from it
+    let theirs = config::cache_items(cache.path(), &Own::default());
+    profile::remove(cache.path(), &["time", "altitude", "speed", "temp"].map(String::from));
+    assert_eq!(names(&theirs), got);
+}
+
+/// A profile's file copied by hand in a folder has the same columns: the files' names tell the two apart (they both read
+/// "(without )").
+#[test]
+fn profiles_with_the_same_columns_go_by_their_files() {
+    use tlmbench_decode::profile::{self, ImportProfile};
+    let cache = tempfile::tempdir().unwrap();
+    let save = |header: &[&str]| {
+        let header: Vec<String> = header.iter().map(|c| c.to_string()).collect();
+        profile::save(cache.path(), &header, &ImportProfile::default()).unwrap();
+    };
+    save(&["time", "altitude", "speed"]);
+    let folder = tempfile::tempdir().unwrap();
+    let shared = folder.path().join(".tlmbench");
+    let names = || -> Vec<String> {
+        config::share(&shared, &config::cache_items(cache.path(), &Own::default())).unwrap();
+        let (items, problems) = config::read_folder(&shared);
+        assert!(problems.is_empty(), "{problems:?}");
+        let rows = config::compare(&[], &items);
+        rows.into_iter().filter(|r| r.kind == Kind::Profiles).map(|r| r.name).collect()
+    };
+    assert_eq!(names(), ["time, altitude, speed"]);
+    let file = std::fs::read_dir(shared.join("profiles")).unwrap().next().unwrap().unwrap();
+    std::fs::copy(file.path(), shared.join("profiles/copy.toml")).unwrap();
+    let own = file.file_name().into_string().unwrap();
+    let base = "time, altitude, speed";
+    assert_eq!(names(), [format!("{base} (copy.toml)"), format!("{base} ({own})")]);
+    // beside one with another column, which is told apart by that alone
+    save(&["time", "altitude", "speed", "temp"]);
+    let want = ["with temp".to_string(), "without temp, copy.toml".into(), format!("without temp, {own}")];
+    assert_eq!(names(), want.map(|w| format!("{base} ({w})")));
 }
 
 #[test]

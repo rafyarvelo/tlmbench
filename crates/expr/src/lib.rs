@@ -84,6 +84,32 @@ mod tests {
         assert_ne!(ok[1].key(), again[1].key());
     }
 
+    /// The keys 1.0.1 made: a channel it kept is used again, but not one with `median(x)`, which was the moving median.
+    #[test]
+    fn kept_channels_of_1_0_1_are_used_but_for_the_median() {
+        let mk = |n: &str, e: &str| Recipe {
+            name: n.into(),
+            expr: e.into(),
+            unit: None,
+            category: None,
+            decimals: None,
+            automatic: true,
+        };
+        let key = |n: &str, e: &str| {
+            let (ok, _) = recipe::resolve(&[mk(n, e), mk("m", "median(v)")], &|n| n == "v");
+            ok[0].key()
+        };
+        assert_eq!(key("P", "v * 2"), "c2bd69e4603f0b0f2f3695e09e4d1a74");
+        assert_eq!(key("w", "median(v, 5)"), "6a92fc8fa9e6bae6066f274e279db576");
+        assert_ne!(key("m", "median(v)"), "16d7fe42c884c673293fb91f4d21b9a9");
+        // through another recipe too
+        assert_ne!(key("n", "v - m"), "d2d53a6c700690435ee7cd220e2debd6");
+        for e in ["-median(v)", "2 > median(v)", "abs(1 + median(v))"] {
+            assert!(parse(e).unwrap().calls(&|f, args| (f, args) == ("median", 1)), "{e}");
+        }
+        assert!(!parse("abs(v) + 'x' - median(v, 3)").unwrap().calls(&|f, args| (f, args) == ("median", 1)));
+    }
+
     #[test]
     fn errors_name_the_character() {
         assert_eq!(err("x * (2 +"), ExprError::new("The expression ends too soon", 8));

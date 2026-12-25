@@ -346,6 +346,35 @@ mod tests {
         }
     }
 
+    /// A table's summary in a tab of two files: over the rows a filter keeps, the other file's column is the value held at
+    /// each row; over a span, the samples of its own file. A scale on that file changes both.
+    #[test]
+    fn a_tables_summary_covers_both_files() {
+        let (mut st, g) = two();
+        // file 2 starts 0.4 s along the timeline: its tow reads 100.4 there, as file 1's does
+        ask(&mut st, "group_map", json!({ "group": g, "slot": 1, "knots": [["0", "400000000"]] })).unwrap();
+        let span = json!({ "t0": "1000000000", "t1": "2000000000" });
+        let filters = json!([{ "col": "c1", "expr": ">= 101" }]);
+        let all = json!({ "t0": "0", "t1": "9000000000" });
+        let q = json!({ "file": g, "span": all, "filters": filters, "sort": [], "token": 5 });
+        ask(&mut st, "table_query", q).unwrap();
+        let sum = |st: &mut State, query: Value| {
+            let a = json!({ "file": g, "channel": 3, "span": span, "query": query, "percentiles": [0.5], "token": 6 });
+            ask(st, "table_summary", a).unwrap()
+        };
+        let near = |v: &Value, want: f64| (v.as_f64().unwrap() - want).abs() < 1e-6;
+        // file 1's rows from 1 s on (3,000 of them); file 2's last sample is held after its end at 3.4 s
+        let s = sum(&mut st, json!(5));
+        assert_eq!(s["count"], 3000, "{s}");
+        assert!(near(&s["min"], 101.0) && near(&s["max"], 103.399) && s["minT"] == "1000000000", "{s}");
+        let own = sum(&mut st, Value::Null);
+        assert_eq!((&own["count"], &own["minT"]), (&json!(1000), &json!("1000000000")), "{own}");
+        assert!(near(&own["min"], 101.0) && near(&own["percentiles"][0], 101.4995), "{own}");
+        let ten = json!({ "file": 1, "adjust": [{ "channel": "tow", "scale": 10.0 }] });
+        ask(&mut st, "apply", ten).unwrap();
+        assert!(near(&sum(&mut st, json!(5))["min"], 1010.0) && near(&sum(&mut st, Value::Null)["min"], 1010.0));
+    }
+
     /// The one channel a `missing_between` reply counts, and its count.
     fn counted(v: &Value) -> Option<(u64, u64)> {
         let l = v.as_array().unwrap();

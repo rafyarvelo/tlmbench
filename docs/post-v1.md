@@ -46,6 +46,10 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   (kqueue or inotify would shorten the window a truncation loses); live checks re-read the whole recording every 2 s (the
   changed tail would do for rules and sample checks).
 - **Checks:** `tlmbench check` streams each row on one thread (rows could run in parallel).
+- **Checks on bursts and short dropouts** (review of the check fixes, Dec 24, 2026): a file with bursts of three or more
+  values once a second has one violation for each burst, so a longer grace lets them pass, as in 1.0.1; whether the time
+  between bursts is missing data is the owner's to say. In a recording that is mostly slow, two bad values on either
+  side of a short dropout in its fast part can join, since the usual spacing is long (rare).
 - **Derived channels:** replay for rolling windows by time; two passes of a one-number recipe in one read.
 - **Plugins:** compile once into the app cache (`Engine::precompile_component`) instead of at each scan; reload a plugin
   when its file changes; WASI's secure random still comes from the OS.
@@ -55,9 +59,6 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   keeps only the name of the one in front, so the other may come back in front. A recipe that can never apply to a tab of
   several files is tried again, with its note, each time the folder's configuration is read.
 - **Windows and the daemon:** a tab can't be dragged between browser tabs; a Unix socket beside the WebSocket.
-- **Damaged times over 292 years apart:** resampling a CSV on import (`crates/decode/src/cache.rs`, `crates/web/src/import.rs`)
-  and the spectrum (`crates/store/src/derived.rs`, `crates/web/src/ops.rs`) subtract the first time from the last
-  unguarded, so such a file gives a wrong row count there. Opening it as recorded is guarded (Dec 22).
 - **Copy as CSV** stops at 100,000 rows (owner, Nov 8); a bigger copy would be an export.
 - **The folder run's lockstep test** (`crates/store/src/checks.rs`, `mod lockstep`) allows a worker the window plus
   the longest stride plus a step back (142 samples, owner Dec 20: keep 142), measured where the gate is entered. A
@@ -72,31 +73,31 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   on (harmless; Charts, Tables and Both are disabled there since the audit). A top bar that shows only what the tab in
   front can use would be calmer.
 
-## Python (owner, Nov 24)
-
-- **`Recording.show()`:** write an HTML export to a temp folder (`export_html`), serve it on `127.0.0.1` with the standard
-  library's `http.server` on a background thread, and open the browser; in a notebook return an iframe (`_repr_html_`).
-  About a day: the function, notebook support, tests (the server answers, the first view loads, the temp folder goes away),
-  and the manual's Python chapter. The risk is the wheel: it must carry the viewer (`app/viewer/viewer.pack`, 2.7 MB), so
-  `python.yml` needs `just viewer` before `maturin`. A remote or cloud notebook can't reach the kernel's `127.0.0.1`; the
-  single-file export would, with its size limit. Not a GUI over the Python core: the UI's command handlers live in the
-  app crate, and a second server would be a second thing to keep in step.
-
 ## Limits (owner, Nov 27, from the rc.3 test plan 5.2)
 
-- **Whole-column stats and checks from a table (owner, Dec 3).** Today a summary check (`max(x) < 80`, `pct(cond) >= 95`)
-  covers a whole channel, and the Stats panel gives one channel's exact stats at a time. Wanted:
-  - a **summary row** under a table, off until turned on in the table's menu and kept per table. Min, max, mean and std
-    for the whole file or the visible range come at once from the pyramid; over the rows a filter keeps they come on
-    demand (a full read), with blanks and a progress line until each is ready;
-  - **one-number percentiles**: `median`, `p95`, `p99`, `pNN(x)` (a full read; only rolling forms exist today);
-  - **Check this…** on a summary cell, pre-filling a summary check (`max(col) < value`), as **Set as limit** does for limits.
+- **More from a table's summary (Dec 23, while building it).** The summary row, the one-number percentiles and Check
+  this… are built (the manual's chapters 4 and 5). Left: median and percentiles in the Stats pane and panel, which would
+  read the file as the summary does; Check this… there too; a percentile of your own in the summary (`p99.9`; a check
+  takes any). Two small ones where its lines step (Dec 24, its review): a scroll that began over the rows and turns
+  round over the summary moves both (`wheel` should return when `!e.cancelable`), and ▼ pressed by keyboard up to the
+  last line turns off while it has the focus.
+
+## Companion files and settings for plugins (owner, Dec 23): built
+
+Built on a branch after 1.0.1; [the decoder guide](developers/decoder-plugins.md#companion-files-and-settings) says how
+it works, and the design doc's [Companion files and plugin settings](design.md#companion-files-and-plugin-settings-dec-23-2026)
+holds the decisions. Left for later, when someone asks:
+
+- **Native and alignment plugins** can't ask for files or settings (native ones need a change to the C interface).
+- An open tab doesn't reload by itself when a companion file changes; the next open reads it.
+- **Share…** shares the descriptor and a plugin's settings, not a companion file kept only in your own `decoders/`:
+  copy it into the folder by hand.
 
 ## Security and accessibility (Dec 11)
 
-- **Read HDF5 in a separate process (security review, Dec 11).** The HDF5 C library parses a file in the app's own
-  process, so a flaw in it is a flaw in the app. The CLI already ships beside the app: decode HDF5 (and MAT v7.3) there
-  into the cache, as a child process with no network, and fuzz the HDF5 path (a `hdf5` target beside `mat5`).
+- **The HDF5 reader's limits on Windows (Dec 24).** HDF5 files are read in a second process of the app
+  (`crates/decode/src/reader.rs`). On Windows it can start no program and its time is bounded, but the network and the
+  person's files stay in reach: an AppContainer, given the file and the cache entry, would close both.
 - **Clear the advisory warnings (owner, Dec 21).** `just advisories` finds no vulnerabilities at 1.0.0 but prints
   warnings no release can fix yet: chrono unmaintained (RUSTSEC-2026-0543, through arrow and parquet 60.2, in every
   lock file), and on Linux only, through Tauri's gtk3 stack, zbus_names, zvariant, zvariant_derive and
@@ -104,20 +105,20 @@ Not gaps: v1 meets its budgets without them. Each would make something faster or
   Take parquet/arrow and Tauri releases that drop them, then check the warnings are gone.
 - **An accessibility audit (owner, Dec 11).** Never done: screen readers (roles and names across the shell, the pane
   stack, tables and dialogs), contrast in both themes, focus order. Keyboard use was covered by R3.4.
-- **Every file's stats side by side (owner, Dec 12).** One table, a row per file of a folder or a set of tabs, the
-  stat tiles' numbers across; after the v1 Stats pane and stat tiles.
+- **Every file's stats side by side: what is left (owner, Dec 12; built Dec 23 as the File stats tab and
+  `tlmbench stats`).** Not in it: percentiles across the files (when the core has a whole channel's), a span other than
+  the whole file, converting units, and the tab in browser-only mode.
 - **Import settings for one file (owner, Dec 12, rc.7 14.4).** Settings are kept per header, so every CSV with the same
   columns imports the same way; Import settings… could offer "Just this file", kept in the app cache.
 
 ## Exports (owner, Dec 14)
 
-- **A printable report (PDF), from the app and the CLI (owner, Dec 14).** For a file's or a folder's checks to sign, file
-  or attach (flight test, QA, a customer): a layout that is the same on every machine and prints. The CLI must make it
-  too (e.g. `tlmbench check flights/ --set "Flight limits" --pdf report.pdf`), and the app runs no external programs,
-  so the PDF is written by the core (a Rust PDF writer in `crates/export`), one writer for both: the checks summary as
-  a table, each chart drawn as vector paths from the pyramid, the file name and time span in a header. A print
-  stylesheet for the HTML export's viewer is still worth having for a browser's own Print, but isn't the report.
-  Looking at data stays the HTML export's job, and one picture the image export's (an SVG prints sharp).
+- **A print stylesheet for the HTML export's viewer (owner, Dec 14)**, for a browser's own Print. The report of
+  check results (PDF and HTML) is built: `crates/export/src/check_report.rs`, the manual's chapter 8.
+- **The check report's next steps (found Dec 23, while building it).** Charts of a saved layout's panes rather than
+  the checks' own (`--layout`, as `export html` has); limits from a channel's warn and alarm limits on checks that use
+  `past_warn` and `past_alarm`; tagged PDF for screen readers and PDF/A for archives; fonts for scripts the report's
+  don't have (Chinese, Japanese and Korean file and channel names print as boxes; the HTML shows them).
 
 ## UI findings left open (from `ui-audits.md` and `docs-findings.md`, Nov 14 to Dec 12; moved Dec 21)
 
@@ -134,9 +135,6 @@ are for v1, each with the audit's recommendation; none was answered either way.
   Recommendation: keep, it shows where Fit is.
 - **The viewer's provenance text is cut with an ellipsis at 1440 px**; the whole text is in the pill's tooltip.
   Recommendation: keep; the version is the part that matters least.
-- **On a Report tab, the Rules & checks panel says "Open a recording to run checks on it."** though a report is open
-  (from the Nov 24 docs pass, `docs-findings.md`). Unclear, not broken: no file is in front. Recommendation: say that
-  the report's checks run from the files' tabs, or Run on folder.
 - **Real browsers other than Chromium** for browser-only mode and exports: folders need `showDirectoryPicker` (Chromium
   only); plugins need module Workers and `FileReaderSync`. The browser test plan covers Chromium.
 - **A file aligned by a Time channel comes back with "In this file" empty after a restart** (Dec 24, from the 1.1.0

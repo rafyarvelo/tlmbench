@@ -17,6 +17,7 @@
     tlmbench.plugins()                             # the plugins found: what loaded, and why the rest didn't
     rec.convert("out/flight.parquet", "parquet")
     rec.export_html("site/", layout=...)          # the same folder as `tlmbench export html`
+    rec.show(["motor_rpm", "battery_v"])          # its charts in the browser, or in the notebook
 
 Times are nanoseconds as integers (`time_ns`) or seconds from the first sample (`t=` / `start=` / `until=` take seconds
 as numbers or "10 s" text, or ISO 8601 text). Nothing is written beside the recording: the cache is the app's.
@@ -24,18 +25,22 @@ as numbers or "10 s" text, or ISO 8601 text). Nothing is written beside the reco
 
 from __future__ import annotations
 
+import builtins
 import json
 import os
 import re
+import shutil
+import tempfile
 from dataclasses import dataclass
 from typing import Any, Iterable, Sequence
 
 import numpy as np
 
-from . import _core
+from . import _core, _show
+from ._show import View
 
 __all__ = [
-    "open", "plugins", "config", "Recording", "ArrowStream", "Channel", "Plugin", "PluginError", "Config", "ConfigObject",
+    "open", "plugins", "config", "Recording", "View", "ArrowStream", "Channel", "Plugin", "PluginError", "Config", "ConfigObject",
     "__version__",
 ]
 __version__ = _core.__version__
@@ -44,6 +49,7 @@ PluginError = _core.PluginError
 PluginError.__doc__ = """Raised by `open` and `plugins` for a plugin problem: a descriptor names a plugin that isn't loaded, a plugin
 didn't load, or a native plugin you named isn't there or fails. The message names the plugin and why. A `RuntimeError`."""
 PluginError.__module__ = "tlmbench"
+View.__module__ = "tlmbench"
 
 
 class ArrowStream:
@@ -191,12 +197,104 @@ class Recording:
         b = None if until is None else self._rec.lower_bound(self.ns(until))
         return self._rec.convert(out, fmt, None if channels is None else self._chans(channels), a, b)
 
-    def export_html(self, out: str, layout: dict | str | None = None, channels: Sequence[str | int] | None = None, raw: Sequence[str | int] | None = None, mode: str = "auto", budget: int | None = None) -> dict[str, Any]:
-        """Export to HTML (the CLI's `export html`): a static folder holding the viewer and the data. `layout` is a
-        shared view (a dict or its JSON); `raw` lists the channels that keep raw samples in Light mode."""
+    def export_html(
+        self,
+        out: str,
+        layout: dict | str | None = None,
+        channels: Sequence[str | int] | None = None,
+        raw: Sequence[str | int] | None = None,
+        mode: str = "auto",
+        budget: int | None = None,
+        *,
+        start: Any = None,
+        until: Any = None,
+        single_file: bool = False,
+    ) -> dict[str, Any]:
+        """Export to HTML (the CLI's `export html`): a static folder holding the viewer and the data, or with `single_file`
+        one HTML file that opens from anywhere (`out` names it). `layout` is a shared view (a dict or its JSON); `raw` lists
+        the channels that keep raw samples in Light mode; `start` and `until` cut the time. `budget` is the size limit in
+        bytes (250 MB for a folder, 25 MB for one file): over it the export is Light, or an error when even that doesn't fit
+        in one file. Your events and the shared ones go with it."""
+        return self._export(out, layout, channels, raw, mode, budget, start, until, single_file)
+
+    def _export(self, out, layout, channels, raw, mode, budget, start, until, single_file=False, locked=True) -> dict[str, Any]:
         text = layout if isinstance(layout, str) or layout is None else json.dumps(layout)
-        r = self._rec.export_html(out, text, None if channels is None else self._chans(channels), None if raw is None else self._chans(raw), mode, budget)
+        r = self._rec.export_html(
+            out,
+            text,
+            None if channels is None else self._chans(channels),
+            None if raw is None else self._chans(raw),
+            mode,
+            budget,
+            None if start is None else self.ns(start),
+            None if until is None else self.ns(until),
+            single_file,
+            locked,
+        )
         return json.loads(r)
+
+    def show(
+        self,
+        channels: Sequence[str | int] | None = None,
+        *,
+        layout: dict | str | None = None,
+        start: Any = None,
+        until: Any = None,
+        mode: str = "auto",
+        budget: int | None = None,
+        browser: bool | None = None,
+        embed: bool | None = None,
+        height: int = 640,
+    ) -> View:
+        """Shows the recording's charts: in the browser from a script or a terminal, as the cell's output in a notebook.
+        The page is an HTML export with its zoom, cursors, tables and exact statistics (it opens unlocked), not the app.
+
+        `channels` picks what to chart, a pane each; without them the page opens with the first few, as the app does, and
+        has the rest in its list. `layout` is a shared view (a dict or its JSON) instead. `start`, `until`, `mode` and
+        `budget` are as for `export_html`.
+
+        The page is served from a temporary folder, to this computer only, until Python ends or the view's `close()`. A
+        script that ends waits until the page has loaded, and the page then works on until it is reloaded; call the view's
+        `wait()` to keep it until Ctrl+C.
+
+        In a notebook on another computer (Colab, Kaggle, JupyterHub, Codespaces, Databricks or over SSH) the browser can't
+        reach that page, so the output holds the page and its data, up to 25 MB unless `budget` says otherwise, and so does
+        the saved notebook. `embed=True` or `False` decides it for you, and `browser` whether to open the browser. `height`
+        is the output's, in pixels."""
+        if isinstance(channels, (str, int)):
+            channels = [channels]
+        if channels is not None and layout is None:
+            panes = [{"channels": [self.channels[i].name], "beside": False, "view": "chart"} for i in self._chans(channels)]
+            layout = {"schema": 1, "name": "Charts", "panes": panes}
+        if isinstance(layout, str):
+            layout = json.loads(layout)
+        # what a table, values or an XY pane reads keeps its raw samples in Light, as the command line has it
+        used = {c for p in (layout or {}).get("panes", []) if p.get("view") in ("table", "both", "values", "xy") for c in p.get("channels", [])}
+        what = dict(
+            layout=layout, channels=channels, raw=[c for c in used if c in self._by_name],
+            mode=mode, budget=budget, start=start, until=until, locked=False,
+        )
+        in_notebook = _show.notebook()
+        if embed is None:
+            embed = in_notebook and not browser and _show.remote()
+        folder = tempfile.mkdtemp(prefix="tlmbench-show-")
+        try:
+            if embed:
+                page = os.path.join(folder, "page.html")
+                self._export(page, single_file=True, **what)
+                with builtins.open(page, "rb") as f:
+                    return View(page=f.read(), height=height)
+            self._export(folder, **what)
+            if not os.path.exists(os.path.join(folder, "index.html")):
+                raise RuntimeError("this copy of tlmbench has no viewer: install it from a wheel, or run `just viewer` before you build it")
+            view = View(folder, height=height)
+            folder = ""
+        finally:
+            if folder:
+                shutil.rmtree(folder, ignore_errors=True)
+        if browser or (browser is None and not in_notebook):
+            view._open()
+        return view
 
     def config_dirs(self) -> list[str]:
         """The `.tlmbench/` folders configuration is read from."""

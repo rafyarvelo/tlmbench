@@ -39,6 +39,7 @@ fn recording(dir: &Path) -> PathBuf {
         files: Vec::new(),
         packet_types: Vec::new(),
         events: Vec::new(),
+        companion: None,
         packets: None,
         schema: SCHEMA,
         name: None,
@@ -222,6 +223,25 @@ fn spectrum_of_a_channel_over_the_time_view() {
     assert_eq!(o.spectrum(1, t0, t1, 1024).unwrap().n, 1024);
 }
 
+/// Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference: the span still has its spectrum.
+#[test]
+fn a_spectrum_of_times_too_far_apart_to_subtract() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("wide.csv");
+    let mut text = String::from("time,v\n");
+    for i in 0..=180i64 {
+        text.push_str(&format!("{},{}\n", (i - 90) * 100_000_000, i % 4));
+    }
+    std::fs::write(&src, text).unwrap();
+    let store = Store::new(Some(&tmp.path().join("cache")));
+    let o = store.open(&src, None).unwrap();
+    let info = o.recording().info();
+    let s = o.spectrum(1, info.t_first.unwrap(), info.t_last.unwrap(), 16384).unwrap();
+    assert_eq!(s.n, 128);
+    // one cycle every four samples, a sample every 1e8 s
+    assert!((s.peak_hz * 1e8 - 0.25).abs() < 0.01, "{}", s.peak_hz);
+}
+
 #[test]
 fn a_recording_joins_its_derived_channels_without_rebuilding_a_pyramid() {
     use std::sync::Arc;
@@ -378,6 +398,23 @@ fn recipes_that_name_a_label_see_the_stores_labels_and_are_rebuilt_when_they_cha
     assert_eq!(first(&store), 1.0);
     store.set_expr_env(env(99.0));
     assert_eq!(first(&store), 0.0, "a new label value is a new cache entry, not the old result");
+
+    // the same when the label, or a limit, stands in a recipe that the channel's own uses
+    let limit = |hi: f64| tlmbench_store::ExprEnv {
+        limits: [(("a".to_string(), false), (None, Some(hi)))].into(),
+        ..env(if hi > 0.0 { 0.0 } else { 99.0 })
+    };
+    for inner in ["a == 'ARMED'", "1 - Past_Warn(a)"] {
+        let recipes = [recipe("Inner", inner, None), recipe("Outer", "Inner * 1", None)];
+        let outer = |store: &Store| {
+            let o = store.open_derived(&base, &recipes[1..].iter().chain(&recipes[..1]).cloned().collect::<Vec<_>>());
+            column(&o.unwrap().opened.expect("the recipes apply"), 0)[0]
+        };
+        store.set_expr_env(limit(1.0));
+        assert_eq!(outer(&store), 1.0, "{inner}");
+        store.set_expr_env(limit(-1.0));
+        assert_eq!(outer(&store), 0.0, "{inner}");
+    }
 }
 
 #[test]
