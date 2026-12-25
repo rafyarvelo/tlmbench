@@ -9,7 +9,7 @@
 //! | No other program | seccomp | sandbox | job object |
 //! | Reads only the file's folder and the cache entry | Landlock | sandbox: of people's folders and other disks | not limited |
 //! | Writes only the cache entry | Landlock | sandbox | not limited |
-//! | Processor time by the file's size | yes | yes | job object |
+//! | Processor time by the file's size | yes | yes | its own clock, then a job object |
 //! | Memory: what the computer has | yes | not limited | not limited |
 //! | No crash report or dialog | yes | yes | yes |
 //!
@@ -17,8 +17,8 @@
 
 use std::path::Path;
 
-/// The exit code of a reader that used up its processor time (on Windows the system's own: "not enough quota").
-pub(crate) const TOO_LONG: i32 = if cfg!(windows) { 1816 } else { 71 };
+/// The exit code of a reader that used up its processor time.
+pub(crate) const TOO_LONG: i32 = 71;
 
 /// The exit code of a reader stopped by a fault (Unix; Windows gives the fault's own code).
 #[cfg(unix)]
@@ -305,12 +305,30 @@ mod imp {
 mod imp {
     use std::path::{Path, PathBuf};
 
+    use windows_sys::Win32::Foundation::FILETIME;
     use windows_sys::Win32::System::Diagnostics::Debug::{SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX, SetErrorMode};
     use windows_sys::Win32::System::JobObjects::*;
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes, TerminateProcess};
 
-    /// No error dialog, and a job of its own that holds this one process and ends it when its time is up.
+    /// The processor time this process has used, in units of 100 ns.
+    fn used() -> u64 {
+        let mut t = [FILETIME { dwLowDateTime: 0, dwHighDateTime: 0 }; 4];
+        let [made, ended, kernel, user] = &mut t;
+        // SAFETY: this process's own pseudo-handle and four places to write to.
+        unsafe { GetProcessTimes(GetCurrentProcess(), made, ended, kernel, user) };
+        [t[2], t[3]].iter().map(|t| u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime)).sum()
+    }
+
+    /// No error dialog, and an end when its time is up: by a thread of its own, whose exit code says so, and should that
+    /// one not get to it, by a job that holds this one process, 5 s later (its exit code isn't the one documented).
     pub fn quiet_and_bounded(seconds: u64) {
+        std::thread::spawn(move || {
+            while used() < seconds * 10_000_000 {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            // SAFETY: ends this process at once, whatever the library holds.
+            unsafe { TerminateProcess(GetCurrentProcess(), super::TOO_LONG as u32) };
+        });
         // SAFETY: plain data and this process's own pseudo-handle; the job's handle is kept open until the process ends.
         unsafe {
             SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
@@ -324,7 +342,7 @@ mod imp {
                 | JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION;
             l.BasicLimitInformation.ActiveProcessLimit = 1;
             // in units of 100 ns
-            l.BasicLimitInformation.PerProcessUserTimeLimit = (seconds * 10_000_000) as i64;
+            l.BasicLimitInformation.PerProcessUserTimeLimit = ((seconds + 5) * 10_000_000) as i64;
             let size = size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
             SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const l).cast(), size);
             AssignProcessToJobObject(job, GetCurrentProcess());

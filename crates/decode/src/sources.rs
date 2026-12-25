@@ -18,7 +18,7 @@ use hdf5::sync::sync;
 use hdf5_sys::h5l::{H5Lget_val, H5Lunpack_elink_val};
 use hdf5_sys::h5p::{H5P_DEFAULT, H5Pget_virtual_count, H5Pget_virtual_dsetname, H5Pget_virtual_filename};
 
-use crate::cache::Outside;
+use crate::cache::{Outside, whole};
 
 /// The most numbered sources looked at when the array's own size is unknown.
 const MOST_NUMBERED: usize = 1_000_000;
@@ -142,6 +142,7 @@ impl Sources {
     /// the current folder, and beside the file `main` is a link to. The first place with a file in it is the one: when that
     /// can't be opened, a later one could be another file of the same name.
     fn open(&mut self, main: &Path, name: &str, prefix: Prefix) -> Result<hdf5::File, Lost> {
+        let main = &whole(main).unwrap_or_else(|| main.to_owned());
         let given = Path::new(name);
         let rest = if given.is_absolute() { Path::new(given.file_name().unwrap_or_default()) } else { given };
         let mut places: Vec<PathBuf> = given.is_absolute().then(|| given.to_owned()).into_iter().collect();
@@ -151,7 +152,8 @@ impl Sources {
             places.extend(prefix.folder(main).map(|p| p.join(rest)));
         }
         places.extend(main.parent().map(|p| p.join(rest)));
-        places.push(rest.to_owned());
+        // (none when there is no telling which folder that is)
+        places.extend(whole(rest));
         places.extend(main.canonicalize().ok().and_then(|p| Some(p.parent()?.join(rest))));
         for place in places {
             self.outside.look(&place);
