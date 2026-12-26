@@ -8,7 +8,7 @@ line it reaches without checking anything doesn't count.
 ## Measuring
 
 Every Monday `.github/workflows/coverage.yml` measures `main` on Linux: the tables are on the run's page (Actions ›
-Coverage) and the full reports in its artifacts. It also runs by hand there (Run workflow, on any branch that has it), about
+Coverage), what no test ran is at the end of its log, line by line, and the full reports are in its artifacts. It also runs by hand there (Run workflow, on any branch that has it), about
 13 minutes for Rust and 30 for the UI. It is a report: tests that fail are named in it, and no merge waits for it.
 
 On your machine (`ci/coverage.sh`, the same command):
@@ -18,6 +18,7 @@ just coverage rust                                                   # a table p
 python3 ci/coverage_report.py target/coverage/rust.json --lines      # the lines no test ran, per file (or --lines crates/live)
 just viewer && just plugin-template && cargo build -p tlmbench && just app-build   # what the UI's tests need
 just coverage ui                                                     # lines and branches per source file
+cat target/coverage/ui/missed.txt                                    # the lines and branches no test ran, per file
 ```
 
 **Rust** installs `cargo-llvm-cov` when it isn't there, and measures from an empty `target/llvm-cov-target`, which it

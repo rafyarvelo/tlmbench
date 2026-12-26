@@ -1,12 +1,13 @@
 // The UI's coverage report from the files a run of the tests with TLM_JS_COVERAGE left (docs/developers/coverage.md):
 //   node jscov-report.mjs <folder of the run> [<folder for the report>]
 // Run it from a scratch folder that has `monocart-coverage-reports` and `@bcoe/v8-coverage`: they are no dependency of
-// the repository. Prints lines and branches per source file, and the source files no test's page loaded.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+// the repository. Prints lines and branches per source file, and the source files no test's page loaded; `missed.txt` in
+// the report's folder has the line numbers of what no test ran.
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mapped, readRun } from './jscov.mjs';
+import { mapped, missed, readRun } from './jscov.mjs';
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url));
 const need = createRequire(join(process.cwd(), 'package.json'));
@@ -42,6 +43,8 @@ const rows = Object.entries(summary).filter(([k]) => k !== 'total').map(([k, v])
 console.log(`${files.length} files of ${raw}\n${'lines'.padStart(20)}${'branches'.padStart(20)}`);
 for (const [k, v] of rows) console.log(`${pct(v.lines)}${pct(v.branches)}  ${k}`);
 console.log(`${pct(summary.total.lines)}${pct(summary.total.branches)}  total`);
+const full = Object.entries(JSON.parse(readFileSync(join(out, 'coverage-final.json'), 'utf8')));
+writeFileSync(join(out, 'missed.txt'), full.map(([k, v]) => [name(k), missed(v)]).filter(([, m]) => m).sort(([a], [b]) => a.localeCompare(b)).map(([k, m]) => `${k}: ${m}\n`).join(''));
 const seen = new Set(rows.map(([k]) => k));
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [relative(SRC, join(d, f)).replaceAll('\\', '/')]));
 const none = walk(SRC).filter((f) => /\.(ts|svelte)$/.test(f) && !f.endsWith('.d.ts') && !seen.has(f));

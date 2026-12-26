@@ -110,6 +110,25 @@ export function readRun(raw) {
   return { files, sources, results };
 }
 
+/** What no test ran in a file of an Istanbul report: `lines 3, 7-9; branches 12, 20×2` (a branch by the line it starts on). */
+export function missed({ statementMap, s, branchMap, b }) {
+  const none = new Set();
+  const run = new Set();
+  for (const [i, { start, end }] of Object.entries(statementMap)) for (let l = start.line; l <= end.line; l++) (s[i] ? run : none).add(l);
+  const lines = [];
+  for (const l of [...none].filter((l) => !run.has(l)).sort((x, y) => x - y)) {
+    if (lines.at(-1)?.[1] === l - 1) lines.at(-1)[1] = l;
+    else lines.push([l, l]);
+  }
+  const at = new Map();
+  for (const [i, { loc, locations }] of Object.entries(branchMap)) b[i].forEach((n, k) => {
+    const l = (locations[k]?.start ?? loc.start).line ?? loc.start.line;
+    if (!n) at.set(l, (at.get(l) ?? 0) + 1);
+  });
+  const branches = [...at].sort(([x], [y]) => x - y).map(([l, n]) => (n > 1 ? `${l}×${n}` : `${l}`));
+  return [lines.length && `lines ${lines.map(([x, y]) => (x === y ? x : `${x}-${y}`)).join(', ')}`, branches.length && `branches ${branches.join(', ')}`].filter(Boolean).join('; ');
+}
+
 if (process.env.TLM_JS_COVERAGE) {
   const { chromium } = createRequire(fileURLToPath(new URL('../../../prototype/tests/package.json', import.meta.url)))('playwright');
   measure(chromium, process.env.TLM_JS_COVERAGE, basename(process.argv[1] ?? 'test').replace(/\.m?js$/, ''));

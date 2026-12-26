@@ -3,7 +3,7 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { measure, readRun } from './jscov.mjs';
+import { measure, missed, readRun } from './jscov.mjs';
 
 let ok = 0;
 let bad = 0;
@@ -86,5 +86,11 @@ const { sources, results } = readRun(run);
 check('a script two tests loaded is one, with the text that has its source map', [...sources], [['http://ui/assets/v-1.js', withMap]]);
 check('and its range ends with the code in both', [...results()].map((r) => r[0].functions[0].ranges[0].endOffset), [6, 6]);
 rmSync(run, { recursive: true, force: true });
+
+// what no test ran, from a report's file: a line that also has something that ran isn't one, a branch is by its line
+const at = (a, z = a) => ({ start: { line: a, column: 0 }, end: { line: z, column: 9 } });
+const file = { statementMap: { 0: at(1, 2), 1: at(2), 2: at(4, 5), 3: at(9) }, s: { 0: 3, 1: 0, 2: 0, 3: 0 }, branchMap: { 0: { loc: at(6), locations: [at(6), at(6)] }, 1: { loc: at(7), locations: [at(7), at(8)] } }, b: { 0: [0, 0], 1: [2, 0] } };
+check('the lines and branches no test ran', missed(file), 'lines 4-5, 9; branches 6×2, 8');
+check('nothing to say of a file that ran whole', missed({ ...file, s: [1, 1, 1, 1], b: [[1, 1], [1, 1]] }), '');
 console.log(`${bad ? 'FAIL' : 'PASS'} jscov: ${ok} ok, ${bad} failed`);
 process.exit(bad ? 1 : 0);

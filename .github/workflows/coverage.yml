@@ -51,6 +51,9 @@ jobs:
             -v "$PWD/.ci-sharero:/data/sharero:ro" -e TLMBENCH_SHARERO_DIR=/data/sharero "${{ steps.tag.outputs.ref }}" \
             bash -c "(cd prototype/tests && npm ci --no-audit --no-fund) && (cd app/ui && npm ci --no-audit --no-fund) && ${{ matrix.before }} && just coverage ${{ matrix.part }} coverage"
           cat "coverage/${{ matrix.part }}.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: What no test ran, line by line
+        run: |
+          if [[ "${{ matrix.part }}" == rust ]]; then python3 ci/coverage_report.py coverage/rust.json --lines; else cat coverage/ui/missed.txt; fi
       - if: always()
         uses: actions/upload-artifact@v7
         with:
