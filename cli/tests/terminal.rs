@@ -156,6 +156,8 @@ fn a_build_that_was_killed_goes_on_where_it_was() {
     slow.kill().unwrap();
     slow.wait().unwrap();
     assert!(progress().is_some(), "half built");
+    let o = Command::new(BIN).args(["cache", "list", "--cache", s(&cache)]).output().unwrap();
+    assert!(text(&o.stdout).contains("(build not finished)"), "{}", text(&o.stdout));
     let o = Command::new(BIN).args(args).output().unwrap();
     assert!(o.status.success(), "{}", text(&o.stderr));
     let query = ["query", "stats", s(&file), "--descriptor", s(&desc), "--cache", s(&cache)];
@@ -164,6 +166,8 @@ fn a_build_that_was_killed_goes_on_where_it_was() {
     let n = 5u64 << 20;
     assert!(line.starts_with(&format!("n,{n},0,0,{},", n - 1)), "every sample counted once: {line}");
     assert!(line.contains(&format!(",{},", (n - 1) as f64 / 2.0)), "{line}");
+    let o = Command::new(BIN).args(["cache", "list", "--cache", s(&cache)]).output().unwrap();
+    assert!(!text(&o.stdout).contains("not finished"), "{}", text(&o.stdout));
 }
 
 #[test]
