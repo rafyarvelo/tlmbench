@@ -69,6 +69,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   that crashes the HDF5 library, or never lets it finish, fails to open with a message, and the app carries on. On Linux
   and macOS that process has no network and writes only its own cache entry. On Linux it reads only the file's folder; on
   macOS nothing else in people's folders or on other disks.
+  On Linux it can't signal another program either.
 - An HDF5 file whose values are in other files (a virtual dataset) reads them from its own folder and below it. A file
   that is elsewhere or missing is named in an error; one that is missing read as zeros before. So is a numbered part that
   is there and can't be opened. A link to such a file is listed with why.
@@ -168,6 +169,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   removed or a file was moved in time, until the view moved. Its filter and Apply to charts are worked out again too.
   So did a Gauges pane's trend lines and automatic ranges, and an XY or Spectrum pane after a file was moved in time; and
   a scaled channel kept the decimals of its first values.
+- With several files in a tab, a scale, offset or missing value set on the second file's channel does something: the editor
+  showed it and the values stayed. It goes by the channel's own name, so it applies to every file with the channel, as limits do.
 - Checks and rules run again when a channel's scale, offset or missing values change, or a recipe they use. In a tab of one
   file they kept the old result, a Pass that no longer held included, until the tab was left and opened again.
 - A check that names a recipe is run again when a recipe inside that one changes. It kept its old result, a Pass that no

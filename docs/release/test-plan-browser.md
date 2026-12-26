@@ -28,7 +28,7 @@ builds don't do" (the one list): a control left out there is expected to be miss
 ### A1. Opening files
 
 **A1.1** The start page shows **Open recording…**; in Chromium also **Open folder…**; in Safari and Firefox it says once
-that this browser can't open folders. No Live, Layouts or Rules & checks in the rail. Result:
+that this browser can't open folders. No Live in the rail; Layouts, Rules & checks and Events are there. Result:
 
 **A1.2** Open recording… › `flights/flight-1.csv`: the import dialog asks how to read it, as in the app;
 rename a column there and press Open. Charts appear with that name, the tab is named after the file, and no pane stays at
@@ -80,6 +80,8 @@ they open in the app and it reads MAT v5 and v7 files; nothing else happens. Res
 and Measure says how much is missing between the cursors. **Missing when** `nope > 1` is named as a mistake; clear the
 fields and the channel is as it was. Result:
 
+**A2.11** A table's **Summary**, whole file: the numbers match the app's. Result:
+
 ### A3. Folders (Chromium only)
 
 **A3.1** Open folder… › `tlmbench-testdata/flights`: Explorer lists the files read-only; the folder's widgets and event
@@ -91,6 +93,16 @@ categories are used. Result:
 descriptor form). Result:
 
 **A3.4** Nothing was written in the folder (look in it, and in its `.tlmbench/`). Result:
+
+**A3.5** With `flights` open: Rules & checks lists the folder's set; open `flight-bad.csv`: the battery check fails, as in the app. **Run on folder…** gives the
+Report; reload: it is still there. Result:
+
+**A3.6** Layouts lists the folder's view beside yours; open it. **Save as…** keeps your own; **Export file…** downloads it; drop that file on a page with
+no folder open: it opens. Result:
+
+**A3.7** Select `flight-1.csv` and `flight-2.csv` › **Open together**: Align starts, Cross-correlation on `altitude`; reload: they are lined up as left. Result:
+
+**A3.8** Events: the folder's Takeoff and Hard turn show as **Shared**; add a marker, reload: it is there; **Export your events** downloads a `.toml`. Result:
 
 ### A4. Plugins
 

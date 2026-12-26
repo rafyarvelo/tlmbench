@@ -166,6 +166,8 @@ big files until it shows more than 1 GB (`wide/wide-10G.bin` adds about 550 MB, 
 1 GB: the size drops to about 1 GB, keeping the newest file's cache (the setting under it). Then close every file and
 Clear cache: the size drops to almost nothing (an open file keeps its own). Result:
 
+**4.14** Give a file some panes, note the channels' colors, quit and reopen: the same colors. Result:
+
 ## 5. Channels, events, checks
 
 **5.1** Click a chip › Display: change colour, line width, dashed, steps. The chart follows. Result:
@@ -203,6 +205,12 @@ note's Undo puts it back where it was. Result:
 **5.12** Explorer: pick three channels (⌘/Ctrl-click), right-click › Move to a category…, name one: all three move,
 not only the first. Ctrl+Z / Ctrl+Z puts them back. Result:
 
+**5.13** Save report…: with `flight-bad.csv` in front, Rules & checks › ⋯ › **Save report…**, PDF, Letter. Open it in Preview: the result is Failed,
+the battery check has a chart with its limit and the violation marked, a close-up, and a line to sign. Print one page. Result:
+
+**5.14** The same as **HTML**: open it in the browser by double-click; holding the pointer over a violation shows its times; light and dark read well.
+From the Report tab after Run on folder…, the report has a row per flight, and a click on a name goes to its part. Result:
+
 ## 6. Two files in one tab
 
 **6.1** Right-click `flight-2.csv` › Add to this tab (with flight-1 open): channels read `name·2`; Alignment offers
@@ -211,6 +219,12 @@ Align starts, Same clock, Offset, Cross-correlation… Pick Align starts. Result
 **6.2** A Table with a channel from each file: sort and filter by the second file's column. Result:
 
 **6.3** An XY of file 1's channel against file 2's: a line on the shared timeline. Result:
+
+**6.4** **+** in the tab strip › **File stats** with the `flights` folder open: a row per file, Min, Max and Mean. Sort by a heading, click a Max:
+the file opens with cursor A there. **Save as CSV…** opens in another tool. Result:
+
+**6.5** Click the second file's channel › Display › **Scale** `10`: its line and its numbers are ten times as large. **Reset display** puts them
+back. Result:
 
 ## 7. Widgets and gauges
 
@@ -229,6 +243,9 @@ from its view menu and make it as tall as the window; keep a chart beside it. Pr
 chart: every widget you can see keeps moving with the playhead, none stays behind or follows the pointer; stop: they all
 show the same time, and pointing at the chart moves them again. Scroll the pane: the widgets that come
 into view show that time too. Result:
+
+**7.6** Settings › Plugins, with a plugin that asks for settings (the decoder guide's `examples/decoders/` builds one): change a value: a recording it
+decodes opens with it next time. **Share with this folder…** shows the value before it writes it. Result:
 
 ## 8. Live
 
@@ -252,6 +269,8 @@ Result:
 **8.7** Live, recorded raw: run `make.py send`, Connect › TCP `127.0.0.1:5555` with the `bench.toml` descriptor, then
 Disconnect after a few seconds. In the recordings folder the session holds `source-1.bin` (the bytes as sent) and
 `.tlmbench/decoders/source-1.toml`; Start page › Live recordings reopens it with the same charts. Result:
+
+**8.8** Connect › TCP to an address where nothing listens, **Reconnect** off: it says so at once. On: the tab opens at once, RECONNECTING. Result:
 
 ## 9. Big file
 
@@ -323,6 +342,9 @@ Result:
 the last window comes back where it was (one closed by hand is forgotten; Quit keeps every window, 11.2).
 Result:
 
+**11.6** Settings › Browser access on, open the page in Safari, turn it off and on, open the new address: the page works, and a change of theme in the app
+shows in it. Result:
+
 ## 12. The command line
 
 **12.1** `tlmbench info flights/flight-1.csv` lists the channels. Result:
@@ -335,6 +357,12 @@ Result:
 **12.4** `tlmbench info browser/flight.mat`, then `tlmbench convert flights/flight-1.csv --to hdf5 --out out/` and
 `tlmbench info out/flight-1.h5`: both list their channels with the time. `tlmbench inspect browser/flight.mat` prints
 its arrays with their lengths (`gain` is 1 long) and `"format": "MAT"`. Result:
+
+**12.5** `tlmbench check flights/ --set "Flight limits" --pdf report.pdf` writes the same report as 5.14's folder run. `tlmbench stats flights/` prints a
+row per file, with each channel across. Result:
+
+**12.6** In Python: `import tlmbench; tlmbench.open("flights/flight-1.csv").show()` opens the charts in the browser; the script ends once they are
+drawn. In a notebook the charts show under the cell. Result:
 
 ## 13. Look and feel, last
 
@@ -459,6 +487,8 @@ Result:
 `bench.toml`, **Reconnect automatically** ticked: the tab opens at once, RECONNECTING. Now start `python3 make.py send`:
 within a few seconds it goes LIVE and data draws. Stop the sender. Connect again with Reconnect unticked: within about
 3 s the dialog says "nothing is listening at 127.0.0.1:5555" and no tab opens. Result:
+
+**14.23** Open a damaged HDF5 file (cut the end off one made in 14.18): a message names the file, and the app and its other tabs carry on. Result:
 
 ## 15. Stats, tiles and layouts, in depth
 

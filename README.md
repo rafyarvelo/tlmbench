@@ -94,9 +94,11 @@ and draws its first chart in 0.4 s from a local static host (`just gate5`).
 - **Formats:** CSV (delimiter, units and time column detected), Parquet, HDF5, MATLAB `.mat` (v5, v7, v7.3), fixed-width binary records and packet files
   (sync word, length, checksum, zstd, LZ4 or gzip payloads) described by a TOML descriptor (with a form for a file nothing
   reads yet), the self-describing `.tlm` reference format, and decoder plugins. Each is read once into the app's cache.
-- **Analysis:** tables with sort and filter, XY plots, Gauges and widgets of your own, derived channels (expressions and
+- **Analysis:** tables with sort, filter and a summary of each column (median and percentiles too), XY plots, Gauges and widgets of your own, derived channels (expressions and
   recipes), channel display, limits and value labels, events, and rules and checks with reports (also `tlmbench check`
-  in CI).
+  in CI), as a PDF to print and sign or one HTML page.
+- **Many files at once:** checks run on a whole folder with pass rates and trends, and File stats puts every file's
+  numbers in one table (also `tlmbench stats`).
 - **Several files:** recordings on one timeline in one tab, each in a numbered slot (`accel_x·2`, shown as `gps · lat`),
   lined up by Align starts, Same clock, an offset, sync points, event matching, cross-correlation, a time channel or an
   alignment plugin. Nothing is rewritten: a time map is applied when a view is asked for.
@@ -125,6 +127,8 @@ and draws its first chart in 0.4 s from a local static host (`just gate5`).
   tlmbench query stats flight.tlm -c amps          # exact stats over a span
   tlmbench record tcp://10.0.0.2:9000 --descriptor frames.toml   # record a live source
   tlmbench check runs/ --set "Flight acceptance"   # exit 0 all pass, 1 a check failed, 2 couldn't run, 3 configuration
+  tlmbench check runs/ --set "Flight acceptance" --pdf report.pdf   # the report to print and sign
+  tlmbench stats runs/ -c "motor_*"                # a row per file: min, max, mean...
   tlmbench convert flight.tlm --to parquet --out out/ -c "motor_*,battery_v"   # also csv, arrow, hdf5, mat
   tlmbench export html flight.tlm --layout "Flight review" --checks "Flight acceptance" --out site/
   ```
