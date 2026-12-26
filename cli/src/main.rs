@@ -11,6 +11,13 @@ use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+/// `println!`, but output that can't be written (a full disk, `| head` that has seen enough) ends the command with the
+/// reason and exit code 2, as every other failure does, rather than with a panic.
+macro_rules! println {
+    () => { $crate::say(format_args!("")) };
+    ($($t:tt)*) => { $crate::say(format_args!($($t)*)) };
+}
+
 mod check;
 mod export_html;
 mod stats;
@@ -446,6 +453,14 @@ fn run_export_html(args: Vec<String>) -> Result<(), Fail> {
         Ok(Cli { command: Command::Export { what: ExportCmd::Html(a) } }) => export_html::run(a),
         Ok(_) => unreachable!("the arguments name export html"),
         Err(e) => Err(Fail(3, e.to_string())),
+    }
+}
+
+fn say(line: std::fmt::Arguments) {
+    let mut out = std::io::stdout().lock();
+    if let Err(e) = writeln!(out, "{line}").and_then(|()| out.flush()) {
+        eprintln!("tlmbench: {e}");
+        std::process::exit(2);
     }
 }
 
