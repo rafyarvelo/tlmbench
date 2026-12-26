@@ -342,7 +342,7 @@ fn reports(results: &[FileRes], out: &Path, args: &Args, store: &tlmbench_store:
             }
         };
         let p = out.join(name);
-        std::fs::write(&p, text).map_err(|e| Fail(2, format!("{}: {e}", p.display())))?;
+        tlmbench_decode::whole::write(&p, text).map_err(|e| Fail(2, format!("{}: {e}", p.display())))?;
     }
     Ok(())
 }

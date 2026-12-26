@@ -647,7 +647,7 @@ pub fn export_single(
         if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
             fs::create_dir_all(dir).map_err(io_err(dir))?;
         }
-        fs::write(out, &page).map_err(io_err(out))?;
+        tlmbench_decode::whole::write(out, &page).map_err(io_err(out))?;
         Ok((report, page.len() as u64))
     })();
     let _ = fs::remove_dir_all(&tmp);

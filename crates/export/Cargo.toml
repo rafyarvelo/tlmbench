@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 tlmbench-core.workspace = true
+tlmbench-decode.workspace = true
 tlmbench-expr.workspace = true
 tlmbench-store.workspace = true
 arrow-array.workspace = true
@@ -25,7 +26,6 @@ flate2.workspace = true
 rayon.workspace = true
 
 [dev-dependencies]
-tlmbench-decode.workspace = true
 tempfile.workspace = true
 
 [lints]

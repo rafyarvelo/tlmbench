@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use tlmbench_decode::plugin_settings::{self, PluginSettings};
+use tlmbench_decode::whole;
 
 use crate::events::Event;
 use crate::{Error, Result};
@@ -793,9 +794,7 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(Error::io(dir))?;
     }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes).map_err(Error::io(&tmp))?;
-    fs::rename(&tmp, path).map_err(Error::io(path))?;
+    whole::write(path, bytes).map_err(Error::io(path))?;
     Ok(true)
 }
 
@@ -1037,7 +1036,7 @@ pub fn update_renamed(dir: &Path, recs: &[Recording]) -> Result<usize, String> {
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut f: EventFile = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         f.recording = r.to;
-        fs::write(&path, toml_of(&f)).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        whole::write(&path, toml_of(&f)).map_err(|e| format!("can't write {}: {e}", path.display()))?;
         n += 1;
     }
     Ok(n)
@@ -1216,6 +1215,11 @@ mod tests {
     #[test]
     fn a_locked_folder_is_not_writable() {
         use std::os::unix::fs::PermissionsExt;
+        // root writes anywhere, unless it gives up the right to (`disk`; the CI machine's user is root)
+        #[cfg(target_os = "linux")]
+        if !crate::disk::alone("config::tests::a_locked_folder_is_not_writable", crate::disk::held_to_permissions) {
+            return;
+        }
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("locked");
         fs::create_dir(&folder).unwrap();
@@ -1223,7 +1227,7 @@ mod tests {
         assert!(writable(&folder.join(".tlmbench")), "a .tlmbench/ not made yet asks its folder");
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
         let root = unsafe { libc::geteuid() } == 0;
-        if !root {
+        if !root || cfg!(target_os = "linux") {
             assert!(!writable(&folder));
             assert!(!writable(&folder.join(".tlmbench")));
         }

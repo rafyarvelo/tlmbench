@@ -3,6 +3,10 @@
 //! and the folders read besides the cache. Each asserts what a person sees: the problem listed, the row's state, the
 //! bytes in the folder.
 
+#[cfg(target_os = "linux")]
+#[path = "../../decode/tests/disk/mod.rs"]
+mod disk;
+
 use std::fs;
 use std::path::Path;
 
@@ -371,6 +375,14 @@ fn shared_folders_fill_in_in_order_and_the_last_wins_a_name() {
 /// A recording renamed: offering the new name, and the update's errors.
 #[test]
 fn updating_renamed_recordings_reports_files_that_cannot_be_read_or_written() {
+    // root writes a read-only file, unless it gives up the right to (`disk`; the CI machine's user is root)
+    #[cfg(target_os = "linux")]
+    if !disk::alone(
+        "updating_renamed_recordings_reports_files_that_cannot_be_read_or_written",
+        disk::held_to_permissions,
+    ) {
+        return;
+    }
     let d = tempfile::tempdir().unwrap();
     let dir = d.path();
     let file = |name: &str, identity: &str| format!("schema = 1\nrecording = \"{name}\"\nidentity = \"{identity}\"\n");
@@ -396,7 +408,7 @@ fn updating_renamed_recordings_reports_files_that_cannot_be_read_or_written() {
         let b = [Recording { name: "new/b.csv".into(), identity: "bb".into(), file: None }];
         let path = dir.join("events/b.toml");
         fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
-        if unsafe { libc::geteuid() } != 0 {
+        if cfg!(target_os = "linux") || unsafe { libc::geteuid() } != 0 {
             let e = config::update_renamed(dir, &b).unwrap_err();
             assert!(e.contains("can't write") && e.contains("b.toml"), "{e}");
         }
@@ -583,14 +595,11 @@ fn writes_that_fail_name_the_path() {
             &Own { icons: vec![Icon { name: name.into(), svg: "<svg/>".into() }], ..Default::default() },
         )
     };
-    // a folder where the temp file goes
-    fs::create_dir_all(out.path().join("dest/icons/a.tmp")).unwrap();
-    let e = config::share(&out.path().join("dest"), &icon("a")).unwrap_err().to_string();
-    assert!(e.contains("a.tmp"), "{e}");
     // a non-empty folder where the file goes: the rename fails
     fs::create_dir_all(out.path().join("dest/icons/b.svg/inner")).unwrap();
     let e = config::share(&out.path().join("dest"), &icon("b")).unwrap_err().to_string();
     assert!(e.contains("b.svg"), "{e}");
+    assert_eq!(fs::read_dir(out.path().join("dest/icons")).unwrap().count(), 1, "no temporary file stays");
 
     // pulling into a cache under a plain file
     let file = out.path().join("plain");
@@ -619,8 +628,10 @@ fn writes_that_fail_name_the_path() {
 #[test]
 fn permissions_stop_reading_an_icon_and_removing_a_stale_widget_file() {
     use std::os::unix::fs::PermissionsExt;
-    if unsafe { libc::geteuid() } == 0 {
-        return; // root reads and removes anything
+    // root reads and removes anything, unless it gives up the right to (`disk`; the CI machine's user is root)
+    #[cfg(target_os = "linux")]
+    if !disk::alone("permissions_stop_reading_an_icon_and_removing_a_stale_widget_file", disk::held_to_permissions) {
+        return;
     }
     let d = tempfile::tempdir().unwrap();
     put(d.path(), "icons/open.svg", "<svg/>");
