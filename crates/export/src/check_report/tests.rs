@@ -809,3 +809,28 @@ fn files_are_named_from_the_folder_chosen() {
     let t = first(&far, Some(&root));
     assert!(t.contains("campaign/day1/a.csv") && t.contains("other/c.csv"), "{t}");
 }
+
+/// Two sets on two files: each table says which set it is of, a set with more groups than fit side by side goes on in a
+/// second table with the rest, and a check that is off reads so.
+#[test]
+fn a_folder_report_of_two_sets_says_which_each_table_is_of() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [flight(dir.path(), "good.csv", false), flight(dir.path(), "low.csv", true)];
+    let many: String =
+        (1..=7).map(|k| row(&format!("Check {k}"), &format!("Group {k}"), "battery_v > 0", "")).collect();
+    let wide = set("Wide", &(many + &row("Not now", "Group 1", "battery_v > 99", "enabled = false")));
+    let power = set("Power", &row("Battery above 12 V", "Supply", "battery_v > 12", ""));
+    let out = dir.path().join("report.pdf");
+    report(&dir.path().join("cache"), &files, &[wide, power], &options(), &out);
+    let page: String = pages(&fs::read(&out).unwrap()).iter().map(|p| text(p)).collect();
+    let after = |from: &str, to: &str| {
+        let rest = page.split_once(from).unwrap_or_else(|| panic!("no {from:?} in {page}")).1;
+        rest.split_once(to).unwrap_or_else(|| panic!("no {to:?} after {from:?}")).0.to_owned()
+    };
+    let first = after("Results by file: Wide\n", "Results by file: Wide (more groups)\n");
+    assert!(first.contains("Group 6\n") && !first.contains("Group 7\n"), "{first}");
+    let rest = after("Results by file: Wide (more groups)\n", "Results by file: Power\n");
+    assert!(rest.contains("Group 7\n") && !rest.contains("Group 6\n"), "{rest}");
+    assert!([&first, &rest].iter().all(|t| t.contains("good.csv\n") && t.contains("low.csv\n")), "{first}{rest}");
+    assert!(after("Not now\n", "Battery above").contains("Turned off\n"), "{page}");
+}

@@ -71,11 +71,13 @@ run(
     // ----- a rule, with a category made there -----
     await p.selectOption(`${row(2)} [data-kf="kind"]`, 'rule');
     check('a check made a rule asks for a category in place of a severity', !!(await p.$(`${row(2)} [data-kf="cat"]`)) && !(await p.$(`${row(2)} [data-kf="sev"]`)));
+    const catsNow = async () => ((await settingsLS()).eventCats ?? []).length;
+    const catsBefore = await catsNow();
     await p.selectOption(`${row(2)} [data-kf="cat"]`, '__new');
     await until(() => !!document.querySelector('#askDlg input'));
     await p.keyboard.press('Escape');
     await until(() => !document.querySelector('#askDlg'));
-    check('naming none leaves the category it had', !!(await p.$(row(2))) && (await settingsLS()).eventCats === undefined);
+    check('naming none leaves the category it had', !!(await p.$(row(2))) && (await catsNow()) === catsBefore, [catsBefore, await catsNow()]);
     await p.selectOption(`${row(2)} [data-kf="cat"]`, 'alarm').catch(() => {});
     await p.selectOption(`${row(2)} [data-kf="cat"]`, '__new');
     await until(() => !!document.querySelector('#askDlg input'));

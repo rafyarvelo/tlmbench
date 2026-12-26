@@ -73,7 +73,7 @@ run(
     await press(two, 'Space');
     check('...and Space closes it', await until(() => !document.querySelector('[data-align="2"]')));
     await press(`${two} [data-makeprimary]`, 'Enter');
-    check('Enter on its Make primary makes it the first file', await until(() => /b\.tlm/.test(document.querySelector('#explorer .row.slot[data-slot="1"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="1"]'));
+    check('Enter on its Make primary makes it the first file', await until(() => /\bb\b/.test(document.querySelector('#explorer .row.slot[data-slot="1"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="1"]'));
     check('...without opening the alignment', !(await p.$('[data-align]')));
 
     // ----- values, gauges, check tiles -----
@@ -92,7 +92,13 @@ run(
     const v0 = await app('view');
     await press(viol, 'Enter');
     check('Enter on a failed check\'s tile goes to its first violation', await until((t) => window.__tlmApp.view().t0 !== t, v0.t0), [v0, await app('view')]);
-    const v1 = await app('view');
+    // the view glides there: wait until it rests
+    let v1 = await app('view');
+    for (let last = null; last !== v1.t0; ) {
+      last = v1.t0;
+      await p.waitForTimeout(400);
+      v1 = await app('view');
+    }
     await press('#stack [data-cktile="Limits/Battery above 21"]', 'Enter');
     await p.waitForTimeout(500);
     check('...one that passed has nowhere to go', (await app('view')).t0 === v1.t0, [v1, await app('view')]);

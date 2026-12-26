@@ -522,6 +522,28 @@ fn a_link_to_a_file_elsewhere_is_listed_with_why() {
     assert!(out.contains("Samples   100") && out.contains(why) != cfg!(windows), "{out}{}", text(&o.stderr));
 }
 
+/// A link to a file in the folder that its owner locked: listed with why, and nothing else is lost. (Root reads it all the
+/// same, so the command runs without that right of root's: Linux's `setpriv`.)
+#[cfg(target_os = "linux")]
+#[test]
+fn a_link_to_a_locked_file_is_listed_with_why() {
+    use std::os::unix::fs::PermissionsExt;
+    let b = Bench::new();
+    let path = b.data("main.h5");
+    std::fs::copy(b.data("good.h5"), &path).unwrap();
+    let f = hdf5::File::append(&path).unwrap();
+    f.link_external("good.h5", "/v", "far").unwrap();
+    f.close().unwrap();
+    std::fs::set_permissions(b.data("good.h5"), std::fs::Permissions::from_mode(0)).unwrap();
+    let run = b.command(&["info"], &[&path], &[]);
+    let mut c = Command::new("setpriv");
+    c.arg("--bounding-set=-dac_override,-dac_read_search").arg(BIN).args(run.get_args());
+    let o = c.env("HDF5_USE_FILE_LOCKING", "FALSE").output().unwrap();
+    let out = text(&o.stdout);
+    let why = "far (a link to good.h5, which can't be opened)";
+    assert!(out.contains("Samples   100") && out.contains(why), "{out}{}", text(&o.stderr));
+}
+
 /// A file named without its folder, from the folder it is in.
 #[test]
 fn a_file_in_the_current_folder_opens_by_its_name() {

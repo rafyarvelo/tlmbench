@@ -51,6 +51,34 @@ fn two_files_share_a_timeline() {
     assert_eq!(s[0]["channel"], n + temp);
 }
 
+/// A tab put together while its files are still being summarized opens at once and says how far the files are, counted
+/// over all of them, until they are done; then its statistics are there.
+#[test]
+fn a_tab_of_files_still_being_prepared_says_how_far_they_are() {
+    // each file waits 0.4 s once it is summarized
+    let mut d = Daemon::with(|_, c| {
+        c.env("TLMBENCH_SLOW_BUILD", "400");
+    });
+    let mut members = Vec::new();
+    for name in ["a.csv", "b.csv"] {
+        let path = d.write(name, flight());
+        let o = d.ok("open", json!({ "path": path, "progress": "__CHANNEL__:7" }));
+        members.push(json!({ "file": o["id"], "knots": [] }));
+    }
+    let g = d.ok("group_set", json!({ "members": members, "progress": "__CHANNEL__:8" }));
+    let span = json!({ "t0": "0", "t1": ns(9.99) });
+    let stats = json!({ "file": g["id"], "channels": [0], "span": span });
+    assert!(d.ok("stats", stats.clone()).is_null(), "it opened before its files were done");
+    d.until("the tab says that both files are done", |d| {
+        let _ = d.ok("group_state", json!({ "group": g["id"] }));
+        d.messages(8).iter().any(|m| m["done"] == 2000)
+    });
+    let said: Vec<u64> = d.messages(8).iter().map(|m| m["done"].as_u64().unwrap()).collect();
+    assert!(d.messages(8).iter().all(|m| m["total"] == 2000 && m["error"].is_null()), "{:?}", d.messages(8));
+    assert!(said.is_sorted() && said.iter().any(|&n| n < 2000), "{said:?}");
+    assert!(!d.ok("stats", stats).is_null());
+}
+
 #[test]
 fn a_table_holds_the_other_files_columns_at_its_rows() {
     let mut d = Daemon::start();
