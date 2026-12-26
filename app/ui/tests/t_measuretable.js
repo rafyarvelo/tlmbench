@@ -23,6 +23,8 @@ run(
     const head = await p.evaluate(() => getComputedStyle(document.querySelector('#mpCur .mtab th')).position);
     check('under a header that stays', head === 'sticky', head);
 
+    // once the table has settled: on GitHub it was measured too early once (Dec 25)
+    await until(() => ((e) => e.scrollWidth > e.clientWidth)(document.querySelector('#mpCur tr[data-mrow] td')));
     const td = await p.$eval('#mpCur tr[data-mrow] td', (e) => ({ tip: e.dataset.tip, keep: e.dataset.tipKeep != null, cut: e.scrollWidth > e.clientWidth }));
     check('a long name is cut short, with its full name (and unit) as a tip that never retires', td.cut && td.tip.startsWith(names[0]) && td.keep, td);
     await p.hover('#mpCur tr[data-mrow] td');
