@@ -224,13 +224,19 @@ impl Sets {
             return Err(Error::Invalid("A check set needs a name".into()));
         }
         fs::create_dir_all(&self.dir).map_err(Error::io(&self.dir))?;
-        if let Some(old) = replacing.filter(|o| *o != set.name) {
-            self.delete(old)?;
+        // the whole new file before the old name's goes: a rename that fails (a full disk) loses nothing
+        let tmp = self.dir.join(format!(".saving.tmp-{}", tlmbench_decode::cache::unique_suffix()));
+        let saved = fs::write(&tmp, to_toml(set)).map_err(Error::io(&tmp)).and_then(|()| {
+            if let Some(old) = replacing.filter(|o| *o != set.name) {
+                self.delete(old)?;
+            }
+            let path = self.file_of(&set.name);
+            fs::rename(&tmp, &path).map_err(Error::io(&path))
+        });
+        if saved.is_err() {
+            let _ = fs::remove_file(&tmp);
         }
-        let path = self.file_of(&set.name);
-        let tmp = path.with_extension("tmp");
-        fs::write(&tmp, to_toml(set)).map_err(Error::io(&tmp))?;
-        fs::rename(&tmp, &path).map_err(Error::io(&path))
+        saved
     }
 
     fn file_of(&self, name: &str) -> PathBuf {

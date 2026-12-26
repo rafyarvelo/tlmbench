@@ -2,6 +2,10 @@
 //! roll-ups with nothing countable, a scope that reads labels and limits, rows that can't run or have nothing to look
 //! at, live rows that fall back to a whole run, the library of sets in a folder, cached results, and the badges.
 
+#[cfg(target_os = "linux")]
+#[path = "../../decode/tests/disk/mod.rs"]
+mod disk;
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -602,11 +606,14 @@ fn a_library_that_cannot_be_written_says_so() {
     std::fs::write(&file, "x").unwrap();
     let e = Sets::in_dir(&file.join("sets")).save(&set("A", vec![]), None).unwrap_err().to_string();
     assert!(e.contains("plain"), "{e}");
-    // a folder where the temporary file goes
+    // a folder where the set's file goes: nothing of the new one is left beside it
     let sets = Sets::in_dir(&d.path().join("sets"));
-    std::fs::create_dir_all(d.path().join("sets/a.tmp")).unwrap();
+    std::fs::create_dir_all(d.path().join("sets/a.toml/inner")).unwrap();
     let e = sets.save(&set("A", vec![]), None).unwrap_err().to_string();
-    assert!(e.contains("a.tmp"), "{e}");
+    assert!(e.contains("a.toml"), "{e}");
+    let left: Vec<_> = std::fs::read_dir(d.path().join("sets")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["a.toml"]);
+    std::fs::remove_dir_all(d.path().join("sets/a.toml")).unwrap();
     // a file of the folder that isn't text is a problem, not a set
     std::fs::write(d.path().join("sets/binary.toml"), [0xffu8, 0xfe]).unwrap();
     assert_eq!(sets.problems().len(), 1);
@@ -617,7 +624,9 @@ fn a_library_that_cannot_be_written_says_so() {
 #[test]
 fn a_read_only_library_and_results_folder_are_errors_not_silence() {
     use std::os::unix::fs::PermissionsExt;
-    if unsafe { libc::geteuid() } == 0 {
+    // root writes anywhere, unless it gives up the right to (`disk`; the CI machine's user is root)
+    #[cfg(target_os = "linux")]
+    if !disk::alone("a_read_only_library_and_results_folder_are_errors_not_silence", disk::held_to_permissions) {
         return;
     }
     let d = tempfile::tempdir().unwrap();

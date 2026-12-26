@@ -86,19 +86,26 @@ impl Library {
             return Err(Error::Invalid("a recipe needs a name".into()));
         }
         fs::create_dir_all(&self.dir).map_err(Error::io(&self.dir))?;
-        if let Some(old) = replacing.filter(|o| *o != recipe.name) {
-            self.delete(old)?;
+        // the whole new file before the old name's goes: a rename that fails (a full disk) loses nothing
+        let tmp = self.dir.join(format!(".saving.tmp-{}", tlmbench_decode::cache::unique_suffix()));
+        let text = tlmbench_expr::recipe::to_toml(std::slice::from_ref(recipe));
+        let saved = fs::write(&tmp, text).map_err(Error::io(&tmp)).and_then(|()| {
+            if let Some(old) = replacing.filter(|o| *o != recipe.name) {
+                self.delete(old)?;
+            }
+            // another recipe whose file name would be the same keeps its file: ours gets a number
+            let mut path = self.dir.join(format!("{}.toml", slug(&recipe.name)));
+            let mut n = 2;
+            while path.exists() && !self.holds(&path, &recipe.name) {
+                path = self.dir.join(format!("{}-{n}.toml", slug(&recipe.name)));
+                n += 1;
+            }
+            fs::rename(&tmp, &path).map_err(Error::io(&path))
+        });
+        if saved.is_err() {
+            let _ = fs::remove_file(&tmp);
         }
-        // another recipe whose file name would be the same keeps its file: ours gets a number
-        let mut path = self.dir.join(format!("{}.toml", slug(&recipe.name)));
-        let mut n = 2;
-        while path.exists() && !self.holds(&path, &recipe.name) {
-            path = self.dir.join(format!("{}-{n}.toml", slug(&recipe.name)));
-            n += 1;
-        }
-        let tmp = path.with_extension("tmp");
-        fs::write(&tmp, tlmbench_expr::recipe::to_toml(std::slice::from_ref(recipe))).map_err(Error::io(&tmp))?;
-        fs::rename(&tmp, &path).map_err(Error::io(&path))
+        saved
     }
 
     fn holds(&self, path: &Path, name: &str) -> bool {
@@ -117,7 +124,7 @@ impl Library {
                 if v.is_empty() {
                     fs::remove_file(&f).map_err(Error::io(&f))?;
                 } else {
-                    fs::write(&f, tlmbench_expr::recipe::to_toml(&v)).map_err(Error::io(&f))?;
+                    tlmbench_decode::whole::write(&f, tlmbench_expr::recipe::to_toml(&v)).map_err(Error::io(&f))?;
                 }
             }
         }
