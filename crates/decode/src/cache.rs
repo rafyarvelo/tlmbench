@@ -325,7 +325,7 @@ pub(crate) fn read_manifest(dir: &Path) -> Option<Manifest> {
 
 /// A suffix for a temporary folder that no other build, in this process or another, uses at the same moment (files with
 /// the same contents share a cache entry and may be opened at once).
-pub(crate) fn unique_suffix() -> String {
+pub fn unique_suffix() -> String {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
 }
@@ -382,15 +382,18 @@ fn replace_entry(
         parent.join(format!(".{}.tmp-{}", dir.file_name().unwrap().to_string_lossy(), crate::cache::unique_suffix()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).map_err(io_err(&tmp))?;
-    let manifest = match write(&tmp) {
+    let written = write(&tmp).and_then(|m| {
+        let json = serde_json::to_vec_pretty(&m).expect("manifests serialize");
+        fs::write(tmp.join("manifest.json"), json).map_err(io_err(&tmp))?;
+        Ok(m)
+    });
+    let manifest = match written {
         Ok(m) => m,
         Err(e) => {
             let _ = fs::remove_dir_all(&tmp);
             return Err(e);
         }
     };
-    let json = serde_json::to_vec_pretty(&manifest).expect("manifests serialize");
-    fs::write(tmp.join("manifest.json"), json).map_err(io_err(&tmp))?;
     for _ in 0..TRIES {
         if fs::rename(&tmp, dir).is_ok() {
             return Ok(manifest);
