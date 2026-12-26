@@ -235,7 +235,7 @@ fn the_command_line_tool_beside_the_app_is_linked_where_a_shell_finds_it() {
     if let Err(e) = d.ask("cli_install", json!({})) {
         assert!(e.starts_with("This build has no command-line tool"), "{e}");
     }
-    let mut d = Daemon::installed(|bin| std::fs::write(bin.join("tlmbench"), "#!").unwrap());
+    let mut d = Daemon::installed(|bin, _| std::fs::write(bin.join("tlmbench"), "#!").unwrap());
     let r = d.ok("cli_install", json!({}));
     let link = d.home().join(".local/bin/tlmbench");
     assert_eq!(r["at"], json!(link));

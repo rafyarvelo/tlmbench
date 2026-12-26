@@ -45,7 +45,7 @@ impl Daemon {
     }
 
     /// As [`Daemon::with`], with a copy of the app in a folder of its own, as an installed one has.
-    pub fn installed(setup: impl FnOnce(&Path)) -> Daemon {
+    pub fn installed(setup: impl FnOnce(&Path, &mut Command)) -> Daemon {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let (home, bin) = (root.join("home"), root.join("bin"));
@@ -55,8 +55,7 @@ impl Daemon {
         if std::fs::hard_link(from, &to).is_err() {
             std::fs::copy(from, &to).unwrap();
         }
-        setup(&bin);
-        Daemon::run(dir, home, Command::new(to), |_, _| {})
+        Daemon::run(dir, home, Command::new(to), |_, c| setup(&bin, c))
     }
 
     /// One whose disk can fill up ([`Daemon::room`]).
