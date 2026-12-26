@@ -4963,7 +4963,7 @@ async function runChecks(): Promise<void> {
 }
 
 /** Keeps a set (a new one, or an edit; `was` is its name before) and runs everything again. */
-async function checkSetSave(set: CheckSet, was: string | null, file?: string | null): Promise<string | null> {
+async function checkSetSave(set: CheckSet, was: string | null, file?: string | null, layout?: string | null): Promise<string | null> {
   const name = set.name.trim();
   if (!name) return 'A set needs a name';
   if (checks.sets.some((s) => s.name === name && s.name !== was)) return `There's already a set called ${name}`;
@@ -4981,6 +4981,10 @@ async function checkSetSave(set: CheckSet, was: string | null, file?: string | n
   if (!was && file && !set.runs_on_any_file) {
     const A = settings.checkAttach;
     setSetting('checkAttach', { ...A, files: { ...A.files, [file]: [...new Set([...(A.files[file] ?? []), name])] } });
+  }
+  if (!was && layout && !set.runs_on_any_file) {
+    const A = settings.checkAttach;
+    setSetting('checkAttach', { ...A, layouts: { ...A.layouts, [layout]: [...new Set([...(A.layouts[layout] ?? []), name])] } });
   }
   await loadCheckSets();
   checks.runs = {};
