@@ -7,6 +7,7 @@
 //! | --- | --- | --- | --- |
 //! | No network | seccomp (and Landlock) | sandbox | not limited |
 //! | No other program | seccomp | sandbox | job object |
+//! | No signal to another process, nor its limits changed | seccomp | not limited | not limited |
 //! | Reads only the file's folder and the cache entry | Landlock | sandbox: of people's folders and other disks | not limited |
 //! | Writes only the cache entry | Landlock | sandbox | not limited |
 //! | Processor time by the file's size | yes | yes | its own clock, then a job object |
@@ -45,6 +46,29 @@ pub(crate) fn enter(path: &Path, dir: Option<&Path>) {
     let mut read: Vec<_> = [folder(path), real.ok().as_deref().and_then(folder)].into_iter().flatten().collect();
     read.dedup();
     imp::confine(&read, dir);
+}
+
+/// For the tests: whether this process can still signal another or see its limits (Linux; the others don't limit that).
+#[cfg(debug_assertions)]
+pub(crate) fn touches_another() -> bool {
+    #[cfg(target_os = "linux")]
+    return imp::touches_another();
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// For the tests: whether this process may still have more processes than it has.
+#[cfg(debug_assertions)]
+pub(crate) fn more_processes() -> bool {
+    #[cfg(unix)]
+    {
+        let mut l = libc::rlimit { rlim_cur: 1, rlim_max: 1 };
+        // SAFETY: a place for the answer.
+        unsafe { libc::getrlimit(libc::RLIMIT_NPROC, &mut l) };
+        l.rlim_max != 0
+    }
+    #[cfg(not(unix))]
+    false
 }
 
 /// No new processes, once the reader has the threads it needs.
@@ -192,13 +216,15 @@ mod imp {
     }
 
     /// A seccomp filter that answers "not permitted" to the calls that reach the network, start a program, look into
-    /// another process or open the kernel's rarer interfaces.
+    /// another process, signal it or change its limits, or open the kernel's rarer interfaces. This process may still
+    /// signal itself (`abort` does) and lower its own limits ([`super::no_more_processes`] comes after this).
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     fn calls() {
         use libc::*;
         // offsets in the kernel's seccomp_data: the call's number, then the architecture
         const NUMBER: u32 = 0;
         const ARCH: u32 = 4;
+        const FIRST: u32 = 16; // the first argument's lower half, on a little-endian machine: a process number's 32 bits
         #[cfg(target_arch = "x86_64")]
         const THIS: u32 = 0xC000_003E;
         #[cfg(target_arch = "aarch64")]
@@ -208,6 +234,7 @@ mod imp {
             SYS_socket, SYS_socketpair, SYS_connect, SYS_bind, SYS_listen, SYS_accept, SYS_accept4,
             SYS_execve, SYS_execveat,
             SYS_ptrace, SYS_process_vm_readv, SYS_process_vm_writev, SYS_pidfd_open, SYS_pidfd_getfd, SYS_kill,
+            SYS_tkill, SYS_rt_sigqueueinfo, SYS_rt_tgsigqueueinfo, SYS_pidfd_send_signal,
             SYS_io_uring_setup, SYS_bpf, SYS_perf_event_open, SYS_userfaultfd, SYS_keyctl, SYS_add_key,
             SYS_request_key, SYS_unshare, SYS_setns, SYS_mount,
         ];
@@ -222,6 +249,13 @@ mod imp {
         for call in refused {
             f.extend([jump(BPF_JEQ, call as u32, 0, 1), answer(SECCOMP_RET_ERRNO | EPERM as u32)]);
         }
+        // for this process only: to these two it is its number, or 0
+        // SAFETY: getpid takes nothing and always succeeds.
+        let own = unsafe { getpid() } as u32;
+        for (call, me) in [(SYS_tgkill, own), (SYS_prlimit64, 0)] {
+            f.extend([jump(BPF_JEQ, call as u32, 0, 3), load(FIRST), jump(BPF_JEQ, me, 1, 0)]);
+            f.extend([answer(SECCOMP_RET_ERRNO | EPERM as u32), load(NUMBER)]);
+        }
         f.push(answer(SECCOMP_RET_ALLOW));
         let program = sock_fprog { len: f.len() as u16, filter: f.as_mut_ptr() };
         // SAFETY: `program` points at `f`, which outlives the call; the kernel copies and checks it.
@@ -230,6 +264,32 @@ mod imp {
 
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     fn calls() {}
+
+    /// Whether any call that signals the process that started this one, or reads its limits, isn't refused. Tried with
+    /// signal 0, which reaches nobody.
+    #[cfg(debug_assertions)]
+    pub fn touches_another() -> bool {
+        use libc::*;
+        let mut info = [0i32; 32]; // the kernel's siginfo_t
+        info[2] = SI_QUEUE;
+        let info = info.as_ptr();
+        // SAFETY: signal 0 isn't delivered, `info` is as long as the kernel reads, and no limit is given or asked for.
+        unsafe {
+            let p = getppid();
+            let refused = |r: c_long| r == -1 && *__errno_location() == EPERM;
+            ![
+                refused(syscall(SYS_kill, p, 0)),
+                refused(syscall(SYS_tkill, p, 0)),
+                refused(syscall(SYS_tgkill, p, p, 0)),
+                refused(syscall(SYS_rt_sigqueueinfo, p, 0, info)),
+                refused(syscall(SYS_rt_tgsigqueueinfo, p, p, 0, info)),
+                refused(syscall(SYS_pidfd_send_signal, -1, 0, 0usize, 0)),
+                refused(syscall(SYS_prlimit64, p, RLIMIT_NOFILE, 0usize, 0usize)),
+            ]
+            .iter()
+            .all(|r| *r)
+        }
+    }
 
     #[cfg(test)]
     mod tests {
