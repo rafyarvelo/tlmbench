@@ -98,6 +98,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - `tlmbench` ends with a message, not a crash report, when what it prints can't be written (`tlmbench info file | head`).
 - Escape while naming a new category closes that question, not the rules and checks editor with it. A new set ticked for
   the layout in front runs with it under the name it is saved with.
+- From the keyboard, Enter and Space on a button inside an Explorer row (Make primary, Only this, a group's actions) press
+  that button; the row took them. On a gauge that shows a statistic they place cursor A, as a click does.
 - A live source that couldn't start leaves no empty recording in the way of the next connection.
 - A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
   the session's files, however long the folder takes. It could be left out, or come back empty.

@@ -560,13 +560,15 @@
   const inSel = (ch: number) => selSet.has(ch);
   const addShownTip = $derived(shownChans.length ? `Add ${q.trim() ? `the ${shownChans.length} matching` : `all ${shownChans.length}`} channels to pane ${stack.sel + 1}` : 'No channels shown');
 
+  /** Enter or Space on a row itself: on one of its buttons they press that button. */
+  const rowPress = (e: KeyboardEvent) => e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ');
   function key(e: KeyboardEvent, row: { kind: 'file'; path: string } | { kind: 'chan'; ch: number }) {
     if (row.kind === 'file' && isOpen(row.path) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
       if ((e.key === 'ArrowLeft') !== fileShut(row.path)) toggleFile(row.path);
       return;
     }
-    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (!rowPress(e)) return;
     // several files picked: Enter opens them all (the tree's handler)
     if (row.kind === 'file' && pickedFiles.length > 1) return;
     e.preventDefault();
@@ -833,7 +835,7 @@
           ondrop={(e) => dropOnCat(e, g.name)}
           oncontextmenucapture={(e) => catMenu(e, g.name, gs)}
           onclick={(e) => !clickCat(e, g.name, gs) && setSetting('exCatClosed', shut ? settings.exCatClosed.filter((n) => n !== ck) : [...settings.exCatClosed, ck])}
-          onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pickedCats.length > 1 && pickedCats.includes(g.name) ? addChannels(picked) : (e.currentTarget as HTMLElement).click())}>
+          onkeydown={(e) => rowPress(e) && (e.preventDefault(), pickedCats.length > 1 && pickedCats.includes(g.name) ? addChannels(picked) : (e.currentTarget as HTMLElement).click())}>
           <span class="chev" class:on={!shut}>{@html ICON.chev}</span><span class="nm">{g.name}</span>
           <span class="hov" data-hov>
             <button class="ibtn" data-cat-act="add" disabled={viewLocked()} aria-label="Add the {vis.length} {g.name} channels shown to pane {stack.sel + 1}" data-tip="Add the group to pane {stack.sel + 1}" onclick={(e) => (e.stopPropagation(), addChannels(vis))}>{@html ICON.plus}</button>
@@ -851,7 +853,7 @@
   <div class="row slot" role="treeitem" aria-selected="false" tabindex="0" style="--d: {depth}" data-slot={sl.slot} data-tip={sl.path}
     onclick={() => sl.slot > 1 && (alignOpen = alignOpen === sl.slot ? null : sl.slot)}
     oncontextmenu={(e) => fileMenu(e, sl.path)}
-    onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), sl.slot > 1 && (alignOpen = alignOpen === sl.slot ? null : sl.slot))}>
+    onkeydown={(e) => rowPress(e) && (e.preventDefault(), sl.slot > 1 && (alignOpen = alignOpen === sl.slot ? null : sl.slot))}>
     <button class="chev fchev" class:on={!fileShut(slotKey(sl))} data-slot-chev={sl.slot} aria-label={fileShut(slotKey(sl)) ? 'Show its channels' : 'Hide its channels'} onclick={(e) => (e.stopPropagation(), toggleFile(slotKey(sl)))}>{@html ICON.chev}</button><b class="slotn">{sl.slot}</b><span class="nm">{sl.name}</span>{#if stateById(sl.file)}{@const ss = stateById(sl.file)!}<span class="meta lvst" data-state={ss} data-lvstate>{WORD[ss]}</span>{/if}
     {#if sl.slot === 1}<span class="meta" data-primary>primary</span>{:else}<span class="meta" data-asum>{sl.align.locked ? 'locked · ' : ''}{alignWord(sl)}</span>{/if}
     <span class="slotact">
