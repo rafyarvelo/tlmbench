@@ -29,6 +29,9 @@
 //! A live session is a folder, `session-<start>/`, with each source's recording and a `session.json`. Sessions go to the
 //! app's data folder (see [`recordings_dir`]), never next to the data: they are kept, not cache.
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../decode/tests/disk/mod.rs"]
+mod disk;
 mod packets;
 pub mod raw;
 pub mod replay;
@@ -350,7 +353,11 @@ impl Source {
                     if let Err(e) = w.run(&counters) {
                         counters.fail(e);
                     }
-                })?
+                })
+            };
+            let writer = match writer {
+                Ok(w) => w,
+                Err(e) => return undo(e),
             };
             let mut source = Source {
                 endpoint: endpoint.clone(),
@@ -524,7 +531,11 @@ impl Source {
                     if let Err(e) = w.run(&counters) {
                         counters.fail(e);
                     }
-                })?
+                })
+            };
+            let writer = match writer {
+                Ok(w) => w,
+                Err(e) => return undo(sources, e),
             };
             ends.push((producer, ring_bytes, counters.clone(), parts.clone(), record.record_size as usize));
             sources.push(Source {
@@ -597,8 +608,11 @@ impl Source {
                 if let Err(e) = w.run(&counters) {
                     counters.fail(e);
                 }
-            })?
+            })
         };
+        let writer = writer.inspect_err(|_| {
+            let _ = std::fs::remove_file(raw_file);
+        })?;
         let mut source = Source {
             endpoint: endpoint.clone(),
             ring_bytes,
