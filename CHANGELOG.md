@@ -92,6 +92,13 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - On a window under 1,300 px wide the top bar leaves out how much time is visible, so tab names have more room.
 
 ### Fixed
+- On a full disk: exporting to HDF5 or MAT says that it didn't fit instead of closing the app; saving over a layout, a
+  configuration file, an export or a report keeps the one that was there; renaming a recipe or a set of checks doesn't
+  lose it; and a recording whose cache didn't fit leaves nothing of it behind.
+- `tlmbench` ends with a message, not a crash report, when what it prints can't be written (`tlmbench info file | head`).
+- Escape while naming a new category closes that question, not the rules and checks editor with it. A new set ticked for
+  the layout in front runs with it under the name it is saved with.
+- A live source that couldn't start leaves no empty recording in the way of the next connection.
 - A Report tab comes back at the next launch with its results when the folder, or the check sets it shares, is read after
   the session's files, however long the folder takes. It could be left out, or come back empty.
 - A slow folder that answers after another was opened no longer takes its place: the other folder's tabs were then saved as
