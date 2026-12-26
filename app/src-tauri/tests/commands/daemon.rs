@@ -59,6 +59,22 @@ impl Daemon {
         Daemon::run(dir, home, Command::new(to), |_, _| {})
     }
 
+    /// One whose disk can fill up ([`Daemon::room`]).
+    #[cfg(target_os = "linux")]
+    pub fn on_a_small_disk() -> Daemon {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let app = crate::disk::ignoring_the_signal(env!("CARGO_BIN_EXE_tlmbench-app"));
+        Daemon::run(dir, home, app, |_, _| {})
+    }
+
+    /// From now on no file the app writes can grow past `bytes` (None: there is room again).
+    #[cfg(target_os = "linux")]
+    pub fn room(&self, bytes: Option<u64>) {
+        crate::disk::room_of(self.child.id(), bytes);
+    }
+
     fn run(dir: tempfile::TempDir, home: PathBuf, mut c: Command, setup: impl FnOnce(&Path, &mut Command)) -> Daemon {
         c.args(["--daemon", "--port", "0", "--token", "t", "--once"])
             .current_dir(&home)

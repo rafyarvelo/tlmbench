@@ -251,7 +251,7 @@ pub fn export_with(rec: &dyn Recording, extra: &[&dyn Recording], opts: &Options
 
     let dir = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let name = out.file_name().ok_or_else(|| Error::Write(format!("{}: not a file name", out.display())))?;
-    let tmp = dir.join(format!(".{}.tmp-{}", name.to_string_lossy(), std::process::id()));
+    let tmp = dir.join(format!(".{}.tmp-{}", name.to_string_lossy(), tlmbench_decode::cache::unique_suffix()));
     let result = (|| {
         let mut sink: Box<dyn Sink> = match opts.format {
             Format::Csv => Box::new(csv::CsvSink::create(&tmp, &plan, opts)?),

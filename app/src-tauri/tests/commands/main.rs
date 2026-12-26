@@ -10,8 +10,13 @@ mod app;
 mod config;
 mod daemon;
 mod derived;
+#[cfg(target_os = "linux")]
+#[path = "../../../../crates/decode/tests/disk/mod.rs"]
+mod disk;
 mod export;
 mod folder;
+#[cfg(target_os = "linux")]
+mod full_disk;
 mod group;
 mod live;
 mod reading;
