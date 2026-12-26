@@ -154,6 +154,14 @@ fn summary_checks_see_only_the_scope() {
     assert_eq!(run(&check("l", "last(armed) == 0")).verdict, Verdict::Pass);
     assert_eq!(run(&check("o", "occurrences(armed) == 1")).verdict, Verdict::Pass);
     assert_eq!(run(&check("m", "mean(idle) == 0")).verdict, Verdict::Pass);
+    // percentiles, of the whole recording or the scope alone
+    let o = run(&check("p95", "p95(rpm) < 5000"));
+    assert_eq!((o.verdict, o.function.as_deref(), o.limit, o.at), (Verdict::Fail, Some("p95"), Some(5000.0), None));
+    assert!((o.value.unwrap() - 5699.05).abs() < 1e-9);
+    let mut k = check("median", "median(rpm) < 2500");
+    assert_eq!(run(&k).verdict, Verdict::Fail);
+    k.when = Some("mode == 'Mission'".into());
+    assert_eq!((run(&k).verdict, run(&k).value), (Verdict::Pass, Some(2499.5)));
     // a rule can't be one number
     let mut r = check("r", "max(rpm) > 1");
     r.kind = Kind::Rule;

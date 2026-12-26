@@ -26,7 +26,7 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 
 ## The app's UI tests
 
-`app/ui/tests` has one `t_*.js` per area (about 180; `t_wire.mjs`, `t_keynames.mjs` and `t_jscov.mjs` run in Node, no browser). Each loads the built UI (`app/ui/dist`: `just app-test` builds it first)
+`app/ui/tests` has one `t_*.js` per area (about 180; the `t_*.mjs` ones, such as `t_wire.mjs` and `t_jscov.mjs`, run in Node, no browser). Each loads the built UI (`app/ui/dist`: `just app-test` builds it first)
 in headless Chromium, with `fakecore.js` standing in for the app's commands, and checks behaviour and state, not pixels.
 `lib.js` is the harness: `run('name', async ({ p, check, fake, until, text }) => …, { files, launch, settings, setup })`. A test
 fails when a check fails, the page throws, or the script throws; its full output goes to `out/<test>.txt`, and a failing
@@ -56,8 +56,9 @@ The prototype is frozen: it isn't developed further.
 
 ## Fuzzing
 
-`crates/decode/fuzz` has targets for the CSV, packet, Parquet and reference-format readers; `just fuzz-smoke` runs each
-briefly on the nightly pinned in `ci/versions.env`. In CI it builds with one job and no sanitizer (AddressSanitizer's
+`crates/decode/fuzz` has targets for the CSV, packet, Parquet, reference-format, MAT v5 and HDF5 readers; `just fuzz-smoke` runs each
+briefly on the nightly pinned in `ci/versions.env` (HDF5's with its seeds only: a made-up input can find a flaw of the C library, which isn't ours to
+print in a public log; `just fuzz decode hdf5` makes them up). In CI it builds with one job and no sanitizer (AddressSanitizer's
 build of `tlmbench-decode`, with HDF5, ran the runner out of memory); `just fuzz` keeps AddressSanitizer. `seeds/<target>` holds committed starting inputs; corpora are not committed.
 
 ## Read-only

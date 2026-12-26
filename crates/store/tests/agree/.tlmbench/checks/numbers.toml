@@ -1,0 +1,60 @@
+schema = 1
+name = "Numbers"
+runs_on_any_file = true
+
+[[check]]
+name = "Peak rpm"
+group = "Motor"
+expect = "max(rpm) < 4000"
+
+[[check]]
+name = "Peak rpm in Climb"
+group = "Motor"
+expect = "max(rpm) < 3000"
+when = "mode == 'Climb'"
+
+[[check]]
+name = "Mean current"
+group = "Power"
+expect = "mean(current) < 2.9"
+severity = "warn"
+
+[[check]]
+name = "Volts hold"
+group = "Power"
+expect = "pct(\"Bus Volts\" > 21) >= 99.9"
+
+[[check]]
+name = "No dropout over a second"
+group = "Log"
+expect = "longest_gap(sats) < 1"
+
+[[check]]
+name = "Few gaps"
+group = "Log"
+expect = "gaps(sats, 0.015) < 3"
+
+[[check]]
+name = "Nearly every value there"
+group = "Log"
+expect = "pct_present(sats) > 99"
+
+[[check]]
+name = "Armed late"
+group = "Bench"
+expect = "first_time(bus < -2.9) > 1"
+
+[[check]]
+name = "Bus swing"
+group = "Bench"
+expect = "max(bus) - min(bus) < 5"
+
+[[check]]
+name = "Energy"
+group = "Power"
+expect = "last(integral(Power)) < 1e9"
+
+[[check]]
+name = "A number for a number"
+group = "Motor"
+expect = "std(rpm) < mean(rpm)"

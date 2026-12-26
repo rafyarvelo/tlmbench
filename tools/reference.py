@@ -101,6 +101,8 @@ def expressions() -> str:
         lines += [f"## {title[0].upper() + title[1:]}", "", "| Function | Arguments |", "| --- | --- |"]
         for n, lo, hi in fns:
             lines.append(f"| `{n}` | {lo if lo == hi else f'{lo} to {hi}'} |")
+        if title == "one number":  # `functions::percentile`: too many to list
+            lines.append("| `p0` to `p100`, any percentile (`p95`, `p99.9`) | 1 |")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

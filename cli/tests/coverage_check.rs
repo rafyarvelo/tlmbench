@@ -209,9 +209,9 @@ fn a_file_that_cannot_be_checked_is_named_in_every_report_and_the_run_exits_2() 
     let row = csv.lines().find(|l| l.contains("b.csv")).unwrap();
     assert!(row.contains(",,,,,,error,,,,,,,,"), "{row}");
     let html = std::fs::read_to_string(out.path().join("report.html")).unwrap();
-    assert!(html.contains("<td colspan=\"3\"></td><td class=\"err\">"), "{html}");
+    assert!(html.contains("Files that couldn't be read</h2>") && html.contains("<tr><td>b.csv</td>"), "{html}");
     // the grid has a row for the file that was checked only
-    assert!(html.contains("<h2>Simple</h2>") && html.contains("a.csv"), "{html}");
+    assert!(html.contains(">a.csv</a>") && !html.contains(">b.csv</a>"), "{html}");
 }
 
 #[test]
@@ -287,11 +287,8 @@ fn every_verdict_is_worded_in_the_summary_and_in_each_report() {
         // every verdict has a colour; the grid and the list use the classes of the ones that happened
         assert!(html.contains(&format!(".{class}{{")) || html.contains(&format!(".{class},")), "{class}");
     }
-    assert!(html.contains("<td class=\"mark\">Events</td>"), "{html}");
-    assert!(
-        html.contains("<td class=\"cant\">Can&apos;t run") || html.contains("<td class=\"cant\">Can't run"),
-        "{html}"
-    );
+    assert!(html.contains("<td class=\"v mark\">Events</td>"), "{html}");
+    assert!(html.contains("<td class=\"v cant\">Can't run"), "{html}");
     // with --fail-on warn a warning is a failure in JUnit too
     let strict = tempfile::tempdir().unwrap();
     let mut args = base.to_vec();

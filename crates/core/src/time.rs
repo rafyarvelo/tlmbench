@@ -5,6 +5,12 @@
 /// Nanoseconds since the epoch (or since the start of a relative recording).
 pub type Timestamp = i64;
 
+/// Nanoseconds from `a` to `b`. Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference, so
+/// it is taken in 128.
+pub fn nanos_between(a: Timestamp, b: Timestamp) -> f64 {
+    (b as i128 - a as i128) as f64
+}
+
 /// Sample times of one channel, in non-decreasing order.
 pub trait Times: Sync {
     fn len(&self) -> usize;

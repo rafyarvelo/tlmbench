@@ -1,0 +1,28 @@
+{
+  "env": {
+    "labels": [
+      { "channel": "armed", "text": "Safe", "value": 0 },
+      { "channel": "armed", "text": "Armed", "value": 1 }
+    ],
+    "limits": [
+      { "channel": "current", "alarm": false, "lo": 1.5, "hi": null },
+      { "channel": "rpm", "alarm": false, "lo": null, "hi": 3400 },
+      { "channel": "rpm", "alarm": true, "lo": null, "hi": 4200 }
+    ]
+  },
+  "cases": [
+    { "name": "flight", "file": "flight.csv", "adjust": [] },
+    {
+      "name": "flight, adjusted",
+      "file": "flight.csv",
+      "adjust": [
+        { "channel": "temp", "scale": 1.8, "offset": 32 },
+        { "channel": "sats", "values": [9] },
+        { "channel": "Bus Volts", "lo": 20 },
+        { "channel": "current", "when": "rpm > 3450" }
+      ]
+    },
+    { "name": "steps", "file": "steps.csv", "adjust": [] },
+    { "name": "bench", "file": "bench.tlm", "adjust": [] }
+  ]
+}

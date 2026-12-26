@@ -23,6 +23,15 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   answers carry the window's content policy, plus no framing by other pages, so nothing in a recording's names or a
   folder's files can run in the page or call out. Tests: `daemon` `the_page_is_served_from_its_folder_only`,
   `the_page_is_served_from_its_folder_and_nothing_else`.
+- **Python's `show()`** (`python/tlmbench/_show.py`): 127.0.0.1 only, on a port the system picks; answers GET for the
+  files its export wrote, looked up in a list (no path is ever built from a request), under 128 random bits a view, so a
+  web page can't find a recording; nothing is cached by the browser. On Linux `webbrowser` puts the address in the
+  browser's arguments, which every user can read, so there a connection must also be from the same user: its owner is
+  looked up in `/proc/net/tcp` and `tcp6` (Dec 24 review; a redirect file, Jupyter's way, fails with Ubuntu's snap
+  browsers, which open neither `/tmp` nor `~/.cache`). Not checked in WSL, whose Windows browser comes through root's
+  relay, nor on a system without those lists. macOS hands the address over privately, unless `BROWSER` names a program. A page held in a notebook's output
+  runs in a frame with `sandbox="allow-scripts allow-downloads"`, out of the notebook's reach. Test: `test_show.py`
+  `test_only_the_exports_files_answer`, `test_another_user_who_learns_the_address_gets_nothing`.
 - **WASM plugins** (`crates/plugin/src/wasm.rs`, wasmtime; browser-only mode: `browser-plugin-worker.ts`, jco): a CPU
   deadline per call, a memory cap, no files but the recording lent through `source` and the ones it asked for through
   `files`, no network, environment or arguments,
@@ -47,7 +56,21 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
 - **A folder's configuration**: colours must be `#rrggbb` or a palette slot 1 to 8 (anything else makes the file a
   problem); `alignment.toml`'s method is one of six names; profiles and value labels reach the page only as escaped
   text.
-- **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader included.
+- **HDF5 files are read in a process of their own** (`crates/decode/src/reader.rs`; MAT v7.3 is HDF5 too): the HDF5 C
+  library (2.3.0) has a history of memory safety bugs. The app and the command line start their own executable again as
+  the reader, for each file they list for the import dialog or decode; it fills one cache entry and exits. A crash, an
+  endless loop or running out of memory fails that file, with a message, and nothing else. Before it opens the file the
+  reader gives up what it doesn't need (`confine.rs` has the table by system): on Linux and macOS the network, starting
+  programs and writing anywhere but its cache entry; on Linux reading anywhere but the file's folder (HDF5 files link to
+  each other there), on macOS reading elsewhere under `/Users` and `/Volumes` (`/etc`, `/tmp` and `/Library` stay
+  readable); on every system its processor time is bounded. The library takes a file it may not open for a missing one
+  and fills in zeros, or takes another of the same name beside the recording, so `sources.rs` tries every file that an
+  array or a link names first, and takes the first place that has a file in it, or none. On Windows it can start no
+  program, and the network and the person's files stay in reach. Its answer is checked against the files it wrote
+  before the entry is kept. Filter plugins that HDF5 would load from a system folder are off. Tests:
+  `cli/tests/hdf5_reader.rs`, `crates/decode` `an_answer_that_doesnt_match_the_files_is_refused`.
+- **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader and the HDF5
+  path included (in CI that one only reads its seeds: `just fuzz decode hdf5` looks for more).
 - **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file, the
   plugin templates' too since the app ships them, `npm audit --omit=dev`, and `npm audit` of the build tools for critical
   ones) on each push and weekly; a vulnerability fails it.
@@ -58,9 +81,10 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
 
 ## Risks that stand (accepted for v1)
 
-- **HDF5 files are parsed by the HDF5 C library (2.2.0) in the app's own process**, which has a history of memory
-  safety bugs. A file is read only when the person opens or imports it, never to list a folder, and `SECURITY.md` says
-  so. Reading HDF5 in a separate process is in `docs/post-v1.md`.
+- **The Python package reads HDF5 in the script's own process**, as h5py does: a library shouldn't start processes its
+  caller didn't ask for, and `sys.executable` isn't always a Python that has the package. `SECURITY.md` says so.
+- **The HDF5 reader's limits are what each system offers**: a Linux kernel without Landlock (before 5.13) leaves files
+  readable, and a limit that can't be set is not a reason to refuse a file.
 - **A plugin's result can cost the host more memory than the plugin's cap**: wasmtime copies a returned list before the
   checks see it, so a plugin at its 1 GiB cap can make one call cost about 3 GiB once. It ends with the call. Capping it
   needs a lifting limit wasmtime doesn't have; the plugin is one the person installed or trusted.

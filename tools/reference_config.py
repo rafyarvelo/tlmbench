@@ -257,7 +257,7 @@ class Page:
 # ---- reading TypeScript (layouts are read by the UI, not the core) -------------------------------------------------
 
 UI = "app/ui/src"
-TS_FILES = [f"{UI}/workspaces.ts", f"{UI}/stack.svelte.ts"]
+TS_FILES = [f"{UI}/workspaces.ts", f"{UI}/stack.svelte.ts", f"{UI}/tablesum.ts"]
 TS_SCALARS = {"string": "text", "number": "number", "boolean": "`true` or `false`"}
 
 
@@ -415,7 +415,7 @@ def config() -> tuple[str, list[str]]:
         return p.table(p.fields(p.item(path, name)))
 
     for path, names in [
-        (f"{store}/checks.rs", ["Kind", "Severity", "Missing"]),
+        (f"{store}/checks_core.rs", ["Kind", "Severity", "Missing"]),
         (f"{decode}/descriptor.rs", ["Endian", "Counts", "Checksum", "Compression", "TimeUnit", "DType"]),
         (f"{decode}/profile.rs", ["ColumnKind"]),
         (f"{store}/config_core.rs", ["ChannelColor"]),
@@ -445,8 +445,8 @@ def config() -> tuple[str, list[str]]:
         "a rule marks where its `expect` holds as events. `tlmbench check` and the app run them; the manual's",
         "[Rules and checks](../manual/08-rules-and-checks.md) chapter explains them.",
         "",
-        *top("CheckSet", f"{store}/checks.rs"),
-        *sub("Check", f"{store}/checks.rs"),
+        *top("CheckSet", f"{store}/checks_core.rs"),
+        *sub("Check", f"{store}/checks_core.rs"),
         *example("checks/flight-acceptance.toml"),
         "",
         "## `recipes/<name>.toml`: derived channels",
@@ -522,14 +522,14 @@ def config() -> tuple[str, list[str]]:
         "",
         "## `events/<recording>.toml`: events added to a recording",
         "",
-        *top("EventFile", f"{store}/config.rs"),
-        *sub("EventRow", f"{store}/config.rs"),
+        *top("EventFile", f"{store}/config_core.rs"),
+        *sub("EventRow", f"{store}/config_core.rs"),
         "",
         "## `timemaps/<pair>.toml`: how a pair of files lines up",
         "",
         "Written by Share from the Alignment section; it is rarely written by hand.",
         "",
-        *top("TimeMapFile", f"{store}/config.rs"),
+        *top("TimeMapFile", f"{store}/config_core.rs"),
         "",
         *layouts(p),
         "",
@@ -545,7 +545,7 @@ def layouts(p: Page) -> list[str]:
     """The `views/*.tlmview.json` section, from the UI's own types (`app/ui/src/workspaces.ts`), so it can't drift."""
     ts = Ts()
     heads = [("Workspace", None), ("WsPane", "`panes`"), ("AxisSettings", "`axis`"), ("WidgetCfg", "`widgets`"),
-             ("TileStat", "`tileStat`"), ("CheckTile", "`checkTiles`"), ("SavedAlign", "`files[].align`")]
+             ("TileStat", "`tileStat`"), ("CheckTile", "`checkTiles`"), ("TableSum", "`sum`"), ("SavedAlign", "`files[].align`")]
     for name, head in heads[1:]:
         slug = re.sub(r"[^a-z0-9 _-]", "", head.lower()).replace(" ", "-")
         n = sum(1 for _, a in p.anchors.values() if re.fullmatch(rf"{re.escape(slug)}(-\d+)?", a))

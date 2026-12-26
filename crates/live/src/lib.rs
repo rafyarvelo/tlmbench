@@ -228,6 +228,8 @@ struct Counters {
     ended: AtomicBool,
     /// Reading is paused (a replay's clock stops; a device's frames are let go by).
     paused: AtomicBool,
+    /// Nothing answered the first try to connect, and the source is still trying.
+    unanswered: AtomicBool,
     reconnecting: AtomicBool,
     reconnects: AtomicU64,
     clock_resets: AtomicU64,
@@ -668,6 +670,12 @@ impl Source {
         self.counters.written.load(Ordering::Acquire)
     }
 
+    /// Without [`Options::reconnect`]: nothing has answered at the TCP address yet, and the source keeps trying
+    /// ([`Options::connect_timeout`]). Set as soon as the first try fails; false once it connects, or gives up and [`Health::error`] says why.
+    pub fn unanswered(&self) -> bool {
+        self.counters.unanswered.load(Ordering::Acquire)
+    }
+
     pub fn health(&self) -> Health {
         let c = &self.counters;
         let get = |a: &AtomicU64| a.load(Ordering::Relaxed);
@@ -884,19 +892,30 @@ fn linked<S>(
     }
 }
 
-fn connect_tcp(addr: &str, stop: &AtomicBool, opts: &Options) -> io::Result<TcpStream> {
-    connect_tcp_until(addr, stop, Some(Instant::now() + opts.connect_timeout))
+/// A TCP source's first connection without [`Options::reconnect`]: tried until [`Options::connect_timeout`], [`Source::unanswered`] meanwhile.
+fn connect_tcp(addr: &str, stop: &AtomicBool, opts: &Options, counters: &[&Counters]) -> io::Result<TcpStream> {
+    let waiting = |on: bool| counters.iter().for_each(|c| c.unanswered.store(on, Ordering::Release));
+    let r = connect_tcp_until(addr, stop, Some(Instant::now() + opts.connect_timeout), || waiting(true));
+    waiting(false);
+    r
 }
 
-/// Connects to `addr`, trying again until `deadline` (None: one try) or the source stops. Each try waits up to
-/// [`TRY`] for an answer (a slow link's handshake takes more than a poll).
-fn connect_tcp_until(addr: &str, stop: &AtomicBool, deadline: Option<Instant>) -> io::Result<TcpStream> {
+/// Connects to `addr`, trying again until `deadline` (None: one try) or the source stops, and calling `failed` after
+/// each try that is followed by another. Each try waits up to [`TRY`] for an answer (a slow link's handshake takes more
+/// than a poll).
+fn connect_tcp_until(
+    addr: &str,
+    stop: &AtomicBool,
+    deadline: Option<Instant>,
+    failed: impl Fn(),
+) -> io::Result<TcpStream> {
     let to = resolve(addr)?;
     let stream = loop {
         let wait = deadline.map_or(TRY, |d| d.saturating_duration_since(Instant::now()).clamp(POLL, TRY));
         match TcpStream::connect_timeout(&to, wait) {
             Ok(s) => break s,
             Err(_) if deadline.is_some_and(|d| Instant::now() < d) && !stop.load(Ordering::Acquire) => {
+                failed();
                 thread::sleep(POLL)
             }
             Err(e) => return Err(no_link(addr, e)),
@@ -1794,13 +1813,26 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut session = Session::create(dir.path()).unwrap();
         let t = Instant::now();
-        let quick = Options { connect_timeout: Duration::from_millis(300), ..Options::default() };
-        let h = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &quick).unwrap().wait();
-        assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        // Windows takes about 2 s to refuse a local address, so a try ends unanswered after its 1 s: longer than one
+        let quick = Options { connect_timeout: Duration::from_millis(1500), ..Options::default() };
+        let src = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &quick).unwrap();
+        // it says so at the first try that fails, while it keeps trying
+        while !src.unanswered() {
+            assert!(!src.health().ended && t.elapsed() < Duration::from_secs(5), "{:?}", src.health());
+            thread::sleep(Duration::from_millis(1));
+        }
+        while src.health().error.is_none() {
+            assert!(t.elapsed() < Duration::from_secs(5), "{:?}", src.health());
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!src.unanswered(), "it gave up: the error says why");
+        let h = src.wait();
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
         assert_eq!(h.error.as_deref(), Some(format!("nothing is listening at {addr}").as_str()), "{h:?}");
         assert!(h.ended && !h.reconnecting, "{h:?}");
 
-        let opts = Options { reconnect: true, ..quick };
+        // the app's 3 s don't hold it up: it is reconnecting from the first try that fails
+        let opts = Options { reconnect: true, connect_timeout: Duration::from_secs(60), ..quick };
         let src = session.add_source(Endpoint::Tcp(addr.clone()), Some(&desc()), &opts).unwrap();
         let until = |f: &dyn Fn(&Health) -> bool| {
             let t = Instant::now();
@@ -1814,13 +1846,25 @@ mod tests {
         let h = src.health();
         assert!(h.reconnecting && !h.ended && h.error.is_none() && h.records_written == 0, "{h:?}");
         let listener = TcpListener::bind(&addr).unwrap();
-        let sender = thread::spawn(move || {
-            let (mut s, _) = listener.accept().unwrap();
-            s.write_all(&records(0..10)).unwrap();
-            thread::sleep(Duration::from_millis(200));
+        // a try given up just as the device comes up is still accepted, with no one at its other end: Windows asks a
+        // refused address again after 0.5 and 1 s, and a try ends at 1 s (CI 51640907778)
+        drop(TcpStream::connect(&addr).unwrap());
+        let device = thread::spawn(move || {
+            loop {
+                let (mut s, _) = listener.accept().unwrap();
+                s.set_read_timeout(Some(Duration::from_millis(200))).unwrap();
+                // the source never writes: only a link it still has runs out of time
+                let sent = s.write_all(&records(0..10));
+                if sent.is_ok()
+                    && matches!(s.read(&mut [0]), Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut))
+                {
+                    break s;
+                }
+            }
         });
+        // kept until the source has stopped: dropped before its listener, the source could connect once more
+        let _link = device.join().unwrap();
         until(&|h| h.records_written == 10 && !h.reconnecting);
-        sender.join().unwrap();
         let h = src.stop();
         assert_eq!((h.records_written, h.reconnects, h.files.len()), (10, 0, 1), "{h:?}");
     }

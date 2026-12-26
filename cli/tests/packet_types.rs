@@ -118,3 +118,21 @@ fn cache_build_builds_every_type_or_the_one_named() {
     assert_eq!(out.status.code(), Some(3), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(String::from_utf8_lossy(&out.stderr).contains("no packet type \"baro\""));
 }
+
+#[test]
+fn stats_has_a_row_per_type() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    setup(dir);
+    let bin = dir.join("flight.bin");
+    let bin = bin.to_str().unwrap();
+    let out = run(dir, &["stats", bin, "--stat", "max"]);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    let rows: Vec<&str> = text.lines().collect();
+    assert_eq!(rows.len(), 3, "{text}");
+    assert!(rows[1].starts_with(&format!("{bin} · gps,")) && rows[2].starts_with(&format!("{bin} · imu,")), "{text}");
+    // --type is one of them
+    let one = run(dir, &["stats", bin, "--type", "imu", "--stat", "max"]);
+    assert_eq!(String::from_utf8_lossy(&one.stdout).lines().count(), 2);
+}

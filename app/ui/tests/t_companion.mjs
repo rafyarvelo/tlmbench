@@ -66,7 +66,7 @@ globalThis.Worker = class {
   postMessage(job) {
     jobs.push(job);
     const about = abouts[new TextDecoder().decode(job.wasm)];
-    const answer = job.op === 'about' ? { kind: 'about', about } : job.op === 'decode' ? { kind: 'decoded', meta: {}, bin: new ArrayBuffer(0) } : { kind: 'values', bin: new ArrayBuffer(0) };
+    const answer = job.op === 'about' ? { kind: 'about', about, is: 'decoder' } : job.op === 'decode' ? { kind: 'decoded', meta: {}, bin: new ArrayBuffer(0) } : { kind: 'values', bin: new ArrayBuffer(0) };
     queueMicrotask(() => this.onmessage({ data: answer }));
   }
   terminate() {}

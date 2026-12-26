@@ -94,11 +94,12 @@
   const T0 = 1767225600000000000n; // 2026-01-01T00:00:00Z
   /** A recording: `rate` Hz for `samples` samples; channel k is a few sines, with NaNs where `gaps` says. It starts
    *  on 2026-01-01, or at 0 when `relative`; `time: 'index'` is a file with no time (a sample a second, as the core).
+   *  `start` (ms since 1970) starts it elsewhere.
    *  `timeColumn` names the channel that is also the file's time column (a CSV's, since rc.6): the info says so. */
-  function recording(path, { channels = ['accel_x', 'accel_y', 'roll', 'pitch', 'motor_rpm', 'motor_rpm_target'], units, samples = 200000, rate = 1000, built = true, relative = false, time = 'rate', labels, timeColumn } = {}) {
+  function recording(path, { channels = ['accel_x', 'accel_y', 'roll', 'pitch', 'motor_rpm', 'motor_rpm_target'], units, samples = 200000, rate = 1000, built = true, relative = false, time = 'rate', labels, timeColumn, start } = {}) {
     const chans = channels.map((name, k) => ({ name, unit: units?.[k] ?? (name.includes('rpm') ? 'rpm' : name.startsWith('accel') ? 'g' : 'deg'), dtype: 'f32', ...(labels?.[name] ? { labels: labels[name] } : {}) }));
     const index = time === 'index';
-    return { path, chans, samples, rate: index ? 1 : rate, built, done: built ? samples : 0, progress: null, t0: index || relative ? 0n : T0, index, timeCol: timeColumn };
+    return { path, chans, samples, rate: index ? 1 : rate, built, done: built ? samples : 0, progress: null, t0: start ? BigInt(start) * 1000000n : index || relative ? 0n : T0, index, timeCol: timeColumn };
   }
   // several files in one tab: a group is a composite recording (channels slot after slot, `·n` on the later files)
   // whose views, values and stats route to each file through its time map, as the core's `Group` does
@@ -133,7 +134,12 @@
     const o = fake.open.get(file);
     const route = o?.group ? groupRoute(o, ch) : null;
     if (!route || route.m === o.group.members[0]) return valueAt(r, ch, i);
-    return valueAt(route.r, route.local, Math.min(route.r.samples - 1, Math.floor((i * route.r.rate) / r.rate)));
+    return heldAt(r, route, i);
+  }
+  /** Another file's last sample at row `i` of file 1, through that file's time map (none before its first). */
+  function heldAt(r, { m, r: own, local }, i) {
+    const j = Number((knotsAt(m.knots, timeAt(r, i), true) - timeAt(own, 0)) / dtNs(own));
+    return j < 0 || knotsAt(m.knots, timeAt(r, i), true) < timeAt(own, 0) ? NaN : valueAt(own, local, Math.min(own.samples - 1, j));
   }
   // a table column's value at row `i`, as the core reads it for a filter or sort: the time in seconds from the file's
   // first sample ("> 60"), `n` the sample number (a Time filter with unit "samples"), else the channel's cell
@@ -149,7 +155,7 @@
     return null;
   }
   // a stand-in for the core's parser: enough to tell a finished expression from a broken one, and which names it reads
-  const FNS = new Set(['abs', 'sqrt', 'ln', 'log', 'log10', 'exp', 'pow', 'min', 'max', 'clamp', 'round', 'floor', 'ceil', 'sign', 'sin', 'cos', 'tan', 'delta', 'prev', 'pct_change', 'rate', 'cumsum', 'integral', 'sma', 'ema', 'rolling_std', 'median', 'lowpass', 'highpass', 'bandpass', 'mean', 'std', 'first', 'last', 'count', 'sum', 'if', 'interp', 'pi', 'e']);
+  const FNS = new Set(['abs', 'sqrt', 'ln', 'log', 'log10', 'exp', 'pow', 'min', 'max', 'clamp', 'round', 'floor', 'ceil', 'sign', 'sin', 'cos', 'tan', 'delta', 'prev', 'pct_change', 'rate', 'cumsum', 'integral', 'sma', 'ema', 'rolling_std', 'median', 'p95', 'p99', 'lowpass', 'highpass', 'bandpass', 'mean', 'std', 'first', 'last', 'count', 'sum', 'if', 'interp', 'pi', 'e']);
   function exprError(expr) {
     let depth = 0;
     for (let i = 0; i < expr.length; i++) {
@@ -188,6 +194,7 @@
         if (attached.includes(x.name)) skipped.push({ name: x.name, why: `There's no channel called ${missing}` });
         continue;
       }
+      (r.place ??= {})[x.name] ??= r.base.length + Object.keys(r.place).length;
       r.chans.push({ name: x.name, unit: x.unit ?? null, dtype: 'f64', ...(x.category ? { category: x.category } : {}) });
       derived.push({ channel: r.chans.length - 1, name: x.name, expr: x.expr, automatic: !!x.automatic });
     }
@@ -196,7 +203,9 @@
   const dtNs = (r) => BigInt(Math.round(1e9 / r.rate));
   /** What a check gets: its entry in `fake.checkOutcomes`, else a pass (a rule: no events). The core's wire shapes. */
   const outcomeOf = (r, k) => {
-    const o = fake.checkOutcomes[k.name] ?? {};
+    // an entry can be a function of the recording as it is open now (its scales, the library's recipes)
+    const given = fake.checkOutcomes[k.name];
+    const o = (typeof given === 'function' ? given(r) : given) ?? {};
     const runs = (o.runs ?? []).map(([a, b]) => ({ start: String(timeAt(r, 0) + BigInt(Math.round(a * 1e9))), end: String(timeAt(r, 0) + BigInt(Math.round(b * 1e9))) }));
     const verdict = !k.enabled ? 'off' : (o.verdict ?? (k.kind === 'rule' ? 'mark' : 'pass'));
     const names = [...new Set([...(k.expect + ' ' + (k.when ?? '')).matchAll(/"[^"]+"|[A-Za-z_][A-Za-z0-9_]*/g)].map((m) => m[0].replace(/"/g, '')).filter((n) => r.chans.some((c) => c.name === n)))];
@@ -227,10 +236,28 @@
     return { set: set.name, result: { set: set.name, outcomes, rollup: rollupOf(set, outcomes) }, events };
   }
   const timeAt = (r, i) => (r.t0 ?? T0) + BigInt(i) * dtNs(r);
+  // a derived channel keeps its own values when one before it goes (`r.place`: recipe name to the k its waves come from), and
+  // a scale and offset change a channel's values, as in the core (`r.adj`, by channel name)
   const valueAt = (r, ch, i) => {
     const s = i / r.rate;
-    return Math.fround((ch + 1) * Math.sin(s * (0.05 + 0.031 * ch)) + 0.3 * Math.sin(s * (1.7 + ch)));
+    const name = r.place || r.adj ? r.chans[ch]?.name : null;
+    const k = r.place?.[name] ?? ch;
+    const v = Math.fround((k + 1) * Math.sin(s * (0.05 + 0.031 * k)) + 0.3 * Math.sin(s * (1.7 + k)));
+    const a = r.adj?.[name];
+    return a ? v * (a.scale ?? 1) + (a.offset ?? 0) : v;
   };
+  /** The scales and offsets a file is opened (again) with. */
+  function adjustTo(r, adjust) {
+    const on = (adjust ?? []).filter((a) => a.scale != null || a.offset != null);
+    r.adj = on.length ? Object.fromEntries(on.map((a) => [a.channel, a])) : null;
+  }
+  /** The core shows a file with derived channels, or adjusted again, as another recording: what Apply to charts left out
+   *  of the one before goes with it. */
+  function shownAs(file, r, derived, fresh) {
+    if (r.derivedOn || derived.length || fresh)
+      for (const k of [...fake.maskFile].filter(([, f]) => f === file).map(([k]) => k)) [fake.masks, fake.maskRuns, fake.maskBits, fake.maskFile].forEach((m) => m.delete(k));
+    r.derivedOn = derived.length > 0;
+  }
   const indexAt = (r, t) => Number((BigInt(t) - (r.t0 ?? T0)) / dtNs(r));
   const clampI = (r, i) => Math.max(0, Math.min(r.samples - 1, i));
   /** Whether tab `tab`'s masks (Apply to charts) leave sample `i` out: only that tab's, never another's. */
@@ -351,11 +378,15 @@
     maskRuns: new Map(),
     /** Each mask's left-out samples (1 = left out), by `<tab>:<owner>`. */
     maskBits: new Map(),
+    maskFile: new Map(),
     /** The tab each view, stats and values_at call named (`view:3`, `stats:3`, ...). */
     tabsAsked: [],
     marksAsked: [],
     maskCalls: [],
     queriesRun: [],
+    /** A table's summary: the full reads asked for, and the reads stopped (by token). */
+    summaries: [],
+    cancelled: new Set(),
     /** The precision each `view` asked for. */
     precisions: [],
     /** Each pane's part of each view call: its span, width, `since` (following live) and the points sent. */
@@ -373,6 +404,10 @@
     events: {},
     eventSaves: [],
     /** The core's check sets, what each check gets on a file (by check name: { verdict, runs: [[from, to] seconds after the start], worst, value, function, limit, message, channels }), the runs and previews it was asked for. */
+    fileStatReads: [],
+    fileStatsHeld: [],
+    fileStatsStopped: new Set(),
+    releaseFileStats: () => fake.fileStatsHeld.shift()?.go(),
     checkSets: [],
     /** Several files in one tab: each group_set's files, group_map and align_estimate calls, and what a method returns instead of the default (`{ knots, residuals, quality, note, channel }`, or an Error to fail). */
     /** Shared configuration: the Share dialog's rows (`cfgRows`), what the folder gives (`cfgFrom`: categories and widgets; `cfgPull`: what Use brings back), the commands seen, and the saved time maps. */
@@ -764,6 +799,8 @@
       fake.open.set(id, { r, progress: ch });
       r.base = r.chans.slice();
       const { derived, skipped } = applyRecipes(r, [...(recipes ?? []), ...(profile?.recipes ?? []).filter((n) => !(recipes ?? []).includes(n) && !(exclude ?? []).includes(n))], exclude ?? []);
+      adjustTo(r, adjust);
+      r.derivedOn = derived.length > 0;
       const info = { path, ...(part ? { part } : {}), format: path.endsWith('.csv') ? 'csv' : 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : r.timeCol ? { kind: 'column', name: r.timeCol } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
       const out = { id, info, range: [String(timeAt(r, 0)), String(timeAt(r, r.samples - 1))], status: r.built ? { state: 'built' } : { state: 'building', done: 0, total: r.samples }, derived, skipped, missing: missingOf(r, adjust), ...(profile ? { profile } : {}), event_channels: [...(profile?.event_columns ?? []).map((src) => r.chans[numeric.indexOf(src)]?.name).filter(Boolean), ...(fake.descriptorEvents?.[path] ?? [])] };
       // a small file the core reads before its reply gets here (the desktop app's channel is quicker than the reply):
@@ -837,6 +874,55 @@
         fake.checkOutcomes = saved;
       }
     },
+    /** A file's row in File stats, from the file's spec: `nums` (channel → the numbers over it, with its `unit`), `seconds`
+     *  it runs, `start` (ms since 1970), `parts` (a spec per packet type) or `broken` (why it can't be read). What was asked is in
+     *  `fileStatReads`; a test holds the reads with `holdFileStats` and lets them go one at a time with `releaseFileStats()`. */
+    file_stats({ path, channels, token, recipes, adjust }) {
+      const one = (spec, part) => {
+        const names = spec.channels ?? ['accel_x', 'accel_y'];
+        const has = (spec.derived ?? []).concat(names);
+        const t0 = spec.start ? BigInt(spec.start) * 1000000n : spec.relative ? 0n : T0;
+        const secs = spec.seconds ?? 200;
+        return {
+          path, ...(part ? { part } : {}), samples: secs * 10, timed: spec.time !== 'index', time: spec.timeColumn,
+          t_first: String(t0), t_last: String(t0 + BigInt(Math.round(secs * 1e9))), duration: secs * 1e9,
+          channels: names.map((name, k) => ({ name, unit: spec.nums?.[name]?.unit ?? spec.units?.[k], ...(spec.labels?.[name] ? { text: true } : {}) })).concat((spec.derived ?? []).map((name) => ({ name, unit: 'W', derived: true }))),
+          stats: channels.filter((c) => has.includes(c)).map((channel) => {
+            const n = { min: 0, max: 1, mean: 0.5, std: 0.1, count: secs * 10, missing: 0, ...spec.nums?.[channel] };
+            const at = (k) => (n[k] == null ? null : String(t0 + BigInt(Math.round((n[`${k}At`] ?? secs / 2) * 1e9))));
+            return { channel, unit: n.unit ?? spec.units?.[names.indexOf(channel)], count: n.count, min: n.min, min_t: at('min'), max: n.max, max_t: at('max'), mean: n.mean, std: n.std, missing: n.missing };
+          }),
+        };
+      };
+      const now = () => {
+        const spec = fake.files[path] ?? fake.bins[path]?.spec ?? {};
+        if (spec.broken) throw spec.broken;
+        return spec.parts ? Object.entries(spec.parts).map(([part, x]) => one(x, part)) : [one(spec)];
+      };
+      if (fake.fileStatsStopped.has(token)) return null;
+      fake.fileStatReads.push({ path, channels: [...channels], token, recipes, adjust });
+      if (!fake.holdFileStats) return now();
+      return new Promise((res, rej) => fake.fileStatsHeld.push({ token, go: (stopped) => { try { res(stopped ? null : now()); } catch (e) { rej(e); } } }));
+    },
+    /** A read being stopped answers nothing; one stopped before it began never starts. */
+    file_stats_stop({ token }) {
+      fake.fileStatsStopped.add(token);
+      const k = fake.fileStatsHeld.findIndex((h) => h.token === token);
+      if (k >= 0) fake.fileStatsHeld.splice(k, 1)[0].go(true);
+    },
+    /** The core's rule (crates/core/src/odd.rs): over six typical distances from the middle, five values or more. */
+    stand_out({ columns }) {
+      const median = (v) => { const s = [...v].sort((a, b) => a - b); const n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
+      return columns.map((c) => {
+        const real = c.filter((x) => x != null);
+        if (real.length < 5) return c.map(() => 0);
+        const mid = median(real);
+        const far = real.map((x) => Math.abs(x - mid));
+        const same = median(far) === 0;
+        const typical = same ? (far.reduce((a, b) => a + b, 0) / far.length) * 1.2533 : median(far) * 1.4826;
+        return c.map((x) => (x == null || Math.abs(x - mid) <= 6 * typical || Math.abs(x - mid) <= (same ? 0.01 : 1e-6) * Math.max(Math.abs(x), Math.abs(mid)) ? 0 : (x - mid) / typical));
+      });
+    },
     write_text_file({ path, text }) {
       fake.written = { path, text };
       return null;
@@ -869,6 +955,8 @@
     },
     set_expr_env({ labels, limits }) {
       fake.exprEnv = { labels, limits };
+      // `holdExprEnv`: the reply waits for `releaseExprEnv()`
+      if (fake.holdExprEnv) return new Promise((res) => (fake.releaseExprEnv = () => ((fake.holdExprEnv = false), res(null))));
     },
     /** An open file opened again with other adjustments: every open or apply's list is in `adjusts`. */
     adjust_apply({ file, adjust, recipes, exclude }) {
@@ -878,8 +966,10 @@
       fake.adjustFiles.push(file);
       badWhen(adjust);
       const r = o.r;
+      adjustTo(r, adjust);
       r.chans = r.base.slice();
       const { derived, skipped } = applyRecipes(r, recipes, exclude ?? []);
+      shownAs(file, r, derived, true);
       const info = { path: r.path, format: 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
       return { id: file, info, range: [String(timeAt(r, 0)), String(timeAt(r, r.samples - 1))], status: { state: 'built' }, derived, skipped, missing: missingOf(r, adjust) };
     },
@@ -896,6 +986,7 @@
       // the other files of the tab: their channels by the names the tab gives them, and by their file's short name
       const extra = (fake.open.get(group)?.group?.members ?? []).slice(1).flatMap((m, i) => fake.open.get(m.file).r.chans.flatMap((c) => [`${c.name}·${i + 2}`, ...(prefixes?.[i + 1] ? [`${prefixes[i + 1]} ${c.name}`] : [])]));
       const { derived, skipped } = applyRecipes(r, recipes, exclude ?? [], extra);
+      shownAs(file, r, derived, false);
       fake.derivedApplied.push({ file, recipes, exclude, group, ...(prefixes ? { prefixes } : {}) });
       const info = { path: r.path, format: 'tlm', samples: r.samples, time: r.index ? { kind: 'index' } : { kind: 'rate', hz: r.rate }, channels: r.chans, skipped: [] };
       return { id: file, info, range: [String(timeAt(r, 0)), String(timeAt(r, r.samples - 1))], status: { state: 'built' }, derived, skipped, missing: r.missing ?? [] };
@@ -1096,6 +1187,8 @@
       const r = fake.open.get(file)?.r;
       if (!r) throw 'that file is not open';
       if (!r.built) return null;
+      // `fake.statsWait`: how many whole-file asks find the file still being read (it was opened again)
+      if (fake.statsWait > 0 && BigInt(span.t1) - BigInt(span.t0) > 60_000_000_000n && fake.statsWait--) return null;
       const a = clampI(r, Math.ceil(Number(BigInt(span.t0) - (r.t0 ?? T0)) / Number(dtNs(r))));
       const b = clampI(r, Math.ceil(Number(BigInt(span.t1) - (r.t0 ?? T0)) / Number(dtNs(r))) - 1);
       return channels.map((ch) => {
@@ -1163,15 +1256,40 @@
         const own = route && route.m !== o.group.members[0] ? route : null;
         for (let k = 0; k < n; k++) {
           const i = start + k;
-          const j = own ? Math.min(own.r.samples - 1, Math.floor((i * own.r.rate) / r.rate)) : i;
-          v.setFloat64(32 + 8 * n * (c + 1) + 8 * k, own ? valueAt(own.r, own.local, j) : valueAt(r, ch, i), true);
+          v.setFloat64(32 + 8 * n * (c + 1) + 8 * k, own ? heldAt(r, own, i) : valueAt(r, ch, i), true);
         }
       });
       return buf;
     },
     // table sort and filter: the same language as the core's, over the fake's samples
     filter_check: ({ expr }) => (parseFilter(expr).error ?? null),
-    table_cancel() {},
+    table_cancel({ token }) {
+      fake.cancelled.add(token);
+    },
+    // a table's summary: one column's numbers over the span's rows, or over those a query kept; percentiles between the
+    // two samples around them, as the core's. `fake.summaryMs`: how long it reads, with its progress on the way
+    async table_summary({ file, channel, span, query, percentiles, token }) {
+      const r = fake.open.get(file)?.r;
+      if (!r) throw 'that file is not open';
+      fake.summaries.push({ channel, span, query, percentiles, token });
+      const kept = query == null ? null : fake.queries.get(query);
+      if (query != null && !kept) throw 'that query is gone';
+      for (let k = 1; fake.summaryMs && k < 4; k++) {
+        await new Promise((ok) => setTimeout(ok, fake.summaryMs / 4));
+        if (fake.cancelled.has(token)) return null;
+        emit('table-progress', { token, done: k / 4 });
+      }
+      const at = (t) => Math.max(0, Math.min(r.samples, Math.ceil(Number(BigInt(t) - (r.t0 ?? T0)) / Number(dtNs(r)))));
+      const rows = kept ? [...kept.ids].sort((x, y) => x - y).map((id) => kept.first + id) : Array.from({ length: Math.max(0, at(span.t1) - at(span.t0)) }, (_, i) => at(span.t0) + i);
+      const vs = rows.map((i) => [cellValue(file, r, channel, i), i]).filter(([v]) => !Number.isNaN(v));
+      if (!vs.length) return { count: 0, min: null, minT: null, max: null, maxT: null, mean: null, std: null, percentiles: percentiles.map(() => null) };
+      const mean = vs.reduce((a, [v]) => a + v, 0) / vs.length;
+      const std = Math.sqrt(vs.reduce((a, [v]) => a + (v - mean) ** 2, 0) / vs.length);
+      const up = [...vs].sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+      const hi = up.find(([v]) => v === up.at(-1)[0]);
+      const pick = (q) => { const x = (up.length - 1) * q; const i = Math.floor(x); return up[i][0] + (up[Math.min(i + 1, up.length - 1)][0] - up[i][0]) * (x - i); };
+      return { count: vs.length, min: up[0][0], minT: String(timeAt(r, up[0][1])), max: hi[0], maxT: String(timeAt(r, hi[1])), mean, std, percentiles: percentiles.map(pick) };
+    },
     table_hit({ file, token, k }) {
       const q = fake.queries.get(token);
       const h = q?.hits[k];
@@ -1203,6 +1321,7 @@
       fake.masks.set(`${tab}:${owner}`, r.samples - kept);
       fake.maskRuns.set(`${tab}:${owner}`, runs.map(([a, b]) => [a, b]));
       fake.maskBits.set(`${tab}:${owner}`, bits);
+      fake.maskFile.set(`${tab}:${owner}`, file);
       return { matched: kept, total: r.samples, done: true, hits: 0 };
     },
     // what the charts mark: the query's matches and what the masks leave out, in the span
@@ -1220,6 +1339,7 @@
           fake.masks.delete(k);
           fake.maskRuns.delete(k);
           fake.maskBits.delete(k);
+          fake.maskFile.delete(k);
         }
       }
     },
@@ -1263,8 +1383,13 @@
     // siblings (D-ingest-11), recorded raw to one `source-N.<ext>` (owner, Dec 1: `args.ext`, else `spec.rawExt`, else bin)
     // a stream a decoder plugin decodes (`args.plugin`, owner Dec 1): one source, recorded raw to `source-N.<ext>`
     // (`args.ext`, else the plugin's `ext` in `fake.decoderPlugins`, else bin); a plugin that isn't loaded is refused
-    live_connect({ args }) {
+    async live_connect({ args }) {
       const spec = fake.sources[args.endpoint];
+      // `fake.connectTries` (ms): with nothing listening, the core says so at once and keeps trying that long
+      if (fake.connectTries && args.endpoint.startsWith('tcp://') && (!spec || spec.listening === false)) {
+        emit('live-waiting', { endpoint: args.endpoint });
+        await new Promise((ok) => setTimeout(ok, fake.connectTries));
+      }
       if (args.plugin) {
         const pl = (fake.plugins ?? []).find((p) => p.kind === 'decoder' && p.name === args.plugin && p.status.state === 'loaded');
         if (!pl) throw `The plugin "${args.plugin}" isn't loaded: Settings › Plugins lists the plugins and why one isn't`;
@@ -1515,6 +1640,14 @@
       if (fake.exportFails) throw fake.exportFails;
       return { out: req.out, viewer: true, report: { mode: req.mode === 'light' ? 'light' : 'full', bytes: 4_200_000, trimmed: false }, bytes: req.single ? 5_600_000 : 4_200_000 };
     },
+    // Save report…: what the page asked the core to write
+    async save_check_report(req) {
+      (fake.pdfReports ??= []).push(req);
+      emit('check-report-progress', { done: 1, total: 2 });
+      if (fake.holdPdf) await new Promise((r) => (fake.releasePdf = r));
+      if (fake.exportFails) throw fake.exportFails;
+      return { path: req.out, pages: fake.pdfPages ?? 3, charts: 2, bytes: 123_456 };
+    },
     save_file({ path, bytes }) {
       fake.saved_files.push({ path, bytes });
       return null;
@@ -1608,6 +1741,7 @@
       return null;
     },
     reveal_path({ path }) {
+      if (fake.revealFails) throw fake.revealFails;
       (fake.revealedPaths ??= []).push(path);
       return null;
     },

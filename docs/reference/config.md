@@ -648,6 +648,7 @@ generated from `app/ui/src/workspaces.ts`.
 | `filters` | object of text by name | — | Table filters by column, named as `widths` does: the text typed (`> 1.5`, `1..2`, `blank`, joined with `and` / `or`). |
 | `tfilt` | object: `scope` (`"file"`, optional), `apply` (`true` or `false`, optional) | — | Where the table's filter looks: `scope` `"file"` for every row (else the rows in view); `apply` leaves the rows it filters out of this file's charts, statistics and values. |
 | `hide` | list of text | — | Channels (by name) whose columns the table leaves out. |
+| `sum` | [`sum`](#sum) | — | The summary under the table (none when left out). |
 | `widgets` | object of [`widgets`](#widgets) by name | — | Gauges: widget choices by channel name. |
 | `x` | text | — | XY: the X channel by name (the pane's first channel when left out). |
 | `xyEqual` | `true` or `false` | — | XY: the axes keep equal scale (on for a longitude/latitude pair). |
@@ -655,6 +656,7 @@ generated from `app/ui/src/workspaces.ts`.
 | `over` | `"file"`, `"view"` or `"ab"` | — | A Stats pane's span. |
 | `tileStat` | object of [`tileStat`](#tilestat) by name | — | Tiles that show a statistic, by channel name. |
 | `checkTiles` | list of [`checkTiles`](#checktiles) | — | A Gauges pane's check tiles, with an export's snapshot. |
+| `colors` | object of number by name | — | The automatic colour each channel had, by name: a palette slot 1 to 8. A channel left out gets one as it is plotted. |
 
 ### `axis`
 
@@ -696,6 +698,13 @@ generated from `app/ui/src/workspaces.ts`.
 | `check` | text | required | The check, by name. |
 | `snap` | object: `verdict` (text), `key` (text), `count` (number), `secs` (number), `first` ([text, text]) | — | The result as an HTML export took it; the app ignores it and shows the live result. |
 
+### `sum`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `over` | `"file"` | — | `"file"` for the whole file; the rows in view when left out. A filter's rows, while one is on. |
+| `show` | list of `"min"`, `"max"`, `"mean"`, `"std"`, `"median"`, `"p95"` or `"p99"` | — | The statistics shown, a line each: `min`, `max`, `mean` and `std` when left out. |
+
 ### `files[].align`
 
 | Key | Type | Default | What |
@@ -703,6 +712,8 @@ generated from `app/ui/src/workspaces.ts`.
 | `method` | text | required | How it was lined up, as the Alignment section names it. |
 | `seconds` | number | required | The offset found, in seconds. |
 | `channel` | text | — | The channel it was lined up on, where the method uses one. |
+| `plugin` | text | — | The alignment plugin's name, where the method is one. |
+| `params` | text | — | What it was run with (JSON, as typed). |
 | `locked` | `true` or `false` | required | Locked in the Alignment section: nothing realigns it. |
 | `knots` | list of [text, text] | required | The map: `[file time, shared time]` pairs in nanoseconds, as text. |
 | `pairs` | list of [number, number] | required | Sync points as seconds from each file's first sample. |

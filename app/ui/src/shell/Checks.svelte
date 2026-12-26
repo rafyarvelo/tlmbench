@@ -4,7 +4,7 @@
      cached by the file's contents and the set's version. -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
-  import { type Check, type CheckSet, checks, ICONCH, isFor, KIND_HELP, type Outcome, outcomeText, places, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
+  import { type Check, type CheckSet, checks, ICONCH, isFor, KIND_HELP, notForFile, type Outcome, outcomeText, places, type SetResult, setsFor, summary, type Verdict, WORD } from '../checks.svelte';
   import { ICON } from '../icons';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
   import { movePanel, setPanelOpen, setSetting, settings, sideOf } from '../settings.svelte';
@@ -12,6 +12,7 @@
   import { tabs } from '../tabs.svelte';
   import { actions, ui } from '../ui.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import ReportMenu from './ReportMenu.svelte';
 
   const closed = $derived(settings.panelsClosed.includes('checks'));
   const other = $derived(sideOf('checks') === 'left' ? 'right' : 'left');
@@ -29,6 +30,9 @@
   const span = $derived(Math.max(1, Number(BigInt(ui.view.t1) - BigInt(ui.view.t0))));
   const at = (ns: string) => readoutTime(BigInt(ns), span);
   const secs = (s: number) => duration(s * 1e9);
+  /** Save report…'s menu, under the panel's ⋯. A live tab's results still change: its recording has the report. */
+  let saving = $state<HTMLElement | null>(null);
+  const live = $derived(!!tabs.list.find((t) => t.key === tabs.active)?.live);
 
   const key = (set: string, i: number) => `${set}/${i}`;
   const toggle = (k: string) => (checks.closed = checks.closed.includes(k) ? checks.closed.filter((x) => x !== k) : [...checks.closed, k]);
@@ -114,6 +118,15 @@
       ],
     };
   }
+  /** In a browser tab, which has no Share: sets as files, the ones a folder's `.tlmbench/checks/` holds. */
+  const fileItems = (): MenuItem[] =>
+    !ui.browserOnly
+      ? []
+      : [
+          { sep: true },
+          { label: 'Import sets…', data: { cm: 'import' }, tip: 'Add sets from .toml files', run: actions.checkSetsImport },
+          { label: 'Export a set ▸', data: { cm: 'export' }, keep: true, disabled: !checks.sets.length, tip: 'A .toml file: a folder’s .tlmbench/checks/ holds the same', run: () => (menu = menu && { ...menu, label: 'Export a set', items: [{ heading: 'Export a set' }, ...checks.sets.map((s) => ({ label: s.name, data: { ckout: s.name }, run: () => actions.checkSetExport(s.name) }))] }) },
+        ];
   /** The sets a check can move to: every other set, in the panel's order. */
   function moveItems(from: string, i: number): MenuItem[] {
     return [{ heading: 'Move to set' }, ...checks.sets.filter((s) => s.name !== from).map((s) => ({ label: s.name, data: { ckto: s.name }, run: () => void moveCheck(from, i, s.name) }))];
@@ -161,9 +174,9 @@
 <svelte:window onkeydown={esc} />
 
 {#snippet fileBody(cpath: string, ckey: string, pre: string)}
-  {@const applied = setsFor(cpath, layout)}
-  {@const idle = checks.sets.filter((s) => !applied.includes(s))}
   {@const results = checks.runs[ckey] ?? {}}
+  {@const applied = setsFor(cpath, layout).filter((s) => !notForFile(s, results[s.name]))}
+  {@const idle = checks.sets.filter((s) => !applied.includes(s))}
   {#if checks.running && !Object.keys(results).length}<p class="cknote" data-cprog>Checking…</p>{/if}
   {#each applied as s (s.name)}
     {@const r = results[s.name]}
@@ -219,7 +232,7 @@
     <div class="cother">
       <div class="muted cotitle">Not running on this file</div>
       {#each idle as s (s.name)}
-        <div class="coset" data-cother={s.name}><span class="csn">{s.name}</span>{#if !isFor(s, cpath)}<span class="muted" data-cfor={s.name} data-tip="Only for files named {(s.files ?? []).join(', ')}. Edit the set to change it.">For other files</span>{:else}<button class="linkbtn" data-cattach={s.name} onclick={() => attach(cpath, s.name)}>Run here</button>{/if}<button class="cedit show" data-cedit={s.name} aria-label="Edit {s.name}" onclick={() => actions.checkEditor(s.name)}>{@html ICON.edit}</button></div>
+        <div class="coset" data-cother={s.name}><span class="csn">{s.name}</span>{#if !isFor(s, cpath)}<span class="muted" data-cfor={s.name} data-tip="Only for files named {(s.files ?? []).join(', ')}. Edit the set to change it.">For other files</span>{:else if notForFile(s, results[s.name])}<span class="muted" data-cnotfor={s.name} data-tip="It runs on files with its channels. None of its checks can run on this one.">Not for this file</span>{:else}<button class="linkbtn" data-cattach={s.name} onclick={() => attach(cpath, s.name)}>Run here</button>{/if}<button class="cedit show" data-cedit={s.name} aria-label="Edit {s.name}" onclick={() => actions.checkEditor(s.name)}>{@html ICON.edit}</button></div>
       {/each}
     </div>
   {/if}
@@ -238,7 +251,12 @@
     <button class="phtog" aria-expanded={!closed} data-tip="Collapse or expand. Drag the title to move this panel." onclick={() => setPanelOpen('checks', closed)}><span class="chv" class:shut={closed}>{@html ICON.chev}</span>Rules & checks</button>
     {#if sum && !closed}<span class="cbadge" class:bad={sum.failed > 0} data-cn="{sum.failed ? '✗ ' + sum.failed : sum.warned ? '! ' + sum.warned : '✓ ' + sum.passed}">{sum.failed ? `✗ ${sum.failed}` : sum.warned ? `! ${sum.warned}` : `✓ ${sum.passed}`}</span>{/if}
     <span class="spacer"></span>
-    {#if !closed}<button class="ibtn" data-cmore aria-label="More set actions" aria-haspopup="menu" data-tip="Check against limits" onclick={(e) => (menu = { anchor: e.currentTarget as HTMLElement, label: 'Sets', items: [{ label: 'Check against limits…', data: { cm: 'limits' }, disabled: !ui.path, run: () => actions.checkEditor(null, -1, false, true) }] })}>{@html ICON.more}</button>{/if}
+    {#if !closed}<button class="ibtn" data-cmore aria-label="More set actions" aria-haspopup="menu" data-tip={ui.browserOnly ? 'Check against limits, import or export sets' : 'Check against limits, save a report'} onclick={(e) => {
+          const anchor = e.currentTarget as HTMLElement;
+          const items: MenuItem[] = [{ label: 'Check against limits…', data: { cm: 'limits' }, disabled: !ui.path, run: () => actions.checkEditor(null, -1, false, true) }, ...fileItems()];
+          if (!ui.browserOnly && !ui.viewer) items.push({ label: 'Save report…', data: { cm: 'report' }, disabled: !sum || live || !!ui.task, tip: live ? 'Open the recording when the source has ended' : undefined, run: () => (saving = anchor) });
+          menu = { anchor, label: 'Sets', items };
+        }}>{@html ICON.more}</button>{/if}
     <button class="ibtn pmove" data-pmove aria-label="Move Rules & checks to the {other} sidebar" data-tip="Move to the {other} sidebar" onclick={() => movePanel('checks', other)}>{@html ICON.swap}</button>
   </div>
   {#if !closed}
@@ -247,9 +265,11 @@
       <div class="ckbar">
         <button class="tbtn" data-cnew onclick={() => actions.checkEditor(null)}>{@html ICON.plus}New set</button>
         <button class="tbtn" data-cnewrule onclick={() => actions.checkEditor(null, -1, true)}>{@html ICON.plus}Rule</button>
-        <button class="tbtn" data-cfolder disabled={!ui.folder} data-tip="Run a set on every recording in a folder" onclick={() => actions.openReport()}>Run on folder…</button>
+        {#if ui.canFolder}<button class="tbtn" data-cfolder disabled={!ui.folder} data-tip="Run a set on every recording in a folder" onclick={() => actions.openReport()}>Run on folder…</button>{/if}
       </div>
-      {#if !ui.path}
+      {#if ui.report}
+        <p class="cknote" data-creport>The report has its own results. Open a file from it to see its checks here.</p>
+      {:else if !ui.path}
         <p class="cknote">Open a recording to run checks on it.</p>
       {:else if !checks.sets.length}
         <div class="cknote" data-cempty>
@@ -276,6 +296,7 @@
   {/if}
 </div>
 {#if menu}<Menu class="chmenu" label={menu?.label} anchor={menu?.anchor} at={menu?.at} items={menu?.items} onclose={() => (menu = null)} />{/if}
+{#if saving}<ReportMenu of="tab" anchor={saving} onclose={() => (saving = null)} />{/if}
 
 <style>
   .ckin {

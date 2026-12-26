@@ -1,0 +1,110 @@
+schema = 1
+name = "Samples"
+runs_on_any_file = true
+info_groups = ["Notes"]
+
+[[check]]
+name = "Rpm under 3400"
+group = "Motor"
+expect = "rpm < 3400"
+
+[[check]]
+name = "Rpm under 3400, short blips aside"
+group = "Motor"
+expect = "rpm <= 3400"
+grace = 0.6
+severity = "warn"
+
+[[check]]
+name = "Rpm outside a band"
+group = "Motor"
+expect = "rpm > 600 && rpm < 4000"
+
+[[check]]
+name = "Volts while in Mission, once settled"
+group = "Power"
+expect = "\"Bus Volts\" > 22.5"
+when = "mode == 'Mission'"
+settle = 1.5
+
+[[check]]
+name = "Satellites"
+group = "GPS"
+expect = "sats >= 12"
+
+[[check]]
+name = "Satellites, a gap fails"
+group = "GPS"
+expect = "sats >= 12"
+when = "mode != 'Idle'"
+missing = "fail"
+
+[[check]]
+name = "Power by its recipe"
+group = "Power"
+expect = "Power < 110"
+
+[[check]]
+name = "Smoothed power by a recipe of a recipe"
+group = "Power"
+expect = "\"Smooth power\" < 110"
+
+[[check]]
+name = "Power after a filter"
+group = "Power"
+expect = "lowpass(Power, 2) < 110"
+when = "current > 2"
+
+[[check]]
+name = "Steady temperature"
+group = "Temperature"
+expect = "abs(temp - rolling_mean(temp, 1s)) < 3"
+
+[[check]]
+name = "Noise in the log"
+group = "Temperature"
+expect = "rolling_std(temp, 40) < 2 || ln(temp) > 4.3"
+
+[[check]]
+name = "Level or volts"
+group = "Notes"
+expect = "\"level|temp\" < 74"
+
+[[check]]
+name = "Flips more often than are kept"
+group = "Notes"
+expect = "level < 1"
+
+[[check]]
+name = "Not here"
+group = "Notes"
+expect = "rpm > 0 && oil_pressure > 2"
+
+[[check]]
+name = "A mistake"
+group = "Notes"
+expect = "rpm > "
+
+[[check]]
+name = "A When that never holds"
+group = "Notes"
+expect = "rpm > 0"
+when = "rpm < -1"
+
+[[check]]
+name = "Turned off"
+group = "Notes"
+expect = "rpm > 0"
+enabled = false
+
+[[check]]
+name = "Within its limits"
+group = "Limits"
+expect = "!past_warn(rpm)"
+severity = "warn"
+
+[[check]]
+name = "Bus while armed"
+group = "Bench"
+expect = "bus > -2.5"
+when = "armed == 'Armed'"

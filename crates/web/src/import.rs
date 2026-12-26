@@ -13,7 +13,7 @@ use crate::descriptor::{DType, Descriptor, Endian, TimeSpec, counter_range};
 use crate::profile::{ImportProfile, RateChoice};
 use crate::strided::{CounterTimes, FieldTimes, decode, wrap_positions};
 use crate::{Reply, ops};
-use tlmbench_core::Times;
+use tlmbench_core::{Times, nanos_between};
 
 /// Reads whatever the bytes are into file `k`: a tlmbench reference file by its magic, else a CSV.
 /// `profile`: the import dialog's choices for a CSV or MAT file (as the app's `OpenOptions::profile`).
@@ -73,7 +73,7 @@ fn resample_mem(t: &[i64], cols: &mut [Vec<f64>], hz: f64) -> Result<(i64, usize
     let (Some(&t0), Some(&t1)) = (t.first(), t.last()) else {
         return Err("can't resample: the file has no rows".into());
     };
-    let n = ((t1 - t0) as f64 * hz / 1e9).floor() as usize + 1;
+    let n = (nanos_between(t0, t1) * hz / 1e9).floor() as usize + 1;
     if n > (1 << 28) {
         return Err(format!("resampling at {hz} Hz would make {n} rows"));
     }
@@ -89,7 +89,7 @@ fn resample_mem(t: &[i64], cols: &mut [Vec<f64>], hz: f64) -> Result<(i64, usize
             out.push(if t[j] == tk {
                 y[j]
             } else if j + 1 < t.len() && t[j] < tk {
-                let f = (tk - t[j]) as f64 / (t[j + 1] - t[j]) as f64;
+                let f = nanos_between(t[j], tk) / nanos_between(t[j], t[j + 1]);
                 y[j] + (y[j + 1] - y[j]) * f
             } else {
                 f64::NAN
@@ -304,7 +304,35 @@ pub fn config_of(files: &Value) -> Result<Value, String> {
             Some(json!({ "id": n.trim_end_matches(".toml"), "descriptor": d }))
         })
         .collect();
-    Ok(json!({ "from": from, "decoders": decoders }))
+    // the folder's recipes and check sets, read as the app reads them: a file that doesn't parse is left out
+    let texts = |dir: &str| -> Vec<String> {
+        crate::config_core::Tree::files(&l, dir, ".toml")
+            .into_iter()
+            .filter_map(|n| l.0.get(&format!("{dir}/{n}")).cloned())
+            .collect()
+    };
+    let checks = crate::checks::shared(texts("checks").into_iter());
+    let recipes = crate::derive::shared_recipes(texts("recipes").into_iter());
+    // how pairs of its files line up, by their names in the folder (times as text: a page's numbers lose nanoseconds)
+    let timemaps: Vec<Value> = texts("timemaps")
+        .iter()
+        .filter_map(|t| crate::config_core::timemap_from_toml(t).ok())
+        .map(|m| {
+            let knots: Vec<[String; 2]> = m.knots.iter().map(|k| k.map(|t| t.to_string())).collect();
+            let mut v = json!(m);
+            v["knots"] = json!(knots);
+            v
+        })
+        .collect();
+    // events added to its files, read-only here, by each file's name in the folder
+    let events: Vec<Value> = texts("events")
+        .iter()
+        .filter_map(|t| crate::config_core::events_from_toml(t).ok())
+        .map(|f| json!({ "recording": f.recording, "events": crate::config_core::events_of(&f.events, "shared") }))
+        .collect();
+    Ok(json!({
+        "from": from, "decoders": decoders, "checks": checks, "recipes": recipes, "timemaps": timemaps, "events": events,
+    }))
 }
 
 /// The packet types of a descriptor kept in the page, each a recording of its own: their names, or one empty name for a
@@ -908,6 +936,16 @@ offset = 6
         assert_eq!(st.files[3].as_ref().unwrap().info.channels.len(), 4);
     }
 
+    /// As the app's (`crates/decode/src/cache.rs`): times over 292 years apart don't fit in 64 bits as a difference.
+    #[test]
+    fn a_resample_of_times_too_far_apart_to_subtract() {
+        let profile = ImportProfile { rate: RateChoice::Resample { hz: 1e-6 }, ..Default::default() };
+        let mut st = State::default();
+        import_file(&mut st, 0, "wide.csv", b"time,v\n-9000000000,0\n9000000000,18\n", Some(&profile)).unwrap();
+        let d = st.files[0].as_ref().unwrap();
+        assert_eq!((d.len, d.cols[1].raw.get(9_000)), (18_001, Some(9.0)));
+    }
+
     #[test]
     fn a_mat_file_opens_with_the_import_dialogs_choices() {
         use crate::profile::ColumnChoice;
@@ -1069,6 +1107,27 @@ unit = "V"
         let c = config_of(&files).unwrap();
         assert_eq!(c["from"]["categories"].as_array().map(Vec::len), Some(0));
         assert!(c["from"]["channels"].as_object().is_none_or(|m| m.is_empty()), "{c}");
+    }
+
+    #[test]
+    fn a_folders_alignments_and_events_read_as_the_app_reads_them() {
+        let files = json!({
+            "timemaps/a--b.toml": "schema = 1\nprimary = \"a.csv\"\nfile = \"b.csv\"\nmethod = \"manual\"\nseconds = 2.5\nknots = [[0, 9007199254740993]]\n",
+            "timemaps/newer.toml": "schema = 9\nprimary = \"a.csv\"\nfile = \"b.csv\"\nmethod = \"manual\"\nknots = []\n",
+            "events/a.toml": "schema = 1\nrecording = \"day 1/a.csv\"\nidentity = \"x\"\n[[event]]\nid = \"t\"\nname = \"Takeoff\"\nstart = 9007199254740993\nby = \"Ana\"\nchannels = [\"v\"]\n",
+            "events/newer.toml": "schema = 9\nrecording = \"b.csv\"\nidentity = \"x\"\n",
+            "events/broken.toml": "not toml [",
+        });
+        let c = config_of(&files).unwrap();
+        let maps = c["timemaps"].as_array().unwrap();
+        assert_eq!(maps.len(), 1, "a newer file is left out: {maps:?}");
+        assert_eq!((&maps[0]["primary"], &maps[0]["seconds"]), (&json!("a.csv"), &json!(2.5)));
+        assert_eq!(maps[0]["knots"], json!([["0", "9007199254740993"]]), "times as text, to the nanosecond");
+        let of = c["events"].as_array().unwrap();
+        assert_eq!((of.len(), &of[0]["recording"]), (1, &json!("day 1/a.csv")), "{of:?}");
+        let e = &of[0]["events"][0];
+        assert_eq!((&e["start"], &e["duration"]), (&json!("9007199254740993"), &json!("0")));
+        assert_eq!((&e["source"], &e["by"], &e["channels"]), (&json!("shared"), &json!("Ana"), &json!(["v"])));
     }
 
     #[test]

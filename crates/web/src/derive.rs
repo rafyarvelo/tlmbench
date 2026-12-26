@@ -9,8 +9,10 @@ use std::ops::Range;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tlmbench_core::Recording;
+use tlmbench_core::gaps;
 use tlmbench_core::mask::Mask;
 use tlmbench_core::recording::{ChannelInfo, TimeSource};
+use tlmbench_core::timemap::TimeMap;
 use tlmbench_expr::recipe::{self, Recipe};
 use tlmbench_expr::{Env, Grid, Series};
 
@@ -67,19 +69,29 @@ pub struct ExprEnvIn {
     pub limits: Vec<LimitIn>,
 }
 
+/// A channel of another file of a tab, as a recipe of the primary names it (`Close·2`, or `MS Close` by the file's short
+/// name), read through that file's map onto the tab's timeline (the app's `Foreign`).
+pub(crate) struct Foreign<'a> {
+    pub name: String,
+    pub ds: &'a Ds,
+    pub channel: usize,
+    pub map: TimeMap,
+}
+
 /// A file's channels as an expression environment: channels by name over `cols` (the values to read, by channel),
 /// the first `n` samples.
-struct DsEnv<'a> {
+pub(crate) struct DsEnv<'a> {
     d: &'a Ds,
     cols: Vec<Option<&'a [f64]>>,
     idx: HashMap<&'a str, usize>,
     n: usize,
     labels: HashMap<(String, String), f64>,
     limits: HashMap<(String, bool), (Option<f64>, Option<f64>)>,
+    foreign: HashMap<&'a str, &'a Foreign<'a>>,
 }
 
 impl<'a> DsEnv<'a> {
-    fn new(d: &'a Ds, cols: Vec<Option<&'a [f64]>>) -> Self {
+    pub(crate) fn new(d: &'a Ds, cols: Vec<Option<&'a [f64]>>) -> Self {
         let idx = d.info.channels.iter().take(cols.len()).enumerate().map(|(i, c)| (c.name.as_str(), i)).collect();
         // a text channel's own labels: `mode == 'Mission'`
         let labels = d
@@ -88,13 +100,38 @@ impl<'a> DsEnv<'a> {
             .iter()
             .flat_map(|c| c.labels.iter().enumerate().map(|(k, l)| ((c.name.clone(), l.clone()), k as f64)))
             .collect();
-        Self { d, cols, idx, n: d.len, labels, limits: HashMap::new() }
+        Self { d, cols, idx, n: d.len, labels, limits: HashMap::new(), foreign: HashMap::new() }
     }
 
-    fn with(mut self, env: &ExprEnvIn) -> Self {
+    pub(crate) fn with(mut self, env: &ExprEnvIn) -> Self {
         self.labels.extend(env.labels.iter().map(|l| ((l.channel.clone(), l.text.clone()), l.value)));
         self.limits = env.limits.iter().map(|l| ((l.channel.clone(), l.alarm), (l.lo, l.hi))).collect();
         self
+    }
+
+    /// Channels of the tab's other files, to be named in expressions beside this file's own.
+    fn with_foreign(mut self, foreign: &'a [Foreign<'a>]) -> Self {
+        self.foreign = foreign.iter().map(|f| (f.name.as_str(), f)).collect();
+        self
+    }
+
+    /// Another file's channel over the times of samples `a..b`, as the app reads it: from its last sample at or before the
+    /// first, to one past the last (for interpolation), its times in seconds from this file's first sample.
+    fn read_foreign(&self, f: &Foreign, a: usize, b: usize) -> Series {
+        let (d, n) = (f.ds, f.ds.len);
+        if a >= b || n == 0 {
+            return Series::new(Vec::new(), Grid::Stamps(Vec::new().into()));
+        }
+        let (ta, tb) = (self.d.time_at(a), self.d.time_at(b - 1));
+        let lo = d.lower_bound(f.map.inverse(ta).saturating_add(1)).saturating_sub(1);
+        let hi = (d.lower_bound(f.map.inverse(tb).saturating_add(1)) + 1).min(n).max(lo + 1);
+        let t0 = self.d.info.t_first.unwrap_or(0);
+        let raw = &d.cols[f.channel].raw;
+        let v = (lo..hi).map(|i| raw.get(i).unwrap_or(f64::NAN)).collect();
+        let t: Vec<f64> = d.read_times(lo, hi).iter().map(|&t| (f.map.apply(t) - t0) as f64 / 1e9).collect();
+        let mut s = Series::new(v, Grid::Stamps(t.into()));
+        s.ch = Some(f.name.clone());
+        s
     }
 
     /// The times of samples `a..b`, in seconds from the first.
@@ -117,8 +154,22 @@ impl Env for DsEnv<'_> {
 
     fn read(&self, name: &str, r: Range<usize>) -> Option<Series> {
         let (a, b) = (r.start.min(self.n), r.end.min(self.n));
-        let v = (*self.cols.get(*self.idx.get(name)?)?)?;
+        if let Some(f) = self.foreign.get(name) {
+            return Some(self.read_foreign(f, a, b));
+        }
+        let c = *self.idx.get(name)?;
+        // a read of nothing asks whether the file has the channel: it does, whether or not its samples are here (a checks
+        // Worker is given only the channels its rows read)
+        if a >= b {
+            return Some(Series::new(Vec::new(), self.own_grid(a, a)));
+        }
+        let v = (*self.cols.get(c)?)?;
         Some(Series::new(v[a..b].to_vec(), self.own_grid(a, b)))
+    }
+
+    /// With another file's channels about, what a recipe computes is on this file's samples.
+    fn grid(&self, r: Range<usize>) -> Option<Grid> {
+        (!self.foreign.is_empty()).then(|| self.own_grid(r.start.min(self.n), r.end.min(self.n)))
     }
 
     fn samples(&self) -> Option<usize> {
@@ -130,10 +181,24 @@ impl Env for DsEnv<'_> {
         Some(match (&info.time, info.t_first, info.t_last) {
             (TimeSource::Rate { hz }, ..) => *hz,
             (TimeSource::Column { .. }, Some(a), Some(b)) if b > a && info.samples > 1 => {
-                (info.samples - 1) as f64 / ((b - a) as f64 / 1e9)
+                (info.samples - 1) as f64 / (tlmbench_core::nanos_between(a, b) / 1e9)
             }
             _ => 1.0,
         })
+    }
+
+    /// As the app's: a long gap doesn't stretch what one sample counts for.
+    fn step(&self) -> Option<f64> {
+        let (d, info) = (self.d, &self.d.info);
+        let without = match (&info.time, info.t_first, info.t_last) {
+            (TimeSource::Column { .. }, Some(a), Some(b))
+                if gaps::may_stretch(info.samples, b - a, |x, y| d.read_times(x, y)) =>
+            {
+                d.gaps.step_without_gaps(info.samples, b - a)
+            }
+            _ => None,
+        };
+        without.or_else(|| self.hz().filter(|h| *h > 0.0).map(|h| 1.0 / h))
     }
 
     fn label(&self, channel: &str, text: &str) -> Option<f64> {
@@ -242,11 +307,21 @@ fn missing_in(d: &Ds, channels: impl Iterator<Item = usize>, a: usize, b: usize)
         .collect()
 }
 
-/// The missing samples of `channels` between two times (the cursors, or the view): the app's `missing_between`.
-pub fn missing_between(st: &State, k: u32, channels: &[usize], t0: i64, t1: i64) -> Result<Value, String> {
-    let d = st.files.get(k as usize).and_then(|f| f.as_ref()).ok_or("that file is not open")?;
-    let (a, b) = (d.lower_bound(t0), d.lower_bound(t1.saturating_add(1)));
-    Ok(json!(missing_in(d, channels.iter().copied(), a, b)))
+/// The missing samples of `channels` between two times (the cursors, or the view): the app's `missing_between`. In a tab of
+/// several files each channel is counted in its own file, over the times in that file's clock.
+pub fn missing_between(st: &State, id: u32, channels: &[usize], t0: i64, t1: i64) -> Result<Value, String> {
+    let sl = crate::group::slots(st, id)?;
+    let mut out = Vec::new();
+    for &c in channels {
+        let Some((si, own)) = crate::group::route(&sl, c) else { continue };
+        let s = &sl[si];
+        let (a, b) = (s.map.inverse(t0), s.map.inverse(t1).saturating_add(1));
+        for mut m in missing_in(s.ds, std::iter::once(own), s.ds.lower_bound(a), s.ds.lower_bound(b)) {
+            m["channel"] = json!(c);
+            out.push(m);
+        }
+    }
+    Ok(json!(out))
 }
 
 /// What [`apply`] is asked for: the adjustments and recipes the file should have now.
@@ -265,6 +340,12 @@ pub struct Wanted {
     pub exclude: Vec<String>,
     #[serde(default)]
     pub env: ExprEnvIn,
+    /// The tab's group, when the file is the primary of several: its recipes may read the other files' channels.
+    #[serde(default)]
+    pub group: Option<u32>,
+    /// Each file's short name in slot order, so `"MS Close"` names file 2's Close as `"Close·2"` does.
+    #[serde(default)]
+    pub prefixes: Option<Vec<String>>,
 }
 
 /// Shows file `k` with `w`'s adjustments and recipes (the app's `adjust_apply` and `derive_apply`): its own channels
@@ -272,7 +353,15 @@ pub struct Wanted {
 /// derived, the attached recipes that didn't apply, and the samples the adjustments made missing. A condition that
 /// doesn't parse is an error, and the file keeps what it had.
 pub fn apply(st: &mut State, k: u32, w: &Wanted) -> Result<Value, String> {
-    let d = st.files.get_mut(k as usize).and_then(|f| f.as_mut()).ok_or("that file is not open")?;
+    // out of the list while it changes, so its recipes can read the tab's other files
+    let mut d = st.files.get_mut(k as usize).and_then(Option::take).ok_or("that file is not open")?;
+    let foreign = w.group.map_or_else(Vec::new, |g| crate::group::foreign(st, g, w.prefixes.as_deref().unwrap_or(&[])));
+    let r = apply_to(&mut d, k, w, &foreign);
+    st.files[k as usize] = Some(d);
+    r
+}
+
+fn apply_to(d: &mut Ds, k: u32, w: &Wanted, foreign: &[Foreign]) -> Result<Value, String> {
     let n = d.len;
     // the file's own values, before any adjustment
     let plain: Vec<Option<&[f64]>> =
@@ -319,14 +408,15 @@ pub fn apply(st: &mut State, k: u32, w: &Wanted) -> Result<Value, String> {
     let missing = missing_in(d, 0..d.base, 0, n);
     // the recipes, over the values as they are now
     let (recipes, mut skipped) = pick(&w.library, &w.recipes, &w.exclude);
-    let has: HashSet<&str> = d.info.channels.iter().map(|c| c.name.as_str()).collect();
+    let has: HashSet<&str> =
+        d.info.channels.iter().map(|c| c.name.as_str()).chain(foreign.iter().map(|f| f.name.as_str())).collect();
     let (ok, failed) = recipe::resolve(&recipes, &|name| has.contains(name));
     // an automatic recipe that needs channels the file lacks just doesn't apply; one the person attached is reported
     skipped.extend(failed.into_iter().filter(|(name, _)| w.recipes.contains(name)).map(|(name, e)| (name, e.msg)));
     let mut computed: Vec<(Recipe, Vec<f64>)> = Vec::new();
     {
         let cols: Vec<Option<&[f64]>> = d.cols.iter().map(|c| c.raw.slice(n)).collect();
-        let env = DsEnv::new(d, cols).with(&w.env);
+        let env = DsEnv::new(d, cols).with(&w.env).with_foreign(foreign);
         for r in &ok {
             let mut v: Vec<f64> = Vec::with_capacity(n);
             let number = tlmbench_expr::run(&r.expr, &env, tlmbench_expr::CHUNK, &mut |_, s| v.extend_from_slice(&s.v));
@@ -366,8 +456,11 @@ pub fn apply(st: &mut State, k: u32, w: &Wanted) -> Result<Value, String> {
 const PREVIEW_SAMPLES: usize = 1 << 20;
 
 /// The Derive dialog's check (the app's `derive_check`): what an expression gives over the start of file `k`, or the
-/// mistake and the character it is at.
-pub fn check(st: &State, k: u32, expr: &str, env: &ExprEnvIn) -> Result<Value, String> {
+/// mistake and the character it is at. `k` may be a tab of several files: its primary, whose recipes may name the
+/// others' channels.
+pub fn check(st: &State, k: u32, expr: &str, env: &ExprEnvIn, prefixes: &[String]) -> Result<Value, String> {
+    let foreign = crate::group::foreign(st, k, prefixes);
+    let k = st.groups.get(&k).map_or(k, |g| g.members[0].0);
     let d = st.files.get(k as usize).and_then(|f| f.as_ref()).ok_or("that file is not open")?;
     let err = |e: tlmbench_expr::ExprError| json!({ "preview": null, "error": { "msg": e.msg, "at": e.at } });
     let tree = match tlmbench_expr::parse(expr) {
@@ -375,7 +468,7 @@ pub fn check(st: &State, k: u32, expr: &str, env: &ExprEnvIn) -> Result<Value, S
         Err(e) => return Ok(err(e)),
     };
     let cols: Vec<Option<&[f64]>> = d.cols.iter().map(|c| c.raw.slice(d.len)).collect();
-    let mut env = DsEnv::new(d, cols).with(env);
+    let mut env = DsEnv::new(d, cols).with(env).with_foreign(&foreign);
     env.n = d.len.min(PREVIEW_SAMPLES);
     let n = env.n;
     let (mut values, mut min, mut max, mut sum) = (0usize, f64::INFINITY, f64::NEG_INFINITY, 0.0);
@@ -415,6 +508,19 @@ pub fn recipes_from_toml(text: &str) -> Result<Vec<Recipe>, String> {
         recipe_check(&json!(r))?;
     }
     Ok(rs)
+}
+
+/// The recipes in a folder's `.tlmbench/recipes/`, by the texts of its files in name order (a later file wins a name);
+/// one that doesn't read is left out.
+pub fn shared_recipes(texts: impl Iterator<Item = String>) -> Vec<Recipe> {
+    let mut out: Vec<Recipe> = Vec::new();
+    for r in texts.filter_map(|t| recipe::from_toml(&t).ok()).flatten() {
+        match out.iter_mut().find(|o| o.name == r.name) {
+            Some(o) => *o = r,
+            None => out.push(r),
+        }
+    }
+    out
 }
 
 /// A recipe file's text (Export, and what Share writes).
@@ -560,14 +666,14 @@ mod tests {
     fn the_derive_dialogs_check_previews_or_names_the_mistake() {
         let st = opened();
         let env = ExprEnvIn::default();
-        let ok = check(&st, 0, "gps * 2", &env).unwrap();
+        let ok = check(&st, 0, "gps * 2", &env, &[]).unwrap();
         assert_eq!(
             ok["preview"],
             json!({ "samples": 5, "values": 5, "min": 2.0, "max": 6.0, "mean": 5.2, "number": null })
         );
-        let bad = check(&st, 0, "gps *", &env).unwrap();
+        let bad = check(&st, 0, "gps *", &env, &[]).unwrap();
         assert_eq!(bad["error"], json!({ "msg": "The expression ends too soon", "at": 5 }));
-        assert_eq!(check(&st, 0, "nope", &env).unwrap()["error"]["msg"], "There's no channel called nope");
+        assert_eq!(check(&st, 0, "nope", &env, &[]).unwrap()["error"]["msg"], "There's no channel called nope");
     }
 
     #[test]

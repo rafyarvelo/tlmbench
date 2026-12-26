@@ -88,13 +88,22 @@ run('open', async ({ p, check, text, visible, fake, paneCount, plotAt, settingsL
   // browsers on an 8 GB Mac) it once took over the default 5 s (Dec 1)
   check('then the exact view hides it', await until(() => document.querySelectorAll('.pill[data-coarse]').length === 0, null, 12000));
 
-  // a coarse view the exact one replaces at once isn't labelled
-  await fake(() => (window.__tlmFake.files['/data/quick.tlm'] = { cold: true, exactMs: 60 }));
-  await fake(() => (window.__coarseSeen.length = 0));
-  await fake(() => window.__tlmFake.drop(['/data/quick.tlm']));
-  await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'quick.tlm');
-  await wait(700);
-  check('a quickly replaced coarse view has no label', await p.evaluate(() => !window.__coarseSeen.some((n) => n > 0)));
+  // a coarse view the exact one replaces at once isn't labelled. The label's 300 ms run on the page's own clock: on a
+  // loaded runner an exact view that takes 60 ms can be drawn later than that, and then the label is right (CI, Dec 25).
+  // So one file in five without it is enough: an app that labels too soon labels them all
+  const quick = [];
+  for (let k = 1; k <= 5 && !quick.some((q) => q.coarse && !q.label); k++) {
+    const name = `quick-${k}.tlm`;
+    await fake((n) => {
+      window.__tlmFake.files[`/data/${n}`] = { cold: true, exactMs: 60 };
+      window.__tlmFake.precisions.length = window.__coarseSeen.length = 0;
+      window.__tlmFake.drop([`/data/${n}`]);
+    }, name);
+    await until((n) => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === n, name);
+    await wait(700);
+    quick.push(await p.evaluate(() => ({ coarse: window.__tlmFake.precisions.includes('coarse'), label: window.__coarseSeen.some((n) => n > 0) })));
+  }
+  check('a quickly replaced coarse view has no label', quick.some((q) => q.coarse && !q.label), quick);
   await fake(() => window.__tlmFake.drop(['/data/cold.tlm']));
   await until(() => document.querySelector('#wsTabs [aria-selected=true] .nm')?.textContent === 'cold.tlm');
 

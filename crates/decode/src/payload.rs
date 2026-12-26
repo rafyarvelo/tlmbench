@@ -359,6 +359,8 @@ fn write_fields<R: Recording + RecordBytes>(
         rate: None,
         backwards: Default::default(),
         notes: Vec::new(),
+        outside: None,
+        mark: None,
     })
 }
 

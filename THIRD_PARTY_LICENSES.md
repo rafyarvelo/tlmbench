@@ -633,6 +633,7 @@ texts it ships. Written by `tools/third_party.py`.
 | svelte (npm) | 5.57.2 | MIT |
 | vite (npm) | 8.3.8 | MIT |
 | HDF5 (C library) | 2.3.0 | BSD-3-Clause |
+| IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans) | 2.0.0 | OFL-1.1 |
 | IBM Plex Sans and IBM Plex Mono (fonts) | Google Fonts subsets | OFL-1.1 |
 | Microsoft WebView2 loader (Windows) | in webview2-com-sys 0.39.1 | BSD-3-Clause |
 | The Rust standard library | 1.99.1 | MIT OR Apache-2.0 |
@@ -10186,7 +10187,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### IBM Plex Sans and IBM Plex Mono (fonts)
+### IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans), IBM Plex Sans and IBM Plex Mono (fonts)
 
 ```
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"

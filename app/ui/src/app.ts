@@ -26,16 +26,16 @@ import { groupChannels, overrideKey } from './groups';
 import Menu, { type MenuItem } from './shell/Menu.svelte';
 import { bindTips, flash } from './tips';
 import { COMMANDS, matches, menuLabel } from './commands';
-import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelDisplay, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
+import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelDisplay, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, onUnsaved, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
 import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
+import { fileStatsEnv, fileStatsLibrary, fileStatsStale, recordingsIn, statsFiles, statsKey, statsName, type StatsSpec, stopFileStats } from './filestats.svelte';
 import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, places, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chBase, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
 import {
   addChannels,
   addPaneBelowSelected,
-  assignColors,
   clearChannels,
   clearPanes,
   colorIdx,
@@ -45,6 +45,7 @@ import {
   removeChannelsFrom,
   learnDecimals,
   decimalsKnown,
+  relearnDecimals,
   decs,
   type AxisKey,
   axisKey,
@@ -58,6 +59,7 @@ import {
   paneTitle,
   swapChannel,
   addChannelsTo,
+  newPaneBelowSelected,
   onStackChange,
   type Pane,
   redoLayout,
@@ -73,6 +75,7 @@ import {
 } from './stack.svelte';
 import { blankFor, checkSize, dsc, editing, fieldsEnd, type Frames, type Known, namePattern, normalizeDescriptor, type Preview } from './descriptors.svelte';
 import { filterExpr } from './filterrule';
+import { fileIn, relIn, sep } from './folderpath';
 import { applyProfile, type Profile, fmtRate, imp, prefixFor, profileOf, type Inspected, makeJob, type Job, toProfile } from './imports.svelte';
 import { type ExportContext, exp, FORMATS, html, img } from './exports.svelte';
 import { derive, type DerivedInfo, manager, type SavedProfile, exprNames, oneFileExpr, quoteName, type Recipe, recipes, TEMPLATES, TEMPLATES2 } from './derive.svelte';
@@ -82,10 +85,11 @@ import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
 import { choicesChanged, pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
-import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
+import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, revOf, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
-import { namesUsed, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
+import { LAYOUT_FILE, layoutOf, readLayouts, replaceQuestion } from './layoutfile';
+import { namesUsed, paneColors, slotsUsed, fromWorkspace, isWorkspace, toWorkspace, viewFile, type Workspace } from './workspaces';
 
 interface ChannelInfo {
   name: string;
@@ -953,7 +957,6 @@ function syncView(): void {
   const [A, B] = [state.A?.toString() ?? null, state.B?.toString() ?? null];
   const [first, end] = [state.file?.first.toString() ?? '0', state.file ? (state.file.last + 1n).toString() : '1'];
   if (v.file !== file || v.t0 !== t0 || v.t1 !== t1 || v.first !== first || v.end !== end || v.A !== A || v.B !== B) ui.view = { file, t0, t1, first, end, A, B };
-  if (v.file !== file) assignColors();
 }
 
 // ---------- drawing ----------
@@ -1013,6 +1016,7 @@ function drawFrame(): void {
   panes().forEach((chans, i) => {
     if (!hasPlot(i)) return;
     const r = plotRect(i);
+    drawnTop[i] = Math.round(r.y);
     if (r.y + r.h + PAD.timeLabels < clip.y || r.y - 4 > clip.y + clip.h) return;
     ctx.save();
     ctx.beginPath();
@@ -1100,6 +1104,8 @@ function drawFrame(): void {
   state.onPaint?.({ coarse, complete });
 }
 
+/** Where each pane's plot was when it was last drawn (tests: the canvases are over the panes, not in them). */
+const drawnTop: number[] = [];
 /** Each pane's axes as last drawn. */
 const paneY: Record<AxisKey, YAxis>[] = [];
 
@@ -1669,14 +1675,15 @@ function updateChips(): void {
   ui.pointer = state.hoverT != null ? `pointer ${readoutTime(state.hoverT, Number(state.t1 - state.t0))}${own}${hit ? ` · ${hit.name}` : ''}` : '';
 }
 
-/** The tab's panes, kept as the layout of `key`: channel numbers, and the names of those that aren't the file's own (a
+/** The tab's panes, kept as the layout of `key`: channel numbers, the automatic colours they have (assigned as channels
+ *  are added, so in another order than a reopened file's), and the names of those that aren't the file's own (a
  *  derived channel's, another file's), whose numbers are only good while the same recipes and files are there. */
 function keepLayout(key: string, f: OpenFile): void {
   const first = f.members?.[0] ?? { count: f.info.channels.length, derived: f.derived };
   const own = first.count - first.derived.length;
   const names: Record<number, string> = {};
   for (const p of stack.panes) for (const ch of [...p.channels, ...(p.hideCols ?? []), ...(p.x != null ? [p.x] : [])]) if (ch >= own && f.info.channels[ch]) names[ch] = f.info.channels[ch].name;
-  settings.layouts[key] = copyPanes(stack.panes);
+  settings.layouts[key] = copyPanes(stack.panes).map((p) => (p.channels.length ? { ...p, colors: paneColors(p, stack.colors) } : p));
   if (Object.keys(names).length) settings.layoutNames[key] = names;
   else delete settings.layoutNames[key];
 }
@@ -1842,13 +1849,23 @@ async function wholeFileDecimals(f: OpenFile): Promise<void> {
   const chs = [...new Set(stack.panes.flatMap((p) => p.channels))].filter((ch) => !decimalsKnown(f.id, ch) && !decAsked.has(`${f.id}:${ch}`));
   if (!chs.length) return;
   for (const ch of chs) decAsked.add(`${f.id}:${ch}`);
+  const rev = revOf(f.id);
   const st = await invoke<ChannelStats[] | null>('stats', { file: f.id, tab: tabs.active, channels: chs, span: { t0: f.first.toString(), t1: (f.last + 1n).toString() } }).catch(() => null);
+  // the values changed meanwhile: they are asked for again
+  if (rev !== revOf(f.id)) return;
   if (!st) {
     for (const ch of chs) decAsked.delete(`${f.id}:${ch}`);
     return;
   }
-  for (const s of st) if (s.min != null && s.max != null) learnDecimals(f.id, s.channel, s.min, s.max, true);
+  let changed = false;
+  for (const s of st) if (s.min != null && s.max != null && learnDecimals(f.id, s.channel, s.min, s.max, true)) changed = true;
   scheduleDraw();
+  // what was written before the answer came is written again: the Cursors panel read 22.38 and a Values tile 22.378 for
+  // the same sample (1.0.0's pass)
+  if (!changed || state.file !== f) return;
+  updateChips();
+  void requestResting();
+  void refreshMeasure();
 }
 
 async function refreshPaneStats(): Promise<void> {
@@ -2121,6 +2138,8 @@ interface TabData {
   building: typeof state.building;
   panes: Pane[];
   sel: number;
+  /** Its automatic colours (`stack.colors`); none yet in a tab not shown so far. */
+  colors?: Record<number, number>;
   t0: bigint;
   t1: bigint;
   A: bigint | null;
@@ -2149,6 +2168,7 @@ function stashTab(): void {
     building: state.building,
     panes: copyPanes(stack.panes),
     sel: stack.sel,
+    colors: { ...stack.colors },
     t0: state.t0,
     t1: state.t1,
     A: state.A,
@@ -2174,10 +2194,12 @@ function freeLayers(): void {
 async function showTab(key: number): Promise<void> {
   const rt = tabs.list.find((t) => t.key === key);
   if (rt?.report) return showReport(rt);
+  if (rt?.stats) return showFileStats(rt);
   const d = tabData.get(key);
   if (!d || (key === tabs.active && state.file)) return;
   stashTab();
   ui.report = null;
+  ui.fileStats = false;
   tabs.active = key;
   freeLayers();
   setGutter(GUTTER_MIN);
@@ -2192,6 +2214,7 @@ async function showTab(key: number): Promise<void> {
   });
   stack.panes = copyPanes(d.panes);
   stack.sel = d.sel;
+  stack.colors = { ...d.colors };
   // the Events panel's filters are the tab's own; a tab that has none yet starts with every category shown and Settings' follow choice
   events.hidden = d.evFilter ? [...d.evFilter.hidden] : [];
   events.hiddenFiles = [...(d.evFilter?.files ?? [])];
@@ -2240,34 +2263,42 @@ const layoutKey = (path: string, part?: string | null) => (part ? `${path}\u0000
 
 /** Opens `path` in a tab of its own (or brings its tab to the front); a packet file's types share one tab (S4.3-08). */
 /** Opens in flight, by file and part: a second request for the same file (a double click, two drops) joins the first. */
-const opening = new Map<string, Promise<void>>();
+const opening = new Map<string, { done: Promise<void>; job: OpenJob }>();
+/** A file being opened: `off` says that it isn't wanted any more (a session's file, with another folder opened since); `unplace`
+ *  takes its placeholder off the tabs. */
+type OpenJob = { off?: () => boolean; unplace?: () => void };
 
-function openPath(path: string, part?: string): Promise<void> {
+function openPath(path: string, part?: string, off?: () => boolean): Promise<void> {
   const open = tabs.list.find((t) => t.path === path && !t.ws && (part == null || t.part === part));
   if (open) return showTab(open.key);
   const id = `${path}\u0000${part ?? ''}`;
   const going = opening.get(id);
-  if (going) return going;
-  const p = openPathNow(path, part).finally(() => opening.delete(id));
-  opening.set(id, p);
-  return p;
+  if (going && !going.job.off?.()) return going.done;
+  const job: OpenJob = { off };
+  const done = openPathNow(path, part, job).finally(() => opening.get(id)?.job === job && opening.delete(id));
+  opening.set(id, { done, job });
+  return done;
 }
 
 /** A file opening straight into a shared view's tab: its tab has the view's name from the start. */
 let openingAs: { path: string; name: string } | null = null;
 
-async function openPathNow(path: string, part?: string): Promise<void> {
+async function openPathNow(path: string, part?: string, job: OpenJob = {}): Promise<void> {
   // a file a workspace tab shows is open already: its file tab shares it
   const shown = tabs.list.find((t) => t.path === path && !t.live && (t.part ?? null) === (part ?? null));
   const again = shown ? fileOf(shown.key) : null;
   // a placeholder where its tab will be, once opening takes a moment (a quick one would flash)
   const label = openingAs?.path === path && part == null ? openingAs.name : tabName(path, part);
   const placeholder = again ? 0 : setTimeout(() => ui.opening.push(label), 150);
+  let placed = true;
   const unplace = () => {
+    if (!placed) return;
+    placed = false;
     clearTimeout(placeholder);
     const k = ui.opening.indexOf(label);
     if (k >= 0) ui.opening.splice(k, 1);
   };
+  job.unplace = unplace;
   try {
     const key = nextTab++;
     let file: OpenFile;
@@ -2285,6 +2316,7 @@ async function openPathNow(path: string, part?: string): Promise<void> {
       progress.onmessage = (p) => (id == null ? (early = p) : onProgress(id, p));
       await syncExprEnv();
       const o = await invoke<Opened>('open', { path, part: part ?? null, recipes: settings.fileRecipes[path] ?? [], exclude: settings.fileRecipesOff[path] ?? [], adjust: adjustList(), progress });
+      if (job.off?.()) return (unplace(), void invoke('close', { file: o.id }));
       id = o.id;
       if (o.profile) profileOf[path] = o.profile;
       else delete profileOf[path];
@@ -2327,24 +2359,21 @@ async function openPathNow(path: string, part?: string): Promise<void> {
     ui.note = '';
     ui.undo = null;
     await showTab(key);
-    if (notes.length) note(notes.join(' '));
+    if (notes.length && !job.off?.()) note(notes.join(' '));
   } catch (e) {
     unplace();
+    if (job.off?.()) return;
     // a file with several packet types opens them in one tab, a slot each on the file's clock (design; S4.3-08)
     if (part == null) {
       const parts = await invoke<string[]>('packet_parts', { path }).catch(() => [] as string[]);
-      if (parts.length > 1 && !ui.browserOnly) return void (await openPacketTypes(path, parts));
-      // a browser tab holds one recording (several in a tab are after v1): a tab per type
-      if (parts.length > 1) {
-        for (const q of parts) await openPath(path, q);
-        const first = tabs.list.find((t) => t.path === path && t.part === parts[0]);
-        if (first) await showTab(first.key);
-        return;
-      }
+      if (job.off?.()) return;
+      if (parts.length > 1) return void (await openPacketTypes(path, parts, job));
     }
     // a binary file nothing claims: the descriptor form, not an error; a format the app reads (a MAT file that failed
     // with its import settings) says why instead (owner, rc.7 14.17)
-    if (!READ_FORMATS.test(path) && (await invoke<boolean>('needs_descriptor', { path }).catch(() => false))) return void dscOpenForm(path);
+    const form = !READ_FORMATS.test(path) && (await invoke<boolean>('needs_descriptor', { path }).catch(() => false));
+    if (job.off?.()) return;
+    if (form) return void dscOpenForm(path);
     note(`Couldn't open ${tabName(path, part)}: ${e}`);
   }
 }
@@ -2400,6 +2429,10 @@ async function adoptLive(src: { id: number; name: string; endpoint: string }): P
 async function openLive(a: ConnectArgs, save: boolean, form: ConnectForm): Promise<void> {
   live.connecting = true;
   live.error = '';
+  // the core tries for about 3 s before it gives up: at the first try that fails it says so
+  const stop = await listen<{ endpoint: string }>('live-waiting', (e) => {
+    if (e.payload.endpoint === a.endpoint) live.waiting = `Nothing is listening at ${a.endpoint.replace(/^\w+:\/\//, '')} yet. Still trying…`;
+  });
   try {
     const target = live.addTo != null ? fileOf(live.addTo) : null;
     const addTo = target ? liveId(target) : null;
@@ -2437,6 +2470,8 @@ async function openLive(a: ConnectArgs, save: boolean, form: ConnectForm): Promi
   } catch (e) {
     live.error = `Couldn't connect: ${e}`;
   } finally {
+    stop();
+    live.waiting = '';
     live.connecting = false;
   }
 }
@@ -2779,22 +2814,32 @@ function scheduleSessionSave(): void {
   sessionTimer = window.setTimeout(saveSession, 400);
 }
 
+/** A tab with no file of its own: a folder report's or a File stats table's (its `path` is a folder). */
+const noFile = (t: TabInfo): boolean => !!(t.report || t.stats);
+
 /** The session of these tabs (their files, each file's view and cursors, workspaces and aligned groups); `front` is the
  *  one in front. */
 function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
-  const active = front?.report ? null : (front?.path ?? null);
-  const files = [...new Set(kept.filter((t) => !t.report).map((t) => t.path))];
+  const active = front && !noFile(front) ? front.path : null;
+  // the files with a tab of their own, in tab order, then those only layout tabs show
+  const own = new Set(kept.filter((t) => !noFile(t) && !t.ws).map((t) => t.path));
+  const behind = [...new Set(kept.filter((t) => t.ws && !own.has(t.path)).map((t) => t.path))];
+  const files = [...own, ...behind];
   const session: Session = { files, active: active && files.includes(active) ? active : null };
+  if (behind.length) session.behind = behind;
   const reports = kept.flatMap((t, at) => (t.report ? [{ set: t.report, at }] : []));
   if (reports.length) session.reports = reports;
   if (front?.report) session.activeReport = front.report;
+  const fstats = kept.flatMap((t, at) => (t.stats ? [{ spec: plain(t.stats), at }] : []));
+  if (fstats.length) session.stats = fstats;
+  if (front?.stats) session.activeStats = statsKey(front.stats);
   const ws = kept.flatMap((t, at) => (t.ws ? [{ path: t.path, name: t.ws, at, ...(t.shared ? { shared: t.shared } : {}) }] : []));
   if (ws.length) session.ws = ws;
   if (front?.ws) session.activeWs = front.ws;
   // each file tab's time range and cursors
   const views: NonNullable<Session['views']> = {};
   for (const t of kept) {
-    if (t.ws || t.report) continue;
+    if (t.ws || noFile(t)) continue;
     const d = t.key === tabs.active ? state : tabData.get(t.key);
     if (!d || !d.t1) continue;
     views[t.path] = { t0: String(d.t0), t1: String(d.t1), ...(d.A != null ? { A: String(d.A) } : {}), ...(d.B != null ? { B: String(d.B) } : {}) };
@@ -2802,7 +2847,7 @@ function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
   if (Object.keys(views).length) session.views = views;
   const evf: NonNullable<Session['events']> = {};
   for (const t of kept) {
-    if (t.ws || t.report) continue;
+    if (t.ws || noFile(t)) continue;
     const f = t.key === tabs.active ? { hidden: [...events.hidden], follow: events.follow, files: [...events.hiddenFiles] } : tabData.get(t.key)?.evFilter;
     if (f && (f.hidden.length || f.files?.length || f.follow !== settings.evChartsFollow)) evf[t.path] = { hidden: [...f.hidden], follow: f.follow, ...(f.files?.length ? { files: [...f.files] } : {}) };
   }
@@ -2824,7 +2869,18 @@ function sessionOf(kept: TabInfo[], front: TabInfo | undefined): Session {
 function saveSession(): void {
   if (sessionBusy) return;
   clearTimeout(sessionTimer);
-  const session = sessionOf(tabs.list.filter((t) => !t.live), frontTab());
+  const kept = tabs.list.filter((t) => !t.live);
+  let front = frontTab();
+  // Report tabs still to come are in it all the same: the app may close first, or another folder open
+  if (late?.folder === settings.folder) {
+    if (late.seen !== tabsNow()) late.active = undefined;
+    for (const r of late.reports) {
+      const t: TabInfo = { key: -2, path: late.folder, name: '', report: r.set };
+      kept.splice(r.at, 0, t);
+      if (r.set === late.active) front = t;
+    }
+  }
+  const session = sessionOf(kept, front);
   // the first window's tabs are the folder's session; another window's go with the window
   if (WINDOW === 'main') setSetting('sessions', { ...settings.sessions, [settings.folder]: session });
   void saveWindow(session);
@@ -2917,21 +2973,65 @@ async function dropTabAt(key: number, x: number, y: number): Promise<void> {
   await moveTabToWindow(key, false, to, to ? undefined : { x: Math.max(0, x - 120), y: Math.max(0, y - 20), w: 1000, h: 700 });
 }
 
+/** The switch waiting for its folder's listing (0: none), and how many there were: a folder opened during the wait takes over, and
+ *  one opened while a session's files are still opening calls the rest of them off. */
+let switching = 0;
+let switches = 0;
+/** The file the app was asked to open at launch, until it is in front: with its session called off, it goes to the next one. */
+let wanted: string | null = null;
+
 /** A tab another window handed over. */
 function followIncomingTabs(): void {
   void getCurrentWindow().listen<{ session?: Session; live?: { id: number; name: string; endpoint: string } }>('tab-incoming', (e) => {
     if (e.payload.live) void adoptLive(e.payload.live);
-    else if (e.payload.session) void restoreSession(e.payload.session);
+    else if (e.payload.session) void restoreSession(e.payload.session, null, true);
   });
+}
+
+/** A session's Report tabs, until its folder and the check sets it shares are read: a slow drive may take any time, and nothing
+ *  waits for it. `base`: the tabs that were there before the session's. `active`: the one to bring to the front, unless the
+ *  person opened, chose, moved or closed a tab since (`seen`). */
+let late: { folder: string; base: number; reports: { set: string; at: number }[]; active: string | undefined; seen: string } | null = null;
+const tabsNow = () => `${tabs.active}: ${tabs.list.map((t) => t.key).join()}`;
+
+/** Puts the late Report tabs in their places, once the folder is read. */
+async function lateReports(): Promise<void> {
+  const l = late;
+  if (!l || l.folder !== settings.folder) return;
+  if (!checks.sets.length) await loadCheckSets();
+  if (late !== l) return;
+  late = null;
+  const front = l.active && l.seen === tabsNow() ? l.active : null;
+  // the sets that still exist (a report's key is its sets, one per line)
+  const keyOf = (set: string) => reportKey(reportSets(set).filter((n) => checks.sets.some((x) => x.name === n)));
+  for (const r of l.reports) {
+    if (!keyOf(r.set)) continue;
+    const key = addReportTab(keyOf(r.set));
+    const k = tabs.list.findIndex((t) => t.key === key);
+    if (k >= 0 && k !== l.base + r.at) tabs.list.splice(l.base + r.at, 0, ...tabs.list.splice(k, 1));
+  }
+  const t = front ? tabs.list.find((x) => x.report && x.report === keyOf(front)) : null;
+  if (t) await showTab(t.key);
+  saveSession();
 }
 
 /** Opens a session's tabs (and `front`, a file asked for, in front), each file at its view with its cursors. Returns
  * the note naming files that are gone, if any, for the caller to show again once it clears what restoring said. */
-async function restoreSession(s: Session | undefined, front: string | null = null): Promise<(() => void) | null> {
+async function restoreSession(s: Session | undefined, front: string | null = null, handed = false): Promise<(() => void) | null> {
+  const n = switches;
+  const off = () => !handed && switches !== n;
+  if (!handed) wanted = front;
   sessionBusy = true;
+  const there = tabs.list.length;
+  const folder = settings.folder;
   let told: (() => void) | null = null;
   try {
-    const { files = [], active = null, ws, activeWs, views, events: evf, reports, activeReport } = s ?? {};
+    const { files = [], active = null, behind = [], ws, activeWs, views, events: evf, stats: fstats, activeStats } = s ?? {};
+    const before = new Set(tabs.list.map((t) => t.key));
+    /** Layout and File stats tabs this brought back, and where each was among the session's tabs. */
+    const placed = new Map<number, number>();
+    /** Tabs of files that only layout tabs showed: opened for them, and closed once they are in. */
+    const spare: number[] = [];
     const at = (path: string) => {
       const v = views?.[path];
       if (state.file?.info.path === path && evf?.[path]) {
@@ -2946,12 +3046,16 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       scheduleDraw();
       void refreshMeasure();
     };
+    // tabs of several files need the recipes that read their other files, before their panes look for those channels
+    if (s?.groups) await refreshRecipes().catch(() => {});
+    if (off()) return null;
     // a file found gone in a tab of several isn't tried again (its own tab, a layout on it, the tab in front): that would put a plainer note over the one naming it
     const missing = new Set<string>();
     for (const f of files) {
       if (missing.has(f)) continue;
       const fresh = !tabs.list.some((t) => t.path === f && !t.ws && !t.live);
-      await openPath(f);
+      await openPath(f, undefined, off);
+      if (off()) return null;
       const group = s?.groups?.[f] ?? [];
       if (state.file?.info.path !== f) {
         // the tab's first file is gone: say so by name, and offer the rest together
@@ -2959,16 +3063,19 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
         if (rest.length) (told = () => note(`${nameOf(f)} isn't where it was, so its tab of ${rest.length + 1} files didn't open.`, () => void openTogether(rest), rest.length === 1 ? `Open ${nameOf(rest[0])}` : 'Open the rest together'))();
         continue;
       }
+      if (fresh && behind.includes(f)) spare.push(tabs.active);
       const gone: string[] = [];
       await addingFiles(async () => {
         for (const m of group) {
-          await addToTab(m.path, m, m.part);
+          await addToTab(m.path, m, m.part, off);
+          if (off()) return;
           if (!membersOf(state.file!).some((x) => x.path === m.path && (x.part ?? null) === (m.part ?? null))) {
             gone.push(tabName(m.path, m.part));
             if (m.part == null) missing.add(m.path);
           }
         }
       });
+      if (off()) return null;
       // its panes may plot the other files' channels, which it hadn't when it opened: they fit now (1.0.0's release test:
       // the tab came back with the first file's starter charts)
       const kept = fresh && group.length && state.file?.info.path === f ? keptPanes(layoutKey(f, state.file.info.part), channelNames()) : null;
@@ -2977,6 +3084,7 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
         stack.sel = 0;
         normalize();
         await tick();
+        if (off()) return null;
         renderPanes();
         state.ovStale = true;
         void requestView('exact');
@@ -2984,33 +3092,56 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
       if (gone.length) (told = () => note(`${gone.join(', ')} ${gone.length === 1 ? "isn't" : "aren't"} where ${gone.length === 1 ? 'it was' : 'they were'}: the tab opened with the other files.`))();
       at(f);
     }
-    if (ws?.some((w) => w.shared)) await loadShared().catch(() => {});
+    if (ws?.some((w) => w.shared || !findWs(w.name))) await loadShared().catch(() => {});
     for (const w of ws ?? []) {
+      if (off()) return null;
       if (missing.has(w.path)) continue;
-      await openPath(w.path);
+      await openPath(w.path, undefined, off);
+      if (off()) return null;
       if (state.file?.info.path !== w.path) continue;
-      if (w.shared) await openShared(w.shared);
-      else await openWs(w.name, true);
-      // back where it was among the tabs
-      const k = tabs.list.findIndex((t) => t.ws === w.name && t.shared === w.shared);
-      if (k >= 0 && k !== w.at) tabs.list.splice(w.at, 0, ...tabs.list.splice(k, 1));
+      // on the file it was open on: the same layout may be open on another too. It shows on the files that are there (no slot
+      // picker: a file that is gone was named already, and the layout keeps every channel for when it is back)
+      const open = tabs.list.find((t) => t.ws === w.name && t.shared === w.shared && t.path === w.path);
+      const layout = w.shared ? ui.shared.find((v) => v.file === w.shared)?.ws : (findWs(w.name) ?? ui.shared.find((v) => v.ws?.name === w.name)?.ws);
+      if (open) await showTab(open.key);
+      else if (layout) await openLayout(layout, w.shared, true);
+      if (off()) return null;
+      const t = frontTab();
+      if (t?.ws && !before.has(t.key)) placed.set(t.key, w.at);
     }
-    for (const r of reports ?? []) {
-      // the sets that still exist (a report's key is its sets, one per line)
-      const sets = reportSets(r.set).filter((n) => checks.sets.some((x) => x.name === n));
-      if (!sets.length) continue;
-      const key = addReportTab(reportKey(sets));
-      const k = tabs.list.findIndex((t) => t.key === key);
-      if (k >= 0 && k !== r.at) tabs.list.splice(r.at, 0, ...tabs.list.splice(k, 1));
+    for (const key of spare) {
+      if (off()) return null;
+      const t = tabs.list.find((x) => x.key === key);
+      // a layout deleted meanwhile leaves its file a tab of its own
+      if (t && tabs.list.some((x) => x.ws && x.path === t.path)) await closeTab(key);
     }
-    const wsFront = !front && activeWs ? tabs.list.find((t) => t.ws === activeWs) : null;
-    const repFront = !front && activeReport ? tabs.list.find((t) => t.report === reportKey(reportSets(activeReport).filter((n) => checks.sets.some((x) => x.name === n)))) : null;
+    for (const f of fstats ?? []) {
+      const key = addFileStatsTab(f.spec);
+      if (!before.has(key)) placed.set(key, f.at);
+    }
+    if (off()) return null;
+    // each back where it was among the session's tabs, which follow those there already (reports take their places last)
+    const moved = [...placed].sort((a, b) => a[1] - b[1]).map(([key, at]) => [tabs.list.splice(tabs.list.findIndex((t) => t.key === key), 1)[0], at] as const);
+    for (const [t, at] of moved) tabs.list.splice(before.size + at - (s?.reports ?? []).filter((r) => r.at < at).length, 0, t);
+    const wsFront = !front && activeWs ? (tabs.list.find((t) => t.ws === activeWs && t.path === active) ?? tabs.list.find((t) => t.ws === activeWs)) : null;
+    const statsFront = !front && activeStats ? tabs.list.find((t) => t.stats && statsKey(t.stats) === activeStats) : null;
     if (wsFront) await showTab(wsFront.key);
-    else if (repFront) await showTab(repFront.key);
-    else if (front) await openPath(front);
-    else if (active && !missing.has(active)) await openPath(active);
+    else if (statsFront) await showTab(statsFront.key);
+    else if (front) await openPath(front, undefined, off);
+    else if (active && !missing.has(active)) await openPath(active, undefined, off);
+    if (off()) return null;
+    await lateRecipes();
   } finally {
-    sessionBusy = false;
+    // (after another folder was opened, that is its switch's to say)
+    if (switches === n) sessionBusy = false;
+  }
+  if (off()) return null;
+  if (!handed) wanted = null;
+  if (s?.reports?.length && folder === settings.folder) {
+    // (a tab another window handed over joins those still to come)
+    const also = late?.folder === folder ? late : null;
+    late = { folder, base: also?.base ?? there, reports: [...(also?.reports ?? []), ...s.reports], active: front ? undefined : s.activeReport, seen: tabsNow() };
+    if (!folder || folderRead === folder) await lateReports();
   }
   saveSession();
   return told;
@@ -3018,15 +3149,22 @@ async function restoreSession(s: Session | undefined, front: string | null = nul
 
 /** Puts the folder's session away (its tabs close quietly; live sources keep going), then opens folder `path`'s. */
 async function switchSession(path: string, list: () => Promise<void>): Promise<void> {
+  // (a session whose files are still opening isn't saved: it stays as it was)
   saveSession();
+  late = null;
+  const mine = (switching = ++switches);
+  addingBatch = 0;
+  for (const o of opening.values()) if (o.job.off?.()) o.job.unplace?.();
   sessionBusy = true;
   try {
     for (const t of tabs.list.filter((t) => !t.live)) await closeTab(t.key);
     await list();
   } finally {
-    sessionBusy = false;
+    if (switching === mine) (switching = 0), (sessionBusy = false);
   }
-  const told = await restoreSession(settings.sessions[path]);
+  if (switches !== mine) return;
+  const told = await restoreSession(settings.sessions[path], wanted);
+  if (switches !== mine) return;
   ui.note = '';
   told?.();
 }
@@ -3044,7 +3182,7 @@ const wsEvents = (): Workspace['events'] => (events.hidden.length || events.foll
 /** A layout of the tab in front: its panes and its Events filters. */
 function wsOfTab(name: string): Workspace {
   const ev = wsEvents();
-  return { ...toWorkspace(name, stack.panes, channelNames()), ...(ev ? { events: ev } : {}) };
+  return { ...toWorkspace(name, stack.panes, channelNames(), stack.colors), ...(ev ? { events: ev } : {}) };
 }
 const wsSnapshot = () => JSON.stringify([toWorkspace('', stack.panes, channelNames()).panes, wsEvents() ?? null]);
 /** Each workspace tab's panes as loaded or last saved. */
@@ -3200,13 +3338,11 @@ function dropWs(name: string): void {
 }
 
 /** Opens layout `name` in a tab of its own on the file in front (or brings its tab forward). */
-/** Opens layout `name` in a tab; `restoring`, a session's, on the files it has (no slot picker: a file that is gone was
- *  named already, and the layout keeps every channel for when it is back). */
-async function openWs(name: string, restoring = false): Promise<void> {
+async function openWs(name: string): Promise<void> {
   const open = tabs.list.find((t) => t.ws === name && !t.shared);
   if (open) return showTab(open.key);
   const ws = findWs(name);
-  if (ws) await openLayout(ws, undefined, restoring);
+  if (ws) await openLayout(ws);
 }
 
 /** The layout the slot picker is asking files for. */
@@ -3262,8 +3398,9 @@ function offerRecipes(ws: Workspace): boolean {
   return true;
 }
 
-/** Shows `ws` in a new tab on the file in front; a shared view's (`shared`) also sets its time range. */
-async function openLayout(ws: Workspace, shared?: string, picked = false): Promise<void> {
+/** Shows `ws` in a new tab on the file in front; a shared view's (`shared`) also sets its time range, as does one opened with
+ *  the file it was made on (`range`). */
+async function openLayout(ws: Workspace, shared?: string, picked = false, range = !!shared): Promise<void> {
   const f = state.file;
   if (!f || live.on) {
     note(`Open a recording first: "${ws.name}" shows on the file in front.`);
@@ -3277,7 +3414,7 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
     for (const k of Array.from({ length: used - have }, (_, i) => have + 1 + i)) {
       // a shared view lists its files by path in its folder
       const sf = ws.files?.find((x) => x.slot === k);
-      if (sf && settings.folder) pick[k] = `${settings.folder}${sep(settings.folder)}${sf.path}`;
+      if (sf && settings.folder) pick[k] = fileIn(settings.folder, sf.path);
     }
     pendingLayout = { ws, shared };
     ui.slotPick = { name: ws.name, need: Array.from({ length: used - have }, (_, i) => have + 1 + i), pick };
@@ -3288,10 +3425,12 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
   const { panes, missing } = fromWorkspace(ws, channelNames());
   const key = nextTab++;
   const at = (s: number) => f.first + BigInt(Math.round(s * 1e9));
-  const view = shared && ws.view && ws.view[1] > ws.view[0] ? { t0: at(ws.view[0]), t1: at(ws.view[1]) } : {};
+  const view = range && ws.view && ws.view[1] > ws.view[0] ? { t0: at(ws.view[0]), t1: at(ws.view[1]) } : {};
   // the layout's Events filters (S5.2-16): a layout saved without any opens with the defaults, as Revert would give
   const evFilter = { hidden: [...(ws.events?.hidden ?? [])], follow: ws.events?.follow ?? settings.evChartsFollow, files: [] as string[] };
-  tabData.set(key, { ...cur, panes, sel: 0, history: [], future: [], play: null, live: null, ...view, evFilter });
+  // a layout's own colours, whatever the file's tab has; one saved without any (before 1.1.0) starts from the file's
+  const colors = panes.some((p) => p.colors) ? {} : cur.colors;
+  tabData.set(key, { ...cur, panes, sel: 0, colors, history: [], future: [], play: null, live: null, ...view, evFilter });
   tabs.list.push({ key, path: f.info.path, name: ws.name, ws: ws.name, shared });
   await showTab(key);
   wsBase.set(key, wsSnapshot());
@@ -3305,8 +3444,6 @@ async function openLayout(ws: Workspace, shared?: string, picked = false): Promi
 
 // ---------- shared views: `.tlmbench/views/` in Explorer's folder ----------
 
-const sep = (path: string) => (path.includes('\\') && !path.includes('/') ? '\\' : '/');
-
 /** The folder's shared views, read again (the + menu does this as it opens). */
 async function loadShared(): Promise<void> {
   const folder = settings.folder;
@@ -3316,9 +3453,13 @@ async function loadShared(): Promise<void> {
   }
   const got = await invoke<{ file: string; view: unknown; error: string | null }[]>('shared_views', { folder });
   if (folder !== settings.folder) return;
+  // a folder's files are other people's: only what a layout may hold is taken from them
   ui.shared = got.map((v) => {
-    const ok = isWorkspace(v.view);
-    return { file: v.file, ws: ok ? (v.view as Workspace) : null, error: ok ? null : (v.error ?? 'not a layout') };
+    try {
+      return { file: v.file, ws: layoutOf(v.view), error: null };
+    } catch (e) {
+      return { file: v.file, ws: null, error: v.error ?? (e as Error).message };
+    }
   });
 }
 
@@ -3327,28 +3468,65 @@ async function openShared(file: string): Promise<void> {
   const open = tabs.list.find((t) => t.shared === file);
   if (open) return showTab(open.key);
   const ws = ui.shared.find((v) => v.file === file)?.ws;
-  if (!ws) return;
+  if (ws) await openView(ws, file);
+}
+
+/** Opens a view with its files from Explorer's folder: a shared one (`shared`), or a layout file's. */
+async function openView(ws: Workspace, shared?: string): Promise<void> {
   const primary = ws.files?.find((f) => f.slot === 1);
-  const s = sep(settings.folder);
   // the other files join the primary's timeline with the alignment the view was shared with
   const more = () =>
     addingFiles(async () => {
       for (const m of (ws.files ?? []).filter((x) => x.slot > 1 && x.align).sort((a, b) => a.slot - b.slot)) {
-        await addToTab(settings.folder.replace(/[\\/]$/, '') + s + m.path.split('/').join(s), { path: m.path, ...m.align! });
+        await addToTab(fileIn(settings.folder, m.path), { path: m.path, ...m.align! });
       }
     });
   if (!primary) {
     await more();
-    return openLayout(ws, file);
+    return openLayout(ws, shared);
   }
-  await openLaidOut(settings.folder.replace(/[\\/]$/, '') + s + primary.path.split('/').join(s), ws, file, false, more);
+  await openLaidOut(fileIn(settings.folder, primary.path), ws, shared, false, more, true);
+}
+
+/** Open file… in a browser tab: layout files chosen here. */
+function layoutsImport(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = () => void openLayoutFiles([...(input.files ?? [])]);
+  input.click();
+}
+
+/** Layout files somebody sent (`.tlmview.json`), chosen or dropped on a browser tab: each joins your layouts (one of yours by
+ *  that name is replaced once you say so), and the last one shows. It opens with its own files and time range when the open
+ *  folder has them all, else on the file in front. */
+async function openLayoutFiles(files: File[]): Promise<void> {
+  /** The tab that shows your layout `name`. */
+  const showing = (name: string) => tabs.list.find((t) => t.ws === name && !t.shared);
+  const { last: ws, failed } = await readLayouts(files, async (got) => {
+    if (findWs(got.name) && !(await window.confirm(replaceQuestion(got.name, !!showing(got.name)?.dirty)))) return false;
+    storeWs(got);
+    return true;
+  });
+  let more = '';
+  if (ws) {
+    const tab = showing(ws.name);
+    const listed = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? listed(c.children ?? []) : [c.path]));
+    const here = new Set(ui.folder ? listed(ui.folder.children) : []);
+    // open in a tab already: that tab takes what the file holds
+    if (tab) revertWs(tab.key);
+    else if (ws.files?.some((x) => x.slot === 1) && ws.files.every((x) => here.has(fileIn(settings.folder, x.path)))) await openView(ws);
+    else if (state.file && !live.on) await openLayout(ws);
+    else more = `Added "${ws.name}" to your layouts. Open a recording to show it.`;
+  }
+  if (failed || more) note([failed, more].filter(Boolean).join(' '));
 }
 
 /** Opens `path` with layout `ws` (and `more`, the files that join it, before the layout goes on). A file that has no
  *  tab of its own opens straight into the layout's tab: its own layout doesn't show first, and no tab of the file stays
  *  beside the layout's (owner, testing rc.8: shared views and Open with layout made two tabs); one already open keeps
  *  its tab. `shared` and `picked` are [`openLayout`]'s. */
-async function openLaidOut(path: string, ws: Workspace, shared?: string, picked = false, more?: () => Promise<void>): Promise<void> {
+async function openLaidOut(path: string, ws: Workspace, shared?: string, picked = false, more?: () => Promise<void>, range = !!shared): Promise<void> {
   const fresh = !tabs.list.some((t) => t.path === path && !t.ws && !t.live);
   let into: number | null = null;
   if (fresh) ui.assembling = `Opening ${ws.name}…`;
@@ -3362,7 +3540,7 @@ async function openLaidOut(path: string, ws: Workspace, shared?: string, picked 
     if (state.file?.info.path !== path) return;
     if (fresh) into = tabs.active;
     if (more) await more();
-    await openLayout(ws, shared, picked);
+    await openLayout(ws, shared, picked, range);
   } finally {
     if (fresh) ui.assembling = null;
   }
@@ -3390,15 +3568,13 @@ async function openLaidOut(path: string, ws: Workspace, shared?: string, picked 
  * first: method, what it found and the knots, so the view opens exactly as it was left) and the time range in view. */
 function sharedView(name: string): Workspace | string {
   const f = state.file;
-  const folder = settings.folder.replace(/[\\/]$/, '');
   if (!f) return 'Open a recording first.';
-  const s = sep(folder);
   const members = f.members ?? [{ path: f.info.path, align: null as AlignView | null, knots: [] as [string, string][] }];
-  const outside = members.find((m) => !folder || !m.path.startsWith(folder + s));
+  const outside = members.find((m) => relIn(settings.folder, m.path) == null);
   if (outside) return `Share writes into the folder Explorer shows, and ${nameOf(outside.path)} isn't in it.`;
   const secs = (t: bigint) => Number(t - f.first) / 1e9;
   const files = members.map((m, i) => ({
-    path: m.path.slice(folder.length + 1).split(s).join('/'),
+    path: relIn(settings.folder, m.path)!,
     slot: i + 1,
     ...(i > 0 && m.align ? { align: alignSaved(m.align, m.knots) } : {}),
   }));
@@ -3433,13 +3609,15 @@ function share(key: number, raw: string): string | null {
   return null;
 }
 
-/** Export file…: tab `key`'s layout (with its file and time range) as a .tlmview.json where the person chooses. */
+/** Export file…: tab `key`'s layout (with its file and time range) as a .tlmview.json where the person chooses (a browser
+ *  tab, which can't ask, downloads it). */
 function exportWs(key: number, name?: string): void {
   void atTab(key, async () => {
     const t = frontTab();
     const n = name ?? t?.ws ?? nameOf(t?.path ?? 'view').replace(/\.[^.]*$/, '');
     const view = sharedView(n);
-    const ws = typeof view === 'string' ? toWorkspace(n, stack.panes, channelNames()) : view;
+    const ws = typeof view === 'string' ? toWorkspace(n, stack.panes, channelNames(), stack.colors) : view;
+    if (ui.browserOnly) return saveDownload(viewFile(n), 'application/json', `${JSON.stringify(ws, null, 2)}\n`);
     const path = await saveDialog({ defaultPath: viewFile(n), filters: [{ name: 'TelemetryBench view', extensions: ['json'] }] });
     if (!path) return;
     try {
@@ -3455,14 +3633,11 @@ function exportWs(key: number, name?: string): void {
 
 /** The open files that are in the folder Explorer shows, by their path in it, with their file ids. */
 function openRecordings(): { name: string; file: number }[] {
-  const folder = settings.folder.replace(/[\\/]$/, '');
-  const s = sep(folder);
-  const rel = (p: string) => (folder && p.startsWith(folder + s) ? p.slice(folder.length + 1).split(s).join('/') : null);
   const recordings: { name: string; file: number }[] = [];
   for (const t of tabs.list) {
     const f = t.live ? null : fileOf(t.key);
     for (const m of f ? (f.members ?? [{ id: f.id, path: f.info.path }]) : []) {
-      const name = rel(m.path);
+      const name = relIn(settings.folder, m.path);
       if (name && !recordings.some((r) => r.name === name)) recordings.push({ name, file: m.id });
     }
   }
@@ -3558,24 +3733,36 @@ function ownConfig(): Record<string, unknown> {
   };
 }
 
+/** The folder whose configuration the core was last asked for and gave ('': none yet, or no folder). */
+let configOf = '';
+
 /** Points the core at the folder's nearest `.tlmbench/`: its recipes, check sets, profiles, decoders and events are
- * read besides yours, and its categories and widgets are used where yours don't say otherwise. */
-async function configUse(): Promise<void> {
+ * read besides yours, and its categories and widgets are used where yours don't say otherwise. False: it couldn't be read. */
+async function configUse(): Promise<boolean> {
+  const folder = settings.folder;
   try {
-    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared>; plugin_settings?: Record<string, Record<string, string>> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: settings.folder || null });
+    const r = await invoke<{ dir: string | null; from: { categories: typeof cfg.categories; widgets: Record<string, unknown>[]; icons?: { name: string; svg: string }[]; alignment?: AlignRule | null; channels?: Record<string, ChannelShared>; plugin_settings?: Record<string, Record<string, string>> }; recipes: string[]; checks: string[]; problems: Problem[]; writable: boolean }>('config_use', { folder: folder || null });
+    // another folder was opened since: its own counts, read again if this one came after it (the core keeps the last)
+    if (folder !== settings.folder) return configOf === settings.folder && configUse();
+    configOf = folder;
     Object.assign(cfg, { dir: r.dir, recipes: r.recipes, checks: r.checks, problems: r.problems, categories: r.from.categories, writable: r.writable !== false, alignRule: r.from.alignment ?? null, channels: r.from.channels ?? {}, pluginSettings: r.from.plugin_settings ?? {} });
     // the folder's labels and limits, for expressions and checks
     void labelsChanged();
     cfg.widgets = r.from.widgets.map((w) => widgetFrom(w, r.dir ?? ''));
     cfg.icons = r.from.icons ?? [];
     await Promise.all([refreshRecipes(), loadCheckSets()]);
+    // tabs that came back before the library was read; those still coming back get theirs at the end
+    if (!sessionBusy) await lateRecipes();
     if (state.file) void loadEvents();
     // plugins the folder shares wait for your OK (Settings › Plugins)
     await readPlugins();
     const waiting = pluginsState.list.filter((p) => p.status.state === 'untrusted').length;
     if (waiting) note(`This folder shares ${waiting === 1 ? 'a plugin' : `${waiting} plugins`}. It won't load until you trust the folder in Settings › Plugins.`);
+    return true;
   } catch (e) {
+    if (folder !== settings.folder) return false;
     note(`Couldn't read the folder's configuration: ${e}`);
+    return false;
   }
 }
 
@@ -3803,7 +3990,8 @@ async function chooseFolder(): Promise<void> {
 
 /** Lists folder `path` in Explorer; a different folder brings its own session (the current one is kept for later). */
 async function showFolder(path: string): Promise<void> {
-  if (settings.folder !== path && !sessionBusy) return switchSession(path, () => listFolder(path));
+  asked = path;
+  if (switching || settings.folder !== path) return switchSession(path, () => listFolder(path));
   await listFolder(path);
 }
 
@@ -3811,7 +3999,10 @@ async function showFolder(path: string): Promise<void> {
 let watching = '';
 // a plugin built again, added or removed in a plugins folder: the core read them again (hot reload); Settings follows
 void listen('plugins-changed', () => {
-  void readPlugins().then(() => note('Plugins changed on disk: read them again.'));
+  void readPlugins().then(() => {
+    fileStatsStale();
+    note('Plugins changed on disk: read them again.');
+  });
 });
 
 // another window's Settings chose something for a plugin
@@ -3873,12 +4064,31 @@ async function sniffFiles(paths: string[]): Promise<void> {
   }
 }
 
+/** The folder that is listed and whose `.tlmbench/` is read ('': none yet). */
+let folderRead = '';
+/** The folder last asked for: an earlier one that answers after it (a slow drive) isn't wanted any more. */
+let asked = '';
+
+/** A browser tab holds the files and `.tlmbench/` of the folder it read last: after one that isn't wanted, the open one's again. */
+async function listAgain(): Promise<void> {
+  if (ui.browserOnly && ui.folder?.path === asked) await listFolder(asked);
+}
+
 async function listFolder(path: string): Promise<void> {
+  if (ui.folder?.path !== path) folderRead = '';
+  // a refresh of the folder shown, while another is on its way, doesn't call that one off
+  if (!switching) asked = path;
+  if (ui.listing?.path !== asked) ui.listing = null;
+  const open = settings.folder === path;
+  // another folder was opened since, or this one was taken out of Explorer
+  const unwanted = () => asked !== path || (open && settings.folder !== path);
   // only a listing that takes a moment shows (a quick one, or a refresh, would flash)
-  Object.assign(found, { path, files: 0 });
-  const said = setTimeout(() => (ui.listing = { path, name: baseName(path), files: found.files }), 250);
+  if (asked === path) Object.assign(found, { path, files: 0 });
+  const said = setTimeout(() => unwanted() || (ui.listing = { path, name: baseName(path), files: found.files }), 250);
   try {
-    ui.folder = await invoke<FolderEntry>('list_folder', { path });
+    const got = await invoke<FolderEntry>('list_folder', { path });
+    if (unwanted()) return await listAgain();
+    ui.folder = got;
     // what was learnt of a file's bytes holds while its size does (a refresh doesn't look again)
     forFiles(ui.folder, (e) => {
       const known = e.sniff ? sniffed.get(e.path) : undefined;
@@ -3897,9 +4107,14 @@ async function listFolder(path: string): Promise<void> {
       void invoke('watch_folder', { path }).catch(() => (watching = ''));
     }
     // the views shared in it count under Explorer's .tlmbench row and fill Layouts; its other shared objects are read too
-    void loadShared().catch(() => (ui.shared = []));
-    void configUse();
+    void loadShared().catch(() => settings.folder === path && (ui.shared = []));
+    void configUse().then((read) => {
+      if (!read || settings.folder !== path) return;
+      folderRead = path;
+      return lateReports();
+    });
   } catch (e) {
+    if (unwanted()) return await listAgain();
     ui.folder = null;
     setSetting('folder', '');
     note(`Couldn't list ${path}: ${e}`);
@@ -3911,8 +4126,9 @@ async function listFolder(path: string): Promise<void> {
 
 /** Closes every tab and its file: the panes empty, the folder stays listed. */
 async function closeAll(): Promise<void> {
-  const files = [...new Set(tabs.list.filter((t) => !t.ws && !t.live).map((t) => t.path))];
+  const files = [...new Set(tabs.list.filter((t) => !t.ws && !t.live && !noFile(t)).map((t) => t.path))];
   const front = frontTab()?.path;
+  late = null;
   for (const t of [...tabs.list]) await closeTab(t.key);
   if (files.length)
     note(`Closed ${files.length === 1 ? nameOf(files[0]) : `${files.length} files`}.`, () =>
@@ -3926,10 +4142,12 @@ async function closeAll(): Promise<void> {
 /** No tab: the window as at launch. */
 function emptyWindow(): void {
   ui.report = null;
+  ui.fileStats = false;
   closePlay();
   freeLayers();
   Object.assign(state, { file: null, building: null, A: null, B: null, history: [], future: [] });
   stack.panes = [];
+  stack.colors = {};
   Object.assign(ui, { file: '', path: '', channels: [], range: '', span: '', pointer: '', canBack: false, cursors: false, anyCursor: false, perf: '', slots: [] });
   $('empty').hidden = false;
   renderPanes();
@@ -4035,6 +4253,7 @@ async function importGo(): Promise<void> {
   imp.error = '';
   try {
     for (const job of imp.jobs) await invoke('profile_save', { header: headerOf(job), profile: toProfile(job) });
+    fileStatsStale();
   } catch (e) {
     imp.busy = false;
     imp.error = `Couldn't save the settings: ${e}`;
@@ -4290,6 +4509,7 @@ function autoName(id: string): string {
 
 async function refreshRecipes(): Promise<void> {
   recipes.list = await invoke<Recipe[]>('recipes_list');
+  fileStatsLibrary(recipes.list);
 }
 
 let deriveCheckToken = 0;
@@ -4529,7 +4749,7 @@ async function eventSave(e: TlmEvent): Promise<void> {
       await loadEvents(true);
       renderPanes();
     } catch (err) {
-      events.msg = String(err);
+      events.msg = String(err).replace(/^Error:\s*/, '');
     }
     return;
   }
@@ -4538,7 +4758,7 @@ async function eventSave(e: TlmEvent): Promise<void> {
     if (state.file === f) setMine(list);
     renderPanes();
   } catch (err) {
-    events.msg = String(err);
+    events.msg = String(err).replace(/^Error:\s*/, '');
   }
 }
 
@@ -4561,6 +4781,18 @@ async function eventDelete(id: string): Promise<void> {
   renderPanes();
 }
 
+/** Export… in a browser tab: the events you added to file `slot` as a download, the file a folder's `.tlmbench/events/` holds. */
+async function eventsExport(slot: number): Promise<void> {
+  const f = state.file;
+  if (!f) return;
+  try {
+    const r = await invoke<{ file: string; text: string }>('events_text', { file: membersOf(f)[slot - 1]?.id ?? f.id });
+    saveDownload(r.file, 'application/toml', r.text);
+  } catch (e) {
+    events.msg = String(e).replace(/^Error:\s*/, '');
+  }
+}
+
 /** Moves an event you added to another file of the tab (the add form's file picker): the same times on the tab's
  *  timeline, kept by that file in its own clock. */
 async function eventMove(id: string, slot: number): Promise<void> {
@@ -4577,7 +4809,7 @@ async function eventMove(id: string, slot: number): Promise<void> {
     events.editing = tabEventId(slot, ownEventId(e));
     renderPanes();
   } catch (err) {
-    events.msg = String(err);
+    events.msg = String(err).replace(/^Error:\s*/, '');
   }
 }
 
@@ -4757,10 +4989,46 @@ async function checkSetSave(set: CheckSet, was: string | null, file?: string | n
 }
 
 async function checkSetDelete(name: string): Promise<void> {
-  await invoke('check_set_delete', { name });
+  try {
+    await invoke('check_set_delete', { name });
+  } catch (e) {
+    return note(`Couldn't delete it: ${e}`);
+  }
   await loadCheckSets();
   checks.runs = {};
   scheduleChecks(0);
+}
+
+/** Export set in a browser tab: the set as a download, the file a folder's `.tlmbench/checks/` holds. */
+async function checkSetExport(name: string): Promise<void> {
+  const file = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'checks'}.toml`;
+  saveDownload(file, 'application/toml', await invoke<string>('check_set_text', { name }));
+}
+
+/** Import sets… in a browser tab: the files chosen, each a set; one you already have by that name is replaced once you say so. */
+function checkSetsImport(): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.toml';
+  input.multiple = true;
+  input.onchange = async () => {
+    const got: string[] = [];
+    for (const f of input.files ?? []) {
+      let why: string | null = null;
+      try {
+        const set = await invoke<CheckSet>('check_set_read', { text: await f.text() });
+        const had = checks.sets.some((s) => s.name === set.name);
+        if (had && !(await window.confirm(`Replace the set ${set.name}?`))) continue;
+        why = await checkSetSave(set, had ? set.name : null);
+        if (!why) got.push(set.name);
+      } catch (e) {
+        why = `${(e as Error)?.message ?? e}`;
+      }
+      if (why) return note(`Couldn't import ${f.name}: ${why}`);
+    }
+    if (got.length) note(`Imported ${got.join(', ')}.`);
+  };
+  input.click();
 }
 
 /** The editor's live preview: one row run on the file in front, nothing kept. */
@@ -4778,9 +5046,7 @@ async function checkFolderRun(sets: string[]): Promise<void> {
   const root = ui.folder;
   if (!root || folderRun.busy || !sets.length) return;
   const id = ++folderRunId;
-  // every recording under the folder, sub-folders included, in the tree's order
-  const walk = (es: FolderEntry[]): string[] => es.flatMap((c) => (c.dir ? walk(c.children ?? []) : c.openable !== false && !c.needsDescriptor && !c.sniff ? [c.path] : []));
-  const paths = walk(root.children);
+  const paths = recordingsIn(root.children).map((c) => c.path);
   Object.assign(folderRun, { sets: [...sets], ran: reportKey(sets), files: paths, busy: true, done: 0, rows: {}, at: 0, stopped: false });
   let next = 0;
   const work = async () => {
@@ -4823,6 +5089,21 @@ function checkFolderStop(): void {
   if (root) for (const set of folderRun.sets) saveFolderReport(set, root.path);
 }
 
+/** A browser tab's reports, by set: the ones made or read in this visit (null: none was kept). Its private storage keeps them
+ *  (browser-reports.ts), as the settings a tab saves have little room. */
+type KeptReport = (typeof settings.folderReports)[string];
+const tabReports = new Map<string, KeptReport | null>();
+const keptReport = (set: string): KeptReport | null | undefined => (ui.browserOnly ? tabReports.get(set) : settings.folderReports[set]);
+
+/** Reads what a tab kept of the sets it hasn't read yet, then shows `sets` again if they still are the report. */
+async function readTabReports(unread: string[], sets: string[]): Promise<void> {
+  for (const set of unread) {
+    const r = await invoke<KeptReport | null>('report_read', { set });
+    if (!tabReports.has(set)) tabReports.set(set, r);
+  }
+  if (folderRun.ran === reportKey(sets)) checkFolderLoad(sets);
+}
+
 /** A folder run's results are kept with each set (settings, this computer) so the Report can be opened again without
  *  running every file (S5.3-15), with any other sets kept for the folder. Only what the grid, the report and the CSV
  *  read is kept. */
@@ -4839,19 +5120,24 @@ function saveFolderReport(set: string, folder: string): void {
         }
       : { error: r.error ?? 'error' };
   }
-  setSetting('folderReports', { ...settings.folderReports, [set]: { folder, at: folderRun.at, files: [...folderRun.files], rows, ...(folderRun.stopped ? { stopped: true } : {}) } });
+  const report: KeptReport = { folder, at: folderRun.at, files: [...folderRun.files], rows, ...(folderRun.stopped ? { stopped: true } : {}) };
+  if (!ui.browserOnly) return setSetting('folderReports', { ...settings.folderReports, [set]: report });
+  tabReports.set(set, report);
+  void invoke<boolean>('report_keep', { set, report }).then((kept) => kept || note(`This browser couldn't keep the report of ${set}: it lasts until the tab closes. Results as CSV… saves it.`));
 }
 
 /** Opens what was kept of each of `sets` when it was last run on this folder, side by side: its grid and Report, as
  *  they were. A set never run here has empty cells until Run. */
 function checkFolderLoad(sets: string[]): void {
   if (folderRun.busy) return;
+  const unread = ui.browserOnly ? sets.filter((s) => !tabReports.has(s)) : [];
+  if (unread.length) void readTabReports(unread, sets);
   const files: string[] = [];
   const rows: typeof folderRun.rows = {};
   let at = 0;
   let stopped = false;
   for (const set of sets) {
-    const r = settings.folderReports[set];
+    const r = keptReport(set);
     if (!r || r.folder !== ui.folder?.path) continue;
     at = Math.max(at, r.at);
     stopped ||= !!r.stopped;
@@ -4882,6 +5168,7 @@ async function checkFolderCsv(): Promise<void> {
         else set.check.forEach((k, n) => lines.push([q(path), q(set.name), q(k.group), q(k.name), k.kind, res.outcomes[n].verdict, res.outcomes[n].count, res.outcomes[n].secs.toFixed(3)].join(',')));
       }
   }
+  if (ui.browserOnly) return saveDownload('check-results.csv', 'text/csv', lines.join('\n') + '\n');
   const path = await saveDialog({ defaultPath: 'check-results.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
   if (!path) return;
   try {
@@ -4889,6 +5176,46 @@ async function checkFolderCsv(): Promise<void> {
     note(`Wrote ${nameOf(path)}.`);
   } catch (e) {
     note(`Couldn't write the results: ${e}`);
+  }
+}
+
+/** Save report…: the results and charts as one PDF or HTML file, where the person chooses. The core runs the checks, or
+ *  reads their kept results, and writes the file as `tlmbench check --pdf` and `--html` do. */
+async function saveCheckReport(of: 'folder' | 'tab'): Promise<void> {
+  if (ui.task) return;
+  let entries: { path: string; file?: number; sets: string[] }[];
+  let base: string;
+  let unreached = 0;
+  if (of === 'folder') {
+    // the files of the run shown; a stopped run's report says how many it never got to, as its grid says "not run"
+    entries = folderRun.files.filter((p) => folderRun.rows[p]).map((path) => ({ path, sets: [...folderRun.sets] }));
+    unreached = folderRun.files.length - entries.length;
+    base = nameOf(ui.folder?.path ?? '');
+  } else {
+    const f = state.file;
+    if (!f) return;
+    const ms = severalOf(f) ?? [{ id: f.id, path: f.info.path }];
+    entries = ms.map((m) => ({ path: m.path, file: m.id, sets: setsFor(m.path, layoutNow()).map((s) => s.name) })).filter((e) => e.sets.length);
+    base = nameOf(f.info.path).replace(/\.[^.]+$/, '');
+  }
+  if (!entries.length) return void note('No set runs on this file: there is nothing to report.');
+  const { format, charts, paper } = settings.exportReport;
+  const out = await saveDialog({ defaultPath: `${base || 'checks'}-check-report.${format}`, filters: [{ name: format.toUpperCase(), extensions: [format] }] });
+  if (typeof out !== 'string') return;
+  ui.task = { label: 'Writing the report', done: 0, total: 1 };
+  const stop = await listen<{ done: number; total: number }>('check-report-progress', (e) => ui.task && Object.assign(ui.task, e.payload));
+  try {
+    await syncExprEnv();
+    // files are named from the folder that is open
+    const options = { format, charts, paper, root: ui.folder?.path ?? null, unreached };
+    const w = await invoke<{ pages: number }>('save_check_report', { entries, adjust: adjustList(), options, out });
+    note(`Wrote ${nameOf(out)}${format === 'pdf' ? `: ${w.pages} page${w.pages === 1 ? '' : 's'}` : ''}.`, () => void invoke('reveal_path', { path: out }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
+    ui.noteOk = true;
+  } catch (e) {
+    note(`Couldn't write the report: ${e}`);
+  } finally {
+    stop();
+    ui.task = null;
   }
 }
 
@@ -4947,6 +5274,95 @@ function reportSetsPick(sets: string[]): void {
   folderRun.group = '';
   showReportSets(key);
   saveSession();
+}
+
+// ---------- The File stats tab (owner, Dec 12): every file's statistics side by side; what it reads is filestats.svelte.ts ----------
+
+/** The files open in tabs, each once: every file of a tab of several, live sources aside. */
+const openFilePaths = (): string[] => [...new Set(tabs.list.filter((t) => !t.live && !noFile(t)).flatMap((t) => fileOf(t.key)?.members?.map((m) => m.path) ?? [t.path]))];
+
+/** A File stats tab for `spec` at the end of the strip (not shown); its key. One per list of files. */
+function addFileStatsTab(spec: StatsSpec): number {
+  const had = tabs.list.find((t) => t.stats && statsKey(t.stats) === statsKey(spec));
+  if (had) return had.key;
+  const key = nextTab++;
+  tabs.list.push({ key, path: spec.path ?? '', name: statsName(spec), stats: spec, tip: statsTip(spec) });
+  return key;
+}
+const statsTip = (s: StatsSpec) => (s.from === 'folder' ? `Every file's statistics in ${s.path}` : s.from === 'tabs' ? 'The statistics of every file open in a tab' : `The statistics of ${(s.paths ?? []).map(nameOf).join(', ')}`);
+
+/** Opens the File stats of a folder (Explorer's unless one is named), of the files in tabs or of some files. With `here`
+ *  the tab in front lists them instead, with its channels, numbers and order. */
+async function openFileStats(from: StatsSpec['from'], paths?: string[], here = false): Promise<void> {
+  const files: Pick<StatsSpec, 'from' | 'path' | 'paths'> = from === 'folder' ? { from, path: paths?.[0] ?? ui.folder?.path } : from === 'files' ? { from, paths } : { from };
+  if (from === 'folder' && !files.path) return;
+  const spec: StatsSpec = { ...files, channels: null, stats: [...settings.fileStatsShow], sort: { by: 'file', desc: false } };
+  const t = here ? frontTab() : undefined;
+  if (t?.stats) {
+    if (statsKey(t.stats) === statsKey(spec)) return;
+    const other = tabs.list.find((x) => x.stats && statsKey(x.stats) === statsKey(spec));
+    if (other) return showTab(other.key);
+    const { channels, stats, sort } = plain(t.stats);
+    const next = { ...spec, channels, stats, sort };
+    Object.assign(t, { stats: next, path: next.path ?? '', name: statsName(next), tip: statsTip(next) });
+    return saveSession();
+  }
+  // it starts with the channels of the selected pane, when the file in front is one of the files
+  const at = state.file ? stack.panes[stack.sel]?.channels ?? [] : [];
+  if (at.length && statsFiles(spec, openFilePaths()).includes(state.file!.info.path)) spec.channels = [...new Set(at.map(chBase))].slice(0, 4);
+  await showTab(addFileStatsTab(spec));
+}
+
+/** Brings a File stats tab to the front: no file is in front, the table fills the centre and reads what it lacks. All at
+ *  once, with nothing waited for: a tab clicked meanwhile was emptied (review, Dec 24). */
+function showFileStats(t: TabInfo): void {
+  if (tabs.active === t.key && ui.fileStats) return;
+  stashTab();
+  tabs.active = t.key;
+  live.on = false;
+  emptyWindow();
+  $('empty').hidden = true;
+  ui.fileStats = true;
+  saveSession();
+}
+
+/** The file of a row, to the front. A packet file's types share a tab, a slot each: a row of one type goes to the tab that
+ *  holds it, or opens the type by itself when the file's tab no longer does. The slot it has there, or null when the file
+ *  didn't come up (a CSV with a new header brings the import dialog instead). */
+async function openFileOf(path: string, part?: string): Promise<{ member: Member; slot: number } | null> {
+  const mine = (m: { path: string; part?: string }) => m.path === path && (part == null || m.part === part);
+  const open = part == null ? [] : tabs.list.filter((t) => t.path === path && !t.ws && !t.live && !noFile(t));
+  const held = open.find((t) => t.part === part || fileOf(t.key)?.members?.some(mine));
+  if (held) await showTab(held.key);
+  else if (open.length) await openPath(path, part);
+  else await openWithImport([path]);
+  const members = state.file ? membersOf(state.file) : [];
+  const k = members.findIndex(mine);
+  return k < 0 ? null : { member: members[k], slot: k + 1 };
+}
+
+/** A min or max in the table: its file, with cursor A there and the channel charted. */
+async function openFileAt(path: string, part: string | undefined, channel: string, t: string): Promise<void> {
+  const at = await openFileOf(path, part);
+  const f = state.file;
+  if (!at || !f) return;
+  const ch = f.info.channels.findIndex((c) => c.name === (at.slot > 1 ? `${channel}·${at.slot}` : channel));
+  if (ch >= 0 && !stack.panes.some((p) => p.channels.includes(ch)) && !viewLocked()) newPaneBelowSelected([ch]);
+  // its own time, on the tab's timeline
+  const when = mapAt(at.member.knots, BigInt(t));
+  if (when < state.t0 || when >= state.t1) setView(f.first, f.last + 1n, true);
+  placeCursor('A', when);
+}
+
+async function saveFileStats(text: string): Promise<void> {
+  const path = await saveDialog({ defaultPath: 'file-stats.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] });
+  if (!path) return;
+  try {
+    await invoke('write_text_file', { path, text });
+    note(`Wrote ${nameOf(path)}.`);
+  } catch (e) {
+    note(`Couldn't write the table: ${e}`);
+  }
 }
 
 /** A grid cell: open that file and go to its first violation in that set's group. */
@@ -5051,6 +5467,19 @@ function checkFor(ch: number, rule: boolean): void {
   }
 }
 
+/** Check this… on a table's summary: the check it became, as a row of the channel's own set (`temp checks`, as Add check…
+ *  makes; one you already have gets one more), open in the editor to change or save. */
+function checkRow(ch: number, k: { name: string; expect: string; when?: string }): void {
+  const f = state.file;
+  if (!f) return;
+  const row = { ...newCheck(false), ...k };
+  const name = `${f.info.channels[ch].name} checks`;
+  const had = checks.sets.find((s) => s.name === name);
+  const set = structuredClone(plain(had ?? newSet(name)));
+  set.check.push(row);
+  checks.editor = { set, was: had ? name : null, focus: set.check.length - 1, cats: false, ...(had ? {} : { file: ui.path || f.info.path }) };
+}
+
 /** Tells the core the value labels and limits that expressions can name. */
 async function syncExprEnv(): Promise<void> {
   const named = new Set([...Object.keys(settings.valueMaps), ...Object.keys(cfg.channels)]);
@@ -5064,6 +5493,7 @@ async function syncExprEnv(): Promise<void> {
     ].filter((x) => x.lo != null || x.hi != null);
   });
   await invoke('set_expr_env', { labels, limits });
+  fileStatsEnv([labels, limits]);
 }
 
 /** After scale, offset or missing values change: every open file opens again with them (one at a time). */
@@ -5078,16 +5508,25 @@ async function adjustChanged(): Promise<void> {
   for (const f of seen) if (f.adjustKey !== key) await reapply(f, true);
 }
 
-/** After labels or limits change: derived channels whose expressions name one are computed again. */
+/** After labels or limits change: derived channels whose expressions name one, or use a recipe that may, are computed
+ *  again (the core keeps those that don't). */
 async function labelsChanged(): Promise<void> {
   await syncExprEnv();
   scheduleChecks();
   const f = state.file;
-  if (f?.derived.some((d) => d.expr.includes("'") || d.expr.includes('past_'))) await reapply(f);
+  if (f?.derived.length && [...f.derived, ...recipes.list].some((r) => /'|past_/i.test(r.expr))) await reapply(f);
 }
 
 /** Recipes renamed by the edit being applied: old name → new. */
 let renamed: Record<string, string> = {};
+
+/** `f` has other values, or other channels, under the id it had: the panes on it read again what they keep by file and
+ *  view (tables, Gauges, XY, Spectrum), and its channels get the decimals of their new ranges. */
+function valuesChanged(f: OpenFile): void {
+  for (const k of [...decAsked]) if (k.startsWith(`${f.id}:`)) decAsked.delete(k);
+  relearnDecimals(f.id);
+  ui.revs[f.id] = (ui.revs[f.id] ?? 0) + 1;
+}
 
 /** Asks the core to show `file` with the recipes it should have now, and fits the panes to the new channel list. */
 async function reapply(file: OpenFile, reopen = false): Promise<void> {
@@ -5129,10 +5568,15 @@ async function reapply(file: OpenFile, reopen = false): Promise<void> {
   const fix = (p: Pane) => remapPane(p, to);
   for (const t of tabs.list) {
     const d = tabData.get(t.key);
-    if (d?.file === file && t.key !== tabs.active) d.panes.forEach(fix);
+    if (d?.file === file && t.key !== tabs.active) {
+      d.panes.forEach(fix);
+      d.colors = remapColors(d.colors, to);
+    }
   }
+  valuesChanged(file);
   if (state.file === file) {
     stack.panes.forEach(fix);
+    stack.colors = remapColors(stack.colors, to);
     ui.channels = chanRows(file);
     normalize();
     await tick();
@@ -5141,6 +5585,8 @@ async function reapply(file: OpenFile, reopen = false): Promise<void> {
     void requestView('exact');
     void refreshMeasure();
     void requestResting();
+    // what it checks changed too: a verdict, and the marks on charts and tables
+    scheduleChecks();
   }
 }
 
@@ -5204,6 +5650,9 @@ async function reapplyGroup(file: OpenFile, reopen: boolean): Promise<void> {
   });
 }
 
+/** Colours by channel number, under a new numbering. */
+const remapColors = (c: Record<number, number> | undefined, to: (n: number) => number | undefined): Record<number, number> => Object.fromEntries(Object.entries(c ?? {}).flatMap(([k, v]) => (to(+k) == null ? [] : [[to(+k)!, v]])));
+
 /** A pane's channel numbers (and the table state keyed by them) under a new numbering; `to` is undefined for a gone channel. */
 function remapPane(p: Pane, to: (n: number) => number | undefined): void {
   p.channels = p.channels.map(to).filter((n): n is number => n != null);
@@ -5220,6 +5669,7 @@ function remapPane(p: Pane, to: (n: number) => number | undefined): void {
     return n == null ? null : `c${n}`;
   };
   if (p.sort) p.sort = p.sort.flatMap((k) => (col(k.col) == null ? [] : [{ ...k, col: col(k.col)! }]));
+  if (p.colors) p.colors = remapColors(p.colors, to);
   if (p.tileStat) p.tileStat = Object.fromEntries(Object.entries(p.tileStat).flatMap(([k, v]) => (to(+k) == null ? [] : [[to(+k)!, v]])));
   for (const key of ['filters', 'widths'] as const) {
     const rec = p[key] as Record<string, unknown> | undefined;
@@ -5270,10 +5720,16 @@ function mapFacts(knots: [string, string][], own: bigint): { offset: number; dri
 /** Mirrors the tab's files into what the sidebar and the channel names read. */
 function publishSlots(f: OpenFile | null): void {
   const ms = f?.members;
-  if (f && ms && ms.length > 1) saveTimemapsSoon(f);
+  if (f && ms && ms.length > 1) {
+    saveTimemapsSoon(f);
+    // the session keeps each file's alignment too: a Lock changes nothing on the timeline, which is what saved it before
+    scheduleSessionSave();
+  }
   ui.slots = ms && ms.length > 1 ? ms.map((m, i): SlotRow => ({ slot: i + 1, file: m.id, path: m.path, key: runKey(ms, i), name: m.name || shortOf(m.path), first: m.first, count: m.count, align: { ...m.align, residuals: [...m.align.residuals], pairs: [...m.align.pairs] } })) : [];
 }
 
+/** A browser tab has said that an alignment isn't kept. */
+let mapUnsaid = false;
 /** Keeps each file's alignment against the primary in the app cache (per pair, by identity), so the pair opens aligned
  * next time and Share can write it to `.tlmbench/timemaps/`. */
 let timemapTimer = 0;
@@ -5288,7 +5744,13 @@ function saveTimemapsSoon(f: OpenFile): void {
       // the app's default isn't a choice: keeping it would win over a rule made later (owner, rc.7 14.14)
       if (m.align.auto && !m.align.locked) continue;
       const map = { folder: settings.folder, primary: ms[0].id, file: m.id, method: m.align.method, seconds: m.align.seconds, channel: m.align.channel ?? '', inTarget: m.align.inTarget ?? '', plugin: m.align.plugin ?? '', params: m.align.params ?? '', locked: m.align.locked, knots: m.knots, pairs: m.align.pairs };
-      void invoke('timemap_save', { map }).catch(() => {});
+      void invoke('timemap_save', { map }).catch((e) => {
+        // a browser tab with no room left says it, once (a file closed meanwhile says nothing)
+        const why = String(e).replace(/^Error:\s*/, '');
+        if (!ui.browserOnly || mapUnsaid || !/storage .* is full/.test(why)) return;
+        mapUnsaid = true;
+        note(why);
+      });
     }
   }, 600);
 }
@@ -5344,16 +5806,22 @@ async function groupApply(f: OpenFile, order: Member[], before?: { id: number; f
   for (const t of tabs.list) {
     const d = tabData.get(t.key);
     if (d?.file !== f) continue;
-    if (t.key !== tabs.active) d.panes.forEach((p) => remapPane(p, to));
+    if (t.key !== tabs.active) {
+      d.panes.forEach((p) => remapPane(p, to));
+      d.colors = remapColors(d.colors, to);
+    }
     // a tab is named for its files ("flight-1 + flight-2", "flight-1 + 2 more"; owner, Nov 16), its tooltip listing each
     t.path = f.info.path;
     // a packet file's types in one tab: the tab is the file's, its tooltip lists the types (S4.3-08)
     const oneFile = order.every((m) => m.part && m.path === order[0].path);
-    if (!t.compare) t.name = order.length > 1 ? (oneFile ? nameOf(order[0].path) : groupTabName(order.map((m) => m.path))) : tabName(f.info.path, f.info.part);
+    // (a layout's tab keeps the layout's name)
+    if (!t.compare && !t.ws) t.name = order.length > 1 ? (oneFile ? nameOf(order[0].path) : groupTabName(order.map((m) => m.path))) : tabName(f.info.path, f.info.part);
     t.tip = order.length > 1 ? order.map((m) => (m.part ? m.name || m.path : m.path)).join('\n') : undefined;
   }
+  valuesChanged(f);
   if (state.file === f) {
     stack.panes.forEach((p) => remapPane(p, to));
+    stack.colors = remapColors(stack.colors, to);
     state.hover.clear();
     ui.file = nameOf(f.info.path);
     ui.path = f.info.path;
@@ -5384,11 +5852,13 @@ const overlaps = (a: [bigint, bigint], b: [bigint, bigint]) => a[0] <= b[1] && b
  *  when they are all in. */
 let addingBatch = 0;
 async function addingFiles(add: () => Promise<void>): Promise<void> {
+  const n = switches;
   addingBatch++;
   try {
     await add();
   } finally {
-    addingBatch--;
+    // (another folder's session starts its own count)
+    if (switches === n) addingBatch--;
   }
   if (!addingBatch) await groupRecipes();
 }
@@ -5397,23 +5867,37 @@ async function addingFiles(add: () => Promise<void>): Promise<void> {
  *  once its files are in, the group applies them (owner, Dec 3: a reopened tab of two files lost its derived channels). */
 async function groupRecipes(): Promise<void> {
   const f = state.file;
-  const prim = f?.members?.[0];
-  if (!f || !prim || f.members!.length < 2) return;
-  const lacks = wantedRecipes(prim.path, prim.derived).some((n) => !prim.derived.some((d) => d.name === n));
-  if (lacks) await reapply(f);
+  if (f && lacksRecipes(f)) await reapply(f);
+}
+
+/** Every tab's recipes that read its other files, once the library has them: the folder's own recipes may be read after its
+ *  tabs came back. */
+async function lateRecipes(): Promise<void> {
+  const n = switches;
+  for (const f of new Set(tabs.list.flatMap((t) => fileOf(t.key) ?? []))) {
+    // (another folder was opened: these tabs are going)
+    if (switches !== n) return;
+    if (lacksRecipes(f)) await reapply(f);
+  }
+}
+
+/** Whether file 1 of a tab of several lacks a recipe it should have. */
+function lacksRecipes(f: OpenFile): boolean {
+  const prim = f.members?.[0];
+  return !!prim && f.members!.length > 1 && wantedRecipes(prim.path, prim.derived).some((n) => !prim.derived.some((d) => d.name === n));
 }
 
 /** Whether recipe `name` reads another file of a tab (`"speed·2"`): opened alone, a file doesn't say it can't have it. */
 const readsOtherFiles = (name: string) => exprNames(recipes.list.find((r) => r.name === name)?.expr ?? '').some((t) => /·\d+(\||$)/.test(t.name));
 
-async function addToTab(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<boolean> {
-  const aligned = await addToTabNow(path, saved, part);
+async function addToTab(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part, off?: () => boolean): Promise<boolean> {
+  const aligned = await addToTabNow(path, saved, part, off);
   if (!addingBatch) await groupRecipes();
   return aligned;
 }
 
 /** Adds a file to the tab in front; true when its alignment came from a session, a time map or a folder rule (not the default). */
-async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part): Promise<boolean> {
+async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[string][number], part = saved?.part, off?: () => boolean): Promise<boolean> {
   const f = state.file;
   if (!f || live.on) return (note('Files join a live tab as sources: use + Add source on its strip.'), false);
   const have = membersOf(f);
@@ -5427,8 +5911,10 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
     return true;
   }
   if (already) return (note(`${tabName(path, part)} is in this tab already.`), false);
+  let joining: Member | null = null;
   try {
-    const m = await openMember(path, part);
+    const m = (joining = await openMember(path, part));
+    if (off?.()) return (void invoke('close', { file: m.id }), false);
     const order = [...have, m];
     // a packet file's types are read from one file: one clock, nothing to align (S4.3-08)
     if (part && !saved && have.some((h) => h.path === path)) {
@@ -5442,6 +5928,8 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
       m.knots = saved.knots;
       m.align = { ...m.align, method: saved.method as AlignMethod, seconds: saved.seconds, channel: saved.channel, plugin: saved.plugin, params: saved.params, locked: saved.locked, pairs: saved.pairs, ...mapFacts(saved.knots, m.own[0]) };
       await groupApply(f, order);
+      // its tab closed meanwhile, with the files it had then
+      if (off?.()) return (closeMembers(f), false);
       publishSlots(f);
       return true;
     }
@@ -5465,19 +5953,22 @@ async function addToTabNow(path: string, saved?: NonNullable<Session['groups']>[
     await alignSet(order.length, overlaps(order[0].own, m.own) ? 'clock' : 'starts', { auto: true });
     if (why) note(`${mine ? 'Your' : "The folder's"} alignment rule didn't fit ${nameOf(path)}: ${why}`);
   } catch (e) {
-    note(`Couldn't add ${nameOf(path)}: ${e}`);
+    if (!off?.()) note(`Couldn't add ${nameOf(path)}: ${e}`);
+    else if (joining) void invoke('close', { file: joining.id });
   }
   return false;
 }
 
 /** A packet file's types in one tab (`flight.bin`): the first type is the primary, the others slots 2, 3, … on the same
  *  clock, each named `flight.bin · type`. A new tab gets its saved layout, else one that draws every type. */
-async function openPacketTypes(path: string, parts: string[]): Promise<void> {
-  await openPathNow(path, parts[0]);
+async function openPacketTypes(path: string, parts: string[], job: OpenJob = {}): Promise<void> {
+  await openPathNow(path, parts[0], job);
+  if (job.off?.()) return;
   const t = tabs.list.find((x) => x.path === path && x.part === parts[0] && !x.ws && !x.live);
   if (!t) return;
   await showTab(t.key);
-  for (const q of parts.slice(1)) await addToTab(path, undefined, q);
+  for (const q of parts.slice(1)) if (!job.off?.()) await addToTab(path, undefined, q, job.off);
+  if (job.off?.()) return;
   const f = state.file;
   if (!f?.members || f.members.length < 2) return;
   const kept = keptPanes(layoutKey(path, parts[0]), channelNames());
@@ -5649,10 +6140,12 @@ async function alignSet(slot: number, method: AlignMethod, arg: AlignArg = {}): 
   const m = f?.members?.[slot - 1];
   if (!f || !m || slot < 2 || m.align.locked) return false;
   const before = m.knots;
+  // Event matching keeps an event's name where the others keep a channel's: neither is a choice for the other
+  if ((m.align.method === 'events') !== (method === 'events')) m.align = { ...m.align, channel: undefined };
   try {
     const a = await invoke<AlignOut>('align_estimate', { group: f.id, slot: slot - 1, method: alignRequest(f, m, method, arg) });
     const res: [number, number][] = a.residuals.map(([t, r]) => [Number(BigInt(t) - f.first) / 1e9, r / 1e6]);
-    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: a.channel ?? m.align.channel, inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) && !arg.rule ? { knots: before } : null, rule: arg.rule, auto: arg.auto };
+    m.align = { ...m.align, method, seconds: method === 'manual' ? (arg.seconds ?? m.align.seconds) : 0, channel: method === 'events' ? arg.channel : (a.channel ?? m.align.channel), inTarget: method === 'timesrc' ? (arg.inTarget ?? m.align.inTarget) : undefined, ...(method === 'plugin' ? { plugin: arg.plugin ?? m.align.plugin, params: arg.params ?? m.align.params ?? '' } : {}), note: a.note ?? undefined, quality: FITS.includes(method) ? a.quality : undefined, residuals: res, preview: FITS.includes(method) && !arg.rule ? { knots: before } : null, rule: arg.rule, auto: arg.auto };
     await setMap(f, slot, a.knots);
     return true;
   } catch (e) {
@@ -5686,6 +6179,7 @@ async function setMap(f: OpenFile, slot: number, knots: [string, string][]): Pro
   m.knots = g.slots[slot - 1].knots;
   Object.assign(m.align, mapFacts(m.knots, m.own[0]));
   if (g.range) [f.first, f.last] = [BigInt(g.range[0]), BigInt(g.range[1])];
+  valuesChanged(f);
   if (state.file !== f) return;
   publishSlots(f);
   void loadEvents(true);
@@ -5777,6 +6271,7 @@ async function recipeToProfile(path: string, name: string): Promise<string[]> {
   const base: Profile = f.found.exact ?? profileOf[path] ?? { time: { type: 'auto' }, rate: { type: 'as_recorded' }, columns: [] };
   const profile: Profile = { ...base, recipes: [...new Set([...(base.recipes ?? []), name])] };
   await invoke('profile_save', { header, profile });
+  fileStatsStale();
   profileOf[path] = profile;
   // the open files read with the same header: every tab's files, a tab of several files' each one
   const open = new Set<string>();
@@ -5931,6 +6426,7 @@ async function profileChange(header: string[], patch: Record<string, unknown>): 
   for (const k of Object.keys(next)) if (next[k] == null || next[k] === '' || (Array.isArray(next[k]) && k !== 'columns' && !(next[k] as unknown[]).length)) delete next[k];
   try {
     await invoke('profile_save', { header, profile: next });
+    fileStatsStale();
   } catch (e) {
     manager.error = `Couldn't save the profile: ${e}`;
     return;
@@ -5947,13 +6443,14 @@ function profileLayoutFromTab(header: string[]): void {
   const base = cur.profile.name?.trim() || header.slice(0, 2).join(', ');
   let name = `${base} layout`;
   for (let n = 2; findWs(name) && n < 50; n++) name = `${base} layout ${n}`;
-  storeWs(toWorkspace(name, stack.panes, channelNames()));
+  storeWs(toWorkspace(name, stack.panes, channelNames(), stack.colors));
   void profileChange(header, { layout: name });
   note(`Saved the panes in front as the layout "${name}": files with this profile open with it.`);
 }
 
 async function profileForget(header: string[]): Promise<void> {
   await invoke('profile_delete', { header }).catch(() => {});
+  fileStatsStale();
   await loadProfiles();
 }
 
@@ -5963,7 +6460,11 @@ async function recipeDelete(name: string): Promise<void> {
   if (!was) return;
   const snap = { att: settings.fileRecipes, off: settings.fileRecipesOff };
   const without = (m: Record<string, string[]>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.filter((n) => n !== name)]));
-  await invoke('recipe_delete', { name });
+  try {
+    await invoke('recipe_delete', { name });
+  } catch (e) {
+    return note(`Couldn't delete it: ${e}`);
+  }
   setSetting('fileRecipes', without(settings.fileRecipes));
   setSetting('fileRecipesOff', without(settings.fileRecipesOff));
   await refreshRecipes();
@@ -6104,7 +6605,7 @@ async function htmlGo(): Promise<void> {
   const chans = o.channels === 'all' ? f.info.channels.map((_, c) => c) : html.layout;
   const raw = html.raw.filter((c) => chans.includes(c));
   const secs = (t: bigint) => Number(t - f.first) / 1e9;
-  const layout = { ...toWorkspace(frontTab()?.ws ?? ctx.base, stack.panes, channelNames()), view: [secs(state.t0), secs(state.t1)] };
+  const layout = { ...toWorkspace(frontTab()?.ws ?? ctx.base, stack.panes, channelNames(), stack.colors), view: [secs(state.t0), secs(state.t1)] };
   // check tiles carry their result as it is now: the export shows that snapshot and runs no checks (owner, Dec 12)
   for (const p of layout.panes)
     p.checkTiles = p.checkTiles?.map((t) => {
@@ -6160,6 +6661,8 @@ async function htmlGo(): Promise<void> {
 async function resetApp(what: string[]): Promise<void> {
   const has = (k: string) => what.includes(k);
   const kinds = ['profiles', 'recipes', 'checks', 'events', 'alignments'].filter(has);
+  // what a tab keeps apart from its settings
+  if (ui.browserOnly && has('remembered')) (tabReports.clear(), kinds.push('reports'));
   try {
     if (kinds.length) await invoke('reset_app', { kinds });
     if (has('cache')) await invoke('cache_clear');
@@ -6171,6 +6674,8 @@ async function resetApp(what: string[]): Promise<void> {
   const own: (keyof typeof settings)[] = ['layouts', 'layoutNames', 'workspaces', 'customWidgets', 'trustedWidgetSources'];
   const keep = (Object.keys(settings) as (keyof typeof settings)[]).filter((k) =>
     own.includes(k) || (REMEMBERED.includes(k) ? !has('remembered') : !has('settings')));
+  if (has('profiles')) fileStatsStale();
+  if (has('remembered')) late = null;
   if (has('settings') || has('remembered')) resetAllSettings(keep);
   if (has('layouts')) (setSetting('workspaces', []), setSetting('layouts', {}), setSetting('layoutNames', {}));
   if (has('widgets')) (setSetting('customWidgets', []), setSetting('trustedWidgetSources', []));
@@ -6355,20 +6860,26 @@ function imageSvg(g: ImageRegion): string {
   return svg.doc(g.w, g.h, parts);
 }
 
+/** Saves text in a browser, which can't ask where: a download named `name`. */
+function saveDownload(name: string, type: string, data: BlobPart): void {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  note(`Saved ${name} to your downloads.`);
+}
+
 /** Save in a browser: the image as a download named `name`. */
 async function imageDownload(g: ImageRegion, name: string): Promise<void> {
   const o = settings.exportImage;
   img.busy = true;
   try {
     const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: o.format === 'png' ? 'image/png' : 'image/svg+xml' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveDownload(name, o.format === 'png' ? 'image/png' : 'image/svg+xml', bytes as BlobPart);
     const n = g.panes.length;
     img.result = `Saved ${name} (${n} pane${n === 1 ? '' : 's'}) to your downloads.`;
     img.open = false;
@@ -6804,7 +7315,10 @@ function channelMenu(ch: number, x: number, y: number, pane: number | null = nul
     { label: 'Display…', data: { cm: 'display' }, run: () => openChannelEditor(ch) },
     { label: 'Value labels…', data: { cm: 'labels' }, run: () => openChannelEditor(ch, 'labels') },
     { label: 'Gap factor…', meta: `${gapFactor(ch)}×`, data: { gap: '' }, run: () => gapDialog(ch, x, y) },
-    ...(ui.browserOnly ? [] : [{ sep: true } as const, { label: 'Mark when…', data: { cm: 'mark' }, run: () => checkFor(ch, true) }, { label: 'Add check…', data: { cm: 'check' }, run: () => checkFor(ch, false) }, { sep: true } as const]),
+    { sep: true },
+    { label: 'Mark when…', data: { cm: 'mark' }, run: () => checkFor(ch, true) },
+    { label: 'Add check…', data: { cm: 'check' }, run: () => checkFor(ch, false) },
+    { sep: true },
     ...(f.derived.some((d) => d.channel === ch)
       ? [
           { label: 'Edit recipe…', data: { cm: 'edit' }, run: () => deriveEdit(ch) },
@@ -7187,6 +7701,7 @@ Object.assign(actions, {
   eventSave: (e: TlmEvent) => void eventSave(e),
   eventDelete: (id: string) => void eventDelete(id),
   eventMove: (id: string, slot: number) => void eventMove(id, slot),
+  eventsExport: (slot: number) => void eventsExport(slot),
   eventShow,
   checkSave: checkSetSave,
   checkDelete: (name: string) => void checkSetDelete(name),
@@ -7194,13 +7709,24 @@ Object.assign(actions, {
   checkShow,
   checkEditor,
   filterRule,
+  checkRow,
   checkFolderLoad,
   openReport: (set?: string) => void openReport(set),
   reportSets: reportSetsPick,
+  openFileStats: (from: StatsSpec['from'], paths?: string[], here?: boolean) => void openFileStats(from, paths, here),
+  stopFileStats,
+  saveFileStats: (csv: string) => void saveFileStats(csv),
+  openFilePaths,
+  openFileOf: (path: string, part?: string) => void openFileOf(path, part),
+  openFileAt: (path: string, part: string | undefined, channel: string, t: string) => void openFileAt(path, part, channel, t),
+  syncExprEnv,
   checkRun: () => scheduleChecks(0),
   checkFolderRun: (sets: string[]) => void checkFolderRun(sets),
   checkFolderStop,
   checkFolderCsv: () => void checkFolderCsv(),
+  checkSetExport: (name: string) => void checkSetExport(name),
+  checkSetsImport,
+  saveCheckReport: (of: 'folder' | 'tab') => void saveCheckReport(of),
   checkOpenCell,
   redraw: () => scheduleDraw(),
   hoverAt: (t: bigint | null) => {
@@ -7276,6 +7802,7 @@ Object.assign(actions, {
     })(),
   resetSession: () =>
     void (async () => {
+      late = null;
       sessionBusy = true;
       try {
         for (const t of tabs.list.filter((t) => !t.live)) await closeTab(t.key);
@@ -7286,10 +7813,11 @@ Object.assign(actions, {
       setSetting('sessions', rest);
     })(),
   openSession: (folder: string) => {
-    if (folder === settings.folder) return;
+    if (folder === settings.folder && !switching) return;
     if (folder) void showFolder(folder);
     else
       void switchSession('', async () => {
+        asked = '';
         setSetting('folder', '');
         ui.folder = null;
       });
@@ -7418,6 +7946,7 @@ Object.assign(actions, {
   newWs,
   loadShared: () => void loadShared().catch((e) => note(`Couldn't read the folder's shared views: ${e}`)),
   openShared: (file: string) => void openShared(file),
+  layoutsImport,
   share,
   exportWs: (key: number) => exportWs(key),
   axisRange: (i: number, key: AxisKey): [number, number] | null => {
@@ -7458,6 +7987,7 @@ function cacheLimits(trim: boolean): void {
 }
 cacheLimits(false);
 
+if (ui.browserOnly) onUnsaved(() => note('This browser didn’t keep your settings: its storage for this page is full or turned off. Changes last until the tab closes.'));
 onSetting((key) => {
   if (key === 'cacheCapGb' || key === 'cacheKeepNewest') return cacheLimits(true);
   if (key === 'eventCats' || key === 'customWidgets' || key === 'workspaces') mirrorConfig();
@@ -7531,8 +8061,11 @@ async function openDropped(paths: string[]): Promise<void> {
     await showFolder(folders[0]);
     if (folders.length > 1) note(`Opened ${nameOf(folders[0])} in Explorer. Explorer shows one folder at a time.`);
   }
-  const files = paths.filter((_, k) => !dirs[k]);
+  // a browser tab also takes layout files, once the recordings dropped with them are open
+  const layouts = ui.browserOnly ? paths.filter((p, k) => !dirs[k] && LAYOUT_FILE.test(p)) : [];
+  const files = paths.filter((p, k) => !dirs[k] && !layouts.includes(p));
   if (files.length) await openWithImport(files);
+  if (layouts.length) await openLayoutFiles(await Promise.all(layouts.map((path) => invoke<File>('dropped_file', { path }))));
 }
 
 // tooltips: `data-tip` (CLAUDE.md); the native title for now
@@ -7650,7 +8183,7 @@ export const gateApi = {
     return r ? r.traces.map((t) => ({ channel: t.channel, kind: t.kind, t: Array.from(t.x, (x) => String(r.originNs + BigInt(Math.round(x * r.xScaleNs)))), y: Array.from(t.y) })) : null;
   },
   /** Shows a time span (ns, as decimal strings). */
-  setView: (t0: string, t1: string) => setView(BigInt(t0), BigInt(t1)),
+  setView: (t0: string, t1: string) => (stopGlide(), setView(BigInt(t0), BigInt(t1))),
   /** Places cursor A at a time (ns, as a decimal string). */
   setCursor: (which: 'A' | 'B', t: string) => {
     state[which] = BigInt(t);
@@ -7663,6 +8196,8 @@ export const gateApi = {
   eventList: () => JSON.parse(JSON.stringify(events.list)),
   /** The check results by file key, as the panels read them. */
   checkRuns: () => JSON.parse(JSON.stringify(checks.runs)),
+  /** What is kept of a set's last folder run. */
+  folderReport: (set: string) => JSON.parse(JSON.stringify(keptReport(set) ?? null)),
   /** What a drop or the Explorer's Open does: files the user chose. */
   openPaths: (paths: string[]) => openWithImport(paths),
   view: () => ({ t0: String(state.t0), t1: String(state.t1), back: state.history.length }),
@@ -7686,6 +8221,8 @@ export const gateApi = {
   axes: () => paneY.map((r) => r && JSON.parse(JSON.stringify(r))),
   /** The left gutter every pane's plot starts after (it widens for long value labels), and each pane's plot's left. */
   gutter: () => ({ px: PAD.left, lefts: panes().map((_, i) => (hasPlot(i) ? Math.round(plotRect(i).x) : null)) }),
+  /** Each plot's top as last drawn, and where its pane has it now. */
+  plotTops: () => panes().flatMap((_, i) => (hasPlot(i) ? [{ drawn: drawnTop[i] ?? null, now: Math.round(plotRect(i).y) }] : [])),
   sel: () => stack.sel,
   mode: () => settings.mode,
   drawn: () => state.layers.map((l) => (l ? [...l.traces.keys()] : null)),
@@ -7710,8 +8247,11 @@ export const gateApi = {
   overview: () => ovDrawn.map((d) => ({ ...d })),
 };
 
+// nothing saves the session before it is back
+sessionBusy = true;
 if (settings.folder) void showFolder(settings.folder);
 const launch = await invoke<{ file: string | null; gate: '1' | '2' | '3' | '4' | 'self' | 'perf' | null; gateMode: string | null; gateSeconds: number | null; gateStamp: string | null }>('launch');
+if (launch.gate) sessionBusy = false;
 if (launch.gate === 'perf' && launch.file) await runGatePerf(gateApi, launch.file, launch.gateMode ?? 'table');
 else if (launch.gate === 'self' && launch.file) await (await import('./selftest')).runSelftest(gateApi, launch.file);
 else if (launch.gate === '4' && launch.file) await runGate4(gateApi, launch.file);
@@ -7728,13 +8268,18 @@ else if (launch.gate === '1' && launch.file) {
   followIncomingTabs();
   const handoff = WINDOW === 'main' ? null : await invoke<{ session?: Session; folder?: string; live?: { id: number; name: string; endpoint: string } } | null>('window_take');
   let told: (() => void) | null = null;
-  if (WINDOW === 'main') told = await restoreSession(settings.sessions[settings.folder], launch.file);
+  // (a folder opened already has its own session, and says when it is back)
+  if (!switches) sessionBusy = false;
+  if (WINDOW === 'main' && !switches) told = await restoreSession(settings.sessions[settings.folder], launch.file);
+  else if (WINDOW === 'main') await (launch.file && openPath(launch.file));
   else if (handoff?.live) await adoptLive(handoff.live);
-  else if (handoff?.session) told = await restoreSession(handoff.session);
+  else if (handoff?.session) told = await restoreSession(handoff.session, null, true);
   // what restoring said goes, but not a note naming files that are gone
-  ui.note = '';
-  told?.();
-  if (settings.showStart && !launch.file && tabs.list.length) ui.start = true;
+  if (!switches) {
+    ui.note = '';
+    told?.();
+  }
+  if (!switches && settings.showStart && !launch.file && tabs.list.length) ui.start = true;
   // files the OS asks this app to open (a double-click on a .tlm, Open With, a second launch): those asked for while
   // it started, then each as it comes (R4)
   if (WINDOW === 'main' && !ui.viewer && !ui.browserOnly) {
@@ -7751,6 +8296,8 @@ interface ExportDisplay {
   limits?: Record<string, Limits>;
   channels?: Record<string, ChannelDisplay>;
   labels?: Record<string, Record<string, string>>;
+  /** false: open unlocked (Python's `show()`: the person who made the page is the one looking). */
+  locked?: boolean;
 }
 
 // A viewer (an HTML export): open the export's files and show the layout it was exported with.
@@ -7780,5 +8327,6 @@ if ((window as unknown as { __tlmViewer?: boolean }).__tlmViewer) {
   // export too: the link is the sender's choice of view, not a gesture)
   const show = /^#show=(-?\d+),(-?\d+)$/.exec(location.hash);
   if (show && state.file) checkShow(show[1], show[2], true);
+  if (boot.display?.locked === false) ui.locked = false;
   ui.start = false;
 }

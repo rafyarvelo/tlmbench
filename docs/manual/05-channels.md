@@ -13,7 +13,7 @@ On the **Display** tab:
 | Field | What it does |
 | --- | --- |
 | **Name shown** | A shorter or clearer name for chips, tables and tiles. Search still finds the original name. |
-| **Colour** | One of eight palette colours, a custom colour (the **+** swatch), or **Auto** to let the app choose. |
+| **Colour** | One of eight palette colours, a custom colour (the **+** swatch), or **Auto** to let the app choose. The app's choice is kept with the file's panes and with every layout you save, so it stays the same after a restart. |
 | **Decimals** | How many decimals values show: **Auto**, or 0 to 6. **Auto** picks them from the file's whole range, so the same file shows the same decimals each time it opens. |
 | **Unit label** | Replaces the unit the file gives. Empty keeps the file's unit. |
 | **Scale** and **Offset** | The shown value is stored × scale + offset, for example ADC counts to volts. A format descriptor can set this for every file from one logger. |
@@ -182,7 +182,7 @@ Argument names in brackets are optional. *x* is a channel or an expression; *con
 | `rolling_sum` | x, [window] | Sum over the window. |
 | `ema` | x, [window] | Exponential average. A sample window n weights new values by 2 ÷ (n + 1); a time window is the decay time. |
 | `movavg` | x, [window] | Moving average, the same as `sma`. |
-| `median` | x, [window] | Moving median. |
+| `median` | x, window | Moving median. Without a window it is one number for the whole file (see below). |
 
 **Filters** (cutoffs in Hz, below half the sample rate)
 
@@ -202,11 +202,15 @@ Filters run forward and backward on recorded files (no phase shift) and forward 
 | `mean`, `sum` | x | Mean and sum of the samples. |
 | `std` | x | Sample standard deviation. |
 | `min`, `max` | x | Lowest and highest value (one argument). |
+| `median` | x | The middle value: half the samples are below it. |
+| `p95`, `p99` and any other from `p0` to `p100` | x | A percentile: 95% of the samples are at or below `p95(x)`. `p5(x)` and `p99.9(x)` work too. |
 | `first`, `last` | x | The first and last sample. |
 | `count` | x | How many samples are not gaps. |
 | `pct` | cond | Percentage of samples where cond is true. |
 | `duration` | cond | Seconds for which cond was true. |
 | `occurrences` | cond | How many times cond became true. |
+
+A percentile that falls between two samples is taken in proportion between them (the method NumPy and Excel's `PERCENTILE` use), so `median(x)` of 1, 2, 3, 4 is 2.5. Missing values don't count. It is exact and reads every sample, in memory that doesn't grow with the file.
 
 **Over time**
 

@@ -148,7 +148,9 @@ the build isn't there.
 `python/` is the `tlmbench` package (pyo3, abi3, built by maturin; its own workspace and target folder too). `just test` runs
 `maturin develop -m python/Cargo.toml` into the venv and then `pytest python`; if `VIRTUAL_ENV` and `CONDA_PREFIX` are both set,
 unset one (maturin refuses). The package is the same core as the CLI: `python/tests` compares its HTML export with the CLI's
-checksums.
+checksums. The package embeds the viewer as the CLI does, so run `just viewer` first: without it `test_show.py` skips
+(`TLMBENCH_NEED_VIEWER=1`, which `python.yml` sets for the wheels, makes that a failure). `t_pyshow` (`app/ui`) opens
+what `show()` serves in Chromium. An sdist has no viewer: maturin takes no files from outside the package's folder.
 
 Gate 5 (`just gate5`, `ci/gate5.py`): writes a 2 h flight (20 channels at 100 Hz) and two short ones, runs a check set over the
 folder, exports the flight with every channel and its checks, requires it to fit 250 MB in Full mode, serves the folder with a plain

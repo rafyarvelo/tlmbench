@@ -239,11 +239,13 @@ pub fn serve<R: Runtime>(
         "view-linked",
         "table-progress",
         "html-export-progress",
+        "check-report-progress",
         "folder-changed",
         "folder-listing",
         "plugins-changed",
         "menu-action",
         "plugin-choices",
+        "live-waiting",
     ]
     .map(|name| {
         let clients = clients.clone();
@@ -597,6 +599,61 @@ mod tests {
         assert!(got > 0 && got < EVENTS, "it got {got} of {EVENTS}: some were dropped");
     }
 
+    /// Connect with nothing listening: the page hears so at the first try that fails, before the reply that gives up.
+    #[test]
+    fn connect_says_nothing_answers_while_it_keeps_trying() {
+        let dir = tempfile::tempdir().unwrap();
+        let desc = dir.path().join("frames.toml");
+        std::fs::write(
+            &desc,
+            "schema = 1\nname = \"Frames\"\nfiles = [\"*.frames\"]\nendian = \"little\"\nrecord_size = 12\n\
+             [time]\nsource = \"field\"\nfield = \"t\"\nunit = \"us\"\n\
+             [[fields]]\nname = \"t\"\ntype = \"u64\"\noffset = 0\n\
+             [[fields]]\nname = \"x\"\ntype = \"f32\"\noffset = 8\n",
+        )
+        .unwrap();
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let endpoint = format!("tcp://127.0.0.1:{port}");
+        let (server, _app, _clients) = start(None);
+        let mut c = connect(&server, "token=tok").unwrap();
+        c.read().unwrap();
+        let mut args = serde_json::json!({ "args": {
+            "endpoint": endpoint, "descriptor": desc.to_string_lossy(), "dir": dir.path().to_string_lossy(),
+        } });
+        let asked = std::time::Instant::now();
+        c.send(Message::text(serde_json::json!({ "id": 1, "cmd": "live_connect", "args": args }).to_string())).unwrap();
+        let mut said = Vec::new();
+        let why = loop {
+            if let Message::Binary(b) = c.read().unwrap() {
+                match b[0] {
+                    5 => {
+                        let v: serde_json::Value = serde_json::from_slice(&b[5..]).unwrap();
+                        said.push((v["event"].clone(), v["payload"]["endpoint"].clone(), asked.elapsed()));
+                    }
+                    2 => break String::from_utf8_lossy(&b[5..]).into_owned(),
+                    k => assert_ne!(k, 0, "it can't connect"),
+                }
+            }
+        };
+        let waiting: Vec<_> = said.iter().filter(|s| s.0 == "live-waiting").collect();
+        assert_eq!(waiting.len(), 1, "once: {said:?} {why}");
+        assert_eq!(waiting[0].1, endpoint.as_str());
+        assert!(waiting[0].2 + Duration::from_millis(500) < asked.elapsed(), "well before it gives up: {said:?}");
+        assert!(why.contains(&format!("nothing is listening at 127.0.0.1:{port}")), "{why}");
+
+        // with Reconnect the tab opens on the first try that fails, not after the 3 s, with no sample yet (Windows
+        // takes a second for that try)
+        args["args"]["reconnect"] = true.into();
+        let asked = std::time::Instant::now();
+        let (kind, reply) = ask(&mut c, 2, "live_connect", args);
+        assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&reply));
+        assert!(asked.elapsed() < Duration::from_secs(3), "{:?}", asked.elapsed());
+        let opened: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+        assert!(opened["range"].is_null(), "{opened}");
+        let (kind, state) = ask(&mut c, 3, "live_stop", serde_json::json!({ "file": opened["id"] }));
+        assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&state));
+    }
+
     #[test]
     fn files_are_held_by_the_client_that_opened_them() {
         let dir = tempfile::tempdir().unwrap();
@@ -635,6 +692,138 @@ mod tests {
         assert_eq!(kind, 0, "{}", String::from_utf8_lossy(&view));
         let (_, others) = ask(&mut b, 5, "holders", serde_json::json!({ "file": id }));
         assert_eq!(others, b"[]".to_vec(), "the closed client let go of its hold");
+    }
+
+    /// A table's summary: a column over a span of its samples, or over the rows a filter keeps, in one file and in a tab
+    /// of two, where the second file's column is held at the first's rows.
+    #[test]
+    fn a_table_summary_covers_a_span_or_the_rows_kept() {
+        use serde_json::{Value, json};
+        let dir = tempfile::tempdir().unwrap();
+        let (server, _app, _clients) = start(None);
+        let mut c = connect(&server, "token=tok").unwrap();
+        c.read().unwrap();
+        let mut n = 0;
+        let mut send = |cmd: &str, args: Value| {
+            n += 1;
+            let (kind, body) = ask(&mut c, n, cmd, args);
+            (kind != 2).then(|| serde_json::from_slice::<Value>(&body).unwrap()).ok_or(String::from_utf8(body).unwrap())
+        };
+        // 10 s at 100 Hz: x counts the rows; the second file has a value every second, 0 to 9, times ten
+        let write = |name: &str, rows: usize, line: &dyn Fn(usize) -> String| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, format!("time,x\n{}", (0..rows).map(line).collect::<String>())).unwrap();
+            json!({ "path": path.to_string_lossy(), "progress": "__CHANNEL__:7" })
+        };
+        let a = send("open", write("a.csv", 1000, &|i| format!("{},{i}\n", i as f64 / 100.0))).unwrap();
+        let b = send("open", write("b.csv", 10, &|i| format!("{i},{}\n", i * 10))).unwrap();
+        let names =
+            |o: &Value| o["info"]["channels"].as_array().unwrap().iter().map(|c| c["name"].clone()).collect::<Vec<_>>();
+        let (cols, x) = (names(&a).len(), names(&a).iter().position(|n| n == "x").unwrap());
+        let ns = |s: f64| ((s * 1e9) as i64).to_string();
+        let summary = |file: &Value, channel: usize, query: Value| json!({ "file": file, "channel": channel, "span": { "t0": ns(1.0), "t1": ns(2.0) }, "query": query, "percentiles": [0.5, 0.9], "token": 50 });
+        // rows 100 to 199
+        let s = send("table_summary", summary(&a["id"], x, Value::Null)).unwrap();
+        assert_eq!(
+            (&s["count"], &s["min"], &s["max"], &s["mean"]),
+            (&json!(100), &json!(100.0), &json!(199.0), &json!(149.5))
+        );
+        assert_eq!((&s["minT"], &s["maxT"]), (&json!(ns(1.0)), &json!(ns(1.99))));
+        assert_eq!(s["percentiles"][0], 149.5);
+        assert!((s["percentiles"][1].as_f64().unwrap() - 189.1).abs() < 1e-9);
+        // the rows a filter keeps, in another order and of the whole file
+        let query = |file: &Value, token: u32| {
+            let filters = json!([{ "col": format!("c{x}"), "expr": ">= 950" }]);
+            let sort = json!([{ "col": format!("c{x}"), "desc": true }]);
+            json!({ "file": file, "span": { "t0": "0", "t1": ns(10.0) }, "filters": filters, "sort": sort, "token": token, "dropToken": null })
+        };
+        assert_eq!(send("table_query", query(&a["id"], 1)).unwrap()["matched"], 50);
+        let s = send("table_summary", summary(&a["id"], x, json!(1))).unwrap();
+        assert_eq!((&s["count"], &s["min"], &s["minT"]), (&json!(50), &json!(950.0), &json!(ns(9.5))));
+        assert_eq!(s["percentiles"][0], 974.5);
+        // both files in one tab: b's own samples in the span, or its held value at each row kept
+        let members = json!([{ "file": a["id"], "knots": [] }, { "file": b["id"], "knots": [] }]);
+        let g = send("group_set", json!({ "group": null, "members": members, "progress": "__CHANNEL__:8" })).unwrap();
+        let s = send("table_summary", summary(&g["id"], cols + x, Value::Null)).unwrap();
+        assert_eq!((&s["count"], &s["max"], &s["maxT"]), (&json!(1), &json!(10.0), &json!(ns(1.0))));
+        send("table_query", query(&g["id"], 2)).unwrap();
+        let s = send("table_summary", summary(&g["id"], cols + x, json!(2))).unwrap();
+        assert_eq!(
+            (&s["count"], &s["min"], &s["minT"], &s["percentiles"][0]),
+            (&json!(50), &json!(90.0), &json!(ns(9.5)), &json!(90.0))
+        );
+        // the summaries give the same at once (`stats`, null until the file is read), places included, in one file and in both
+        for (file, channel) in [(&a["id"], x), (&g["id"], x), (&g["id"], cols + x)] {
+            let ask = json!({ "file": file, "channels": [channel], "span": { "t0": ns(1.0), "t1": ns(2.0) } });
+            let quick = (0..100)
+                .find_map(|_| {
+                    let got = send("stats", ask.clone()).unwrap();
+                    got.is_null().then(|| std::thread::sleep(std::time::Duration::from_millis(50)));
+                    (!got.is_null()).then(|| got[0].clone())
+                })
+                .unwrap();
+            let read = send("table_summary", summary(file, channel, Value::Null)).unwrap();
+            for k in ["count", "min", "minT", "max", "maxT", "mean"] {
+                assert_eq!(quick[k], read[k], "{k} of {channel}");
+            }
+        }
+        // what isn't there says so
+        let refused = send("table_summary", summary(&a["id"], x, json!(9))).unwrap_err();
+        assert!(refused.contains("that query is gone"), "{refused}");
+        let refused = send("table_summary", summary(&a["id"], 99, Value::Null)).unwrap_err();
+        assert!(refused.contains("no column 99"), "{refused}");
+    }
+
+    #[test]
+    fn save_report_writes_the_file_chosen_and_tells_its_progress() {
+        let dir = tempfile::tempdir().unwrap();
+        let (server, _app, _clients) = start(None);
+        let mut c = connect(&server, "token=tok").unwrap();
+        c.read().unwrap();
+        c.get_ref().set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let out = dir.path().join("report.pdf");
+        // a set that is gone since the report was made: it is named, and its file listed as not checked
+        let args = |out: &std::path::Path, format: &str, paper: &str, charts: &str| {
+            let options = serde_json::json!({ "format": format, "charts": charts, "paper": paper, "root": dir.path(), "unreached": 2 });
+            serde_json::json!({
+                "entries": [{ "path": dir.path().join("a.csv"), "sets": ["no such set"] }],
+                "adjust": null, "options": options, "out": out,
+            })
+        };
+        for (id, format, paper, charts, want) in [
+            (1, "pdf", "a4", "all", "/MediaBox[0 0 595.28 "),
+            (2, "pdf", "letter", "none", "/MediaBox[0 0 612 "),
+            (3, "html", "letter", "failing", "<!doctype html>"),
+        ] {
+            let args = args(&out, format, paper, charts);
+            let ask = serde_json::json!({ "id": id, "cmd": "save_check_report", "args": args });
+            c.send(Message::text(ask.to_string())).unwrap();
+            // its progress is told as events, which don't wait for the reply nor it for them
+            let (mut reply, mut told) = (None, false);
+            while reply.is_none() || !told {
+                if let Message::Binary(b) = c.read().unwrap() {
+                    let body = String::from_utf8(b[5..].to_vec()).unwrap();
+                    match b[0] {
+                        5 => told |= body.contains("check-report-progress") && body.contains("\"total\":2"),
+                        kind => reply = Some((kind, body)),
+                    }
+                }
+            }
+            let (kind, body) = reply.unwrap();
+            assert!(kind == 0 && body.contains("\"pages\":1"), "{body}");
+            let made = String::from_utf8_lossy(&std::fs::read(&out).unwrap()).into_owned();
+            assert!(made.contains(want) && made.starts_with("%PDF-1.7") == (format == "pdf"), "{format} {paper}");
+            if format == "html" {
+                for want in ["Not complete", "Not in this report: no such set.", "2 of 3 files weren't checked."] {
+                    assert!(made.contains(want), "{want}: {made}");
+                }
+            }
+        }
+        // a folder that isn't there: the reason, and nothing written
+        let (kind, why) =
+            ask(&mut c, 4, "save_check_report", args(&dir.path().join("no/r.pdf"), "pdf", "letter", "none"));
+        let why = String::from_utf8(why).unwrap();
+        assert!(kind == 2 && why.contains("r.pdf"), "{why}");
     }
 
     #[test]

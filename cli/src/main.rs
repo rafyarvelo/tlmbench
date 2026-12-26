@@ -13,6 +13,7 @@ use std::process::ExitCode;
 
 mod check;
 mod export_html;
+mod stats;
 
 use clap::{Args, Parser, Subcommand};
 use serde::Serialize;
@@ -177,6 +178,11 @@ enum Command {
     /// Run check sets on recordings and report: exit 0 all pass, 1 a check failed, 2 a file or check couldn't run, 3 a
     /// configuration error (the highest applies)
     Check(check::Args),
+    /// Every file's statistics side by side, as CSV with a row per file: its length and each channel's min, max, mean,
+    /// standard deviation, count and missing samples over the whole file, and the numbers that stand out from the other
+    /// files' (over six times the usual distance from the middle one, with five files or more). Exit 2 when a file
+    /// couldn't be read (its row says why)
+    Stats(stats::Args),
     /// Lint a `.tlmbench/` folder (the nearest one above the current directory by default): every file that doesn't
     /// read, and recipes and checks whose expressions don't parse. With --sample, also try the folder on a recording:
     /// it opens (through the folder's decoders and profiles), every recipe computes and every check runs on it; layout
@@ -444,6 +450,8 @@ fn run_export_html(args: Vec<String>) -> Result<(), Fail> {
 }
 
 fn main() -> ExitCode {
+    // before anything else: this may be the process that reads an HDF5 file for another
+    tlmbench_decode::reader::start();
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Plugins { json, check, file, common } => match check {
@@ -476,6 +484,7 @@ fn main() -> ExitCode {
         }
         Command::Export { what: ExportCmd::Html(a) } => export_html::run(a),
         Command::Check(a) => check::run(a),
+        Command::Stats(a) => stats::run(a),
         Command::Validate { dir, sample, mut common } => validate(dir, sample.as_deref(), &mut common),
         Command::Config { action, common } => config(action, &common),
         Command::Record {
@@ -983,7 +992,9 @@ fn print_info(info: &RecordingInfo, gaps: Option<&GapsJson>, derived: &[tlmbench
         (Some(a), Some(b)) if info.time == TimeSource::Index => {
             format!("rows {}–{}", a / 1_000_000_000, b / 1_000_000_000)
         }
-        (Some(a), Some(b)) => format!("{} → {} ({})", format_time(a), format_time(b), format_duration(b - a)),
+        (Some(a), Some(b)) => {
+            format!("{} → {} ({})", format_time(a), format_time(b), format_duration(b.saturating_sub(a)))
+        }
         _ => "no samples".into(),
     };
     let source = match &info.time {

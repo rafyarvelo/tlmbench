@@ -3,7 +3,7 @@
 // until Share (5.7) writes them to `.tlmbench/widgets/`.
 
 import type { Ctx } from './gauges';
-import { gNum } from './gauges';
+import { gEnd } from './gauges';
 
 export interface CustomWidget {
   id: string;
@@ -95,8 +95,8 @@ export function fillTemplate(spec: CustomWidget, x: Pick<Ctx, 'txt' | 'unit' | '
     angle: x.ok ? (a0 + (a1 - a0) * x.p).toFixed(1) : String(a0),
     color: x.col,
     level: x.lvl || 'none',
-    min: gNum(x.lo, x.dec),
-    max: gNum(x.hi, x.dec),
+    min: gEnd(x.lo, x.dec),
+    max: gEnd(x.hi, x.dec),
     name: esc(x.name),
   };
   return sanitizeSvg(String(spec.svg ?? '').replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => vars[k] ?? m)).replace('<svg', '<svg class="gsvg"');

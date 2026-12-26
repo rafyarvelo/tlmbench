@@ -386,16 +386,7 @@ impl Rec {
     /// The events kept for this recording, as JSON: the ones you added (in the app's cache) and the ones shared in the
     /// nearest `.tlmbench/events/`, in start order.
     fn events(&self) -> PyResult<String> {
-        let o = &self.opened;
-        let mut all = tlmbench_store::events::list(o.store().root(), o.identity()).map_err(err)?;
-        let name = o.recording().info().path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        for e in tlmbench_store::config::shared_events(&self.config, o.identity(), &name) {
-            if !all.iter().any(|x| x.id == e.id) {
-                all.push(e);
-            }
-        }
-        all.sort_by_key(|e| e.start.parse::<i64>().unwrap_or(0));
-        serde_json::to_string(&all).map_err(err)
+        serde_json::to_string(&self.all_events()?).map_err(err)
     }
 
     /// Adds an event (a marker when `duration_ns` is 0, else a range) to this recording's own events in the app's cache:
@@ -492,8 +483,11 @@ impl Rec {
         Ok((w.path.display().to_string(), w.rows))
     }
 
-    /// Export to HTML: the same folder as `tlmbench export html`. `layout` is a shared view as JSON text or empty.
-    #[pyo3(signature = (out, layout=None, channels=None, raw=None, mode="auto", budget=None))]
+    /// Export to HTML: the same folder as `tlmbench export html`, or with `single_file` the same one file. `layout` is a
+    /// shared view as JSON text or empty; `start_ns` and `until_ns` cut the time. The recording's events and the widgets
+    /// shared in its `.tlmbench/` folders go with it, as the command line sends them. `locked`: the viewer opens with its
+    /// view held, as an export's does.
+    #[pyo3(signature = (out, layout=None, channels=None, raw=None, mode="auto", budget=None, start_ns=None, until_ns=None, single_file=false, locked=true))]
     #[allow(clippy::too_many_arguments)]
     fn export_html(
         &self,
@@ -504,6 +498,10 @@ impl Rec {
         raw: Option<Vec<usize>>,
         mode: &str,
         budget: Option<u64>,
+        start_ns: Option<i64>,
+        until_ns: Option<i64>,
+        single_file: bool,
+        locked: bool,
     ) -> PyResult<String> {
         use tlmbench_export::html;
         let layout: serde_json::Value = match layout {
@@ -518,25 +516,82 @@ impl Rec {
             "auto" => html::Mode::Auto,
             other => return Err(PyValueError::new_err(format!("{other:?} isn't a mode (auto, full, light)"))),
         };
+        let viewer = if single_file { html::embedded_single_viewer() } else { html::embedded_viewer() };
+        if single_file && viewer.is_empty() {
+            return Err(PyRuntimeError::new_err(
+                "this copy of tlmbench has no viewer: install it from a wheel, or run `just viewer` before you build it",
+            ));
+        }
         let o = self.opened.clone();
         let info = o.recording().info().clone();
         let chans = channels.unwrap_or_else(|| (0..info.channels.len()).collect());
         let out = PathBuf::from(out);
+        // the events on the charts, and in Light the raw samples around them
+        let events = self.all_events()?;
+        let spans: Vec<(i64, i64)> =
+            events.iter().filter_map(|e| Some((e.start.parse().ok()?, e.duration.parse().ok()?))).collect();
+        let windows =
+            html::window_spans(html::Window::default(), false, &spans, &[]).map_err(PyRuntimeError::new_err)?;
+        let shared: Vec<serde_json::Value> = self
+            .config
+            .iter()
+            .flat_map(|d| tlmbench_store::config::from_folder(d).widgets)
+            .map(|w| serde_json::json!({ "id": format!("sw_{}", w.id), "name": w.name, "icon": w.icon, "svg": w.svg, "angle": w.angle, "code": w.code, "by": w.by }))
+            .collect();
+        let widgets = tlmbench_export::widgets::export_widgets(&shared);
         let report = py
             .detach(move || {
-                let f = html::File { name: info.path.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned()), rec: o.recording(), channels: chans, raw: raw.unwrap_or_default(), windows: Vec::new() };
-                let extra = serde_json::json!({ "layout": layout, "events": [], "checks": [], "tool": { "name": "tlmbench-python" } });
-                let opts = html::Options { mode, budget: budget.unwrap_or(html::DEFAULT_BUDGET), from: None, until: None };
+                let f = html::File {
+                    name: file_name(&info),
+                    rec: o.recording(),
+                    channels: chans,
+                    raw: raw.unwrap_or_default(),
+                    windows,
+                };
+                let extra = serde_json::json!({
+                    "layout": layout, "events": [{ "file": 0, "events": events }], "checks": [], "widgets": widgets,
+                    "display": { "locked": locked },
+                    "tool": { "name": "tlmbench-python", "version": env!("CARGO_PKG_VERSION") },
+                });
+                let opts = html::Options {
+                    mode,
+                    budget: budget.unwrap_or(html::DEFAULT_BUDGET),
+                    from: start_ns,
+                    until: until_ns,
+                };
+                if single_file {
+                    let limit = budget.unwrap_or(html::SINGLE_FILE_LIMIT);
+                    return html::export_single(&out, &[f], extra, &opts, limit, &viewer, &mut |_, _| {}).map(|r| r.0);
+                }
                 let report = html::export(&out, &[f], extra, &opts)?;
-                let built_in = html::embedded_viewer();
-                if !built_in.is_empty() {
-                    html::write_viewer(&out, &built_in)?;
+                if !viewer.is_empty() {
+                    html::write_viewer(&out, &viewer)?;
                 }
                 Ok::<_, tlmbench_export::Error>(report)
             })
             .map_err(err)?;
         serde_json::to_string(&report).map_err(err)
     }
+}
+
+impl Rec {
+    /// This recording's events in start order: your own (the app's cache) and the ones shared in its `.tlmbench/` folders.
+    fn all_events(&self) -> PyResult<Vec<tlmbench_store::events::Event>> {
+        let o = &self.opened;
+        let mut all = tlmbench_store::events::list(o.store().root(), o.identity()).map_err(err)?;
+        for e in tlmbench_store::config::shared_events(&self.config, o.identity(), &file_name(o.recording().info())) {
+            if !all.iter().any(|x| x.id == e.id) {
+                all.push(e);
+            }
+        }
+        all.sort_by_key(|e| e.start.parse::<i64>().unwrap_or(0));
+        Ok(all)
+    }
+}
+
+/// The recording's file name, as an export and the shared events know it.
+fn file_name(info: &tlmbench_core::RecordingInfo) -> String {
+    info.path.file_name().map_or_else(|| "recording".into(), |n| n.to_string_lossy().into_owned())
 }
 
 /// Every object in a `.tlmbench/` folder (or the nearest one above `path`), as JSON: `{"dir", "objects": [{"kind", "name",

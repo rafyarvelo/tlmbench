@@ -111,7 +111,7 @@
     { mode: 'xy', label: 'XY plot', hint: 'One channel against another: a GPS track, current against throttle' },
     { mode: 'stats', label: 'Stats', hint: 'Count, min, max, mean, std and missing for each channel, exact' },
     { mode: 'spectrum', label: 'Spectrum', hint: 'The frequency content of each channel over the time view' },
-    ...(ui.browserOnly ? [] : [{ mode: 'checks' as const, label: 'Checks', hint: 'What the rules and checks found: the sets, their groups and verdicts' }]),
+    { mode: 'checks', label: 'Checks', hint: 'What the rules and checks found: the sets, their groups and verdicts' },
   ] as const;
   const VIEW_ICON = { chart: ICON.vchart, table: ICON.vtable, both: ICON.vboth, cv: ICON.vboth, values: ICON.vvalues, spectrum: ICON.vspectrum, checks: ICON.vchecks, gauges: ICON.vgauges, xy: ICON.vxy, stats: ICON.vstats } as const;
   const viewName = (i: number) => VIEWS.find((v) => v.mode === (stack.panes[i]?.mode ?? 'chart'))!.label;
@@ -342,6 +342,14 @@
   ];
   /** A channel dragged out of the +N list: the list fades and lets the drag through to the panes under it. */
   let listDrag = $state(false);
+  /** The charts are drawn on canvases over the stack, at the places their panes have: a row that changes height moves the
+   * plots under it, so they are drawn again. A stack that scrolls keeps its own size meanwhile, and a Spectrum's line of
+   * peaks arriving left the chart under it drawn over its title (1.0.0's pass). */
+  function movesPlots(node: HTMLElement) {
+    const ro = new ResizeObserver(() => actions.redraw());
+    ro.observe(node);
+    return { destroy: () => ro.disconnect() };
+  }
   /** Hides the chips that don't fit the header, from the last, and counts them. */
   function fitChips(node: HTMLElement, arg: [number, number]) {
     // the pane, and its channel count (a change past the chips drawn changes no chip, but changes "+N")
@@ -471,7 +479,7 @@
           { sep: true } as const,
         ]
       : []),
-    ...(stack.panes[i]?.mode === 'gauges' && !ui.browserOnly
+    ...(stack.panes[i]?.mode === 'gauges'
       ? [{ label: 'Add check tile ▸', data: { pm: 'checktile' }, keep: true, disabled: !tabChecks().length, tip: tabChecks().length ? undefined : 'No checks have run on this file', run: () => (menu = menu && { ...menu, checks: true }) } as MenuItem, { sep: true } as const]
       : []),
     { label: 'Rename pane…', data: { pm: 'rename' }, run: () => startRename(i), disabled: lk, tip: lk ? LOCKED : undefined },
@@ -546,7 +554,7 @@
         { heading: actions.timeText(t) },
         { label: 'Set cursor A here', data: { pc: 'a' }, run: () => actions.placeCursor('A', t) },
         { label: 'Set cursor B here', data: { pc: 'b' }, run: () => actions.placeCursor('B', t) },
-        ...(ui.viewer || ui.browserOnly ? [] : [{ label: 'Marker here', data: { pc: 'marker' }, tip: 'Adds a marker at this time (cursor A moves here)', run: () => (actions.placeCursor('A', t), actions.eventAdd(false)) } as MenuItem]),
+        ...(ui.viewer ? [] : [{ label: 'Marker here', data: { pc: 'marker' }, tip: 'Adds a marker at this time (cursor A moves here)', run: () => (actions.placeCursor('A', t), actions.eventAdd(false)) } as MenuItem]),
         { label: 'Clear cursors', kbd: 'Esc', data: { pc: 'clear' }, disabled: !ui.anyCursor, run: actions.clearCursors },
         { sep: true },
         { label: 'Fit', kbd: 'F', data: { pc: 'fit' }, disabled: lk, tip: lk ? 'Unlock to change the view' : undefined, run: actions.fit },
@@ -646,7 +654,7 @@
     {#if carrying || dragging != null}
       <div class="dropgap" class:over={gapOver === r} data-dropgap={r} role="presentation" ondragover={(e) => overGap(e, r)} ondragleave={() => (gapOver = null)} ondrop={(e) => dropGap(e, r)}>{gapText()}</div>
     {/if}
-    <div class="prow">
+    <div class="prow" use:movesPlots>
       {#each columns(row) as col, ci (stack.panes[col[0]])}
         {#if ci > 0}
           <!-- the grip between two panes of a row: drag to share the width, double-click for equal widths (owner, Dec 3) -->

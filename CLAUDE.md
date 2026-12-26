@@ -13,7 +13,8 @@ retired Dec 21 and are in git history). `docs/developers/features.md` is every v
 - Exports are static files (HTML export opens from any static host or file share, no install).
 - Everything in the design is v1. There is no rush to release; don't propose cutting scope to ship sooner.
 - The app never runs Python or other external programs. Custom code runs as WASM plugins (sandboxed) or
-  native plugins; Python users work through the bindings outside the app.
+  native plugins; Python users work through the bindings outside the app. One exception (owner, Dec 23): the app and the
+  command line start a second copy of their own executable to read an HDF5 file (`crates/decode/src/reader.rs`).
 
 ## Where things are
 

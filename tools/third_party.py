@@ -7,8 +7,9 @@ materials (CycloneDX 1.6 JSON: package URLs, versions, SPDX licence expressions,
     python3 tools/third_party.py           write them
     python3 tools/third_party.py --check   fail if either is out of date (a dependency changed)
 
-It also keeps copies of the licences and the notices in python/, which the wheels and the sdist ship (PEP 639's
-license-files can't name a file outside the package's folder).
+It also keeps copies in python/ of the licences and the notices, which the wheels and the sdist ship, and of the bill of
+materials, which python.yml puts in the wheels (neither PEP 639's license-files nor maturin takes a file from outside the
+package's folder).
 
 Crates: what the workspace's members (the app, the CLI, the core crates) and the WASM crates (crates/web,
 crates/web-parquet: the viewer and browser-only mode) and the Python extension reach through normal dependencies, on any
@@ -40,7 +41,12 @@ BUNDLED_DEV = ("svelte", "clsx", "esm-env", "vite")
 VENDORED = {
     ("IBM Plex Sans and IBM Plex Mono (fonts)", "Google Fonts subsets"):
         ("OFL-1.1", "https://github.com/IBM/plex", "app/ui/src/fonts", ("OFL.txt",)),
+    # the printable check report's, embedded in the PDFs it writes: the package's WOFF files as they are
+    ("IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans)", "2.0.0"):
+        ("OFL-1.1", "https://github.com/IBM/plex", "crates/export/fonts", ("OFL.txt",)),
 }
+# each one's package URL in the bill of materials
+VENDORED_PURL = {("IBM Plex Sans Regular and SemiBold (fonts, @ibm/plex-sans)", "2.0.0"): "pkg:npm/%40ibm/plex-sans@2.0.0"}
 
 # the licence text for a package that ships none, from one that does: (crate, file); MIT has its authors' names in it
 STANDARD = {
@@ -212,7 +218,7 @@ def sbom(rust: dict, js: dict) -> str:
         purl, cpe = (i.format(v) for i in NATIVE_IDS[n])
         comps.append({**comp(purl, n, v, l, r), **({"cpe": cpe} if cpe else {})})
     comps += [comp(f"pkg:npm/{n.replace('@', '%40', 1) if n.startswith('@') else n}@{v}", n, v, l, r) for (n, v), (l, r, *_) in sorted(js.items())]
-    comps += [comp("pkg:github/ibm/plex", n, v, l, r) for (n, v), (l, r, *_) in sorted(VENDORED.items())]
+    comps += [comp(VENDORED_PURL.get((n, v), "pkg:github/ibm/plex"), n, v, l, r) for (n, v), (l, r, *_) in sorted(VENDORED.items())]
     bom = {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
@@ -270,7 +276,8 @@ def render(rust: dict, js: dict) -> str:
 def main() -> int:
     rust, js = shipped()
     notices = render(rust, js)
-    files = {OUT: notices, SBOM: sbom(rust, js), ROOT / "python" / OUT.name: notices}
+    bom = sbom(rust, js)
+    files = {OUT: notices, SBOM: bom, ROOT / "python" / OUT.name: notices, ROOT / "python" / SBOM.name: bom}
     for name in ("LICENSE-MIT", "LICENSE-APACHE"):
         files[ROOT / "python" / name] = (ROOT / name).read_bytes().decode("utf-8")
     if "--check" in sys.argv:

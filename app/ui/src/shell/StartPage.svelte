@@ -154,9 +154,8 @@
           <p class="muted none">None yet.</p>
         {/each}
       </section>
-      <!-- a browser tab has no live sources or layouts (after v1): the column is left out -->
-      {#if !ui.browserOnly}
       <section>
+        <!-- a browser tab has no live sources -->
         {#if !ui.browserOnly}
           <h2>Live sources<span class="spacer"></span><button class="linkbtn" data-start="newconn" onclick={go(() => liveActions.openConnect(false))}>New connection…</button></h2>
           {#each settings.savedConnections as c (c.id)}
@@ -172,16 +171,16 @@
           {:else}
             <p class="muted none">None saved. Tick "Save this connection" when you connect.</p>
           {/each}
+          <h2>Live recordings</h2>
+          {#each recs.slice(0, 8) as r (r.path)}
+            <div class="rec conn" data-recording={r.name}>
+              <button class="connopen" disabled={!r.files.length} data-tip={r.path} onclick={go(() => openRec(r))}>{@html ICON.live}<span class="nm">{startedAt(r.started)}</span><span class="dir muted">{r.files.length ? `${r.files.slice(0, 2).map(name).join(', ')}${r.files.length > 2 ? ` +${r.files.length - 2}` : ''}` : 'no files'} · {size(r.bytes)}{r.recording ? ' · recording' : ''}</span></button>
+              {#if !r.recording}<button class="ibtn connx" data-recdel aria-label="Delete the recording of {startedAt(r.started)}" data-tip="Delete from disk" onclick={() => deleteRec(r)}>{@html ICON.trash}</button>{/if}
+            </div>
+          {:else}
+            <p class="muted none">None yet. Live sessions you record show here, kept until you delete them.</p>
+          {/each}
         {/if}
-        <h2>Live recordings</h2>
-        {#each recs.slice(0, 8) as r (r.path)}
-          <div class="rec conn" data-recording={r.name}>
-            <button class="connopen" disabled={!r.files.length} data-tip={r.path} onclick={go(() => openRec(r))}>{@html ICON.live}<span class="nm">{startedAt(r.started)}</span><span class="dir muted">{r.files.length ? `${r.files.slice(0, 2).map(name).join(', ')}${r.files.length > 2 ? ` +${r.files.length - 2}` : ''}` : 'no files'} · {size(r.bytes)}{r.recording ? ' · recording' : ''}</span></button>
-            {#if !r.recording}<button class="ibtn connx" data-recdel aria-label="Delete the recording of {startedAt(r.started)}" data-tip="Delete from disk" onclick={() => deleteRec(r)}>{@html ICON.trash}</button>{/if}
-          </div>
-        {:else}
-          <p class="muted none">None yet. Live sessions you record show here, kept until you delete them.</p>
-        {/each}
         <h2>Layouts{settings.folder ? ` in ${name(settings.folder)}` : ''}</h2>
         {#each layouts as l (l.shared || l.name)}
           <button class="rec" data-layout={l.shared || l.name} disabled={!ui.file && !l.shared} data-tip={l.shared ? 'Opens its files with the layout it was shared with' : ui.file ? 'Open it on the file in front' : 'Open a recording first: a layout opens on the file in front'}
@@ -191,7 +190,6 @@
           <p class="muted none">No layouts yet. Save one from a tab's menu.</p>
         {/each}
       </section>
-      {/if}
     </div>
     <footer>
       <label class="switch"
@@ -363,7 +361,16 @@
     color: var(--accent);
     font-size: 11px;
   }
+  /* one line, however long the name: the folder beside it gives up its room first, and the row's tip has the whole path */
+  .rec .nm {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .rec .dir {
+    flex: 0 1000 auto;
     min-width: 0;
     margin-left: auto;
     overflow: hidden;

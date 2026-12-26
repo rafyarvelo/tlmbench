@@ -78,6 +78,23 @@ Evaluates one expression, given without a name, over a recording. It prints the 
 tlmbench derive flight.tlm --expr "battery_v * current_a"
 ```
 
+### `tlmbench stats <files or folders…>`
+
+Every file's statistics side by side, as CSV: a row per file, with the whole file's exact numbers for each channel across. It is the app's File stats tab ([chapter 6](06-several-files.md#every-files-statistics-in-one-table)) for a script or a spreadsheet. A folder stands for the files in it, not its sub-folders.
+
+| Option | What it does |
+| --- | --- |
+| `-c, --channels <names>` | Channels by name, `*` matching any text. Repeat, or separate with commas (default: every one with numbers) |
+| `--stat <numbers>` | `min`, `max`, `mean`, `std`, `count`, `missing`. Repeat, or separate with commas (default: all) |
+| `--jobs <n>` | Files read at once (1) |
+| `--json` | One JSON object per file, one per line, with where each min and max is |
+
+```sh
+tlmbench stats flights/ -c "motor_*,battery_v" --stat min,max > stats.csv
+```
+
+The columns are `file`, `start_ns`, `duration_s`, `samples`, one for each channel and number (`battery_v min`), `stands_out` and `error`. `stands_out` names the numbers far from the other files' ("temp max"), by the app's rule: it takes five files to tell. A file without a channel leaves its cells empty. If files give a channel in different units, a note says so and the odd ones aren't compared. A file that can't be read has the reason in `error`, the others are still listed, and the exit code is 2.
+
 ### `tlmbench convert <files…> --to <format> --out <folder>`
 
 Writes recordings as CSV, Parquet, Arrow IPC, HDF5 or MAT v7.3: one file per input in the output folder (created if missing), plus `<name>.channels.csv`.
@@ -137,9 +154,13 @@ Runs check sets (and the rules in them) on recordings, or on the recordings in f
 | `--set <name>` | The set to run, by name (repeat). Found in `--sets-from`, else the nearest `.tlmbench/checks` above the first path, else the app's own sets |
 | `--sets-from <file or folder>` | A set file (TOML) or a folder of them. Repeat |
 | `--sets-from-profile` | Also run the sets each file's import profile (CSV, HDF5 or MAT) names, so CI and the app agree |
-| `--report <kinds>` | Reports to write into `--out`: `junit` (`junit.xml`), `csv` (`results.csv`), `json` (`results.json`), `html` (`report.html`). Comma-separated or repeated. Needs `--out` |
+| `--report <kinds>` | Reports to write into `--out`: `junit` (`junit.xml`), `csv` (`results.csv`), `json` (`results.json`), `html` (`report.html`, as `--html`), `pdf` (`report.pdf`, as `--pdf`). Comma-separated or repeated. Needs `--out` |
 | `--out <dir>` | Where the reports go (created if missing) |
 | `--views` | With `--report html`: write a Light HTML export of each failing file into `<out>/views/` and link each failing cell to its first violation. The sets must be found by name in a `.tlmbench/checks` folder |
+| `--pdf <file>` | Write the report as a PDF to this file: the result with a line to sign, every check, and a chart of each failing one ([what it holds](08-rules-and-checks.md#a-report-to-print-or-share)). Files are named from the folder given, or as you typed them. With `--watch`, use `--report pdf --out` |
+| `--html <file>` | The same report as one HTML file. With `--watch`, use `--report html --out` |
+| `--paper <size>` | The PDF's page: `letter` (the default) or `a4` |
+| `--charts <which>` | The checks the report charts: `failing` (and warning, the default), `all` that ran, or `none` |
 | `--jobs <n>` | Files checked at once (1) |
 | `--fail-on <fail or warn>` | `warn` counts a warning as a failure (default `fail`) |
 | `--allow-cant-run` | A check that can't run (a channel is missing) doesn't fail the build |
@@ -151,6 +172,7 @@ Exit code: 0 all pass, 1 a check failed (a warning too with `--fail-on warn`), 2
 
 ```sh
 tlmbench check runs/ --set "Flight acceptance" --report junit,html --out reports/
+tlmbench check runs/ --set "Flight acceptance" --pdf report.pdf
 ```
 
 ### `tlmbench validate [dir] [--sample <file>]`

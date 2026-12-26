@@ -74,6 +74,13 @@ numbers here and below are as measured: Nov 29 (`89f821a`) for the older rows, D
 ``raw.rs` and the store's config (the rows marked Dec 12). Older rows' numbers may have moved since; the next run lists them
 again.
 
+**The HDF5 reader** (`reader.rs`, `confine.rs`, Dec 24) is a process that can write nowhere but its cache entry, so on Linux
+and macOS it can't write its coverage either, and reads as uncovered from `serve` on. To measure it, let it write to the
+folder of `LLVM_PROFILE_FILE` in a scratch copy of `confine.rs` (not committed: it would be a way out of the sandbox).
+
+**What an HDF5 file refers to** (`sources.rs`, Dec 24): on Linux as root "which can't be opened" isn't reached (a file in
+the folder that its owner may not read).
+
 **Measure from an empty `target/llvm-cov-target`** (Dec 12): `cargo llvm-cov report` reads every test binary in that
 folder, and one left from an earlier build (another session's, or a build of one package) counts a file twice: on Dec 12
 `hdf.rs` (748 lines) read as 1,025 lines at 64%. Delete the folder first, or the figures are wrong.
@@ -98,6 +105,8 @@ folder, and one left from an earlier build (another session's, or a build of one
 | `crates/live/src/replay.rs` | 163 | A test's `panic!` for the wrong endpoint kind. |
 | `crates/decode/src/hdf.rs` | 25, 36, 40, 61, 80, 128-129, 142, 147, 155, 246-265 (Dec 12) | The HDF5 library or the OS failing on a file just opened, listed or written (`member_names()` on an open group, `dataset` for a path just listed, the cache writers); 260's length check can't fail, since each array's length comes from the shape it is read with. |
 | `crates/decode/src/arrays.rs` | 110, 272, 329 (Dec 12) | `head.get(i)?` when the preview is shorter than the arrays (the caller sizes both alike), and two defensive arms after a refusal of the same input. |
+| `crates/decode/src/reader.rs` | 60, 279-281 (Dec 24) | `current_exe`: Linux names its own process instead (macOS and Windows run it). `deep`: runs the stack out, on purpose, so its process ends without writing coverage (`a_reader_that_fails_fails_its_file_and_nothing_else` sees what it does). |
+| `crates/decode/src/confine.rs` | 59-61 (Dec 24), and the macOS and Windows modules | The handler of a fault: it ends the process at once, so without writing coverage (the same test). The other systems' modules are measured only there. |
 | `crates/live/src/raw.rs` | 85, 312, 342, 351-352, 363, 429 (Dec 12) | `.held` failing to open in a fresh folder, the OS refusing a thread, `sync_data` or a write failing (disk). |
 | `crates/live/src/raw.rs` | 296-300 (Dec 12) | The serial arm: needs a pty (the Linux CI test makes one). |
 | `crates/live/src/raw.rs` | 384, 638 (Dec 12) | Unreachable by construction: the packet decoder's no-op part boundary (only fixed-width streams have parts), and `grown()`'s else (`wait` is false only when fresh or done). |

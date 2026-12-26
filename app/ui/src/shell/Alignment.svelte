@@ -6,6 +6,7 @@
   import { ui, actions, ruleFrom, sameRule, type AlignMethod, type SlotRow } from '../ui.svelte';
   import { estimators, readPlugins } from '../plugins.svelte';
   import { settings } from '../settings.svelte';
+  import { events } from '../events.svelte';
 
   let { slot }: { slot: SlotRow } = $props();
   const a = $derived(slot.align);
@@ -33,6 +34,14 @@
     const mine = new Set(ui.channels.slice(slot.first, slot.first + slot.count).map((c) => c.name.replace(new RegExp(`·${slot.slot}$`), '')));
     return ui.channels.slice(prim.first, prim.first + prim.count).map((c) => c.name).filter((n) => mine.has(n));
   });
+  /** The events both files have by the same name, of those kept with each file: what Event matching pairs. */
+  const sharedEvents = $derived.by(() => {
+    const of = (n: number) => new Set(events.mine.filter((e) => e.slot === n).map((e) => e.name));
+    const mine = of(slot.slot);
+    return [...of(1)].filter((n) => mine.has(n)).sort((x, y) => x.localeCompare(y));
+  });
+  /** What the picker lists: event names or channels; a choice made before that both no longer have stays listed. */
+  const names = $derived(m === 'events' ? sharedEvents : shared);
   /** Every channel of file 1, and of this file (its own names, without the ·N the tab gives them). */
   const primNames = $derived(ui.channels.slice(ui.slots[0].first, ui.slots[0].first + ui.slots[0].count).map((c) => c.name));
   const ownNames = $derived(ui.channels.slice(slot.first, slot.first + slot.count).map((c) => c.name.replace(new RegExp(`·${slot.slot}$`), '')));
@@ -48,7 +57,7 @@
     const raw = (e.currentTarget as HTMLSelectElement).value;
     if (raw.startsWith('plugin:')) return actions.alignSet(slot.slot, 'plugin', { plugin: raw.slice(7), params: a.plugin === raw.slice(7) ? a.params : '' });
     const v = raw as AlignMethod;
-    actions.alignSet(slot.slot, v, { seconds: v === 'manual' ? a.offset : undefined, channel: v === 'xcorr' || v === 'timesrc' ? a.channel : undefined });
+    actions.alignSet(slot.slot, v, { seconds: v === 'manual' ? a.offset : undefined, channel: (v === 'xcorr' || v === 'timesrc') && m !== 'events' ? a.channel : undefined });
   }
   /** The residuals as a small plot: time across, residual up (ms), a line at zero, and their range as two numbers (audit,
    *  owner Nov 17). */
@@ -105,10 +114,11 @@
   {:else if m === 'xcorr' || m === 'events'}
     <label class="arow">
       <span>{m === 'events' ? 'Event name' : 'Channel'}</span>
-      <select class="sel" data-fchan={slot.slot} disabled={a.locked} value={a.channel ?? ''} aria-label="Channel to match on"
+      <select class="sel" data-fchan={slot.slot} disabled={a.locked} value={a.channel ?? ''} aria-label="{m === 'events' ? 'Event' : 'Channel'} to match on"
         onchange={(e) => actions.alignSet(slot.slot, m, { channel: e.currentTarget.value || undefined })}>
         <option value="">Automatic</option>
-        {#each shared as n (n)}<option value={n}>{clean(n)}</option>{/each}
+        {#each names as n (n)}<option value={n}>{clean(n)}</option>{/each}
+        {#if a.channel && !names.includes(a.channel)}<option value={a.channel}>{clean(a.channel)} (not in both files)</option>{/if}
       </select>
     </label>
   {/if}
@@ -131,7 +141,7 @@
   {/if}
 
   {#if RULED.includes(m) && settings.folder && !a.locked}
-    <button class="linkbtn" data-userule={ruleOn ? 'on' : 'off'} data-tip={ruleOn ? 'New pairs of files from this folder stop lining up this way' : "New pairs of files from this folder line up this way when they weren't aligned before. Share writes it for the folder"} onclick={() => actions.alignRuleToggle(slot.slot)}>{ruleOn ? 'Stop using for new files' : 'Use for new files in this folder'}</button>
+    <button class="linkbtn" data-userule={ruleOn ? 'on' : 'off'} data-tip={ruleOn ? 'New pairs of files from this folder stop lining up this way' : `New pairs of files from this folder line up this way when they weren't aligned before.${ui.browserOnly ? '' : ' Share writes it for the folder'}`} onclick={() => actions.alignRuleToggle(slot.slot)}>{ruleOn ? 'Stop using for new files' : 'Use for new files in this folder'}</button>
   {/if}
   {#if a.note}<small class="anote" class:bad={a.quality == null && /^(No|The |Both|Not|A file|Couldn)/.test(a.note)}>{a.note}</small>{/if}
   {#if a.quality != null}
