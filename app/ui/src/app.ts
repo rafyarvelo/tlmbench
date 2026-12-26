@@ -4494,7 +4494,8 @@ function fillTemplate(expr: string): string {
   const [a, b] = derive.base;
   const A = a ? quoteName(a.name) : 'X';
   const B = b ? quoteName(b.name) : 'B';
-  return expr.replace(/\bX\b/g, A).replace(/\bA\b/g, A).replace(/\bB\b/g, B);
+  // in one pass: a name can hold these letters itself ("Phase A")
+  return expr.replace(/\b[XAB]\b/g, (x) => (x === 'B' ? B : A));
 }
 
 function autoName(id: string): string {

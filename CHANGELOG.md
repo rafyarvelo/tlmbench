@@ -188,6 +188,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   again.
 - Rows that Apply to charts had left out were missing from the charts again when the table was closed and the file's last
   derived channel then removed.
+- **Derive… from a channel such as "Phase A"**: the ready-made expressions put the name in twice, inside itself, when it
+  had a lone A, B or X in it, so they had to be typed.
 
 ### For developers
 - `just fuzz decode hdf5` fuzzes the HDF5 path, with the C library built for it.
