@@ -26,7 +26,10 @@ fn asks(file: &Value, out: &str) -> Vec<(&'static str, Value)> {
         ("values_at", json!({ "file": file, "channels": [0], "t": "0" })),
         ("stats", json!({ "file": file, "channels": [0], "span": span })),
         ("spectrum", json!({ "file": file, "channels": [0], "t0": "0", "t1": ns(9.0) })),
-        ("xy_points", json!({ "file": file, "span": span, "ask": { "x": 0, "ys": [1], "grid": [100, 100], "rect": null } })),
+        (
+            "xy_points",
+            json!({ "file": file, "span": span, "ask": { "x": 0, "ys": [1], "grid": [100, 100], "rect": null } }),
+        ),
         ("widgets_frame", json!({ "file": file, "t": "0", "view": span, "widgets": [{ "channel": 0 }] })),
         ("missing_between", json!({ "file": file, "channels": [0], "t0": "0", "t1": ns(9.0) })),
         ("table_query", json!({ "file": file, "span": span, "filters": filters, "sort": [], "token": 1 })),
@@ -43,7 +46,10 @@ fn asks(file: &Value, out: &str) -> Vec<(&'static str, Value)> {
         ("derive_apply", json!({ "file": file, "recipes": [], "exclude": [], "progress": progress })),
         ("adjust_apply", json!({ "file": file, "adjust": [], "recipes": [], "exclude": [], "progress": progress })),
         ("hold", json!({ "file": file })),
-        ("group_set", json!({ "members": [{ "file": file, "knots": [] }, { "file": file, "knots": [] }], "progress": progress })),
+        (
+            "group_set",
+            json!({ "members": [{ "file": file, "knots": [] }, { "file": file, "knots": [] }], "progress": progress }),
+        ),
         ("export_data", json!({ "req": export })),
         ("export_html", json!({ "req": html })),
         ("export_html_sizes", json!({ "file": file, "channels": [0], "raw": [] })),
@@ -109,8 +115,18 @@ fn a_time_that_is_no_time_is_named() {
             let wrong: Value = serde_json::from_str(&text).unwrap();
             let takes_a_time = matches!(
                 cmd,
-                "view" | "rows" | "values_at" | "stats" | "spectrum" | "xy_points" | "widgets_frame" | "missing_between"
-                    | "table_query" | "table_summary" | "table_marks" | "export_data"
+                "view"
+                    | "rows"
+                    | "values_at"
+                    | "stats"
+                    | "spectrum"
+                    | "xy_points"
+                    | "widgets_frame"
+                    | "missing_between"
+                    | "table_query"
+                    | "table_summary"
+                    | "table_marks"
+                    | "export_data"
             );
             if wrong == args || !takes_a_time {
                 continue;

@@ -9,7 +9,7 @@ use crate::daemon::{Daemon, flight, ns};
 
 /// Builds the plugins the tests use, as the plugin crate's own tests do.
 #[path = "../../../../crates/plugin/tests/common/mod.rs"]
-mod plugins;
+pub mod plugins;
 
 #[test]
 fn two_windows_settings_merge_and_each_hears_of_the_others() {

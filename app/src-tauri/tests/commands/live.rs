@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use crate::app::plugins;
 use crate::daemon::{Daemon, channel, ns};
 
 const DESCRIPTOR: &str = r#"
@@ -313,4 +314,58 @@ fn a_preview_says_how_a_stream_is_timed() {
     let quiet = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
     let ask = json!({ "endpoint": format!("udp://{quiet}"), "descriptor": desc, "read": true });
     assert_eq!(d.refused("live_preview", ask), "Nothing arrived in a second");
+}
+
+/// A decoder plugin reads a stream from a socket (Connect's Plugin): the preview says what it is, the bytes are recorded as
+/// they came, under the plugin's extension and in the recordings folder, and its channels are there once connected.
+#[test]
+fn a_plugin_decodes_a_stream_recorded_as_it_came() {
+    let mut d = Daemon::with(|home, c| {
+        c.env("TLMBENCH_RECORDINGS", home.join("kept"));
+    });
+    let plugins = d.data().join(".tlmbench/plugins");
+    std::fs::create_dir_all(&plugins).unwrap();
+    std::fs::copy(plugins::build("template-decoder", "my_decoder.wasm"), plugins.join("my_decoder.wasm")).unwrap();
+    let found = d.ok("plugins_scan", json!({ "nativeOn": [], "trusted": [plugins] }));
+    assert!(found.as_array().unwrap().is_empty(), "a folder's plugins wait until the folder is used: {found}");
+    d.ok("config_use", json!({ "folder": d.data() }));
+    let found = d.ok("plugins_scan", json!({ "nativeOn": [], "trusted": [plugins] }));
+    assert_eq!(found[0]["status"]["state"], "loaded", "{found}");
+
+    let mut sent = b"DEMO".to_vec();
+    sent.extend(u32::MAX.to_le_bytes()); // still being written
+    for i in 0..500u64 {
+        sent.extend((i * 1000).to_le_bytes());
+        sent.extend((i as f32 * 0.5).to_le_bytes());
+        sent.extend((i as i16).to_le_bytes());
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = format!("tcp://{}", listener.local_addr().unwrap());
+    let data = sent.clone();
+    let server = std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        s.write_all(&data).unwrap();
+        s
+    });
+    let ask = |plugin: &str, read: bool| json!({ "endpoint": addr, "plugin": plugin, "read": read });
+    let p = d.ok("live_preview", ask("demo", false));
+    assert!(p["detail"].as_str().unwrap().ends_with("(plugin), recorded as received"), "{p}");
+    assert_eq!((&p["raw_ext"], &p["channels"]), (&json!("demo"), &json!([])));
+    assert!(d.refused("live_preview", ask("demo", true)).contains("once connected"));
+    assert!(d.refused("live_preview", ask("nobody", false)).contains("nobody"));
+
+    let o = d.ok("live_connect", json!({ "args": { "endpoint": addr, "plugin": "demo", "name": "Bench" } }));
+    let socket = server.join().unwrap();
+    d.until("every record is decoded", |d| state(d, &o)["samples"] == 500);
+    let names: Vec<_> = o["info"]["channels"].as_array().unwrap().iter().map(|c| c["name"].clone()).collect();
+    assert!(names.len() >= 2, "{names:?}");
+    let end = state(&mut d, &o)["range"][1].clone();
+    let last = d.ok("values_at", json!({ "file": o["id"], "channels": [0], "t": end }));
+    assert_eq!(last[0]["value"], 249.5);
+    let session = std::path::PathBuf::from(state(&mut d, &o)["session"].as_str().unwrap());
+    assert!(session.starts_with(d.home().join("kept")), "{session:?}: the recordings folder of the environment");
+    assert_eq!(std::fs::read(session.join("source-1.demo")).unwrap(), sent, "the bytes as they came");
+    drop(socket);
+    let all = d.ok("recordings_list", json!({}));
+    assert_eq!(all[0]["path"], json!(session), "{all}");
 }
