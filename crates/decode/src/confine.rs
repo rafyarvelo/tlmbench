@@ -332,12 +332,14 @@ mod imp {
     /// What asks another program, which has no such limits, to do something for this one: the system's services by name,
     /// among them the one that opens apps and documents, and Apple events. The reader needs none of them.
     const ASK_NOBODY: &str = "(deny mach-lookup)(deny lsopen)(deny appleevent-send)";
+    /// And handing launchd a job to run.
+    const NO_JOBS: &str = "(deny job-creation)";
 
     /// The system's sandbox, with a profile that starts from everything and takes away: a later line wins. A macOS that
-    /// didn't know one of the rules would refuse the whole profile, so the rest is then taken alone.
+    /// didn't know one of the rules would refuse the whole profile, so the rest is then taken without it.
     pub fn confine(read: &[PathBuf], dir: Option<&Path>) {
         let files = profile(read, dir);
-        for profile in [files.clone() + ASK_NOBODY, files] {
+        for profile in [format!("{files}{ASK_NOBODY}{NO_JOBS}"), format!("{files}{ASK_NOBODY}"), files] {
             let Ok(profile) = CString::new(profile) else { return };
             let mut error = std::ptr::null_mut();
             // SAFETY: a NUL-terminated profile and a place for the message, which is left (the process is short-lived).
