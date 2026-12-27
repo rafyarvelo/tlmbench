@@ -491,17 +491,20 @@ impl Group {
 
     /// Building: the files' progress together (each file's samples weigh the same as its share of the total).
     pub fn status(&self) -> Status {
-        let (mut done, mut total, mut missing) = (0u64, 0u64, false);
+        let (mut done, mut total, mut missing, mut built) = (0u64, 0u64, false, true);
         for s in &self.slots {
             let n = s.opened.recording().info().samples as u64;
             total += n;
-            match s.opened.status() {
+            let status = s.opened.status();
+            // a file whose every sample was read is still finishing its summaries for a moment
+            built &= status == Status::Built;
+            match status {
                 Status::Built => done += n,
                 Status::Building { done: d, .. } => done += d,
                 Status::Missing => missing = true,
             }
         }
-        if done >= total && !missing {
+        if built {
             Status::Built
         } else if done == 0 && missing {
             Status::Missing

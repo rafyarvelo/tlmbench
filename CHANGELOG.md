@@ -191,6 +191,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   derived channel then removed.
 - **Share on a Windows network drive** said "This folder looks read-only" when it wasn't: many servers mark their folders
   read-only, which Windows ignores. It asks for the folder's permissions now.
+- A tab put together in the moment before its files' summaries were finished said that they were, and wasn't told when they
+  were, so its exact statistics could stay away.
 - **Derive… from a channel such as "Phase A"**: the ready-made expressions put the name in twice, inside itself, when it
   had a lone A, B or X in it, so they had to be typed.
 
