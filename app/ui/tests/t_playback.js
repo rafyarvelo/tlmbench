@@ -20,9 +20,12 @@ run(
     await dlg();
     check('file playback is the default, and asks for a recording', (await p.getAttribute(CONNECT, 'aria-pressed')) === 'true' && (await p.isDisabled('#lvConnect')));
     check('the name starts as the kind\'s', (await p.inputValue('#lvName')) === 'File playback');
+    await fake(() => (window.__tlmFake.firstValues = [['accel_x', 0.25], ['motor_rpm', 1200]]));
     await p.fill('#lvRecording', REC);
     check('the name follows the recording', (await p.inputValue('#lvName')) === 'flight.tlm playback', await p.inputValue('#lvName'));
     check('the preview names the channels it decodes', await until(() => /accel_x/.test(document.getElementById('lvPreview')?.textContent ?? '') && /Decodes as/.test(document.getElementById('lvPreview').textContent)), await text('#lvPreview'));
+    // (that the core reads the first sample, not the last: preview_file's test in app/src-tauri/src/main.rs)
+    check("...with the recording's first values", /First values/.test(await text('#lvPreview')) && (await text('#lvValues')) === 'accel_x = 0.25 motor_rpm = 1200', await text('#lvPreview'));
     check('speed, start and loop are the playback\'s own fields', (await p.inputValue('#lvSpeed')) === '2' && (await p.inputValue('#lvStart')) === '0' && (await p.isChecked('#lvLoop')));
     check('recording is on and says where', (await p.isChecked('#lvRecord')) && /Recordings folder/.test(await p.getAttribute('#lvRecordTo', 'placeholder')), await p.getAttribute('#lvRecordTo', 'placeholder'));
     await p.fill('#lvName', 'Bench demo');

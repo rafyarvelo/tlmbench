@@ -2134,23 +2134,23 @@ fn preview_file(path: &Path) -> Result<LivePreview, String> {
     Ok(LivePreview {
         detail: format!("{}, {} samples", info.format, info.samples),
         channels: info.channels.iter().map(|c| (c.name.clone(), c.unit.clone())).collect(),
-        values: latest_values(rec.as_ref()),
+        values: sample_values(rec.as_ref(), 0),
         seen_hz: None,
         raw_ext: None,
     })
 }
 
-/// The values of a recording's last sample, by channel name (the first frames a preview shows).
-fn latest_values(rec: &dyn tlmbench_core::Recording) -> Vec<(String, f64)> {
+/// The values of one sample of a recording, by channel name; a channel with none there is left out.
+fn sample_values(rec: &dyn tlmbench_core::Recording, sample: usize) -> Vec<(String, f64)> {
     let info = rec.info();
-    if info.samples == 0 {
+    if sample >= info.samples {
         return Vec::new();
     }
     let held = tlmbench_core::chunks::Held::default();
     info.channels
         .iter()
         .enumerate()
-        .map(|(k, c)| (c.name.clone(), rec.value_at(k, info.samples - 1, &held)))
+        .map(|(k, c)| (c.name.clone(), rec.value_at(k, sample, &held)))
         .filter(|(_, v)| v.is_finite())
         .collect()
 }
@@ -2181,7 +2181,8 @@ fn read_stream(
     match rec {
         Some(rec) if rec.info().samples > 0 => {
             out.seen_hz = Some(health.records_in as f64 / health.seconds.max(1.0));
-            out.values = latest_values(rec.as_ref());
+            // the newest: what the stream says now
+            out.values = sample_values(rec.as_ref(), rec.info().samples - 1);
             Ok(())
         }
         _ => Err("Nothing arrived in a second".into()),
@@ -4972,6 +4973,26 @@ mod tests {
         assert!(menu::unknown_menus(&entries[..2]).is_empty());
         let u: Vec<menu::Update> = serde_json::from_str(r#"[{"id":"events","enabled":true,"checked":false}]"#).unwrap();
         assert_eq!(u.len(), 1);
+    }
+
+    #[test]
+    fn a_files_preview_gives_its_first_sample_not_its_last() {
+        // 1.1.0's on-screen check: File playback's "First values" were the recording's last ones
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("run.csv");
+        let rows: String = (0..50).map(|k| format!("{},{},{}\n", k, 100 + k, 7 - k)).collect();
+        std::fs::write(&file, format!("t,rpm,temp\n{rows}")).unwrap();
+        let p = preview_file(&file).unwrap();
+        assert_eq!(p.values, [("rpm".to_string(), 100.0), ("temp".to_string(), 7.0)]);
+
+        // a stream's preview reads its newest sample; past the end there is nothing to read
+        let rec = tlmbench_decode::open(&file, &tlmbench_decode::OpenOptions::default()).unwrap();
+        assert_eq!(sample_values(rec.as_ref(), 49), [("rpm".to_string(), 149.0), ("temp".to_string(), -42.0)]);
+        assert!(sample_values(rec.as_ref(), 50).is_empty());
+
+        // a channel with no value in the first row is left out, not given a later one
+        std::fs::write(&file, "t,rpm,temp\n0,,7\n1,101,6\n").unwrap();
+        assert_eq!(preview_file(&file).unwrap().values, [("temp".to_string(), 7.0)]);
     }
 
     #[test]
