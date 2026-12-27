@@ -71,7 +71,7 @@ run(
     for (const n of [6, 3, 2, 1]) {
       for (const f of OTHERS.slice(n - 1)) if (await p.$(`#wsTabs .wstab[data-path="${f}"]`)) await p.click(`#wsTabs .wstab[data-path="${f}"]`, { button: 'middle' });
       await until((k) => document.querySelectorAll('#wsTabs .wstab').length === k, n);
-      for (let width = 760; width <= 1640; width += 23) {
+      for (let width = 760; width <= 1640; width += 19) {
         await p.setViewportSize({ width, height: 900 });
         const moves = await p.evaluate(() => new Promise((done) => {
           const read = () => [...document.querySelectorAll('.toolbar > *, #wsTabs > *')].map((e) => Math.round(e.getBoundingClientRect().left)).join();
@@ -106,7 +106,7 @@ run(
     await until(() => document.querySelectorAll('#wsTabs .wstab').length === 2);
     await p.click(`#wsTabs .wstab[data-path="${LONG}"]`, { button: 'middle' });
     await wait(400);
-    const lay = await size(1440);
+    const lay = await size(1920);
     check("a layout's tab shows its name and its file's whole when there is room", lay.tabs.length === 1 && !lay.tabs[0].cut && lay.tabs[0].w > 300, lay);
   },
   {
