@@ -4982,17 +4982,17 @@ mod tests {
         let file = dir.path().join("run.csv");
         let rows: String = (0..50).map(|k| format!("{},{},{}\n", k, 100 + k, 7 - k)).collect();
         std::fs::write(&file, format!("t,rpm,temp\n{rows}")).unwrap();
-        let p = preview_file(&file).unwrap();
-        assert_eq!(p.values, [("rpm".to_string(), 100.0), ("temp".to_string(), 7.0)]);
+        let named = |v: &[(&str, f64)]| v.iter().map(|(c, x)| (c.to_string(), *x)).collect::<Vec<_>>();
+        assert_eq!(preview_file(&file).unwrap().values, named(&[("t", 0.0), ("rpm", 100.0), ("temp", 7.0)]));
 
         // a stream's preview reads its newest sample; past the end there is nothing to read
         let rec = tlmbench_decode::open(&file, &tlmbench_decode::OpenOptions::default()).unwrap();
-        assert_eq!(sample_values(rec.as_ref(), 49), [("rpm".to_string(), 149.0), ("temp".to_string(), -42.0)]);
+        assert_eq!(sample_values(rec.as_ref(), 49), named(&[("t", 49.0), ("rpm", 149.0), ("temp", -42.0)]));
         assert!(sample_values(rec.as_ref(), 50).is_empty());
 
         // a channel with no value in the first row is left out, not given a later one
         std::fs::write(&file, "t,rpm,temp\n0,,7\n1,101,6\n").unwrap();
-        assert_eq!(preview_file(&file).unwrap().values, [("temp".to_string(), 7.0)]);
+        assert_eq!(preview_file(&file).unwrap().values, named(&[("t", 0.0), ("temp", 7.0)]));
     }
 
     #[test]
