@@ -434,7 +434,7 @@
     color: var(--warn);
   }
   .cv.pass {
-    color: var(--ok, #3fcf8e);
+    color: var(--good);
   }
   .cv.mark {
     color: var(--accent);
