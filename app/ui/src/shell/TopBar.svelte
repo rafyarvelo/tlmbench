@@ -58,8 +58,8 @@
   const margins = (e: HTMLElement) => parseFloat(getComputedStyle(e).marginLeft) + parseFloat(getComputedStyle(e).marginRight);
   /** What the strip can have with the pointer away from the charts: `most` in all, and `room` for names to grow into. The
    *  time under the pointer takes its room from the end of the strip while it shows, so names and ‹ › stay as they are when
-   *  the pointer comes and goes. Worked out from everything but the strip and its arrows: read from the strip's own width,
-   *  each answer moved the next one, and at some widths the bar never came to rest. */
+   *  the pointer comes and goes. Worked out from everything but the strip and its arrows, none of which gives way (the
+   *  styles say so): were they to shrink with the strip, each answer would move the next one and the bar never rest. */
   function tabsRoom(strip: HTMLElement, range: HTMLElement): { room: number; most: number } {
     const bar = strip.parentElement!;
     // (an open menu is in the bar too, placed on the window)
@@ -631,7 +631,7 @@
   }
   .pact .tb,
   .allmodes .tb {
-    padding: 0 8px;
+    padding: 0 7px;
     min-height: 30px;
     color: var(--fg-muted);
   }
@@ -969,7 +969,11 @@
     white-space: nowrap;
     font-size: 13px;
   }
+  .rangebar #spanTxt {
+    flex: none;
+  }
   .rangebtn {
+    flex: none;
     padding: 1px 4px;
     border: 0;
     border-radius: 4px;
@@ -996,14 +1000,16 @@
   }
   .seg {
     display: flex;
+    flex: none;
     gap: 2px;
   }
   .tb {
     display: inline-grid;
+    flex: none;
     place-items: center;
     min-width: 32px;
     min-height: 30px;
-    padding: 0 8px;
+    padding: 0 7px;
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
@@ -1030,6 +1036,7 @@
     opacity: 0.4;
   }
   .vsep {
+    flex: none;
     align-self: center;
     width: 1px;
     height: 18px;

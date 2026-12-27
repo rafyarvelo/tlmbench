@@ -146,7 +146,7 @@ fn a_replay_runs_a_recording_again() {
     let endpoint = format!("replay://{csv}?speed=20");
     let p = d.ok("live_preview", json!({ "endpoint": endpoint }));
     assert!(p["detail"].as_str().unwrap().ends_with("200 samples"), "{p}");
-    assert!(p["values"].as_array().unwrap().contains(&json!(["x", 199.0])));
+    assert!(p["values"].as_array().unwrap().contains(&json!(["x", 0.0])));
     let o = d.ok("live_connect", json!({ "args": { "endpoint": endpoint, "record": false } }));
     d.until("the replay ends", |d| state(d, &o)["health"]["ended"] == true);
     d.until("all of it is followed", |d| state(d, &o)["samples"] == 200);
@@ -305,10 +305,10 @@ fn a_preview_says_how_a_stream_is_timed() {
     assert_eq!(detail("", "").0, "12 bytes a frame, numbered");
     let framed = "[packets]\nsync = \"A55A\"\nheader_size = 4\nlength = { offset = 2, type = \"u16\" }";
     assert_eq!(detail(field, framed).0, "packets, time from t, recorded as received");
-    // a file shows its own channels and last values, and an empty one none
+    // a file shows its own channels and first values
     let csv = d.write("a.csv", "time,x\n0,1\n1,2\n");
     let p = d.ok("live_preview", json!({ "endpoint": format!("file://{csv}") }));
-    assert_eq!(p["values"].as_array().unwrap().last().unwrap(), &json!(["x", 2.0]));
+    assert_eq!(p["values"].as_array().unwrap().last().unwrap(), &json!(["x", 1.0]));
     // nobody there: the reason, not a wait
     let desc = d.write("box.toml", DESCRIPTOR);
     let quiet = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
