@@ -2,7 +2,7 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 1.1.0
 
 ### Added
 - **Companion files.** A plugin can read a file that goes with the recording, such as a message definition: a descriptor
