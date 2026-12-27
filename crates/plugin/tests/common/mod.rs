@@ -37,6 +37,7 @@ fn run(name: &str, extra: &[&str]) -> PathBuf {
         .env_remove("CARGO_TARGET_DIR")
         .env_remove("CARGO_ENCODED_RUSTFLAGS")
         .env_remove("RUSTFLAGS")
+        .env_remove("RUSTC_WRAPPER") // `just coverage`'s: it measures by crate name, and a plugin may share one with a test
         .output()
         .expect("cargo runs");
     assert!(out.status.success(), "building {name}: {}", String::from_utf8_lossy(&out.stderr));

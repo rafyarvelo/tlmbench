@@ -4,5 +4,6 @@
 FROM debian:bookworm-slim
 ARG TARGETARCH
 COPY dist/${TARGETARCH}/tlmbench /usr/local/bin/tlmbench
+COPY dist/LICENSE-MIT dist/LICENSE-APACHE dist/THIRD_PARTY_LICENSES.md /usr/share/doc/tlmbench/
 WORKDIR /data
 ENTRYPOINT ["tlmbench"]

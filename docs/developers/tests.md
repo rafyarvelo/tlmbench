@@ -26,7 +26,7 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 
 ## The app's UI tests
 
-`app/ui/tests` has one `t_*.js` per area (about 180; the `t_*.mjs` ones, such as `t_wire.mjs` and `t_jscov.mjs`, run in Node, no browser). Each loads the built UI (`app/ui/dist`: `just app-test` builds it first)
+`app/ui/tests` has one `t_*.js` per area (about 220; the `t_*.mjs` ones, such as `t_wire.mjs` and `t_jscov.mjs`, run in Node, no browser). Each loads the built UI (`app/ui/dist`: `just app-test` builds it first)
 in headless Chromium, with `fakecore.js` standing in for the app's commands, and checks behaviour and state, not pixels.
 `lib.js` is the harness: `run('name', async ({ p, check, fake, until, text }) => …, { files, launch, settings, setup })`. A test
 fails when a check fails, the page throws, or the script throws; its full output goes to `out/<test>.txt`, and a failing

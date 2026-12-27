@@ -111,9 +111,10 @@ file in the folder, and a short UDP `record`. A new command that reads recording
   guide's examples (`decoder-examples`).
 - **native** (macOS, Windows): `just ci-native`: lint, tests, and the app built against WKWebView and WebView2 and its self-test.
 
-`.github/workflows/advisories.yml` checks what ships against the RustSec and npm advisory databases on every push,
-pull request and weekly (an advisory can appear with no change here): `just advisories` runs `cargo audit` on each
-lock file and `npm audit --omit=dev` in `app/ui`. A vulnerability fails it; warnings are justified in
+`.github/workflows/advisories.yml` checks the dependencies against the RustSec and npm advisory databases on every push,
+pull request and weekly (an advisory can appear with no change here): `just advisories` runs `cargo audit` on every
+lock file, those of the plugin templates and examples included, and `npm audit --omit=dev` in `app/ui`. A vulnerability
+fails it, and so does a critical one in the tools that build and test the UI; warnings are justified in
 [`security.md`](security.md).
 
 `.github/workflows/coverage.yml` measures the test coverage of `main` every Monday, Rust and the UI, on Linux in the CI

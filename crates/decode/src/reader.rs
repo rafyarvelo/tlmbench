@@ -322,6 +322,8 @@ fn within_reach() -> Vec<&'static str> {
             "start a program",
             Command::new(if cfg!(windows) { "cmd" } else { "/bin/sh" }).arg("-c").arg("").spawn().is_ok(),
         ),
+        ("have more processes", confine::more_processes()),
+        ("reach another process", confine::touches_another()),
         ("read outside", fs::read(outside.join("there")).is_ok()),
         ("write outside", fs::write(outside.join("new"), b"x").is_ok()),
         ("write beside the file", fs::write(args[0].with_extension("new"), b"x").is_ok()),

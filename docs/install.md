@@ -33,10 +33,16 @@ Help › Install command-line tool… does.
 ## What it's built from
 
 [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) lists every open-source package the app, the command line, the
-Python package and the browser builds ship, with its version and licence (and the app carries it). The same list is a
+Python package and the browser builds ship, with its version and licence, and the C libraries built in (HDF5, zlib,
+Zstandard). The app, the archives, the wheels, the container image (`/usr/share/doc/tlmbench/`) and the browser-only site
+each carry it. The same list is a
 software bill of materials, [`sbom.cdx.json`](../sbom.cdx.json) (CycloneDX 1.6: package URLs, versions, licences), for
 scanners and audits; each release has it as `TelemetryBench-<version>-sbom.cdx.json`. Both are written from the lock
 files by `tools/third_party.py`, and CI fails if either falls behind a dependency.
+
+The Linux AppImage also carries Ubuntu 22.04's builds of WebKitGTK, GTK and what they need, which that list describes in
+words and the bill of materials leaves out. They get no updates from your system, so prefer the `.deb` where you can: it
+uses the system's own.
 
 ## macOS
 

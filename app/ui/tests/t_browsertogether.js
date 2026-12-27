@@ -84,6 +84,14 @@ await runTab('browsertogether', { files }, async ({ p, check, until, text, rail,
   await p.click('#chEditor [data-dreset]');
   check('and back', await max(rpm, 1199), await said());
   await p.click('#chEditor [data-close]');
+  // the second file's channel: a scale is kept under its own name, `volts`, not the `volts·2` or so it may show
+  await p.click(`#stack [data-pane="1"] .chip[data-ch="${volts}"]`);
+  await p.fill('#chEditor [data-d="scale"]', '10');
+  await p.dispatchEvent('#chEditor [data-d="scale"]', 'change');
+  check("a scale on the second file's channel changes its values", (await max(volts, 8990)) && (await max(rpm, 1199)), await said());
+  await p.click('#chEditor [data-dreset]');
+  check('and back too', await max(volts, 899), await said());
+  await p.click('#chEditor [data-close]');
   await p.click('#wsTabNew');
   await until(() => !!document.querySelector('.addmenu'));
   check('the + menu leaves it out too', (await p.locator('.addmenu [data-newstats]').count()) === 0 && !!(await p.$('.addmenu [data-wsnew]')));

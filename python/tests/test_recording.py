@@ -252,3 +252,20 @@ def test_golden_output_is_the_command_lines(tmp_path: Path):
     _same("python/check_bad.json", (json.dumps(bad.check("Acceptance"), indent=1, sort_keys=True) + "\n").encode())
     d = good.derive("Power", "battery_v * current_a", unit="W").read(["Power"], until=1)
     _same("python/derive_power.json", (json.dumps({k: v.tolist() for k, v in d.items()}, indent=1) + "\n").encode())
+
+
+def test_times_as_text_name_their_sample_to_the_nanosecond(tmp_path: Path):
+    p = tmp_path / "clock.csv"
+    p.write_text("time,v\n" + "".join(f"2026-12-24T10:00:00.{ms:03}Z,{ms}\n" for ms in range(1000)))
+    rec = tlmbench.open(p, cache=str(tmp_path / "cache"), config=[])
+    first = rec.t_first
+    # each sample's own time starts a span at that sample (seconds as a float were off by up to 200 ns)
+    assert [rec.ns(f"2026-12-24T10:00:00.{ms:03}Z") - first for ms in range(1000)] == [ms * 1_000_000 for ms in range(1000)]
+    got = rec.read(["v"], start="2026-12-24T10:00:00.251Z", until="2026-12-24T10:00:00.254Z")
+    assert list(got["v"]) == [251, 252, 253]
+    # nanoseconds, an offset, no zone (UTC), no seconds; and a span from the first sample
+    assert rec.ns("2026-12-24T10:00:00.000000007Z") == first + 7
+    assert rec.ns("2026-12-24T12:30:00+02:30") == rec.ns("2026-12-24 10:00:00") == rec.ns("2026-12-24T10:00") == first
+    assert (rec.ns("250 ms"), rec.ns("-1.5"), rec.ns(2)) == (first + 250_000_000, first - 1_500_000_000, first + 2_000_000_000)
+    with pytest.raises(ValueError):
+        rec.ns("soon")

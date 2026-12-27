@@ -69,11 +69,20 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   that crashes the HDF5 library, or never lets it finish, fails to open with a message, and the app carries on. On Linux
   and macOS that process has no network and writes only its own cache entry. On Linux it reads only the file's folder; on
   macOS nothing else in people's folders or on other disks.
+  On Linux it can't signal another program either.
 - An HDF5 file whose values are in other files (a virtual dataset) reads them from its own folder and below it. A file
   that is elsewhere or missing is named in an error; one that is missing read as zeros before. So is a numbered part that
   is there and can't be opened. A link to such a file is listed with why.
 - HDF5's own filter plugins (native libraries in a system folder, for compressions such as Blosc) are no longer loaded
   because a file names one; the message says which array is compressed that way.
+- Browser access: the page has the same limits as the app's window (scripts only from the app, connections only to this
+  computer), so nothing in a file or a shared folder could run in it.
+
+### Licences
+- The notices (`THIRD_PARTY_LICENSES.md`) and the bill of materials list everything a download holds: the C libraries built
+  in, the parts of the system webview's loader on Windows, the system libraries inside the AppImage, and a licence text for
+  every package. The container image, the browser site and HTML exports point to them too.
+- The AppImage no longer carries a TIFF reader and its JBIG library, which the app never used.
 
 ### Changed
 - The colours the app gives channels are kept with a file's panes and with a saved or shared layout, so they are the same
@@ -118,6 +127,9 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - Share: a widget you shared no longer reads as changed right after.
 - Browser access: a plugin built again shows in the page by itself, and Explorer counts the files it finds in a large
   folder, as in the app.
+- Browser access: turned off and on again, a page was told of every change twice.
+- Python: a date given as text (`rec.read(start="2026-12-24T10:00:00.251Z")`) could be read up to 200 nanoseconds off, so a span
+  could leave out the sample it named. It is read as the command line reads it now, to the nanosecond.
 - On Windows, a native plugin without its `tlm_describe` function is refused with that said, not only "GetProcAddress
   failed".
 - An HDF5 file with a group that links back to itself, or to a group it is in, opens: it crashed the app.
@@ -157,6 +169,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   removed or a file was moved in time, until the view moved. Its filter and Apply to charts are worked out again too.
   So did a Gauges pane's trend lines and automatic ranges, and an XY or Spectrum pane after a file was moved in time; and
   a scaled channel kept the decimals of its first values.
+- With several files in a tab, a scale, offset or missing value set on the second file's channel does something: the editor
+  showed it and the values stayed. It goes by the channel's own name, so it applies to every file with the channel, as limits do.
 - Checks and rules run again when a channel's scale, offset or missing values change, or a recipe they use. In a tab of one
   file they kept the old result, a Pass that no longer held included, until the tab was left and opened again.
 - A check that names a recipe is run again when a recipe inside that one changes. It kept its old result, a Pass that no

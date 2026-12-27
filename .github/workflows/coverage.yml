@@ -38,7 +38,7 @@ jobs:
           hash=$(cat ci/Dockerfile ci/versions.env ci/setup.sh rust-toolchain.toml requirements-dev.txt \
             prototype/tests/package.json prototype/tests/package-lock.json | sha256sum | cut -c1-16)
           echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tlmbench-ci:$hash" >> "$GITHUB_OUTPUT"
-      - uses: docker/login-action@v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

@@ -19,8 +19,10 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   only, frames only from the widget scheme. **Code widgets** run in `tlmwidget://` frames with `default-src 'none'`
   and `sandbox="allow-scripts"`; the pane acts only on its own frame's messages. Shared code widgets wait for trust.
 - **The daemon** (`daemon.rs`): loopback only, a session token from the OS's random source (it refuses to start
-  without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Test:
-  `daemon` `the_page_is_served_from_its_folder_only`.
+  without one), a local or absent Origin; `--ui DIR` serves only that folder (`..`, `\` and `:` refused). Its
+  answers carry the window's content policy, plus no framing by other pages, so nothing in a recording's names or a
+  folder's files can run in the page or call out. Tests: `daemon` `the_page_is_served_from_its_folder_only`,
+  `the_page_is_served_from_its_folder_and_nothing_else`.
 - **Python's `show()`** (`python/tlmbench/_show.py`): 127.0.0.1 only, on a port the system picks; answers GET for the
   files its export wrote, looked up in a list (no path is ever built from a request), under 128 random bits a view, so a
   web page can't find a recording; nothing is cached by the browser. On Linux `webbrowser` puts the address in the
@@ -69,8 +71,13 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   `cli/tests/hdf5_reader.rs`, `crates/decode` `an_answer_that_doesnt_match_the_files_is_refused`.
 - **Decoders and readers** are fuzzed (`crates/decode/fuzz`, `just fuzz-smoke` in CI), the MAT v5 reader and the HDF5
   path included (in CI that one only reads its seeds: `just fuzz decode hdf5` looks for more).
-- **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file,
-  `npm audit --omit=dev`) on each push and weekly; a vulnerability fails it.
+- **Dependencies**: `.github/workflows/advisories.yml` runs `just advisories` (`cargo audit` on every lock file, the
+  plugin templates' too since the app ships them, `npm audit --omit=dev`, and `npm audit` of the build tools for critical
+  ones) on each push and weekly; a vulnerability fails it.
+- **The build**: workflows get a read-only token unless a job says otherwise, PyPI takes uploads from `release.yml`'s own
+  job with no stored token, and every action that isn't GitHub's own is pinned to a commit (the version is the comment
+  beside it), since a tag can be moved and these run where the wheels are published and the signing secrets are read. To
+  update one, take the commit of its new release and run the workflow by hand before a tag.
 
 ## Risks that stand (accepted for v1)
 

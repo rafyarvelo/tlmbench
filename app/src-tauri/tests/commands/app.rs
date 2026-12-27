@@ -1,9 +1,15 @@
 //! The app around the recordings: settings shared by the windows, the windows themselves, the cache, and what a build
 //! or a launch says of itself.
 
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
 
 use crate::daemon::{Daemon, flight, ns};
+
+/// Builds the plugins the tests use, as the plugin crate's own tests do.
+#[path = "../../../../crates/plugin/tests/common/mod.rs"]
+mod plugins;
 
 #[test]
 fn two_windows_settings_merge_and_each_hears_of_the_others() {
@@ -162,17 +168,60 @@ fn a_page_of_another_site_is_refused_even_with_the_token() {
     assert_eq!(page.ask("window_take", json!({})), Ok(json!(null)), "once");
 }
 
+/// Your plugins folder, made at the start: in the data folder on Linux, in Application Support on the Mac.
+fn your_plugins(d: &Daemon) -> PathBuf {
+    let find = |dir: PathBuf| -> Option<PathBuf> {
+        std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path().join("plugins")).find(|p| p.is_dir())
+    };
+    let home = d.home();
+    find(home.join("data")).or_else(|| find(home.join("Library/Application Support"))).expect("a plugins folder")
+}
+
+#[test]
+fn what_you_choose_for_a_plugin_is_checked_kept_and_used_at_the_next_open() {
+    let mut d = Daemon::start();
+    let mut other = d.connect();
+    std::fs::copy(plugins::build("test-asking", "asking.wasm"), your_plugins(&d).join("asking.wasm")).unwrap();
+    let found = d.ok("plugins_scan", json!({}));
+    assert_eq!(
+        (&found[0]["choice_key"], &found[0]["status"]["state"]),
+        (&json!("asking"), &json!("loaded")),
+        "{found}"
+    );
+    let samples = (0..100i16).flat_map(i16::to_le_bytes);
+    let file = d.write("run.ask", b"ASK1".iter().copied().chain(samples).collect::<Vec<u8>>());
+    d.write("run.askdef", "volts 0.5");
+    let max = |d: &mut Daemon| {
+        let o = d.open(&file);
+        let span = json!({ "t0": o["range"][0], "t1": o["range"][1] });
+        let max = d.ok("stats", json!({ "file": o["id"], "channels": [0], "span": span }))[0]["max"].as_f64().unwrap();
+        d.ok("close", json!({ "file": o["id"] }));
+        max
+    };
+    assert_eq!(max(&mut d), 49.0, "98, halved: a span leaves its end out, and 99 is there");
+
+    // what the plugin can't take is refused and nothing is kept of it; so is a plugin or a setting there isn't
+    let choose = |key: &str, settings: Value| json!({ "key": key, "choice": { "settings": settings } });
+    let e = d.refused("plugin_choose", choose("asking", json!({ "gain": "2", "unit": "furlong" })));
+    assert!(e.contains("furlong"), "{e}");
+    let e = d.refused("plugin_choose", choose("asking", json!({ "volume": "11" })));
+    assert_eq!(e, "The plugin has no such setting");
+    assert_eq!(d.refused("plugin_choose", choose("nobody", json!({}))), "That plugin isn't loaded");
+    assert_eq!(d.ok("plugins_list", json!({})), found);
+
+    // what it can take is kept, every page hears of it, and the recording is decoded with it at the next open
+    let list = d.ok("plugin_choose", choose("asking", json!({ "gain": "3" })));
+    assert_eq!(list[0]["choice"]["settings"], json!({ "gain": "3" }));
+    assert_eq!(other.event("plugin-choices")["from"], "main");
+    assert_eq!(d.ok("plugins_list", json!({})), list);
+    assert_eq!(max(&mut d), 147.0);
+}
+
 #[test]
 fn a_plugin_changed_in_your_folder_is_read_again_and_every_page_hears() {
     let mut d = Daemon::start();
     let mut other = d.connect();
-    let find = |dir: std::path::PathBuf| -> Option<std::path::PathBuf> {
-        std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path().join("plugins")).find(|p| p.is_dir())
-    };
-    // your folder is made at the start: in the data folder on Linux, in Application Support on the Mac
-    let home = d.home();
-    let at =
-        find(home.join("data")).or_else(|| find(home.join("Library/Application Support"))).expect("a plugins folder");
+    let at = your_plugins(&d);
     std::fs::write(at.join("notes.txt"), "not a plugin's file").unwrap();
     std::fs::write(at.join("mine.wasm"), "not a component").unwrap();
     assert_eq!((d.event("plugins-changed"), other.event("plugins-changed")), (json!(1), json!(1)));

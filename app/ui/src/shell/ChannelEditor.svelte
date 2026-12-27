@@ -2,14 +2,23 @@
      kept in settings by channel name, so it follows the channel into every pane and file. Changes apply as made. -->
 <script lang="ts">
   import { ICON } from '../icons';
-  import { settings, setSetting } from '../settings.svelte';
+  import { type ChannelDisplay, settings, setSetting } from '../settings.svelte';
   import { chBase, closeChannelEditor, dispOf, editor, folderCh, folderWins, labelsOf, limitsOf, mineHere, setDisplay, setLimits, setMineHere } from '../display.svelte';
   import { ui } from '../ui.svelte';
 
   const info = $derived(editor.ch == null ? null : ui.channels[editor.ch]);
-  const d = $derived(info ? dispOf(info.name) : {});
+  /** Its own name in its file: the core knows a channel by it, so scale, offset and missing values are kept under it and
+   *  apply to every file with the channel, as limits do. */
+  const own = $derived(editor.ch == null ? '' : chBase(editor.ch));
+  const data = $derived((({ scale, offset, missing }) => ({ scale, offset, missing }))(settings.chdisp[own] ?? {}));
+  const d: ChannelDisplay = $derived(info ? { ...dispOf(info.name), ...data } : {});
   /** Edits change your settings only; what shows is theirs merged with the folder's (owner, Dec 3). */
   const set = (patch: Record<string, unknown>) => info && setDisplay(info.name, { ...(settings.chdisp[info.name] ?? {}), ...patch });
+  const setData = (patch: Record<string, unknown>) => info && setDisplay(own, { ...(settings.chdisp[own] ?? {}), ...patch });
+  const reset = () => {
+    setData({ scale: undefined, offset: undefined, missing: undefined });
+    if (info) setDisplay(info.name, {});
+  };
   /** The folder's channels.toml entry, and whether its unit, decimals, labels and limits apply here. */
   const fch = $derived(info ? folderCh(info.name) : undefined);
   const fwins = $derived(!!info && folderWins(info.name));
@@ -19,7 +28,7 @@
   const num = (v: string) => (v === '' || !Number.isFinite(+v) ? undefined : +v);
   const custom = $derived(typeof d.color === 'string' ? d.color : '');
   /** Limits go by the channel's own name, so every file's copy of it shares them. */
-  const limKey = $derived(editor.ch == null ? '' : chBase(editor.ch));
+  const limKey = $derived(own);
   const lim = $derived(info ? limitsOf(limKey) : {});
   const setLim = (k: string, v: string) => {
     if (!info) return;
@@ -54,7 +63,7 @@
       else delete m.vals;
     } else if (raw === '' || !Number.isFinite(+raw)) delete m[k];
     else m[k] = +raw;
-    set({ missing: Object.keys(m).length ? m : undefined });
+    setData({ missing: Object.keys(m).length ? m : undefined });
   };
   const WIDTHS: [string, string][] = [['1', 'Thin'], ['0', 'Normal'], ['2', 'Thick'], ['3', 'Heavy']];
   /** The defaults in Settings › Display, named in the first choice (sheet B3). */
@@ -126,9 +135,9 @@
       {#if !ui.viewer}
       <div class="lvrow">
         <label class="lvf"><span>Scale</span>
-          <input class="sel" type="number" step="any" data-d="scale" value={d.scale ?? ''} placeholder="1" onchange={(e) => set({ scale: num(e.currentTarget.value) })} /></label>
+          <input class="sel" type="number" step="any" data-d="scale" value={d.scale ?? ''} placeholder="1" onchange={(e) => setData({ scale: num(e.currentTarget.value) })} /></label>
         <label class="lvf"><span>Offset</span>
-          <input class="sel" type="number" step="any" data-d="offset" value={d.offset ?? ''} placeholder="0" onchange={(e) => set({ offset: num(e.currentTarget.value) })} /></label>
+          <input class="sel" type="number" step="any" data-d="offset" value={d.offset ?? ''} placeholder="0" onchange={(e) => setData({ offset: num(e.currentTarget.value) })} /></label>
       </div>
       <p class="hint">Shown value = stored × scale + offset, for example ADC counts to volts. A format descriptor can set this for every file of that logger.</p>
       <div class="lvrow">
@@ -159,7 +168,7 @@
       </div>
       <p class="hint">{#if fLook}<span data-chsrc="shared">Colour and line shared in this folder; yours win when you set them.</span>{' '}{/if}Saved in settings for “{info.name}”, in every pane and file.</p>
     </div>
-    <footer><button class="linkbtn" data-dreset onclick={() => setDisplay(info.name, {})}>Reset display</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={closeChannelEditor}>Done</button></footer>
+    <footer><button class="linkbtn" data-dreset onclick={reset}>Reset display</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={closeChannelEditor}>Done</button></footer>
     {/if}
   </div>
 {/if}
