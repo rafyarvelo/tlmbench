@@ -27,7 +27,8 @@ rust() {
   export CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_STRIP=symbols
   cargo llvm-cov nextest --workspace --no-report --no-fail-fast 2>&1 | tee "$out/rust-tests.txt" || failed=1
   du -sh "$built" && df -h .
-  cargo llvm-cov report --json --output-path "$out/rust.json"
+  # a program that a test keeps from writing past a size (a full disk) leaves its own profile cut short: it is left out
+  cargo llvm-cov report --failure-mode all --json --output-path "$out/rust.json"
   rm -rf "$built"
   { python3 ci/coverage_report.py "$out/rust.json"
     [[ $failed == 0 ]] || { echo; echo "Tests failed in this run, so the figures may be low:"; echo; grep -aE '^ +(FAIL|TIMEOUT|SIG[A-Z]+) ' "$out/rust-tests.txt" | sort -u | sed 's/^ */    /' || true; }

@@ -3,7 +3,7 @@
 import { run } from './lib.js';
 
 run('panes', async ({ p, check, text, visible, paneCount, until, settingsLS, wait }) => {
-  const app = (f) => p.evaluate((f) => window.__tlmApp[f](), f);
+  const app = (f, ...a) => p.evaluate(([f, a]) => window.__tlmApp[f](...a), [f, a]);
   const menu = async (i) => {
     await p.hover(`#stack [data-pane="${i}"] .phead`);
     await p.click(`#stack [data-pane="${i}"] [data-pmenu]`);
@@ -77,4 +77,18 @@ run('panes', async ({ p, check, text, visible, paneCount, until, settingsLS, wai
   await p.reload();
   await wait(800);
   check('it comes back after a reload', JSON.stringify(await app('layout')) === layout && (await paneCount()) === 6, await app('layout'));
+
+  // Close panes below: what is beside the pane is in its row, so it stays
+  await app('setPanes', [{ channels: [0] }, { channels: [1] }, { channels: [2] }, { channels: [3] }]);
+  await p.hover('#stack [data-pane="1"] .phead');
+  await p.click('#stack [data-pane="1"] [data-psplit]');
+  await until(() => window.__tlmApp.panes().length === 5);
+  await menu(1);
+  await pick('Close panes below');
+  check('close panes below leaves its row whole', await until(() => JSON.stringify(window.__tlmApp.panes()) === '[[0],[1],[]]'), await app('panes'));
+  await menu(1);
+  check('...and the last row has none to close', await p.locator('.panemenu .mi', { hasText: /^Close panes below$/ }).isDisabled());
+  await p.keyboard.press('Escape');
+  await p.click('#wsNote button:has-text("Undo")');
+  check('...undone, they are back', await until(() => JSON.stringify(window.__tlmApp.panes()) === '[[0],[1],[],[2],[3]]'), await app('panes'));
 });

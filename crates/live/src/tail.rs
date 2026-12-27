@@ -731,6 +731,14 @@ mod tests {
     #[test]
     fn a_path_that_cannot_be_read_ends_the_source_with_the_reason() {
         use std::os::unix::fs::PermissionsExt;
+        // root opens what nobody may, unless it gives up the right to (`disk`; the CI machine's user is root)
+        #[cfg(target_os = "linux")]
+        if !crate::disk::alone(
+            "tail::tests::a_path_that_cannot_be_read_ends_the_source_with_the_reason",
+            crate::disk::held_to_permissions,
+        ) {
+            return;
+        }
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("folder.csv");
         std::fs::create_dir(&folder).unwrap();

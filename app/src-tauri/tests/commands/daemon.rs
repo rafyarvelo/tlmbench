@@ -45,7 +45,7 @@ impl Daemon {
     }
 
     /// As [`Daemon::with`], with a copy of the app in a folder of its own, as an installed one has.
-    pub fn installed(setup: impl FnOnce(&Path)) -> Daemon {
+    pub fn installed(setup: impl FnOnce(&Path, &mut Command)) -> Daemon {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let (home, bin) = (root.join("home"), root.join("bin"));
@@ -55,8 +55,23 @@ impl Daemon {
         if std::fs::hard_link(from, &to).is_err() {
             std::fs::copy(from, &to).unwrap();
         }
-        setup(&bin);
-        Daemon::run(dir, home, Command::new(to), |_, _| {})
+        Daemon::run(dir, home, Command::new(to), |_, c| setup(&bin, c))
+    }
+
+    /// One whose disk can fill up ([`Daemon::room`]).
+    #[cfg(target_os = "linux")]
+    pub fn on_a_small_disk() -> Daemon {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let app = crate::disk::ignoring_the_signal(env!("CARGO_BIN_EXE_tlmbench-app"));
+        Daemon::run(dir, home, app, |_, _| {})
+    }
+
+    /// From now on no file the app writes can grow past `bytes` (None: there is room again).
+    #[cfg(target_os = "linux")]
+    pub fn room(&self, bytes: Option<u64>) {
+        crate::disk::room_of(self.child.id(), bytes);
     }
 
     fn run(dir: tempfile::TempDir, home: PathBuf, mut c: Command, setup: impl FnOnce(&Path, &mut Command)) -> Daemon {

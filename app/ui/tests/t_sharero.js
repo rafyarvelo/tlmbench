@@ -60,6 +60,8 @@ try {
   const text = (s) => page.$eval(s, (e) => e.textContent).catch(() => null);
   await page.goto(url);
   await page.waitForSelector('#wsTabs');
+  // the buttons are drawn a moment before they are connected: a slow runner's click came in between (52057780817)
+  await page.waitForFunction(() => !!window.__tlmApp);
   await page.click('#exFolder');
   check('the read-only folder opens in Explorer', await until(() => document.querySelectorAll('#explorer .row.file').length === 1));
   await page.dblclick('#explorer .row.file');

@@ -1,12 +1,13 @@
 // JavaScript coverage for a report (docs/developers/coverage.md). `run.sh` loads this into every test when
 // TLM_JS_COVERAGE names a folder: each page a test opens, in the browser of lib.js or in one of its own, is measured
 // from before it loads until it closes, and its scripts go to `<folder>/<test>-<n>.json`, a file per load (a page that
-// loads hundreds of times would hold every script of every load until it closes). The tests know nothing of it. Not measured: web workers (Playwright's coverage is the page's own thread) and scripts written into a page
-// (the viewer of a one-file export, which is the viewer's own code again).
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+// loads hundreds of times would hold every script of every load until it closes). The tests know nothing of it. Not measured there: web workers (Playwright's coverage is the page's own thread) and scripts written into a page
+// (the viewer of a one-file export, which is the viewer's own code again). The tests without a browser, which run the
+// page's sources and its workers' in Node, are measured by Node itself (readNode).
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createRequire, stripTypeScriptTypes } from 'node:module';
 import { basename, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const asset = (url) => /\/assets\/[^/?#]+\.js$/.test(url);
 
@@ -108,6 +109,85 @@ export function readRun(raw) {
     for (const f of files) yield scripts(f).map(({ url, functions }) => ({ scriptId: '0', url, functions: functions.map((g) => cut(g, ends.get(url) ?? Infinity)) }));
   }
   return { files, sources, results };
+}
+
+/** A source map that says each word of `text` is where it is in `source`, the file `name`: Node runs the page's TypeScript
+ *  with its types blanked out, so nothing in it has moved. */
+function inPlace(name, source, text) {
+  const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const vlq = (n) => {
+    let v = n < 0 ? (-n << 1) | 1 : n << 1;
+    let out = '';
+    do {
+      out += digits[(v & 31) | (v > 31 ? 32 : 0)];
+      v >>>= 5;
+    } while (v);
+    return out;
+  };
+  let [row, col] = [0, 0];
+  const mappings = text.split('\n').map((line, r) => {
+    let at = 0;
+    return [...line.matchAll(/\w+|[^\w\s]/g)].map(({ index: c }) => {
+      const seg = vlq(c - at) + vlq(0) + vlq(r - row) + vlq(c - col);
+      [at, row, col] = [c, r, c];
+      return seg;
+    }).join(',');
+  }).join(';');
+  const map = { version: 3, sources: [`../../src/${name}`], sourcesContent: [source], names: [], mappings };
+  return `${text}${MAP}data:application/json;charset=utf-8;base64,${Buffer.from(JSON.stringify(map)).toString('base64')}`;
+}
+
+/** What the tests that need no page ran of the page's sources: V8's own coverage of Node (`NODE_V8_COVERAGE`, its Workers'
+ *  threads too), which run.sh leaves in `<folder>/node`. As [readRun]'s: each script's text, and its results. A source that
+ *  a test compiles first (a `.svelte.ts`, what Vite loads) is another text, and left out. */
+export function readNode(raw, src) {
+  const dir = join(raw, 'node');
+  const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+  const sources = new Map();
+  const texts = new Map();
+  const at = pathToFileURL(src).href.replace(/\/?$/, '/');
+  const url = (name) => `http://ui/node/${name}`;
+  const own = (s) => {
+    const name = s.url.startsWith(at) ? s.url.slice(at.length).replace(/\?.*$/, '') : '';
+    if (!/\.ts$/.test(name)) return null;
+    if (!texts.has(name)) {
+      const source = readFileSync(join(src, name), 'utf8');
+      texts.set(name, stripTypeScriptTypes(source, { mode: 'strip' }));
+      sources.set(url(name), inPlace(name, source, texts.get(name)));
+    }
+    // Node adds a line with the script's address
+    const end = texts.get(name).length;
+    const whole = s.functions[0]?.ranges[0]?.endOffset - end;
+    return whole >= 0 && whole <= s.url.length + 20 ? { name, end } : null;
+  };
+  function* results() {
+    for (const f of files) {
+      yield JSON.parse(readFileSync(join(dir, f), 'utf8')).result.flatMap((s) => {
+        const o = own(s);
+        return o ? [{ scriptId: '0', url: url(o.name), functions: s.functions.map((g) => ({ ...g, ranges: g.ranges.map((x) => ({ ...x, endOffset: Math.min(x.endOffset, o.end) })) })) }] : [];
+      });
+    }
+  }
+  return { files, sources, results };
+}
+
+/** What no test ran in a file of an Istanbul report: `lines 3, 7-9; branches 12, 20×2` (a branch by the line it starts on). */
+export function missed({ statementMap, s, branchMap, b }) {
+  const none = new Set();
+  const run = new Set();
+  for (const [i, { start, end }] of Object.entries(statementMap)) for (let l = start.line; l <= end.line; l++) (s[i] ? run : none).add(l);
+  const lines = [];
+  for (const l of [...none].filter((l) => !run.has(l)).sort((x, y) => x - y)) {
+    if (lines.at(-1)?.[1] === l - 1) lines.at(-1)[1] = l;
+    else lines.push([l, l]);
+  }
+  const at = new Map();
+  for (const [i, { loc, locations }] of Object.entries(branchMap)) b[i].forEach((n, k) => {
+    const l = (locations[k]?.start ?? loc.start).line ?? loc.start.line;
+    if (!n) at.set(l, (at.get(l) ?? 0) + 1);
+  });
+  const branches = [...at].sort(([x], [y]) => x - y).map(([l, n]) => (n > 1 ? `${l}×${n}` : `${l}`));
+  return [lines.length && `lines ${lines.map(([x, y]) => (x === y ? x : `${x}-${y}`)).join(', ')}`, branches.length && `branches ${branches.join(', ')}`].filter(Boolean).join('; ');
 }
 
 if (process.env.TLM_JS_COVERAGE) {

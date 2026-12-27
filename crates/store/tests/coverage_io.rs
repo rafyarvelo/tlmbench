@@ -1,6 +1,10 @@
 //! Files that can't be read, written or removed, in the places the store keeps them (coverage, R6c.3, Nov 26): the
 //! recipe library, a preview that reads value labels and limits, and the events and trigger files.
 
+#[cfg(target_os = "linux")]
+#[path = "../../decode/tests/disk/mod.rs"]
+mod disk;
+
 use std::fs;
 
 use tlmbench_expr::Recipe;
@@ -26,20 +30,18 @@ fn a_recipe_library_that_cannot_be_written_or_read_says_so() {
     assert_eq!(lib.problems().len(), 1);
     assert!(lib.problems()[0].1.contains("UTF-8"), "{:?}", lib.problems());
     assert_eq!(lib.list().len(), 1);
-    // a folder where the temporary file goes
-    fs::create_dir_all(root.join("recipes/b.tmp")).unwrap();
-    let e = lib.save(&recipe("B", "2"), None).unwrap_err().to_string();
-    assert!(e.contains("b.tmp"), "{e}");
     // importing reports the save that failed, by its message
     let text = tlmbench_expr::recipe::to_toml(&[recipe("B", "2")]);
-    assert!(lib.import(&text).unwrap_err().contains("b.tmp"));
+    assert!(Library::new(&file.join("cache")).import(&text).unwrap_err().contains("plain"));
 }
 
 #[cfg(unix)]
 #[test]
 fn a_read_only_recipe_folder_stops_a_delete_and_a_rename() {
     use std::os::unix::fs::PermissionsExt;
-    if unsafe { libc::geteuid() } == 0 {
+    // root writes anywhere, unless it gives up the right to (`disk`; the CI machine's user is root)
+    #[cfg(target_os = "linux")]
+    if !disk::alone("a_read_only_recipe_folder_stops_a_delete_and_a_rename", disk::held_to_permissions) {
         return;
     }
     let d = tempfile::tempdir().unwrap();

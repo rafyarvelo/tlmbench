@@ -4,7 +4,7 @@
      front. The core runs everything; nothing is written beside the data. -->
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { askText } from '../ask.svelte';
+  import { asking, askText } from '../ask.svelte';
   import { duration, readoutTime } from '../axes';
   import { buildPick, limitOfCheck, type Agg, type Op, type Pick, parsePick } from '../checkexpr';
   import { type Check, checks, FIELD_HELP, KIND_HELP, newCheck, type Outcome } from '../checks.svelte';
@@ -151,9 +151,10 @@
   // ----- attaching -----
   /** A set's "This file": a saved set's attachment, or for a new one whether saving attaches it (ticked when made with a file open). */
   const attachedFile = $derived(ed && ui.path ? (ed.was ? (settings.checkAttach.files[ui.path] ?? []).includes(ed.was) : ed.file === ui.path) : false);
-  const attachedLayout = $derived(ed && layout ? (settings.checkAttach.layouts[layout] ?? []).includes(ed.was ?? ed.set.name) : false);
+  /** A set's "Whenever the layout … is in front", the same way: a new set isn't attached before it is saved, under the name it has then. */
+  const attachedLayout = $derived(ed && layout ? (ed.was ? (settings.checkAttach.layouts[layout] ?? []).includes(ed.was) : ed.layout === layout) : false);
   function attach(kind: 'files' | 'layouts', key: string, on: boolean) {
-    const name = ed!.was ?? ed!.set.name;
+    const name = ed!.was!;
     const A = settings.checkAttach;
     const cur = A[kind][key] ?? [];
     setSetting('checkAttach', { ...A, [kind]: { ...A[kind], [key]: on ? [...new Set([...cur, name])] : cur.filter((n) => n !== name) } });
@@ -243,7 +244,7 @@
   async function save() {
     if (!ed || saving) return;
     saving = true;
-    const err = await actions.checkSave($state.snapshot(ed.set), ed.was, ed.was ? null : ed.file);
+    const err = await actions.checkSave($state.snapshot(ed.set), ed.was, ed.was ? null : ed.file, ed.was ? null : ed.layout);
     saving = false;
     if (err) error = err;
     else close();
@@ -264,6 +265,8 @@
     close();
   }
   function key(e: KeyboardEvent) {
+    // an Escape for the category's name dialog over this one closes that dialog alone
+    if (asking.open || e.defaultPrevented) return;
     if (e.key === 'Escape' && !sugg) {
       e.stopPropagation();
       close();
@@ -291,7 +294,7 @@
           <label class="radio"><input type="checkbox" data-sany bind:checked={ed.set.runs_on_any_file} /><span>Run on every file with these channels</span></label>
           {#if !ed.set.runs_on_any_file}
             {#if ui.path}<label class="radio"><input type="checkbox" data-sfile checked={attachedFile} onchange={(e) => (ed.was ? attach('files', ui.path, e.currentTarget.checked) : (ed.file = e.currentTarget.checked ? ui.path : null))} /><span>This file</span></label>{/if}
-            {#if layout}<label class="radio"><input type="checkbox" data-slayout checked={attachedLayout} onchange={(e) => attach('layouts', layout, e.currentTarget.checked)} /><span>Whenever the layout {layout} is in front</span></label>{/if}
+            {#if layout}<label class="radio"><input type="checkbox" data-slayout checked={attachedLayout} onchange={(e) => (ed.was ? attach('layouts', layout, e.currentTarget.checked) : (ed.layout = e.currentTarget.checked ? layout : null))} /><span>Whenever the layout {layout} is in front</span></label>{/if}
           {/if}
           <span class="hint">Runs where it's attached; a check whose channel is missing says "can't run".</span>
           <label class="lvf"><span>Only files named</span><input class="sel" data-sfiles placeholder="Every file" aria-label="Only files named these patterns, separated by commas" value={(ed.set.files ?? []).join(', ')} onchange={(e) => (ed.set.files = e.currentTarget.value.split(',').map((x) => x.trim()).filter(Boolean))} spellcheck="false" data-tip="Patterns, comma-separated: flight-*.csv, rig/*.tlm. Other files don't run this set." /></label>

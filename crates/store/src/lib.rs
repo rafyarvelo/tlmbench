@@ -43,6 +43,9 @@ mod chunks;
 pub mod config;
 mod config_core;
 mod derived;
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../decode/tests/disk/mod.rs"]
+mod disk;
 mod error;
 pub mod events;
 mod events_core;

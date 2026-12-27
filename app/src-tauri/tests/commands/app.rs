@@ -9,7 +9,7 @@ use crate::daemon::{Daemon, flight, ns};
 
 /// Builds the plugins the tests use, as the plugin crate's own tests do.
 #[path = "../../../../crates/plugin/tests/common/mod.rs"]
-mod plugins;
+pub mod plugins;
 
 #[test]
 fn two_windows_settings_merge_and_each_hears_of_the_others() {
@@ -235,7 +235,7 @@ fn the_command_line_tool_beside_the_app_is_linked_where_a_shell_finds_it() {
     if let Err(e) = d.ask("cli_install", json!({})) {
         assert!(e.starts_with("This build has no command-line tool"), "{e}");
     }
-    let mut d = Daemon::installed(|bin| std::fs::write(bin.join("tlmbench"), "#!").unwrap());
+    let mut d = Daemon::installed(|bin, _| std::fs::write(bin.join("tlmbench"), "#!").unwrap());
     let r = d.ok("cli_install", json!({}));
     let link = d.home().join(".local/bin/tlmbench");
     assert_eq!(r["at"], json!(link));

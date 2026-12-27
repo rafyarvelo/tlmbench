@@ -56,6 +56,7 @@ try {
   };
   await page.goto(url);
   await page.waitForSelector('#wsTabs');
+  await page.waitForFunction(() => !!window.__tlmApp); // the page's buttons and keys are connected by then
   await page.keyboard.press('ControlOrMeta+o');
   check('the first open asks how to import', await until(() => !!document.getElementById('impGo')));
   await page.click('#impGo');

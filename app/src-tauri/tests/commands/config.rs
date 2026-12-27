@@ -70,6 +70,13 @@ fn sharing_writes_what_was_picked_and_a_teammate_can_use_it() {
         (&json!([]), &json!([]), &json!({}))
     );
     assert_eq!(p["views"][0]["file"], "mine.tlmview.json");
+    // the other way round: a widget, an icon and the channels, without the categories and layouts
+    let pick: Vec<&String> =
+        all.iter().filter(|k| ["widgets:", "icons:", "channels:"].iter().any(|p| k.starts_with(p))).collect();
+    let p = t.ok("config_pull", json!({ "folder": folder, "own": {}, "keys": pick }));
+    assert_eq!((&p["from"]["categories"], &p["views"]), (&json!([]), &json!([])), "{p}");
+    assert!(p["from"]["widgets"].as_array().unwrap().len() == 1 && p["from"]["icons"].as_array().unwrap().len() == 1);
+    assert!(!p["from"]["channels"].as_object().unwrap().is_empty());
     t.ok("config_use", json!({ "folder": null }));
     assert_eq!(t.ok("recipes_list", json!({}))[0]["name"], "Double", "it stays without the folder");
 }

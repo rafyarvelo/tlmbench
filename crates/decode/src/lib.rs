@@ -39,6 +39,7 @@ pub mod reader;
 pub mod reference;
 mod sources;
 mod strided;
+pub mod whole;
 
 use std::path::{Path, PathBuf};
 

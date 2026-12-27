@@ -1361,7 +1361,7 @@ fn write_check_report(
 /// Writes text to a file the person chose in a save dialog (a CSV).
 #[tauri::command]
 fn write_text_file(path: String, text: String) -> Result<(), String> {
-    std::fs::write(&path, text).map_err(|e| format!("{path}: {e}"))
+    tlmbench_decode::whole::write(Path::new(&path), text).map_err(|e| format!("{path}: {e}"))
 }
 
 /// One row run on the file in front, for the editor's preview (nothing is kept).
@@ -3194,7 +3194,8 @@ async fn share_view(folder: String, file: String, mut view: serde_json::Value) -
         std::fs::create_dir_all(&dir).map_err(|e| format!("can't write to {}: {e}", dir.display()))?;
         let path = dir.join(&file);
         let text = serde_json::to_string_pretty(&view).map_err(|e| e.to_string())? + "\n";
-        std::fs::write(&path, text).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        tlmbench_decode::whole::write(Path::new(&path), text)
+            .map_err(|e| format!("can't write {}: {e}", path.display()))?;
         Ok(path.display().to_string())
     })
     .await
@@ -3489,7 +3490,8 @@ async fn config_gitignore(folder: String, lines: Vec<String>) -> Result<Vec<Stri
             }
             text.push_str(&add.join("\n"));
             text.push('\n');
-            std::fs::write(&path, text).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+            tlmbench_decode::whole::write(Path::new(&path), text)
+                .map_err(|e| format!("can't write {}: {e}", path.display()))?;
         }
         Ok(add)
     })
@@ -3570,7 +3572,8 @@ async fn timemap_save(map: TimeMapIn, files: State<'_, Files>) -> Result<(), Str
         if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
             return Ok(());
         }
-        std::fs::write(&path, text).map_err(|e| format!("can't write {}: {e}", path.display()))
+        tlmbench_decode::whole::write(Path::new(&path), text)
+            .map_err(|e| format!("can't write {}: {e}", path.display()))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -3951,9 +3954,11 @@ async fn export_html_sizes(
 /// Save the view as an image…: writes the bytes the page made (a PNG or SVG) to the file the person chose.
 #[tauri::command]
 async fn save_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
-    spawn_blocking(move || std::fs::write(&path, bytes).map_err(|e| format!("can't write {path}: {e}")))
-        .await
-        .map_err(|e| e.to_string())?
+    spawn_blocking(move || {
+        tlmbench_decode::whole::write(Path::new(&path), bytes).map_err(|e| format!("can't write {path}: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Export file…: writes a view to a `.json` file the person chose in the save dialog.
@@ -3964,7 +3969,7 @@ async fn export_view(path: String, view: serde_json::Value) -> Result<(), String
     }
     spawn_blocking(move || {
         let text = serde_json::to_string_pretty(&view).map_err(|e| e.to_string())? + "\n";
-        std::fs::write(&path, text).map_err(|e| format!("can't write {path}: {e}"))
+        tlmbench_decode::whole::write(Path::new(&path), text).map_err(|e| format!("can't write {path}: {e}"))
     })
     .await
     .map_err(|e| e.to_string())?

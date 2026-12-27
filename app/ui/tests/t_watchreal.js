@@ -52,6 +52,7 @@ try {
   const rows = () => page.$$eval('#explorer .row.file', (r) => r.map((x) => x.textContent.trim()));
   await page.goto(url);
   await page.waitForSelector('#wsTabs');
+  await page.waitForFunction(() => !!window.__tlmApp); // the page's buttons and keys are connected by then
   await page.click('#exFolder');
   check('the folder opens in Explorer', await until(() => document.querySelectorAll('#explorer .row.file').length === 1), await rows());
   await page.waitForTimeout(500);

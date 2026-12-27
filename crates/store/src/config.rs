@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use tlmbench_decode::plugin_settings::{self, PluginSettings};
+use tlmbench_decode::whole;
 
 use crate::events::Event;
 use crate::{Error, Result};
@@ -793,9 +794,7 @@ fn write_if_changed(path: &Path, bytes: &[u8]) -> Result<bool> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(Error::io(dir))?;
     }
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes).map_err(Error::io(&tmp))?;
-    fs::rename(&tmp, path).map_err(Error::io(path))?;
+    whole::write(path, bytes).map_err(Error::io(path))?;
     Ok(true)
 }
 
@@ -1037,7 +1036,7 @@ pub fn update_renamed(dir: &Path, recs: &[Recording]) -> Result<usize, String> {
         let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let mut f: EventFile = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
         f.recording = r.to;
-        fs::write(&path, toml_of(&f)).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        whole::write(&path, toml_of(&f)).map_err(|e| format!("can't write {}: {e}", path.display()))?;
         n += 1;
     }
     Ok(n)
@@ -1100,10 +1099,13 @@ pub fn dirs_for(path: &Path, config: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 /// Whether `dir` (a `.tlmbench/` or the folder that would hold one) looks writable by this user, without writing
-/// anything: on Unix `access(W_OK)`, which also says no for a read-only volume (a disk image, a read-only mount). A
-/// network share can still refuse a write, so a write that fails is reported where it happens (Share then offers Export).
+/// anything. On Unix `access(W_OK)`: the check a write there goes through, which also says no for a read-only volume (a disk
+/// image, a read-only mount). On Windows the folder is opened with the right to add to it, which its permissions, or the
+/// server of a network drive, answer; its read-only attribute means nothing there, and many servers set it (owner, Dec 26).
+/// A write can still be refused, so one that fails is reported where it happens (Share then offers Export).
 pub fn writable(dir: &Path) -> bool {
-    let probe = if dir.exists() { dir.to_owned() } else { dir.parent().unwrap_or(dir).to_owned() };
+    let there = dir.exists();
+    let probe = if there { dir } else { dir.parent().unwrap_or(dir) };
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
@@ -1111,9 +1113,25 @@ pub fn writable(dir: &Path) -> bool {
         // SAFETY: `c` is a valid C string; access only reads it.
         unsafe { libc::access(c.as_ptr(), libc::W_OK) == 0 }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        fs::metadata(&probe).is_ok_and(|m| !m.permissions().readonly())
+        use std::io::ErrorKind;
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_FLAG_BACKUP_SEMANTICS,
+        };
+        // files go into a `.tlmbench/`; one that isn't there yet is made in its folder
+        let right = if there { FILE_ADD_FILE } else { FILE_ADD_SUBDIRECTORY };
+        // the flag is how a folder is opened at all
+        let opened = fs::OpenOptions::new().access_mode(right).custom_flags(FILE_FLAG_BACKUP_SEMANTICS).open(probe);
+        // only a plain no counts: a server that can't tell leaves it to the write
+        !opened.is_err_and(|e| {
+            matches!(e.kind(), ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem | ErrorKind::NotFound)
+        })
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        fs::metadata(probe).is_ok_and(|m| !m.permissions().readonly())
     }
 }
 
@@ -1216,6 +1234,11 @@ mod tests {
     #[test]
     fn a_locked_folder_is_not_writable() {
         use std::os::unix::fs::PermissionsExt;
+        // root writes anywhere, unless it gives up the right to (`disk`; the CI machine's user is root)
+        #[cfg(target_os = "linux")]
+        if !crate::disk::alone("config::tests::a_locked_folder_is_not_writable", crate::disk::held_to_permissions) {
+            return;
+        }
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("locked");
         fs::create_dir(&folder).unwrap();
@@ -1223,12 +1246,67 @@ mod tests {
         assert!(writable(&folder.join(".tlmbench")), "a .tlmbench/ not made yet asks its folder");
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
         let root = unsafe { libc::geteuid() } == 0;
-        if !root {
+        if !root || cfg!(target_os = "linux") {
             assert!(!writable(&folder));
             assert!(!writable(&folder.join(".tlmbench")));
         }
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A folder with the read-only attribute, as many network drives give theirs, takes files on Windows all the same, so
+    /// Share is offered (owner, Dec 26: a writable network drive "looks read-only"). One whose permissions refuse is not.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_is_writable_by_its_permissions_not_its_attribute() {
+        // an administrator's right to restore files opens any folder, and the shell that starts CI's tests turns it on
+        without_privileges();
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("shared");
+        let config = folder.join(".tlmbench");
+        fs::create_dir(&folder).unwrap();
+        let read_only = |on: bool| {
+            let mut p = fs::metadata(&folder).unwrap().permissions();
+            p.set_readonly(on);
+            fs::set_permissions(&folder, p).unwrap();
+        };
+        read_only(true);
+        assert!(fs::metadata(&folder).unwrap().permissions().readonly());
+        assert!(writable(&folder));
+        assert!(writable(&config), "a .tlmbench/ not made yet asks its folder");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "nothing is written to find out");
+        fs::create_dir(&config).unwrap();
+        fs::remove_dir(&config).unwrap();
+        read_only(false);
+
+        // nobody may add a file or a folder
+        let icacls = |args: [&str; 2]| {
+            let o = std::process::Command::new("icacls").arg(&folder).args(args).output().unwrap();
+            assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));
+        };
+        icacls(["/deny", "*S-1-1-0:(WD,AD)"]);
+        assert!(fs::create_dir(&config).is_err());
+        assert!(!writable(&folder));
+        assert!(!writable(&config));
+        icacls(["/remove:d", "*S-1-1-0"]);
+        assert!(writable(&folder) && writable(&config));
+        assert!(!writable(&dir.path().join("gone").join(".tlmbench")), "a folder that isn't there");
+    }
+
+    #[cfg(windows)]
+    fn without_privileges() {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::Security::{AdjustTokenPrivileges, TOKEN_ADJUST_PRIVILEGES};
+        use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+        let mut token = std::ptr::null_mut();
+        // SAFETY: `token` is writable, holds this process's token after the first call, and is closed once. The second call
+        // only turns privileges off, so it takes no list of them and gives none back.
+        unsafe {
+            assert_ne!(OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token), 0);
+            let off = AdjustTokenPrivileges(token, 1, std::ptr::null(), 0, std::ptr::null_mut(), std::ptr::null_mut());
+            CloseHandle(token);
+            assert_ne!(off, 0);
+        }
     }
 
     #[test]

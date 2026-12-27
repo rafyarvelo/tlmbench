@@ -22,6 +22,8 @@ run('livetail', async ({ p, check, until, fake, wait }) => {
   const tails = views.filter((v) => v.since != null);
   const med = tails.map((v) => v.points).sort((a, b) => a - b)[tails.length >> 1];
   check('...which is a few points, not the whole view', whole && med * 10 < whole.points, { whole: whole?.points, tail: med });
+  // the views above are every pane's: on a slow runner the first pane had joined only four by then (52057780817)
+  await until(() => window.__tlmApp.liveTail().filter((x) => x.pane === 0).length >= 5, null, 8000);
   const joins = await p.evaluate(() => window.__tlmApp.liveTail().filter((x) => x.pane === 0));
   check('...and each one joins what the pane holds', joins.length >= 5 && joins.every((x) => x.joined), joins.slice(-5));
 
@@ -52,7 +54,9 @@ run('livetail', async ({ p, check, until, fake, wait }) => {
     const id = [...F.open.entries()].find(([, o]) => o.r.path === 'tcp://127.0.0.1:9000')[0];
     const out = [];
     for (let pane = 0; pane < count; pane++) {
-      const last = F.views.filter((v) => v.id === pane && v.since != null).at(-1);
+      // the newest view asked for, whole or a tail: after a slow reply the pane holds a whole one, which begins later than
+      // the last tail did (52057780817)
+      const last = F.views.filter((v) => v.id === pane).at(-1);
       const held = window.__tlmApp.heldPoints(pane);
       if (!last || !held) continue;
       const bw = (BigInt(last.t1) - BigInt(last.t0)) / BigInt(last.widthPx);

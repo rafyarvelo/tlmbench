@@ -216,3 +216,33 @@ fn query_view_connects_gaps_when_asked() {
     assert!(dashed[0].starts_with("v,91000000000,"), "it ends at the first sample after the hole: {dashed:?}");
     assert!(connected.lines().skip(1).filter(|l| l.ends_with(",0")).count() >= 10);
 }
+
+/// Channel names with commas and quotes in them, and a cell with no value: every table `query` prints still reads as CSV,
+/// with a name in one field and nothing where there is no value (never the word NaN).
+#[test]
+fn names_with_commas_and_missing_values_print_as_csv() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("cache");
+    let path = dir.path().join("log.csv");
+    std::fs::write(&path, "time (s),\"Temp, \"\"left\"\"\",v\n0,1.5,10\n1,,20\n2,3.5,30\n").unwrap();
+    let query = |what: &[&str]| {
+        let args = [&["query", what[0], path.to_str().unwrap()], &what[1..]].concat();
+        text(&run(&cache, &args))
+    };
+    let name = r#""Temp, ""left""""#;
+    let stats = query(&["stats"]);
+    let rest = stats.lines().find_map(|l| l.strip_prefix(name)).unwrap_or_else(|| panic!("{stats}"));
+    assert!(rest.starts_with(",2,1.5,0,3.5,2000000000,2.5,"), "{stats}");
+    assert_eq!(
+        query(&["rows"]),
+        format!("row,time_ns,time,{name},v\n0,0,0,1.5,10\n1,1000000000,1,,20\n2,2000000000,2,3.5,30\n")
+    );
+    assert_eq!(
+        query(&["values", "--at", "1"]),
+        format!("channel,index,time_ns,value\ntime,1,1000000000,1\n{name},1,1000000000,\nv,1,1000000000,20\n")
+    );
+    let view = query(&["view", "--width", "100"]);
+    let left: Vec<&str> = view.lines().filter_map(|l| l.strip_prefix(name)).collect();
+    assert!(left.first() == Some(&",0,1.5") && left.last() == Some(&",2000000000,3.5"), "{view}");
+    assert!(!view.contains("NaN"), "{view}");
+}

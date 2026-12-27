@@ -61,7 +61,7 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
   the reader, for each file they list for the import dialog or decode; it fills one cache entry and exits. A crash, an
   endless loop or running out of memory fails that file, with a message, and nothing else. Before it opens the file the
   reader gives up what it doesn't need (`confine.rs` has the table by system): on Linux and macOS the network, starting
-  programs and writing anywhere but its cache entry; on Linux reading anywhere but the file's folder (HDF5 files link to
+  programs, having the system open an app or a document for it, and writing anywhere but its cache entry; on Linux reading anywhere but the file's folder (HDF5 files link to
   each other there), on macOS reading elsewhere under `/Users` and `/Volumes` (`/etc`, `/tmp` and `/Library` stay
   readable); on every system its processor time is bounded. The library takes a file it may not open for a missing one
   and fills in zeros, or takes another of the same name beside the recording, so `sources.rs` tries every file that an

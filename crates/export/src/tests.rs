@@ -1,3 +1,7 @@
+#[cfg(target_os = "linux")]
+#[path = "../../decode/tests/disk/mod.rs"]
+mod disk;
+
 use std::fs;
 use std::path::Path;
 
@@ -487,6 +491,41 @@ fn a_one_file_export_is_full_when_it_fits_the_limit_and_light_when_it_does_not()
         .unwrap_err();
     assert!(e.to_string().contains("limit"), "{e}");
     assert!(!refused.exists());
+}
+
+/// (Linux: see `disk`.) The page was written over the old one, so a full disk left half a page and no old one.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_one_file_export_that_does_not_fit_the_disk_leaves_the_page_before_it() {
+    if !disk::own_process("tests::a_one_file_export_that_does_not_fit_the_disk_leaves_the_page_before_it") {
+        return;
+    }
+    use crate::html;
+    let tmp = tempfile::tempdir().unwrap();
+    let csv = tmp.path().join("in.csv");
+    std::fs::write(&csv, "time,v\n0,1\n1,2\n2,3\n").unwrap();
+    let src = open(&csv, &tmp.path().join("cache"));
+    let file =
+        html::File { name: "run".into(), rec: src.as_ref(), channels: vec![0], raw: vec![], windows: Vec::new() };
+    // each of the export's own files fits, the page with the viewer in it doesn't
+    let viewer = vec![
+        ("index.html".to_string(), b"<body><!--TLM_FILES--></body>".to_vec()),
+        ("core.wasm".to_string(), vec![0u8; 30_000]),
+    ];
+    let dir = tmp.path().join("out");
+    fs::create_dir_all(&dir).unwrap();
+    let page = dir.join("run.html");
+    fs::write(&page, "the page before").unwrap();
+    let export = || {
+        let (one, none) = (std::slice::from_ref(&file), serde_json::json!({}));
+        html::export_single(&page, one, none, &html::Options::default(), 10 << 20, &viewer, &mut |_, _| {})
+    };
+    let e = disk::with_room(10_000, export).unwrap_err().to_string();
+    assert!(e.contains(disk::FULL) && e.contains("run.html"), "{e}");
+    assert_eq!(fs::read_to_string(&page).unwrap(), "the page before");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    let (_, size) = export().unwrap();
+    assert_eq!(size, fs::metadata(&page).unwrap().len());
 }
 
 #[test]

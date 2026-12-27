@@ -325,3 +325,11 @@ fn first_time_and_last_time() {
     assert!(num("first_time(x > 9)", &m).is_nan());
     assert!(same(num("last_time(x > 2) - first_time(x > 2)", &m), 0.2));
 }
+
+/// A change from 0 has no percentage: no value there, rather than an infinite one that would set a chart's scale.
+#[test]
+fn a_change_from_zero_has_no_percentage() {
+    let m = M::default().with("x", &[0.0, 5.0, 10.0, 0.0, 0.0], 10.0);
+    is("pct_change(x)", &m, &[NAN, NAN, 1.0, -1.0, NAN]);
+    assert!(same(num("max(pct_change(x))", &m), 1.0));
+}

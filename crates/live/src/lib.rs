@@ -29,6 +29,9 @@
 //! A live session is a folder, `session-<start>/`, with each source's recording and a `session.json`. Sessions go to the
 //! app's data folder (see [`recordings_dir`]), never next to the data: they are kept, not cache.
 
+#[cfg(all(test, target_os = "linux"))]
+#[path = "../../decode/tests/disk/mod.rs"]
+mod disk;
 mod packets;
 pub mod raw;
 pub mod replay;
@@ -350,7 +353,11 @@ impl Source {
                     if let Err(e) = w.run(&counters) {
                         counters.fail(e);
                     }
-                })?
+                })
+            };
+            let writer = match writer {
+                Ok(w) => w,
+                Err(e) => return undo(e),
             };
             let mut source = Source {
                 endpoint: endpoint.clone(),
@@ -524,7 +531,11 @@ impl Source {
                     if let Err(e) = w.run(&counters) {
                         counters.fail(e);
                     }
-                })?
+                })
+            };
+            let writer = match writer {
+                Ok(w) => w,
+                Err(e) => return undo(sources, e),
             };
             ends.push((producer, ring_bytes, counters.clone(), parts.clone(), record.record_size as usize));
             sources.push(Source {
@@ -597,8 +608,11 @@ impl Source {
                 if let Err(e) = w.run(&counters) {
                     counters.fail(e);
                 }
-            })?
+            })
         };
+        let writer = writer.inspect_err(|_| {
+            let _ = std::fs::remove_file(raw_file);
+        })?;
         let mut source = Source {
             endpoint: endpoint.clone(),
             ring_bytes,
@@ -1708,38 +1722,34 @@ mod tests {
         assert!(session.dir().file_name().unwrap().to_str().unwrap().starts_with("session-20"));
     }
 
-    /// A ring whose size isn't a multiple of the record size: as it wraps, records straddle its end and the sequence
-    /// check reads them stitched from both halves (coverage, Nov 24: no test reached that path). Nothing is missing or
-    /// repeated, and the file holds every byte in order.
+    /// The decoded records' ring isn't a multiple of a 12-byte record: as it wraps, records straddle its end and the
+    /// sequence check reads them stitched from both halves. Nothing is missing or repeated, and both files hold every
+    /// byte in order. (Until Dec 26 the records were 8 bytes, which fit the ring evenly since it has a size of its own.)
     #[test]
     fn records_that_straddle_the_rings_end_are_whole() {
+        let mut d = desc();
+        d.record_size = 12;
+        assert_ne!(raw::DECODED_RING % 12, 0, "the ring's size must not be a multiple of the record's");
+        // 12 MB through a 4 MB ring: it wraps twice or more, each time part-way through a record
+        let sent: Vec<u8> =
+            (0..1_000_000u32).flat_map(|s| [s, (s as f32).to_bits(), !s]).flat_map(u32::to_le_bytes).collect();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        let sent = records(0..200_000);
         let dir = tempfile::tempdir().unwrap();
         let mut session = Session::create(dir.path()).unwrap();
-        // 1.6 MB through a 64 KiB + 3 ring: about 24 wraps, each ending part-way through a record
-        let ring = (64 << 10) + 3;
-        let opts = Options { ring_bytes: Some(ring), ..Options::default() };
-        let src = session.add_source(Endpoint::Tcp(addr.to_string()), Some(&desc()), &opts).unwrap();
+        let src = session.add_source(Endpoint::Tcp(addr.to_string()), Some(&d), &Options::default()).unwrap();
+        let _keep = src.scratch();
         let (mut s, _) = listener.accept().unwrap();
-        // a full ring drops records (by design): send only while the ring has room, so a slow runner can't fill it
-        // (CI, Nov 24: paced by time alone, a loaded Linux runner dropped 4,790)
-        let room = (ring / 8 / 4) as u64;
-        for (k, part) in sent.chunks(4000).enumerate() {
-            let before = (k * 500) as u64;
-            while before.saturating_sub(src.health().records_written) > room {
-                thread::sleep(Duration::from_millis(1));
-            }
-            s.write_all(part).unwrap();
-        }
+        // the received bytes have a ring too, of 64 MB: all of it fits, so none is dropped however slow the machine
+        s.write_all(&sent).unwrap();
         drop(s);
         let h = src.wait();
-        let path = h.files[0].clone();
-        assert_eq!(h.ring_bytes as usize % 8, 3, "the ring's size must not be a multiple of the 8-byte record");
-        assert_eq!((h.records_in, h.records_written, h.records_dropped), (200_000, 200_000, 0), "{h:?}");
+        assert_eq!((h.records_in, h.records_written, h.records_dropped), (1_000_000, 1_000_000, 0), "{h:?}");
         assert_eq!((h.sequence_missing, h.sequence_repeated, h.malformed_bytes, h.error.as_deref()), (0, 0, 0, None));
-        assert_eq!(std::fs::read(&path).unwrap(), sent);
+        assert!(std::fs::read(&h.files[0]).unwrap() == sent, "the bytes as received");
+        let live = std::fs::read(&h.decoded[0]).unwrap();
+        let (start, _) = reference::read_header(&live).unwrap();
+        assert!(live[start..] == sent, "the live view's records");
     }
 
     /// Reconnect (D-live-11): the sender drops the link twice, once mid-record; the source connects again each time,

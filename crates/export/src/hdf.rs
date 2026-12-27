@@ -23,7 +23,11 @@ fn err(e: hdf5::Error) -> Error {
     Error::Write(format!("HDF5: {e}"))
 }
 
+/// What goes wrong while HDF5 writes is told apart from closing it: the library can't take back a dataset it failed to
+/// write as it closes it, and trips over it at the next flush (a full disk closed the app). So a sink that didn't get to its
+/// end lets go of its handles without closing them, and the file, which goes, gives back its room at once.
 pub(crate) struct HdfSink<'a> {
+    /// None once the file is whole and closed.
     file: Option<File>,
     path: &'a Path,
     mat: bool,
@@ -122,7 +126,8 @@ impl<'a> HdfSink<'a> {
                 })
                 .collect()
         };
-        let make = |name: &str, dtype: &str| -> Result<Dataset> {
+        let mut sink = Self { file: Some(file), path, mat, time: None, seconds, columns: Vec::new(), rows: 0 };
+        let make = |file: &File, name: &str, dtype: &str| -> Result<Dataset> {
             let b = file.new_dataset_builder().chunk(if mat { vec![1, CHUNK_SAMPLES] } else { vec![CHUNK_SAMPLES] });
             let b = b.deflate(4);
             // MATLAB stores arrays column-major: an N×1 column vector is (1, N) in HDF5
@@ -153,31 +158,27 @@ impl<'a> HdfSink<'a> {
             }
             Ok(ds)
         };
-        let time = match plan.time {
-            Some(_) => {
-                let ds = make(time_name, if seconds { "f64" } else { "i64" })?;
-                if !mat {
-                    let unit = if seconds { "s" } else { "ns" };
-                    ds.new_attr::<hdf5::types::VarLenUnicode>()
-                        .create("unit")
-                        .and_then(|a| a.write_scalar(&unit.parse::<hdf5::types::VarLenUnicode>().unwrap()))
-                        .map_err(err)?;
-                }
-                Some(ds)
+        let file = sink.file.as_ref().expect("open until it is whole");
+        if plan.time.is_some() {
+            let ds = sink.time.insert(make(file, time_name, if seconds { "f64" } else { "i64" })?);
+            if !mat {
+                let unit = if seconds { "s" } else { "ns" };
+                ds.new_attr::<hdf5::types::VarLenUnicode>()
+                    .create("unit")
+                    .and_then(|a| a.write_scalar(&unit.parse::<hdf5::types::VarLenUnicode>().unwrap()))
+                    .map_err(err)?;
             }
-            None => None,
-        };
-        let mut columns = Vec::new();
+        }
         for (c, name) in plan.channels.iter().zip(&names) {
-            let ds = make(name, c.dtype)?;
+            sink.columns.push(make(file, name, c.dtype)?);
             if let (Some(u), false) = (&c.unit, mat) {
                 let u: hdf5::types::VarLenUnicode = u.parse().map_err(|e| Error::Write(format!("{e}")))?;
-                ds.new_attr::<hdf5::types::VarLenUnicode>()
+                sink.columns[sink.columns.len() - 1]
+                    .new_attr::<hdf5::types::VarLenUnicode>()
                     .create("unit")
                     .and_then(|a| a.write_scalar(&u))
                     .map_err(err)?;
             }
-            columns.push(ds);
         }
         if let (Some(note), false) = (&plan.note, mat) {
             let n: hdf5::types::VarLenUnicode = note.parse().map_err(|e| Error::Write(format!("{e}")))?;
@@ -186,7 +187,7 @@ impl<'a> HdfSink<'a> {
                 .and_then(|a| a.write_scalar(&n))
                 .map_err(err)?;
         }
-        Ok(Self { file: Some(file), path, mat, time, seconds, columns, rows: 0 })
+        Ok(sink)
     }
 
     fn append<T: hdf5::H5Type>(&self, ds: &Dataset, values: &[T]) -> Result<()> {
@@ -235,6 +236,8 @@ impl Sink for HdfSink<'_> {
     }
 
     fn finish(mut self: Box<Self>) -> Result<()> {
+        // everything on disk first, so that closing has nothing left to fail at
+        self.file.as_ref().expect("open until it is whole").flush().map_err(err)?;
         self.time = None;
         self.columns.clear();
         if let Some(f) = self.file.take() {
@@ -244,6 +247,16 @@ impl Sink for HdfSink<'_> {
             write_mat_header(self.path)?;
         }
         Ok(())
+    }
+}
+
+impl Drop for HdfSink<'_> {
+    fn drop(&mut self) {
+        let Some(file) = self.file.take() else { return };
+        std::mem::forget((file, self.time.take(), std::mem::take(&mut self.columns)));
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(self.path) {
+            let _ = f.set_len(0);
+        }
     }
 }
 

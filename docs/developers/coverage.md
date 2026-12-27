@@ -8,7 +8,7 @@ line it reaches without checking anything doesn't count.
 ## Measuring
 
 Every Monday `.github/workflows/coverage.yml` measures `main` on Linux: the tables are on the run's page (Actions ›
-Coverage) and the full reports in its artifacts. It also runs by hand there (Run workflow, on any branch that has it), about
+Coverage), what no test ran is at the end of its log, line by line, and the full reports are in its artifacts. It also runs by hand there (Run workflow, on any branch that has it), about
 13 minutes for Rust and 30 for the UI. It is a report: tests that fail are named in it, and no merge waits for it.
 
 On your machine (`ci/coverage.sh`, the same command):
@@ -18,6 +18,7 @@ just coverage rust                                                   # a table p
 python3 ci/coverage_report.py target/coverage/rust.json --lines      # the lines no test ran, per file (or --lines crates/live)
 just viewer && just plugin-template && cargo build -p tlmbench && just app-build   # what the UI's tests need
 just coverage ui                                                     # lines and branches per source file
+cat target/coverage/ui/missed.txt                                    # the lines and branches no test ran, per file
 ```
 
 **Rust** installs `cargo-llvm-cov` when it isn't there, and measures from an empty `target/llvm-cov-target`, which it
@@ -58,6 +59,7 @@ reads a little low; CI's Linux job runs it unmeasured, and it passes.
 | Dec 23, `cbfea8b` (1.0.1, measured again before the pass below; Linux, 800 tests) | 88.5% (expr 99.4%, store 98.4%, core 98.3%, decode 97.8%, export 97.7%, live 97.6%, cli 96.6%, tools/gen 95.8%, plugin 89.4%, app 31.3%) | |
 | Dec 23, the app's commands with the real core, and what was left in decode, plugin and gen (Linux, 874 tests) | 96.7% (app 88.6%, plugin 92.8%, decode 98.2%, store 98.6%, tools/gen 97.8%; the rest as above). It found three bugs, below | 93.6% (80.2%), with the tests that start their own browser for the first time: app.ts 94.9%, browser-only.ts 89.5%, viewer.ts 88.5% (GitHub, `a9a4e44` and again `0a70ad3`) |
 | Dec 26, `d47d96c5` (every 1.1.0 feature and the audit's fixes; GitHub, 1,063 Rust tests, 223 UI) | 96.3% (expr 99.4%, export 98.9%, store 98.6%, core 98.1%, tools/gen 97.8%, live 97.6%, cli 96.5%, decode 95.8%, plugin 92.8%, app 89.1%). The HDF5 reader's process may write nowhere, its coverage included: `confine.rs` and part of `reader.rs` read as not run, and `hdf5_reader.rs` runs them. Seven tests that build `plugins/test-asking` failed, as it was measured by its crate name (fixed after) | 94.3% (81.1%). While measured, `t_viewerctl` ran out of time as before, and `t_envelope` and `t_watchreal` failed too; unmeasured, on the same commit, all 223 pass |
+| Dec 27, `97a0823` (the gaps closed, the full disk and the development Mac's limits; 1,096 Rust tests on Linux, 232 UI on GitHub) | 96.7%, 40,000 of 41,350 (expr 99.4%, export 99.2%, store 98.7%, live 98.2%, core 98.1%, tools/gen 97.8%, cli 97.4%, decode 95.8%, plugin 93.2%, app 91.0%). Without what only a window or the HDF5 reader's process runs (`menu.rs`, `confine.rs`, `reader.rs`): 97.5% | 94.9%, 9,305 of 9,810 (82.6%). Without the gates' driver: 96.8%. While measured, `t_viewerctl` ran out of time as before; unmeasured, on the same code, all 232 pass |
 
 ## What is measured
 
@@ -68,57 +70,106 @@ and its tests run in a browser engine, not in this run. What `decode`'s Parquet 
 (files written with the `parquet` crate's `WriterProperties`: every compression, dictionary on and off, v1 and v2 data
 pages, several pages to a chunk; page headers written by hand; files cut or bit-flipped on purpose).
 
+The UI's tests without a page (`t_*.mjs`) run the same sources in Node; since Dec 26 the script measures them too, in a
+table of their own under the pages' (the two can't be added up line by line). What a **page opened from a file** runs isn't
+measured: a one-file HTML export holds its code inside itself, and only scripts with an address are seen. So `viewer.ts`
+reads as if it never unpacked its data (`unbase64`), which `t_exportreal` and `t_viewer` check.
+
 ## What stays uncovered, and why
 
-Only these may stay unreached; each is a range with its reason. Anything not listed is a gap to close. The line
-numbers here and below are as measured: Nov 29 (`89f821a`) for the older rows, Dec 12 for `hdf.rs`, `arrays.rs`,
-``raw.rs` and the store's config (the rows marked Dec 12). Older rows' numbers may have moved since; the next run lists them
-again.
+Read anew on Dec 27, every line and range of the run's list on `97a0823`. That list names a line when any part of it
+didn't run, so it is longer than the figure's count: 2,093 lines in Rust, of which most ran and only their error side
+didn't. Anything not covered by a reason here is a gap to close.
 
-**The HDF5 reader** (`reader.rs`, `confine.rs`, Dec 24) is a process that can write nowhere but its cache entry, so on Linux
-and macOS it can't write its coverage either, and reads as uncovered from `serve` on. To measure it, let it write to the
-folder of `LLVM_PROFILE_FILE` in a scratch copy of `confine.rs` (not committed: it would be a way out of the sandbox).
+**Rust, by kind:**
 
-**What an HDF5 file refers to** (`sources.rs`, Dec 24): on Linux as root "which can't be opened" isn't reached (a file in
-the folder that its owner may not read).
+| Kind | Lines | Why |
+| --- | --- | --- |
+| The error side of a call: `?`, `map_err`, `Err(e) =>`, `return Err`, the default of an `unwrap_or` | 1,005 | The call ran and nothing went wrong in it. What a person meets when a disk is full, a folder is locked or the system refuses is tested once for each kind of work ("The system says no", below), not at each `?` that hands the same error on. |
+| A closing bracket, or the end of a chain | 193 | The counter puts the way out through an error there. |
+| Lines of the tests themselves | 165 | The message of an assertion that holds, a time limit that isn't reached, a test that runs only when asked for. |
+| `#[tauri::command]` | 74 | The macro's answer to an argument that can't be read, which the page never sends. |
+| `unreachable!` and `expect` | 16 | What the code before them rules out. |
+| Everything else | 640 | The table below. |
+
+**Rust, file by file** (functions rather than line numbers, which move):
+
+| File | What | Why |
+| --- | --- | --- |
+| `app` `main.rs` | `main`'s window: its builder, single instance, menu, `widget_host`, `gate_report` | They run only with a real window: `just app-selftest` and the gates run them, and neither is counted. |
+| `app` `main.rs` | what a second page, a drag between windows or a recording that shrank would take (`Window::position`, `continue` in a list, an empty answer for a file with no samples) | Guards on the way to an answer that the tests check. |
+| `app` `menu.rs` | all | The native menu, which only a window has (`just app-selftest`). |
+| `app` `daemon.rs` | the types of files served from `--ui` and `--install`, the window's events | A development switch; the pages' own files come from inside the program, and `t_browser*` load them. |
+| `app` `install.rs`, `plugins.rs` | the folder of the link on macOS and Windows; the watcher's own errors | Other systems' lines, and a watcher the system doesn't stop. |
+| `cli` | the texts for one or several, a value over 1 GB, a sort over 4 billion rows, an untrusted `--config` | Wording, and cases no test file can hold; a folder given on the command line is always trusted. |
+| `decode` `reader.rs`, `confine.rs` | from `serve` on | The HDF5 reader's process, below. |
+| `decode` `packets.rs`, `packets_core.rs`, `fixed.rs`, `strided.rs`, `bytes.rs` | empty ranges, a block that isn't in memory (`resident_share`, `prefetch`), a time in a type that validation refuses for it | Whether a file's pages are in memory is the machine's choice, and the values are the same either way; the rest are guards. |
+| `decode` `cache.rs` | an entry that changes while it is opened, or is in use while it is out of date | Two programs in the same instant. `concurrent_builds_share_one_entry` checks two builds at once. |
+| `decode` `csv.rs`, `hdf.rs`, `sources.rs`, `parquet*.rs`, `preview.rs`, `descriptor.rs`, `companion.rs`, `payload.rs` | an arm for a type, a name or a row that the step before leaves out | Guards. In `sources.rs` also what the HDF5 reader's process runs. |
+| `live` `lib.rs`, `raw.rs` | `undo` after a file that opened can't be written, a source thread that panicked, `tcp`'s and `udp`'s socket options refused | `nothing_starts_on_a_full_disk…` fails the first write of each kind of source; nothing panics on any input. |
+| `store` | `Env::series` and `samples` of the small environments (a trait's, never called), a live check that can't be read from a point on, statistics of a file whose summaries are being built elsewhere, an alignment window with nothing in it | Guards, and what a second program would have to do in the same instant. |
+| `core`, `expr` | default bodies that every recording replaces, `test` for one value, `sort_of_10m_rows` | Nothing calls the first two, by design; the last is a timing test that runs when asked for. |
+| `plugin` | column types that the template plugins don't return, the sandbox's clocks (no plugin asks), a plugin over its memory limit | A native plugin of every type is built and read by a test; the WASM ones go through the same table. |
+| `export` | a column type that the format's own writer never gets, a page's parts for an empty report | Guards. |
+| `tools/gen` | the largest presets, the progress line | They would fill the disk. |
+
+**The system says no** (Dec 26). These were left out because the tests ran on the development Mac; each now has a test in
+CI's Linux job, and says so where it is Linux only:
+
+- **A full disk**, with nothing filled: the system refuses to let one process's files grow past a size
+  (`crates/decode/tests/disk`). A recording, a decoded file's cache, summaries, layouts, sets, recipes, settings, every
+  export and the reports: each says why, leaves the file that was there and no half of a new one, and works again once
+  there is room. (`full_disk.rs` in `cli`, `decode`, `live` and the app; `coverage_io.rs`; `check_report`'s and `export`'s
+  own.)
+- **A folder that is locked**, for root too: `setpriv` starts the test without root's right to read and write everything.
+- **The environment** (`TLMBENCH_CACHE`, `TLMBENCH_RECORDINGS`, `TLMBENCH_SLOW_BUILD`): a program of its own for each.
+- **A terminal** (`script`), an output that is closed or full, a build that was killed, a recording put to sleep and woken
+  in the middle of a read (`cli/tests/terminal.rs`).
+- **A thread refused** (`crates/live/tests/refused.rs`), and a **serial port** (a pty, `a_serial_port_is_recorded`).
+- **What opens a file, a folder or the manual**: stand-ins for the desktop's opener and file manager note what they were
+  asked for (`app/src-tauri/tests/commands/system.rs`).
+
+Still not tested: a disk that breaks (`sync_data`, a read that fails halfway through a file that opened), a socket the
+system won't make, and what macOS and Windows do in their own code, which only their CI jobs run and don't count.
+
+**The HDF5 reader** (`reader.rs`, `confine.rs`) is a process that can write nowhere but its cache entry, so it can't write
+its coverage either, and reads as uncovered from `serve` on. Measured once on Dec 26 in a scratch copy whose sandbox let it
+write to the folder of `LLVM_PROFILE_FILE` (never committed: it would be a way out of the sandbox), with `hdf5_reader.rs`,
+and counting as the list does (a line with a part that didn't run is not run):
+
+| File | In the run | With the reader's process |
+| --- | --- | --- |
+| `reader.rs` | 63% | 97.4% |
+| `confine.rs` | 12% | 98.6% |
+| `sources.rs` | 88% | 98.2% |
+| `hdf.rs` | 90% | 97.9% |
+
+What is left there is `current_exe` (Linux names its own process instead), and the two that end the process at once: the
+handler of a fault, and `deep`, which runs the stack out on purpose. `a_reader_that_fails_fails_its_file_and_nothing_else`
+sees what both do.
+
+**The UI**: 505 lines and 3,044 branches that no page ran.
+
+- `gate.ts` (194 of those lines) and `selftest.ts`, which drive the gates and the self-test in the real window; and what
+  runs in a web worker (`browser-worker.ts`, `browser-plugin-worker.ts`, `parquet-wasm.ts`), since Playwright measures the
+  page's own thread.
+- Whole lines: `app.ts`'s `drawnEdge` (only the gates ask), `viewer.ts`'s unpacking (above), and what the canvas
+  renderer and the SVG picture have for the interface they share with WebGL's and a canvas's (`free`, `setLineDash`). The
+  rest are lines of which a part didn't run.
+- Branches: the other side of a `?:`, `??`, `?.` or `&&` on a line that ran. The ones looked at were a state in which the
+  control isn't shown (no file, no pane, nothing picked), the wording for one or several, another system's names for its
+  keys and its file manager, and guards. They weren't read one by one: a behaviour may still hide among them. What was
+  looked for instead is each menu item and button that no test names.
+- **Gaps to close**: forgetting the kept reports in browser-only mode (`forgetReports`), and taking a layout from the folder
+  in Share (`isWorkspace`).
 
 **Measure from an empty `target/llvm-cov-target`** (Dec 12): `cargo llvm-cov report` reads every test binary in that
 folder, and one left from an earlier build (another session's, or a build of one package) counts a file twice: on Dec 12
 `hdf.rs` (748 lines) read as 1,025 lines at 64%. Delete the folder first, or the figures are wrong.
 
-| File | Lines | Why |
-| --- | --- | --- |
-| `crates/decode/src/cache.rs` | `cache_root`'s `TLMBENCH_CACHE` branch | Reading an environment variable: a test would have to set it for the whole process, which races with the other tests of the same binary under `cargo test`. The CLI's and the gates' runs use it. |
-| `app/ui/src/gate.ts`, `selftest.ts` | all | The release gates' own driver: it runs only in the release window (`just gate`, `gate2`, `gate3 app`, `gate4 app`), whose results `docs/developers/gates.md` records; and the app's self-test, which runs in the real window (`just app-selftest`). |
-| `app/ui/src/browser-worker.ts`, `browser-plugin-worker.ts`, `parquet-wasm.ts` | all | What runs in a web worker (the page reads Parquet itself only where there are no workers): Playwright's coverage is the page's own thread. |
-| `crates/live/src/lib.rs` | 284, 292, 340, 395 | A thread that can't be started (`thread::Builder::spawn(..)?`): the OS refusing a thread. |
-| `crates/live/src/lib.rs` | 355, 387 | `Demux::new`'s sync-word error (validation before it refuses the same word) and the `File`/`Replay` arm of the packet match (`start_packets` refuses those first); both guard an invariant. |
-| `crates/live/src/lib.rs` | 384, 670 | A packet stream or a source on an open serial port: needs a pty, which the Linux CI test `a_serial_port_is_recorded` makes; there is none on the Mac or Windows. |
-| `crates/live/src/lib.rs` | 464-466 | A source thread that panicked (`join` fails): nothing in the ingest or writer panics on any input; guards an invariant. |
-| `crates/live/src/lib.rs` | 540, 607-608, 692, 700, 716 | An address that resolves to nothing, `set_read_timeout`/`set_nodelay` failing, a UDP socket that can't be made or read: OS failures on a working machine. |
-| `crates/live/src/lib.rs` | 709 | `ErrorKind::Interrupted` on a UDP read (EINTR): a signal during `recv`. |
-| `crates/live/src/lib.rs` | 759, 769, 822-823 | `sync_data`, the header write and the record writes failing: disk full or a broken disk. |
-| `crates/live/src/lib.rs` | 1002-1003 | `$TLMBENCH_RECORDINGS` set: the test checks whichever branch the environment gives (setting a variable races with the other tests of the process, as in `cache.rs`). |
-| `crates/live/src/lib.rs` | 1039, 1042, 1045, 1069, 1091, 1111 | The session folder, its `.held` lock and `session.json` failing to be made or written: OS errors. |
-| `crates/live/src/lib.rs` | 1261, 1315 | A test's own timeout assertion (runs only when a source stalls). |
-| `crates/live/src/tail.rs` | 37, 85, 116 | `metadata()`, `identity()` and `seek()` on a file just opened or read failing: OS errors. 173: the `unreachable!` of `Parser::Unknown` after it was replaced. 637, 652, 736, 778, 800: tests' own timeout assertions and the root-user early return of the permission test. |
-| `crates/live/src/packets.rs` | 184, 189 | A framed packet whose id is in no plan (the plans and the framing's known ids come from the same descriptor), and a stream with no rings at all; both guard an invariant. |
-| `crates/live/src/replay.rs` | 163 | A test's `panic!` for the wrong endpoint kind. |
-| `crates/decode/src/hdf.rs` | 25, 36, 40, 61, 80, 128-129, 142, 147, 155, 246-265 (Dec 12) | The HDF5 library or the OS failing on a file just opened, listed or written (`member_names()` on an open group, `dataset` for a path just listed, the cache writers); 260's length check can't fail, since each array's length comes from the shape it is read with. |
-| `crates/decode/src/arrays.rs` | 110, 272, 329 (Dec 12) | `head.get(i)?` when the preview is shorter than the arrays (the caller sizes both alike), and two defensive arms after a refusal of the same input. |
-| `crates/decode/src/reader.rs` | 60, 279-281 (Dec 24) | `current_exe`: Linux names its own process instead (macOS and Windows run it). `deep`: runs the stack out, on purpose, so its process ends without writing coverage (`a_reader_that_fails_fails_its_file_and_nothing_else` sees what it does). |
-| `crates/decode/src/confine.rs` | 59-61 (Dec 24), and the macOS and Windows modules | The handler of a fault: it ends the process at once, so without writing coverage (the same test). The other systems' modules are measured only there. |
-| `crates/live/src/raw.rs` | 85, 312, 342, 351-352, 363, 429 (Dec 12) | `.held` failing to open in a fresh folder, the OS refusing a thread, `sync_data` or a write failing (disk). |
-| `crates/live/src/raw.rs` | 296-300 (Dec 12) | The serial arm: needs a pty (the Linux CI test makes one). |
-| `crates/live/src/raw.rs` | 384, 638 (Dec 12) | Unreachable by construction: the packet decoder's no-op part boundary (only fixed-width streams have parts), and `grown()`'s else (`wait` is false only when fresh or done). |
-| `crates/live/src/raw.rs` | 445 (Dec 12) | `write_decoder` failing for a later part: a reconnecting fixed-width source doesn't pass a descriptor copy there (to read again next run; a test makes the source fail but the line stays unreached). |
-| `crates/live/src/raw.rs` | 965-998, 1042, and the tests' own failure closures (Dec 12) | The `Ticks` test plugin's own error branches and the plugin lock; a test's timeout or failure message, run only when it fails. |
-| `crates/store/src/config.rs` | 799, 1041-1042, 1144, 1156, 1237 (Dec 12) | A path with no parent (callers never pass one), re-reading a file just read failing, `from_toml` on bytes that already round-tripped, the root-only return of the permission test. |
-| `crates/store/src/config_core.rs` | 332 (Dec 23) | An icon file that isn't text, which is left out. (`out.icons.push`, unreached on Dec 12, is covered on a clean run.) |
+## Done in `decode` (R6c.3's first crate)
 
-## Left to do in `decode` (R6c.3's first crate)
-
-Done: the descriptor's refusals; CSV's quoted reader, label limits, empty files and profiles (which found the `stamp [ms]`
+The descriptor's refusals; CSV's quoted reader, label limits, empty files and profiles (which found the `stamp [ms]`
 bug, `868883c`); every field type in fixed-width and packet files; packet framing and streams; `payload.rs`; the cache's
 chunk boundaries; a plugin column of every type; every Parquet time column and value type; a decoder plugin's faults; a
 reference file's header; `parquet_pages.rs` (Nov 25, third pass); a file that can't be opened, by each way of opening
@@ -127,23 +178,9 @@ half-float time, a null written as 0, a plugin's duplicate-name, column-count, c
 checks, a reference header's alignment, length and UTF-8 checks, the field wrapper's masked view) and every break made a
 test fail.
 
-Left (decode is 97.1%, 171 lines; list them with the recipe under "Measuring"):
-
-- **Not producible in a test, by design** (a reason each; they are not yet in the table above because the owner's
-  rule is a written reason per range, and these are one reason for many lines): the `?` that returns an OS error from a
-  file just opened, created, written, flushed, renamed or removed (disk full, a file deleted while it is read): `cache.rs`
-  (`fingerprint`/`Source` reads 52-128, the cache writers 248-340 and 388-456, `bytes::map` 306-360, 525-531),
-  `plugin.rs` 98-192, `parquet.rs` 30-128, `payload.rs` 93-287, `packets.rs` 117-153 and 738-751, `profile.rs`
-  237-254, `descriptor.rs` 457, 861-902, `fixed.rs` 58-65 and 483-486, `preview.rs`' unreadable-file arms, `csv.rs`
-  1059-1067. `unreachable!` arms of matches the validation before them excludes: `parquet_core.rs` 174 and 225,
-  `packets_core.rs` 43, `strided.rs` 141. Windows-only or OS-failure paths in `bytes.rs` (35, 48, 56, 70-71, 77). Failure
-  branches of the tests themselves (a `wrong.push` that runs only when a case fails: `parquet.rs` 310-312, 405-407,
-  424-426; `parquet_pages.rs` 302-304, 416, 645). `parquet_pages.rs` 172: the depth check after a field in `fields` can't
-  be reached, because `skip` refuses that depth first (a candidate for removal).
-- **Behaviours** (Dec 23): `tests/coverage.rs` checks what this list named: CSV's time-unit spellings and ISO times read by
-  a profile or an override, the descriptor's refusals and the files discovery skips, a preview of every type in both byte
-  orders, counters of every integer type, damaged packets and a packet time that starts again. What decode still misses
-  (145 lines of 7,850) is the kind of line in the first item.
+Dec 23: `tests/coverage.rs` checks CSV's time-unit spellings and ISO times read by a profile or an override, the
+descriptor's refusals and the files discovery skips, a preview of every type in both byte orders, counters of every integer
+type, damaged packets and a packet time that starts again.
 
 ## Done in `store` and `export` (R6c.3, Nov 26, fifth pass)
 
@@ -155,8 +192,12 @@ scopes, live rows against whole runs at every step, the library, cached results)
 for what only the crate can reach (reading a level through, a pyramid not started, `concat`); export `tests/coverage.rs`
 (every column type, time format, layout, HDF5/MAT naming, resampling, refusals) and `coverage_html.rs` (detail spellings,
 viewer packs, one-file limits, spans, provenance, the SVG sanitiser's odd inputs). Mutation checks on export: dropping the
-quote from the CSV quoting rule, the detail cap's clamp and HDF5's duplicate-name suffix each made a test fail; store was not
-re-broken (a store change relinks about 25 test binaries of 700 MB each, and the disk had 9 GB).
+quote from the CSV quoting rule, the detail cap's clamp and HDF5's duplicate-name suffix each made a test fail.
+`store`'s had their turn on Dec 26 and 27. A resumed build that skips a block, a time index off in short blocks, a damaged
+pyramid believed, a cancel that isn't heard, and an eviction, a clear or a sweep that takes what is in use or newest each
+made a test fail. Three changed no answer: resuming
+another file's progress (the entry's folder is named by the fingerprint too), and either edge of a When's scope moved by a
+sample (the edges lie between samples).
 
 **Found and fixed (Nov 26):** a recipe that names a channel of another file in the tab (`x + "Y·2"`) was computed on the
 grid of the *longer* of its operands (`elementwise` led with the longest series, the last on a tie), so with the other
@@ -166,48 +207,12 @@ other files' channels are about): what combines with it, and a result of only ot
 `interp`) onto the recording's samples. `group.rs`'s `a_recipe_with_a_faster_or_later_files_channel_is_on_its_own_files_samples`
 covers a faster file and a later one, in pieces, with a window, in one piece and alone.
 
-Left in `store` (4,951 lines, 60 not reached), each with its reason:
-
-| File | Lines | Why |
-| --- | --- | --- |
-| `lib.rs` | 208, 223, 243, 252-253, 327, 341, 375, 993-996, 1018-1019, 1059-1061 | `?` of an OS error (a cache folder, a lock file, a folder that can't be read) |
-| `lib.rs` | 494, 602, 624, 686, 722, 768-769, 789-792, 807, 828, 956 | `}` or closure ends the counter attributes to a line already run, a `let ... else` for a pyramid that is absent, and a guard that cannot be reached with a built pyramid |
-| `pyr.rs` | 108, 235, 260, 270, 317-318, 359, 438, 446, 469, 479, 493-519, 534-535, 550-604 | the `?` of a file made, written, synced, locked or renamed (disk full, a broken disk); `TLMBENCH_SLOW_BUILD` (an environment variable, as `cache.rs`'s) |
-| `derived.rs` | 274-290, 317-324, 333-394, 417, 437-438 | the same `?` on a cache file; `computed a number where samples were expected` and `computed N samples for M` guard an invariant of the evaluator |
-| `checks.rs` | 173, 226, 230, 341-345, 416, 556-558, 665, 750, 762-764, 994, 1115 | `Masked::series` (the trait requires it; nothing calls it), a serde error arm that `skip_serializing_if` makes unreachable, a rename that fails after its temporary file was written |
-| `config.rs`, `config_core.rs` | 693, 726, 935-936, 1019, 1031, 1093, 171 | `update_renamed`'s re-read of a file `renamed_recordings` read a moment before (a race), closing braces, the root-user skip of a permission test |
-| `align.rs` | 140, 159, 179, 214, 275, 290, 308, 337-349, 395, 401 | `from_pairs` errors that the checks before them exclude, a fine window that finds no overlap after a coarse match (needs a match the fine search can't confirm) |
-| `live.rs` | 68-80, 103, 116, 129, 151, 164, 176, 184, 201, 212, 220, 247, 313, 346-368, 404-414 | `?` on files of a live folder just made or written |
-| `events.rs`, `recipes.rs`, `sys.rs`, `widgets.rs`, `group.rs` | events 106-135, recipes 62 and 168-170, sys 37 and 91, widgets 97-98, group 87, 266, 416 | `?` on writes; `Head::series`, which nothing calls; `statvfs` and `getrusage` failing |
-
-Left in `export` (1,343 lines, 37 not reached): `columnar.rs` 34-36, 106-115, 140-147, 160-163, `hdf.rs` 21-23, 96-256, `html.rs` 306-317,
-354-356, 433-458, 502-505, 579-597, 633-645, 659, 680-681, `lib.rs` 57-59, 242, 266, 293-347, `csv.rs` 72, 142, 158 and
-`widgets.rs` 110: the `?` of a file that can't be created, written, renamed or read, the `unreachable!` for formats that have
-their own writers, the `Format::extension` arms for HDF5 and MAT (called by the CLI), and closing braces.
-
 ## Done in `core`, `expr`, `plugin` and `cli` (R6c.3, Nov 29)
 
 Sonnet wrote the tests (`62772a6`, `201e040`, `eba9092`, `1ba0e7c`, `f3265ab`); Opus fixed what they found. **Two bugs,
 fixed with their tests:** a time map with a step down as steep as the knots allow overflowed below (`baf45e3`: debug
 builds panicked, release wrapped; an estimator plugin can return such knots), and a relative time before the start read
 `+-5 s`, a negative duration `00:-1:-30`, in the CLI's `info` range and check reports (`d620d0b`).
-
-What is left on purpose:
-
-- **core** (98.7%): the ignored release-only timing test in `table.rs`; `Recording::missing_mask`'s default body (every
-  implementer overrides it); guards in `pyramid.rs` that a real sample always passes; test helpers' unused arms; the
-  golden test's `TLMBENCH_BLESS` branch.
-- **expr** (99.3%): the `?` after `elementwise(..)` and some `walk(..)` calls, which can't fail (dropping them would be a
-  cleanup), the lexer's "isn't a number" (it only hands over digits), the parser's `(` after a function name (the lexer
-  guarantees it), three `unreachable!`.
-- **plugin** (92.8%, Dec 23: a native plugin of the wrong ABI, with symbols missing, of every dtype, and failing without a
-  word is now built by the test): types the WASM template plugins never return, a sniff instance rebuilt after a trap, the
-  sandbox's clock resolutions and monotonic clock (no plugin asks), the loader's own `?`.
-- **cli** (96.7%): what needs a terminal (`record`'s live line, `cache build`'s progress), an interrupted build, a closed
-  stdout, a sort past its row limit, an untrusted `--config` folder (they are always trusted), a payload recording with
-  no samples, OS errors.
-- **app** (88.6%): see the next section.
-- **tools/gen** (97–99%, `56d3033`): its progress line on stderr and I/O errors (a full disk, a broken pipe).
 
 ## Done in the app (Dec 23)
 
@@ -225,12 +230,21 @@ comes from the system, so a test would write into the real one.
 - Share: a widget you had just shared read as changed, since the folder's copy is signed with your name.
 - Browser access: the page never heard that a plugin was built again, nor how many files a folder being listed has so far.
 
-What is left (540 of 4,744 lines):
+## Done on Dec 26 and 27
 
-- the window itself: `main()`, `menu.rs` (the native menu), the page code widgets run in, a file dropped or opened while
-  the window starts. `just app-selftest` runs them, and isn't counted;
-- what asks the system to open or show something (`reveal_path`, `open_with_system`, `cache_reveal`, `plugins_reveal`, the
-  manual and the licences): a test would open windows on the machine it runs on;
-- `gate_report` and the gates' own switches (`docs/developers/gates.md`);
-- the `?` and `map_err` of a task that can't be joined or a file that can't be written;
-- a payload plugin's stream in the Connect dialog, and the progress of a tab whose files are still being prepared.
+Tests of what the page had listed as impossible on the development Mac, and of behaviour that no test had named. They found
+twelve bugs, each fixed with its test (the changelog's Unreleased has them in a person's words):
+
+- On a full disk: an HDF5 or MAT export closed the app; saving over a layout, a set, an export or a report lost the one
+  that was there; renaming a recipe or a set deleted it; a cache entry that didn't fit left its columns behind.
+- `tlmbench` panicked when its output couldn't be written; a live source refused a thread left an empty recording that
+  blocked the next.
+- Rules & checks: Escape in a category's name closed the editor with its edits; a new set was attached to the layout under
+  the name it had before it was saved.
+- The keyboard: Explorer's rows took Enter and Space from the buttons in them; Enter on a gauge that shows a statistic
+  opened the limits instead of placing cursor A.
+- Derive… from a channel such as "Phase A" wrote a broken expression; a tab put together just before its files' summaries
+  were finished was never told that they were.
+
+One test no longer reached what it checked (records that straddle the live ring's end: the ring's size had changed), which
+the list of lines showed; it does again.

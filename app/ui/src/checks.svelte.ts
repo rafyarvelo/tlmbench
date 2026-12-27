@@ -126,6 +126,8 @@ export const checks = $state({
     fromLimits?: boolean;
     /** A new set's "This file": the file it is attached to when saved (the file open as it was made; owner, Dec 1). */
     file?: string | null;
+    /** A new set's "Whenever the layout … is in front": the layout it is attached to when saved. */
+    layout?: string | null;
   },
   /** The folder run's dialog. */
   folder: false,

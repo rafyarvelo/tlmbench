@@ -517,7 +517,7 @@
         aria-label="{chName(ch)}: click to set limits"
         onclick={(ev) => !(ev.target as HTMLElement).closest('[data-gwt]') && (statOf(ch)?.t ? actions.cursorAAt(statOf(ch)!.t!) : openChannelEditor(ch, 'limits'))}
         oncontextmenu={(ev) => (ev.preventDefault(), (menu = { ch, anchor: null, at: { x: ev.clientX, y: ev.clientY } }))}
-        onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && !(ev.target as HTMLElement).closest('[data-gwt]') && (ev.preventDefault(), openChannelEditor(ch, 'limits'))}
+        onkeydown={(ev) => (ev.key === 'Enter' || ev.key === ' ') && !(ev.target as HTMLElement).closest('[data-gwt]') && (ev.preventDefault(), statOf(ch)?.t ? actions.cursorAAt(statOf(ch)!.t!) : openChannelEditor(ch, 'limits'))}
       >
         <div class="gwh">
           <i style="background: {chCss(ch)}"></i>
