@@ -249,8 +249,10 @@ fn serve(args: Vec<OsString>) -> i32 {
     let Ok(req) = serde_json::from_str::<Request>(&line) else { return 2 };
 
     cache::keep_here();
+    #[cfg(all(debug_assertions, target_os = "macos"))]
+    ask_for_an_app("open an app first");
     confine::enter(&path, dir.as_deref());
-    // from here on nothing is started, no address reached, and only the file's folder and `dir` are in reach
+    // from here on nothing is started or opened, no address reached, and only the file's folder and `dir` are in reach
     std::thread::spawn(move || {
         let _ = io::copy(&mut stdin, &mut io::sink());
         std::process::exit(2);
@@ -258,6 +260,8 @@ fn serve(args: Vec<OsString>) -> i32 {
     confine::no_more_processes();
     #[cfg(debug_assertions)]
     fault();
+    #[cfg(all(debug_assertions, target_os = "macos"))]
+    ask_for_an_app("open an app");
 
     let reply = match &dir {
         Some(dir) => Source::open(&path)
@@ -303,6 +307,18 @@ fn fault() {
             std::process::exit(0)
         }
         _ => {}
+    }
+}
+
+/// Asks the system to open the app `TLMBENCH_READER_APP` when the fault asked for is `when` ("open an app first": before
+/// the reader gives anything up, which shows that the asking works), and answers with what the system said.
+#[cfg(all(debug_assertions, target_os = "macos"))]
+fn ask_for_an_app(when: &str) {
+    if std::env::var("TLMBENCH_READER_FAULT").is_ok_and(|f| f == when) {
+        let app = PathBuf::from(std::env::var_os("TLMBENCH_READER_APP").expect("an app to open"));
+        let said = Reply::Format("reader".into(), format!("the system said {}", confine::open_app(&app)));
+        println!("{}", serde_json::to_string(&said).unwrap());
+        std::process::exit(0)
     }
 }
 

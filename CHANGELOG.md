@@ -67,7 +67,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ### Safer
 - HDF5 files (and MATLAB v7.3 `.mat`) are read in a process of their own, by the app and the command line: a damaged file
   that crashes the HDF5 library, or never lets it finish, fails to open with a message, and the app carries on. On Linux
-  and macOS that process has no network and writes only its own cache entry. On Linux it reads only the file's folder; on
+  and macOS that process has no network, can neither start a program nor have the system open one, and writes only its own
+  cache entry. On Linux it reads only the file's folder; on
   macOS nothing else in people's folders or on other disks.
   On Linux it can't signal another program either.
 - An HDF5 file whose values are in other files (a virtual dataset) reads them from its own folder and below it. A file

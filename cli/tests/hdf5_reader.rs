@@ -206,6 +206,47 @@ fn the_reader_reaches_the_file_and_its_cache_entry_only() {
     assert_eq!(std::fs::read_dir(b.dir.path().join("data")).unwrap().count(), 2);
 }
 
+/// Nor can it have the system open an app for it, which would run without the reader's limits. The app is a script that
+/// leaves a file, and lies where the reader may read; asked before the limits are taken, the system opens it.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_reader_cannot_have_an_app_opened() {
+    use std::os::unix::fs::PermissionsExt;
+    let b = Bench::new();
+    let ask = |name: &str, fault: &str| {
+        let opened = b.data(&format!("{name} was opened"));
+        let app = b.data(&format!("{name}.app"));
+        let contents = app.join("Contents");
+        std::fs::create_dir_all(contents.join("MacOS")).unwrap();
+        let info = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>\
+             <key>CFBundleExecutable</key><string>run</string><key>CFBundlePackageType</key><string>APPL</string>\
+             <key>CFBundleIdentifier</key><string>dev.tlmbench.test.{name}</string>\
+             <key>LSUIElement</key><true/></dict></plist>"
+        );
+        std::fs::write(contents.join("Info.plist"), info).unwrap();
+        let run = contents.join("MacOS/run");
+        std::fs::write(&run, format!("#!/bin/sh\ntouch '{}'\n", opened.display())).unwrap();
+        std::fs::set_permissions(&run, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let env = [("TLMBENCH_READER_FAULT", fault), ("TLMBENCH_READER_APP", app.to_str().unwrap())];
+        let o = b.run(&["info"], &[&b.data("good.h5")], &env);
+        (text(&o.stderr), opened)
+    };
+    let within = |seconds: u64, file: &Path| {
+        let started = std::time::Instant::now();
+        while !file.exists() && started.elapsed().as_secs() < seconds {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        file.exists()
+    };
+    let (said, opened) = ask("free", "open an app first");
+    assert!(said.contains("the system said 0"), "{said}");
+    assert!(within(30, &opened), "the app runs when nothing is given up");
+    let (said, opened) = ask("confined", "open an app");
+    assert!(said.contains("the system said ") && !said.contains("the system said 0"), "{said}");
+    assert!(!within(3, &opened), "the app ran");
+}
+
 /// A recording that links to a dataset in another file of its folder still reads it, also when it is opened through a
 /// link to it from somewhere else.
 #[test]
@@ -534,7 +575,7 @@ fn a_link_to_a_locked_file_is_listed_with_why() {
     let f = hdf5::File::append(&path).unwrap();
     f.link_external("good.h5", "/v", "far").unwrap();
     f.close().unwrap();
-    std::fs::set_permissions(b.data("good.h5"), std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(b.data("good.h5"), std::fs::Permissions::from_mode(0o000)).unwrap();
     let run = b.command(&["info"], &[&path], &[]);
     let mut c = Command::new("setpriv");
     c.arg("--bounding-set=-dac_override,-dac_read_search").arg(BIN).args(run.get_args());

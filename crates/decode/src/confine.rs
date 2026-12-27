@@ -7,6 +7,7 @@
 //! | --- | --- | --- | --- |
 //! | No network | seccomp (and Landlock) | sandbox | not limited |
 //! | No other program | seccomp | sandbox | job object |
+//! | Can't have the system open an app or a document | seccomp | sandbox | not limited |
 //! | No signal to another process, nor its limits changed | seccomp | not limited | not limited |
 //! | Reads only the file's folder and the cache entry | Landlock | sandbox: of people's folders and other disks | not limited |
 //! | Writes only the cache entry | Landlock | sandbox | not limited |
@@ -56,6 +57,10 @@ pub(crate) fn touches_another() -> bool {
     #[cfg(not(target_os = "linux"))]
     false
 }
+
+/// For the tests: whether the system opens an app when this process asks (macOS).
+#[cfg(all(debug_assertions, target_os = "macos"))]
+pub(crate) use imp::open_app;
 
 /// For the tests: whether this process may still have more processes than it has.
 #[cfg(debug_assertions)]
@@ -324,12 +329,50 @@ mod imp {
         fn sandbox_init(profile: *const c_char, flags: u64, error: *mut *mut c_char) -> c_int;
     }
 
-    /// The system's sandbox, with a profile that starts from everything and takes away: a later line wins.
+    /// What asks another program, which has no such limits, to do something for this one: the system's services by name,
+    /// among them the one that opens apps and documents, and Apple events. The reader needs none of them.
+    const ASK_NOBODY: &str = "(deny mach-lookup)(deny lsopen)(deny appleevent-send)";
+
+    /// The system's sandbox, with a profile that starts from everything and takes away: a later line wins. A macOS that
+    /// didn't know one of the rules would refuse the whole profile, so the rest is then taken alone.
     pub fn confine(read: &[PathBuf], dir: Option<&Path>) {
-        let Ok(profile) = CString::new(profile(read, dir)) else { return };
-        let mut error = std::ptr::null_mut();
-        // SAFETY: a NUL-terminated profile and a place for the message, which is left (the process is short-lived).
-        unsafe { sandbox_init(profile.as_ptr(), 0, &mut error) };
+        let files = profile(read, dir);
+        for profile in [files.clone() + ASK_NOBODY, files] {
+            let Ok(profile) = CString::new(profile) else { return };
+            let mut error = std::ptr::null_mut();
+            // SAFETY: a NUL-terminated profile and a place for the message, which is left (the process is short-lived).
+            if unsafe { sandbox_init(profile.as_ptr(), 0, &mut error) } == 0 {
+                return;
+            }
+        }
+    }
+
+    /// Asks the system to open the app at `app`; its answer, 0 when it did.
+    #[cfg(debug_assertions)]
+    pub fn open_app(app: &Path) -> i32 {
+        use std::ffi::c_void;
+        use std::os::unix::ffi::OsStrExt;
+        type Url = unsafe extern "C" fn(*const c_void, *const u8, isize, u8) -> *const c_void;
+        type Open = unsafe extern "C" fn(*const c_void, *mut *const c_void) -> i32;
+        let path = app.as_os_str().as_bytes();
+        // SAFETY: two functions of the system's frameworks, loaded for the test alone, with the types of their headers
+        // (`CFURL.h`, `LSOpen.h`); `path` is read for the length given.
+        unsafe {
+            let find = |library: &std::ffi::CStr, name: &std::ffi::CStr| {
+                let f = libc::dlsym(libc::dlopen(library.as_ptr(), libc::RTLD_NOW), name.as_ptr());
+                assert!(!f.is_null(), "{name:?}");
+                f
+            };
+            let url: Url = std::mem::transmute(find(
+                c"/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation",
+                c"CFURLCreateFromFileSystemRepresentation",
+            ));
+            let open: Open = std::mem::transmute(find(
+                c"/System/Library/Frameworks/CoreServices.framework/CoreServices",
+                c"LSOpenCFURLRef",
+            ));
+            open(url(std::ptr::null(), path.as_ptr(), path.len() as isize, 1), std::ptr::null_mut())
+        }
     }
 
     fn profile(read: &[PathBuf], dir: Option<&Path>) -> String {
