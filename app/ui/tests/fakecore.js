@@ -446,6 +446,8 @@
     csvs: {},
     sharedRenames: [],
     previewReads: 0,
+    /** What the preview of a file says of its first sample ([channel, value], as the core reads it), when a test sets it. */
+    firstValues: null,
     fileEvents: {},
     fileEventsAsked: [],
     descriptorEvents: {},
@@ -1515,7 +1517,7 @@
       const path = endpoint.replace(/^(replay|file):\/\//, '').replace(/\?.*$/, '');
       if (/^(replay|file):/.test(endpoint)) {
         const r = recording(path, fake.files[path] ?? {});
-        return { detail: `${path.endsWith('.csv') ? 'CSV' : 'tlm'}, ${r.samples.toLocaleString()} samples`, channels: r.chans.map((c) => [c.name, c.unit]) };
+        return { detail: `${path.endsWith('.csv') ? 'CSV' : 'tlm'}, ${r.samples.toLocaleString()} samples`, channels: r.chans.map((c) => [c.name, c.unit]), ...(fake.firstValues ? { values: fake.firstValues } : {}) };
       }
       if (!descriptor) throw "Choose the frames' descriptor to see how they decode";
       const spec = fake.sources[endpoint] ?? { channels: ['rpm', 'temp'] };

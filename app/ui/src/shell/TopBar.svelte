@@ -2,6 +2,7 @@
      tab's ⌄ menu saves its layout (Save as… turns a file tab into a workspace tab), reverts or deletes it, and closes
      tabs. -->
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { keyName } from '../commands';
   import { ICON, userIcon } from '../icons';
   import { type Mode, PANELS, type Pin, setSetting, settings, toggleAllPanels } from '../settings.svelte';
@@ -14,6 +15,7 @@
   import CheckBadge from './CheckBadge.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
   import { slotsUsed, type Workspace } from '../workspaces';
+  import { LAYOUT_TAB_MAX, TAB_MAX, tabCap } from '../tabcap';
   /** A pin's name as people read it: a shared layout by its layout's name. */
   const pinName = (pn: Pin) => (pn.kind === 'shared' ? (ui.shared.find((v) => v.file === pn.name)?.ws?.name ?? pn.name.replace(/\.tlmview\.json$/, '')) : pn.name);
   let pinMenu = $state<null | { at: { x: number; y: number }; pin: Pin }>(null);
@@ -44,24 +46,73 @@
   let tabsOver = $state(false);
   let tabsAt = $state(0);
   let tabsMax = $state(0);
-  function measureTabs() {
+  /** The time range beside the strip: what it doesn't need is the tabs' names' to use. */
+  let rangeEl = $state<HTMLElement>();
+  /** How wide a tab may get while names need it and there is room (tabcap.ts). */
+  let tabsCap = $state(0);
+  const tabBase = (t: { ws?: unknown; path?: string }) => (t.ws && t.path ? LAYOUT_TAB_MAX : TAB_MAX);
+  /** The span in words keeps this much, so that names don't change width with it while you zoom. */
+  const SPAN_ROOM = 130;
+  const gapOf = (e: HTMLElement) => parseFloat(getComputedStyle(e).columnGap) || 0;
+  const widthOf = (e: HTMLElement) => e.getBoundingClientRect().width;
+  const margins = (e: HTMLElement) => parseFloat(getComputedStyle(e).marginLeft) + parseFloat(getComputedStyle(e).marginRight);
+  /** What the strip can have with the pointer away from the charts: `most` in all, and `room` for names to grow into. The
+   *  time under the pointer takes its room from the end of the strip while it shows, so names and ‹ › stay as they are when
+   *  the pointer comes and goes. Worked out from everything but the strip and its arrows, none of which gives way (the
+   *  styles say so): were they to shrink with the strip, each answer would move the next one and the bar never rest. */
+  function tabsRoom(strip: HTMLElement, range: HTMLElement): { room: number; most: number } {
+    const bar = strip.parentElement!;
+    // (an open menu is in the bar too, placed on the window)
+    const inBar = ([...bar.children] as HTMLElement[]).filter((e) => !e.matches('.tscroll') && getComputedStyle(e).position !== 'fixed');
+    const others = inBar.filter((e) => e !== strip && e !== range && !e.matches('.viewinfo'));
+    const shown = ([...range.children] as HTMLElement[]).filter((e) => e.id !== 'hoverTxt');
+    const pad = getComputedStyle(bar);
+    const most = widthOf(bar) - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight) - gapOf(bar) * (inBar.length - 1) - others.reduce((w, e) => w + widthOf(e) + margins(e), 0) - shown.reduce((w, e) => w + widthOf(e) + gapOf(range), 0);
+    // an export's provenance gives way to a crowded strip, not to names that could be shorter
+    const info = bar.querySelector<HTMLElement>(':scope > .viewinfo');
+    const said = info?.querySelector<HTMLElement>('.vprov');
+    const provenance = info ? widthOf(info) + margins(info) + (said ? said.scrollWidth - said.clientWidth : 0) : 0;
+    const span = shown.find((e) => e.id === 'spanTxt');
+    return { room: most - provenance - (span ? Math.max(0, SPAN_ROOM - widthOf(span)) : 0), most };
+  }
+  function scrolledTabs() {
     if (!tabsEl) return;
-    tabsOver = tabsEl.scrollWidth > tabsEl.clientWidth + 1;
     tabsAt = tabsEl.scrollLeft;
     tabsMax = tabsEl.scrollWidth - tabsEl.clientWidth;
   }
+  function measureTabs() {
+    if (!tabsEl || !rangeEl) return;
+    const { room, most } = tabsRoom(tabsEl, rangeEl);
+    const all = [...tabsEl.children] as HTMLElement[];
+    const isTab = (e: HTMLElement) => e.dataset.tab !== undefined;
+    const rest = all.filter((e) => !isTab(e)).reduce((w, e) => w + widthOf(e) + margins(e), 0);
+    // each tab as wide as its whole name makes it, for this one reading
+    tabsEl.dataset.whole = '';
+    const natural = all.filter(isTab).map(widthOf);
+    delete tabsEl.dataset.whole;
+    const byKey = new Map(tabs.list.map((t) => [String(t.key), tabBase(t)]));
+    const base = all.filter(isTab).map((e) => byKey.get(e.dataset.tab!) ?? TAB_MAX);
+    const fit = tabCap(natural, base, room - rest, most - rest + 0.5);
+    tabsCap = fit.cap;
+    tabsOver = fit.over;
+    scrolledTabs();
+  }
   $effect(() => {
-    if (!tabsEl) return;
+    if (!tabsEl || !rangeEl) return;
     void [tabs.list.length, tabs.active, barW];
     const ro = new ResizeObserver(measureTabs);
     ro.observe(tabsEl);
-    measureTabs();
+    for (const e of rangeEl.children) if (e.id !== 'hoverTxt') ro.observe(e);
+    // a name, a badge or the unsaved dot that changes inside a tab
+    const mo = new MutationObserver(measureTabs);
+    mo.observe(tabsEl, { childList: true, characterData: true, subtree: true });
+    untrack(measureTabs);
     // the tab in front stays in sight
     // a tab wider than the strip shows its start (the name is cut at the end, never at the left)
     const front = tabsEl.querySelector<HTMLElement>('[aria-selected="true"]');
     if (front && front.offsetWidth > tabsEl.clientWidth) tabsEl.scrollLeft = front.offsetLeft - tabsEl.offsetLeft;
     else front?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-    return () => ro.disconnect();
+    return () => (ro.disconnect(), mo.disconnect());
   });
   /** The bar's width: under 900 px Clear, Back, Fit, Play and Lock move into ⋯. */
   let barW = $state(1200);
@@ -203,7 +254,7 @@
 
 <header class="toolbar" bind:clientWidth={barW}>
   {#if tabsOver}<button class="tb tscroll" id="tabsLeft" aria-label="Scroll tabs left" disabled={tabsAt <= 0} onclick={() => tabsEl?.scrollBy({ left: -200, behavior: glide() })}>‹</button>{/if}
-  <div class="wstabs" role="tablist" aria-label="Open tabs" id="wsTabs" bind:this={tabsEl} onscroll={measureTabs}>
+  <div class="wstabs" role="tablist" aria-label="Open tabs" id="wsTabs" bind:this={tabsEl} onscroll={scrolledTabs}>
     {#each tabs.list as t, i (t.key)}
       <div
         class="wstab"
@@ -214,6 +265,7 @@
         data-tip={t.tip ?? t.path}
         data-tip-always={t.ws ? '' : undefined}
         data-path={t.path}
+        style:max-width="{Math.max(tabBase(t), tabsCap)}px"
         draggable="true"
         onclick={() => actions.showTab(t.key)}
         onkeydown={(e) => {
@@ -291,7 +343,7 @@
     </div>
     {#if pinMenu}<Menu class="pinmenu" label="Pinned {pinName(pinMenu.pin)}" at={pinMenu.at} items={pinItems(pinMenu.pin)} onclose={() => (pinMenu = null)} />{/if}
   {/if}
-  <div class="rangebar">
+  <div class="rangebar" bind:this={rangeEl}>
     <button class="num rangebtn" id="rangeTxt" aria-haspopup="menu" aria-expanded={!!timeMenu} data-tip="Time format: click to change how times read" onclick={(e) => (timeMenu = timeMenu ? null : (e.currentTarget as HTMLElement))}>{ui.range}</button>
     {#if wide}<span class="muted" id="spanTxt">{ui.span}</span>{/if}
     <span class="num muted" id="hoverTxt">{ui.pointer}</span>
@@ -579,7 +631,7 @@
   }
   .pact .tb,
   .allmodes .tb {
-    padding: 0 8px;
+    padding: 0 7px;
     min-height: 30px;
     color: var(--fg-muted);
   }
@@ -623,7 +675,11 @@
     padding: 0;
     font-size: 15px;
   }
+  :global(.wstabs[data-whole] > .wstab) {
+    max-width: none !important;
+  }
   .wstab.opening {
+    max-width: 220px;
     cursor: default;
     font-style: normal;
     pointer-events: none;
@@ -651,13 +707,13 @@
       animation: none;
     }
   }
+  /* the most a tab takes in a crowded strip, and with room beside it, is set on it (tabcap.ts) */
   .wstab {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     flex: none;
     min-width: 96px;
-    max-width: 220px;
     padding: 0 6px 0 14px;
     color: var(--fg-muted);
     font-size: 13px;
@@ -885,10 +941,6 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* a layout's tab names its file too: room for both */
-  .wstab:has(.wsfile) {
-    max-width: 300px;
-  }
   /* the file a layout's tab shows, after the layout's name: quieter than the name, and the first to give up its room
      (owner, Dec 15: the file's name overpowered the layout's) */
   .wsfile {
@@ -917,7 +969,11 @@
     white-space: nowrap;
     font-size: 13px;
   }
+  .rangebar #spanTxt {
+    flex: none;
+  }
   .rangebtn {
+    flex: none;
     padding: 1px 4px;
     border: 0;
     border-radius: 4px;
@@ -944,14 +1000,16 @@
   }
   .seg {
     display: flex;
+    flex: none;
     gap: 2px;
   }
   .tb {
     display: inline-grid;
+    flex: none;
     place-items: center;
     min-width: 32px;
     min-height: 30px;
-    padding: 0 8px;
+    padding: 0 7px;
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
@@ -978,6 +1036,7 @@
     opacity: 0.4;
   }
   .vsep {
+    flex: none;
     align-self: center;
     width: 1px;
     height: 18px;
@@ -985,6 +1044,7 @@
   }
   .viewinfo {
     display: inline-flex;
+    flex-shrink: 1000;
     align-items: center;
     gap: 8px;
     min-width: 0;

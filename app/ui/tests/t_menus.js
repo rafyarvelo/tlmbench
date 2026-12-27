@@ -69,6 +69,9 @@ run('menus', async ({ p, check, until, wait }) => {
   await p.click('#stack [data-vmenu]');
   check('the view menu focuses the checked view', await until(() => document.activeElement?.getAttribute('aria-checked') === 'true' && document.activeElement?.dataset.vm === 'chart'));
   check('with a check mark', await p.evaluate(() => !!document.querySelector('.viewmenu [aria-checked="true"] .ck svg')));
+  // a name over what the view shows, on one line or two: rows keep apart (1.1.0's on-screen check: the longer ones touched)
+  const vrows = await p.$$eval('.viewmenu .mi', (b) => b.map((x) => { const r = x.getBoundingClientRect(), n = x.querySelector('.nm').getBoundingClientRect(), t = x.querySelector('.mnote').getBoundingClientRect(); return { name: x.dataset.vm, above: n.top - r.top, below: r.bottom - Math.max(n.bottom, t.bottom), two: t.height > 20 }; }));
+  check('every row of the view menu has room above and below its text, one with two lines too', vrows.some((r) => r.two) && vrows.every((r) => r.above >= 5 && r.below >= 5), vrows);
   await p.keyboard.press('ArrowDown');
   await p.keyboard.press('Enter');
   check('Enter picks the focused item', await until(() => !!document.querySelector('#stack [data-pane="0"] [data-table]')));

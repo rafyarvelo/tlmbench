@@ -1346,12 +1346,16 @@
     width: 10px;
     height: 10px;
   }
+  /* a name over what the view shows, which can take two lines: room above and below, so that rows stay apart */
   :global(.viewmenu .mi) {
-    min-height: 40px;
+    min-height: 44px;
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
   :global(.viewmenu .mi .nm) {
     display: flex;
     flex-direction: column;
+    gap: 2px;
     line-height: 1.25;
     white-space: normal;
   }

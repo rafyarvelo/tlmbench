@@ -35,7 +35,7 @@
     padding: 0 6px;
     border: 0;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--ok, #3fcf8e) 22%, transparent);
+    background: color-mix(in srgb, var(--good) 22%, transparent);
     color: var(--fg);
     font: 11px var(--font-data);
   }

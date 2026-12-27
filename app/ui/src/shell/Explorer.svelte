@@ -787,11 +787,11 @@
     oncontextmenu={(e) => fileMenu(e, path, !!group)}
     onkeydown={(e) => key(e, { kind: 'file', path })}
   >
-    {#if open}<button class="chev fchev" class:on={!fileShut(path)} data-file-chev aria-label={fileShut(path) ? 'Show the channels' : 'Hide the channels'} onclick={(e) => (e.stopPropagation(), toggleFile(path))}>{@html ICON.chev}</button>{/if}{@html ICON.file}{#if sl}<b class="slotn" data-fslot={sl.slot}>{sl.slot}</b>{/if}<span class="nm" data-tip={group ? name : undefined}>{group ?? name}</span>{#if sl}<span class="meta" data-fslotmeta>{sl.slot === 1 ? (group ? (ui.slots.every((x) => x.path === path) ? `${ui.slots.length} packet types` : `${ui.slots.length} files`) : 'primary') : `${sl.align.locked ? 'locked · ' : ''}${alignWord(sl)}`}</span>{/if}<CheckBadge {path} show={() => isOpen(path) || actions.openPath(path)} />{#if open && ui.slots.length < 2 && frontState}{@const fs = frontState}<span class="meta lvst" data-state={fs} data-lvstate>{WORD[fs]}</span>{/if}{#if needsDesc.has(path) && !inTab(path)}<span class="fbadge" data-tip="Open it to describe its byte layout">no descriptor</span>{/if}{#if tabs.list.find((t) => t.path === path && t.rate)?.rate}<button class="ratechip" data-frate data-tip="Data rate. Click to see the import settings and change them." onclick={(e) => (e.stopPropagation(), actions.importAgain(path))}>{tabs.list.find((t) => t.path === path && t.rate)?.rate}</button>{/if}{#if inTab(path) && !open}<span class="dot" aria-label="open in a tab"></span>{/if}
+    {#if open}<button class="chev fchev" class:on={!fileShut(path)} data-file-chev aria-label={fileShut(path) ? 'Show the channels' : 'Hide the channels'} onclick={(e) => (e.stopPropagation(), toggleFile(path))}>{@html ICON.chev}</button>{/if}{@html ICON.file}{#if sl}<b class="slotn" data-fslot={sl.slot}>{sl.slot}</b>{/if}<span class="nm" data-tip={group ? name : undefined}>{group ?? name}</span>{#if sl}<span class="meta" data-fslotmeta>{sl.slot === 1 ? (group ? (ui.slots.every((x) => x.path === path) ? `${ui.slots.length} packet types` : `${ui.slots.length} files`) : 'primary') : `${sl.align.locked ? 'locked · ' : ''}${alignWord(sl)}`}</span>{/if}<CheckBadge {path} show={() => isOpen(path) || actions.openPath(path)} />{#if open && ui.slots.length < 2 && frontState}{@const fs = frontState}<span class="meta lvst" data-state={fs} data-lvstate>{WORD[fs]}</span>{/if}{#if needsDesc.has(path) && !inTab(path)}<span class="fbfit"><span class="fbadge" data-tip="Open it to describe its byte layout">no descriptor</span></span>{/if}{#if tabs.list.find((t) => t.path === path && t.rate)?.rate}<button class="ratechip" data-frate data-tip="Data rate. Click to see the import settings and change them." onclick={(e) => (e.stopPropagation(), actions.importAgain(path))}>{tabs.list.find((t) => t.path === path && t.rate)?.rate}</button>{/if}{#if inTab(path) && !open}<span class="dot" aria-label="open in a tab"></span>{/if}
     {#if open && !ui.viewer && ui.channels.length}{@render rowActs(fileChans(path, name, !!group), group ?? name, false, true)}{/if}
     {#if sel === path && !open && listedPath(path) && pickedFiles.length < 2}
       <button class="tbtn act" onclick={(e) => (e.stopPropagation(), actions.openPath(path))}>Open</button>
-      <button class="tbtn" data-tip="Open it and close the other tabs" onclick={(e) => (e.stopPropagation(), actions.openOnly(path))}>Only this</button>
+      <button class="tbtn only" data-tip="Open it and close the other tabs" onclick={(e) => (e.stopPropagation(), actions.openOnly(path))}>Only this</button>
     {/if}
   </div>
   {#if open && !fileShut(path)}
@@ -1124,6 +1124,7 @@
     background: var(--accent);
   }
   .tree {
+    container-type: inline-size;
     flex: 1;
     overflow: auto;
     padding: 0 6px 12px;
@@ -1211,6 +1212,61 @@
   .row.file .nm,
   .row.slot .nm {
     min-width: 3em;
+  }
+  /* the badge that says a file has no descriptor: whole, or (below) wrapped out of sight */
+  .fbfit {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    align-items: center;
+    height: 20px;
+    overflow: hidden;
+  }
+  .fbfit::before {
+    content: '';
+    width: 0;
+    height: 20px;
+  }
+  /* what a file's row gives up for its buttons, so that they end inside the panel: the slot's word, the badge and the rate
+     first, then the end of the name, and Only this last */
+  .row.file:has(> .tbtn) :is(.fbfit, .ratechip, .meta[data-fslotmeta]) {
+    flex-shrink: 1000000000;
+    min-width: 0;
+  }
+  .row.file:has(> .tbtn) .ratechip {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row.file:has(> .tbtn) .nm {
+    flex-shrink: 10000;
+  }
+  .row.file > .tbtn {
+    flex: none;
+    min-height: 22px;
+    padding: 0 6px;
+  }
+  .row.file > .only {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* a narrow panel has no room for both buttons (beside a badge sooner): the file's right-click menu has Open only this */
+  @container (max-width: 215px) {
+    .row.file > .only,
+    .row.file:has(> .tbtn) > .dot {
+      display: none;
+    }
+    .row.file:has(> .tbtn) .nm {
+      min-width: 1.5em;
+    }
+  }
+  @container (max-width: 259px) {
+    .row.file:has(> :global(.cbadge)) > .only {
+      display: none;
+    }
   }
   /* a second file's row in a tab of several: the same rule, and its actions on one line (audit, Dec 11) */
   .row.slot .meta {
