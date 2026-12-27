@@ -3,7 +3,7 @@
 import { run } from './lib.js';
 
 run('panes', async ({ p, check, text, visible, paneCount, until, settingsLS, wait }) => {
-  const app = (f) => p.evaluate((f) => window.__tlmApp[f](), f);
+  const app = (f, ...a) => p.evaluate(([f, a]) => window.__tlmApp[f](...a), [f, a]);
   const menu = async (i) => {
     await p.hover(`#stack [data-pane="${i}"] .phead`);
     await p.click(`#stack [data-pane="${i}"] [data-pmenu]`);

@@ -88,7 +88,7 @@ run(
     check('...with a colour of its own, marked on charts', cat.name === 'Over-speed' && cat.id === 'over-speed' && /^#/.test(cat.color) && cat.chart === true, cat);
     await p.click('#recDlg [data-ckcats] summary');
     const last = (await p.$$('#recDlg [data-cname]')).length - 1;
-    check('the categories list how many rules use each', /1 rule\b/.test(await p.$eval(`#recDlg .ckcat:has([data-cname="${last}"])`, (e) => e.textContent)));
+    check('the categories list how many rules use each', / 1 rule(?!s)/.test(await p.$eval(`#recDlg .ckcat:has([data-cname="${last}"])`, (e) => e.textContent)));
     await p.fill(`#recDlg [data-cname="${last}"]`, 'Too fast');
     await p.press(`#recDlg [data-cname="${last}"]`, 'Tab');
     check('renaming one keeps the rules on it', (await settingsLS()).eventCats.at(-1).name === 'Too fast' && (await p.inputValue(`${row(2)} [data-kf="cat"]`)) === 'over-speed');

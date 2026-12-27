@@ -73,7 +73,7 @@ run(
     await press(two, 'Space');
     check('...and Space closes it', await until(() => !document.querySelector('[data-align="2"]')));
     await press(`${two} [data-makeprimary]`, 'Enter');
-    check('Enter on its Make primary makes it the first file', await until(() => /\bb\b/.test(document.querySelector('#explorer .row.slot[data-slot="1"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="1"]'));
+    check('Enter on its Make primary makes it the first file', await until(() => /^\s*1\s*b\s*primary/.test(document.querySelector('#explorer .row.slot[data-slot="1"]')?.textContent ?? '')), await text('#explorer .row.slot[data-slot="1"]'));
     check('...without opening the alignment', !(await p.$('[data-align]')));
 
     // ----- values, gauges, check tiles -----
