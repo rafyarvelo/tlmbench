@@ -22,6 +22,7 @@ check('a short name keeps its width, and the long one gets the rest', same(width
 check("a layout's tab starts from more, a file's grows to it first", same(widths([500, 500], [F, L], 560), [260, 300]), widths([500, 500], [F, L], 560));
 check('no room to give: the widths of a crowded strip', same(widths([400, 400, 400], [F, F, F], 660), [F, F, F]) && !tabCap([400, 400, 400], [F, F, F], 660).over);
 check('tabs that do not fit even then scroll, as wide as before', tabCap([400, 400, 400], [F, F, F], 659).over && tabCap([400, 400, 400], [F, F, F], 659).cap === 0);
+check('what only a crowded strip may use keeps it from scrolling, and no name grows into it', same(tabCap([400, 400], [F, F], 400, 440), { cap: 0, over: false }) && tabCap([400, 400], [F, F], 400, 439).over);
 check('no tabs', same(tabCap([], [], 500), { cap: 0, over: false }), tabCap([], [], 500));
 
 // whatever the names and the room: the tabs fit (or the strip scrolls), and a name is cut only when under a pixel a tab is left

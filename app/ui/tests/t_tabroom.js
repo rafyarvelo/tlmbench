@@ -66,6 +66,32 @@ run(
     check('tabs that do not fit scroll with ‹ ›, none wider than 220 px or cut before that', crowded.length > 0 && crowded.every((s) => s.tabs.every((t) => t.w <= 220 && (!t.cut || t.w === 220))), crowded);
     check('a short name keeps its width whatever the others get', new Set(seen.filter((s) => s.n >= 3).map((s) => s.tabs[2].w)).size <= 2, seen.filter((s) => s.n >= 3).map((s) => s.tabs[2].w));
 
+    // the arrows and the widths settle at every width: at some they came and went for ever, each making room for the other
+    const restless = [];
+    for (const n of [6, 3, 2, 1]) {
+      for (const f of OTHERS.slice(n - 1)) if (await p.$(`#wsTabs .wstab[data-path="${f}"]`)) await p.click(`#wsTabs .wstab[data-path="${f}"]`, { button: 'middle' });
+      await until((k) => document.querySelectorAll('#wsTabs .wstab').length === k, n);
+      for (let width = 760; width <= 1640; width += 23) {
+        await p.setViewportSize({ width, height: 900 });
+        const moves = await p.evaluate(() => new Promise((done) => {
+          const read = () => [...document.querySelectorAll('.toolbar > *, #wsTabs > *')].map((e) => Math.round(e.getBoundingClientRect().left)).join();
+          let [k, moved, last] = [0, 0, ''];
+          const step = () => {
+            const now = read();
+            // the first frames are the new size's own
+            if (k > 3 && now !== last) moved++;
+            last = now;
+            if (++k < 9) requestAnimationFrame(step);
+            else done(moved);
+          };
+          requestAnimationFrame(step);
+        }));
+        if (moves) restless.push({ n, width, moves });
+      }
+    }
+    check('the strip comes to rest at every width, with one to six tabs', restless.length === 0, restless);
+    for (const f of OTHERS) await open(f);
+
     // closing tabs gives their room back, without the window changing size
     await size(1440);
     for (const f of OTHERS) await p.click(`#wsTabs .wstab[data-path="${f}"]`, { button: 'middle' });

@@ -54,14 +54,20 @@
   /** The span in words keeps this much, so that names don't change width with it while you zoom. */
   const SPAN_ROOM = 130;
   const gapOf = (e: HTMLElement) => parseFloat(getComputedStyle(e).columnGap) || 0;
-  /** What the strip can have with the pointer away from the charts. The time under the pointer takes its room from the end
-   *  of the strip while it shows, so names and ‹ › stay as they are when the pointer comes and goes. */
-  function tabsRoom(strip: HTMLElement, range: HTMLElement): number {
+  const widthOf = (e: HTMLElement) => e.getBoundingClientRect().width;
+  /** What the strip can have with the pointer away from the charts: `most` in all, and `room` for names to grow into. The
+   *  time under the pointer takes its room from the end of the strip while it shows, so names and ‹ › stay as they are when
+   *  the pointer comes and goes. Both are the same whether ‹ › show or not, or the arrows would come and go for ever. */
+  function tabsRoom(strip: HTMLElement, range: HTMLElement): { room: number; most: number } {
     const bar = strip.parentElement!;
-    const arrows = [...bar.querySelectorAll<HTMLElement>(':scope > .tscroll')].reduce((w, b) => w + b.offsetWidth + gapOf(bar), 0);
+    const arrows = [...bar.querySelectorAll<HTMLElement>(':scope > .tscroll')].reduce((w, b) => w + widthOf(b) + gapOf(bar), 0);
     const shown = [...range.children] as HTMLElement[];
-    const needs = shown.reduce((w, e) => w + (e.id === 'hoverTxt' ? 0 : e.id === 'spanTxt' ? Math.max(SPAN_ROOM, e.offsetWidth) : e.offsetWidth), gapOf(range) * (shown.length - 1));
-    return strip.offsetWidth + arrows + Math.max(0, range.offsetWidth - needs);
+    const used = shown.reduce((w, e) => w + (e.id === 'hoverTxt' ? 0 : widthOf(e)), gapOf(range) * (shown.length - 1));
+    const all = widthOf(strip) + arrows + Math.max(0, widthOf(range) - used);
+    const span = shown.find((e) => e.id === 'spanTxt');
+    // an export's provenance gives way to a crowded strip, not to names that could be shorter
+    const info = bar.querySelector<HTMLElement>(':scope > .viewinfo');
+    return { room: all - (span ? Math.max(0, SPAN_ROOM - widthOf(span)) : 0), most: all + (info ? widthOf(info) : 0) };
   }
   function scrolledTabs() {
     if (!tabsEl) return;
@@ -70,16 +76,18 @@
   }
   function measureTabs() {
     if (!tabsEl || !rangeEl) return;
-    const room = tabsRoom(tabsEl, rangeEl);
+    const { room, most } = tabsRoom(tabsEl, rangeEl);
     const all = [...tabsEl.children] as HTMLElement[];
     const isTab = (e: HTMLElement) => e.dataset.tab !== undefined;
-    const rest = all.filter((e) => !isTab(e)).reduce((w, e) => w + e.offsetWidth + parseFloat(getComputedStyle(e).marginLeft) + parseFloat(getComputedStyle(e).marginRight), 0);
+    const rest = all.filter((e) => !isTab(e)).reduce((w, e) => w + widthOf(e) + parseFloat(getComputedStyle(e).marginLeft) + parseFloat(getComputedStyle(e).marginRight), 0);
     // each tab as wide as its whole name makes it, for this one reading
     tabsEl.dataset.whole = '';
-    const natural = all.filter(isTab).map((e) => Math.ceil(e.getBoundingClientRect().width));
+    const natural = all.filter(isTab).map(widthOf);
     delete tabsEl.dataset.whole;
     const byKey = new Map(tabs.list.map((t) => [String(t.key), tabBase(t)]));
-    const fit = tabCap(natural, all.filter(isTab).map((e) => byKey.get(e.dataset.tab!) ?? TAB_MAX), room - rest);
+    const base = all.filter(isTab).map((e) => byKey.get(e.dataset.tab!) ?? TAB_MAX);
+    // half a pixel either way, so that rounding can't bring ‹ › and take them away again
+    const fit = tabCap(natural, base, room - rest, most - rest + (tabsOver ? -0.5 : 0.5));
     tabsCap = fit.cap;
     tabsOver = fit.over;
     scrolledTabs();
@@ -1024,6 +1032,7 @@
   }
   .viewinfo {
     display: inline-flex;
+    flex-shrink: 1000;
     align-items: center;
     gap: 8px;
     min-width: 0;

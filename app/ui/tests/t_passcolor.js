@@ -36,6 +36,8 @@ run(
     await fake((d) => (window.__tlmFake.pickFolder = d), DIR);
     await p.click('#exFolder');
     await until(() => document.querySelectorAll('#explorer .row.file').length === 2);
+    await p.dblclick('#explorer .row.file');
+    await until(() => document.querySelectorAll('#stack section.pane').length > 0);
     await p.click('[data-rail="checks"]');
     const inBoth = async (where, sel) => {
       await until((s) => !!document.querySelector(s), sel);
@@ -61,7 +63,7 @@ run(
   },
   {
     files,
-    launch: `${DIR}/flight_0412.tlm`,
+    launch: null,
     setupArg: SET,
     setup: (fake, SET) => {
       fake.checkSets = [SET];
