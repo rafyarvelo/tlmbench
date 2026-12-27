@@ -29,7 +29,12 @@ run(
     };
     const choose = async (name, item) => {
       await menu(name);
-      await p.locator('.widgetmenu .mi', { hasText: item }).click();
+      const it = p.locator('.widgetmenu .mi', { hasText: item });
+      await it.click();
+      // a pick closes the menu at once; a click the page never got (once in fifty runs, 52057780817) leaves it open
+      if (await until(() => !document.querySelector('.widgetmenu'), null, 2000)) return;
+      console.log(`  note: the menu stayed open after a click on ${item}, which is clicked again`);
+      await it.click();
     };
     check('a channel and its target, and an X and its Y, share a widget; two of a kind have one each', await shows(['motor_rpm:bullet', 'accel_x:xy', 'cell_1_v', 'cell_2_v']), await now());
 

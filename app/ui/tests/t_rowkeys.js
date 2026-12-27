@@ -107,8 +107,8 @@ run(
 
     // a gauge that shows a statistic: a press puts cursor A where the maximum is, as a click does
     await p.evaluate((c) => window.__tlmApp.openPaths([c]), C);
-    await until(() => !!document.querySelector('#stack [data-gch="0"] [data-gstat]'));
-    await until(() => (document.querySelector('#stack [data-gch="0"]')?.textContent ?? '').match(/\d/));
+    // until it says where the maximum is: before that Enter opens the limits, as on any gauge (52057780817)
+    await until(() => /Max · in view at .+/.test(document.querySelector('#stack [data-gch="0"] [data-gstat]')?.textContent ?? ''));
     await press('#stack [data-gch="0"]', 'Enter');
     check('Enter on a gauge showing the maximum puts cursor A there', await until(() => window.__tlmApp.cursors().A != null), await app('cursors'));
     check('...and opens no editor', !(await p.$('#chEditor')));

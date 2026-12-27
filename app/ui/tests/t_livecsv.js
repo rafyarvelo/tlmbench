@@ -52,6 +52,7 @@ const fresh = async () => {
   p.on('dialog', (d) => d.accept(answer));
   await p.goto(url);
   await p.waitForSelector('#wsTabs');
+  await p.waitForFunction(() => !!window.__tlmApp); // the page's buttons and keys are connected by then
 };
 const until = async (fn, arg, ms = 8000) => {
   const t = Date.now();
