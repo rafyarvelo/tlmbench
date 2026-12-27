@@ -169,6 +169,25 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.1.0, before the owner's try (Dec 27, 2026, `65bd2a9`)
+
+MacBook Air M1, 8 GB, 59 Hz, macOS 27.3; under `caffeinate -d -i -u`, each step in an empty home folder of its own (default
+settings, no saved layouts), not on the owner's settings as in the runs below. Every step ran on the release build of
+`65bd2a9`, from 04:43 to 06:43, with 20 to 30 GB free, each once Spotlight was idle. Every step passed on its first
+run. The version still reads 1.0.1. CI passed on the same commit (Linux, Windows, macOS, wheels, advisories).
+
+| Step | Result |
+| --- | --- |
+| `just testdata big` | written, to a temporary folder |
+| `just gate` | pass, with the longest frame at the limit: 2 of 1,798 frames missed, longest 3.0 periods (51 ms; the limit is 3), zoomed reduce p95 0.85 ms, round trip p50 4 ms. On the gate file from an earlier run (`just gen-gate` left out), its cache built beforehand |
+| `just gate2` | pass: reopen first paint 100 ms (coarse), exact 0.43 s; the 20-trace sweep 0 of 1,801 frames missed, longest 1.1 periods, 59 Hz, zoomed reduce p95 1.16 ms. First-ever open: axes and progress 68 ms, build 7.2 s (1,390 MB/s) |
+| `just gate3 core` | pass: 4 × 1 MHz (60M records) and 32 × 125 kHz (7.5M) over TCP, every record identical, none missing, ring at most 0.28%; UDP and CSV tails reported: UDP lost nothing, both tails kept up |
+| `just gate3 app` | pass, display latency included: 4 × 1 MHz 0 of 3,537 frames missed, latency p50 39 ms, p95 43 ms; 32 × 125 kHz 1 of 3,532 missed, p50 39 ms, p95 42 ms; round trip p95 13 and 6 ms |
+| `just gate4` | pass: the format and convert matrix with no failures; the 10 GB packet file's first open and build 72.7 s (142 MB/s), cached reopen whole view 0.08 s |
+| `just gate4 app` | pass: every file of the matrix reads the same in the app |
+| `just gate5` | pass: the 2 h flight's Full export, 121.4 MB; first chart view 383 ms; the folder check exits 1 with its three reports, as it should |
+| Soak | **5 min only**, a pass (not the hour, nor the 15 min of earlier runs, which needs about 30 GB): `ci/gate3.py --app --shape 32 --seconds 300`, 29 GB free. 37.5M records sent, recorded and verified, none dropped or missing, the ring under half full; 6 of 17,921 frames missed; latency p50 38 ms, p95 41 ms, and flat by minute (p95 24.0 ms before the frame allowance in the first minute, 24.4 ms in the fifth) |
+
 ### 1.0.0, owner's pass fixes (Dec 21, 2026, `73bd066`)
 
 The fixes from the owner's manual pass change playback's readouts and the Stats and Measure refresh, so the gates that
