@@ -188,6 +188,8 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
   again.
 - Rows that Apply to charts had left out were missing from the charts again when the table was closed and the file's last
   derived channel then removed.
+- **Share on a Windows network drive** said "This folder looks read-only" when it wasn't: many servers mark their folders
+  read-only, which Windows ignores. It asks for the folder's permissions now.
 - **Derive… from a channel such as "Phase A"**: the ready-made expressions put the name in twice, inside itself, when it
   had a lone A, B or X in it, so they had to be typed.
 
