@@ -179,11 +179,12 @@ fuzz-smoke secs="30":
       done
     done
 
+# Left out: RUSTSEC-2026-0724 (zbus 5, Linux only), until Tauri's plugins take zbus 6 (docs/developers/security.md)
 # Security advisories (.github/workflows/advisories.yml runs it on every push and weekly): cargo audit on every lock file in the
 # repository, the plugin templates that ship in the app and the example decoders included, and npm audit on the UI's shipped
 # dependencies. A vulnerability fails; warnings are printed. The tools that build and test the UI fail it when critical
 advisories:
-    for lock in $(git ls-files '*Cargo.lock'); do echo "== $lock"; cargo audit -f "$lock" || exit 1; done
+    for lock in $(git ls-files '*Cargo.lock'); do echo "== $lock"; cargo audit --ignore RUSTSEC-2026-0724 -f "$lock" || exit 1; done
     cd app/ui && npm audit --omit=dev --package-lock-only
     for d in app/ui tools/manual prototype/tests; do echo "== $d"; (cd $d && npm audit --package-lock-only --audit-level=critical) || exit 1; done
 

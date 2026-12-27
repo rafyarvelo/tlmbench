@@ -102,7 +102,7 @@ Dec 20) found; the reviews themselves are in git history (`git log -- docs/relea
 
 ## Advisory warnings that stand
 
-None is a vulnerability; `just advisories` prints each, and they are reviewed when they change.
+None in this table is a vulnerability; `just advisories` prints each, and they are reviewed when they change.
 
 | Crate | Advisory | Why it stays |
 | --- | --- | --- |
@@ -110,6 +110,12 @@ None is a vulnerability; `just advisories` prints each, and they are reviewed wh
 | glib 0.18.5 | RUSTSEC-2024-0429, unsound `VariantStrIter` | Linux only, through Tauri's GTK 3 stack; the app never iterates a GLib variant. Goes when Tauri moves to a newer GTK binding. |
 | proc-macro-error 1.0.4 | RUSTSEC-2024-0370, unmaintained | Build time only. |
 | zbus_names, zvariant, zvariant_derive | RUSTSEC-2026-0370 to -0372, unmaintained | Linux only, through Tauri's D-Bus use; no known flaw. |
+
+One vulnerability is left out of the check by its number (`just advisories`), so that a new one still fails it:
+
+| Crate | Advisory | Why it stays |
+| --- | --- | --- |
+| zbus 5.19.0 | RUSTSEC-2026-0724 (Dec 26, 2026; medium, 5.5), a message with an unknown header field can cut a program off from D-Bus | Linux only, through `tauri-plugin-opener` and `tauri-plugin-single-instance`. A program already running on the same computer could stop the app's D-Bus use; no data is read or changed. The fix is in zbus 6.9.0, and the newest versions of both plugins (2.7.3 and 2.5.5, and the 3.0 previews) ask for zbus 5 (Dec 27). Take the exception out when they move to zbus 6. |
 
 wasmtime is the sandbox shared plugins run in, so its advisories are urgent: 50.0.3 had fifteen (fixed in 50.0.4, Dec
 11), and 50.0.4 three more (RUSTSEC-2026-0691 to -0693, fixed in 50.0.5, Dec 20). Update every lock file (the
