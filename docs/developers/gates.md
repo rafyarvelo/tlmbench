@@ -169,6 +169,30 @@ On the final commit's release build, in this order: `just testdata big` (the 100
 `just gate3 app`; `just gate4`; `just gate5`; then the soak, an hour of a live tab at 4M samples per second. Check
 `df -h /` first: the big files need 10 GB and more, and each recipe deletes what it wrote.
 
+### 1.1.0 (Dec 27, 2026, `c68babd`)
+
+The commit that sets the version to 1.1.0. Same Mac, power settings and empty home folders as in the entry below, on the
+release build of `c68babd`, from 15:03 to 18:00, with 26 to 37 GB free. Every step has a pass; `just gate` needed its one rerun.
+CI passed on the same commit (Linux, Windows, macOS, wheels, advisories), and so did the Release workflow run by hand,
+which publishes nothing. `just gate3 core` and the core's half of `just gate4` with its 10 GB packet file were not run
+again: their results are in the entry below.
+
+| Step | Result |
+| --- | --- |
+| `just gate` | **failed on the first run, pass on the rerun**: 1 of 1,801 frames missed, longest 2.4 periods (40 ms; the limit is 3), zoomed reduce p95 0.96 ms, round trip p50 4 ms. The first run was valid, with its zoomed reduce p95 at 0.80 ms, so it failed on missed frames or on one long frame; its log was overwritten, so which of the two isn't known. On the gate file from an earlier run, its cache built beforehand |
+| `just gate2` | pass: reopen first paint 81 ms (coarse), exact 0.82 s; the 20-trace sweep 0 of 1,801 frames missed, longest 1.1 periods, 59 Hz, zoomed reduce p95 1.22 ms. First-ever open: axes and progress 70 ms, build 6.7 s (1,491 MB/s) |
+| `just gate3 app` | pass, display latency included: 4 × 1 MHz 0 of 3,537 frames missed, latency p50 39 ms, p95 43 ms; 32 × 125 kHz 1 of 3,531 missed, p50 39 ms, p95 43 ms; round trip p95 13 and 6 ms; every record identical |
+| `just gate4 app` | pass: every file of the matrix reads the same in the app, and every conversion reads back |
+| `just gate5` | pass: the 2 h flight's Full export, 121.4 MB; first chart view 396 ms |
+| Soak | **5 min only**, a pass: `ci/gate3.py --app --shape 32 --seconds 300`. 37.5M records sent, recorded and verified, none dropped or missing, the ring under half full; 4 of 17,928 frames missed; latency p50 38 ms, p95 41 ms, and flat by minute (p95 23.9 ms before the frame allowance in the first minute, 25.3 ms in the fifth) |
+
+`just gate2`, `just gate3 app` and `just gate4 app` each ran twice and passed both times: the first runs' logs were
+overwritten by a mistake in the script that ran them, so the numbers are the second runs'.
+
+A 15-minute soak was tried twice the same day on `167ca5c`, the code before the version change, and came out invalid both times, not
+failed: all 112.5M records were correct in each, 26 of 53,885 and 13 of 53,907 frames missed, latency p95 43 ms. Free space
+fell to 7 GB during those runs. The long soak therefore has no valid run on 1.1.0.
+
 ### 1.1.0, before the owner's try (Dec 27, 2026, `65bd2a9`)
 
 MacBook Air M1, 8 GB, 59 Hz, macOS 27.3; under `caffeinate -d -i -u`, each step in an empty home folder of its own (default
