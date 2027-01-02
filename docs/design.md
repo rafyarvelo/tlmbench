@@ -1308,3 +1308,23 @@ For the release after 1.0.1. A format can need a file beside the recording to be
 - Accepted **Not for secrets:** settings are plain text on disk and shown in Settings and by `tlmbench plugins --check`, so a plugin shouldn't ask for a password or a key.
 - Accepted **Read-only folders:** shared values are read, Use mine instead is kept in the app, and Share offers Export… as for the rest.
 - Accepted **Elsewhere:** the command line, Python and browser-only mode read shared settings by the same rules; `tlmbench config export` writes them; a tab can't share. A live session keeps the shared values it was recorded with in its own `.tlmbench/`.
+
+## Spectrogram and notes on events (Jan 2, 2027)
+
+For the release after 1.1.0. The owner asked for both on Jan 2 (Accepted); how each is built below is Proposed until the owner has looked at it.
+
+### Spectrogram
+
+- Accepted A view of how a channel's frequencies change over time.
+- Proposed It is a pane view beside Spectrum, for one channel: the pane's first, or the one picked in its header. It is drawn on the charts' canvas and time axis, so zoom, pan, cursors, event markers, the pointer's time and a saved image work as on a chart. Frequency goes up the side in Hz, and is not logarithmic.
+- Proposed One colour, from the plot's background through the accent to the text colour, in decibels below the strongest amplitude in view (60 dB unless changed). A cell shows the strongest of what it covers, so a short burst isn't averaged away.
+- Proposed The window follows the zoom (16 to 4,096 samples) unless one is picked (64 to 16,384). Hann, half overlapping, the mean taken out. A view of over about four million samples is read in parts, and the line under the plot says how much was read.
+- Proposed Nothing is filled in: a gap in time, a window with fewer than half of its samples and the rows a table's filter leaves out are blank.
+- Proposed The channel, window, colours and frequencies are kept with the pane in its layout (`spec`). An older version opens such a pane as a chart.
+
+### Notes on events
+
+- Accepted Room for a longer comment on an event.
+- Proposed An optional `note` of plain text, up to 10,000 characters, on the events a person adds. Events from the file, rules and checks are made again each time, so they have none.
+- Proposed A Note field in the event's editor; an icon on the rows that have one opens it in place; its start is in the marker's tooltip and a table's tag; the panel's filter searches it.
+- Proposed It goes with the event into `.tlmbench/events/`, HTML exports, browser-only mode and Python. The file's schema stays 1: 1.1.0 ignores the key, and drops it from a file it writes.

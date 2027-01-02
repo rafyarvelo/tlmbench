@@ -93,13 +93,13 @@ The header shows the pane's number, an optional name, and one chip per channel (
 
 On the right of the header:
 
-- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, **Stats** (see [chapter 4](04-reading-data.md)), and **Checks**.
+- A **view** button. Click it to choose how the pane shows its channels: **Chart**, **Table**, **Chart and table**, **Chart and values**, **Values**, **Gauges**, **XY plot**, **Spectrum**, **Spectrogram**, **Stats** (see [chapter 4](04-reading-data.md)), and **Checks**.
 - A **coarse** label when the pane is drawn from summaries (see chapter 4).
 - On hover or selection, **⋯** (also right-click on the header).
 
 ### The ⋯ menu
 
-For charts: **Event markers in this pane** and **Axis and scale…**. Then **Rename pane…**, **Clear all channels** (the pane stays; Undo or ⌘Z puts them back), **Close others**, **Close panes below**, **Close pane**, **Duplicate**, **Duplicate beside**, **Duplicate for file N**, **Split right**, **Split down**, **Add a pane below**. On a wide window some of these also show as buttons in the header.
+For charts: **Event markers in this pane** and **Axis and scale…** (on a Spectrogram, **Window, colours and frequencies…**). Then **Rename pane…**, **Clear all channels** (the pane stays; Undo or ⌘Z puts them back), **Close others**, **Close panes below**, **Close pane**, **Duplicate**, **Duplicate beside**, **Duplicate for file N**, **Split right**, **Split down**, **Add a pane below**. On a wide window some of these also show as buttons in the header.
 
 ## The overview strip
 
@@ -119,7 +119,7 @@ From left to right:
 2. The **time range** in view, its span (on a window at least 1,300 px wide), and the time under the pointer. Click the range to choose how times read (chapter 4).
 3. **Mouse mode**: **Box zoom** (B), **Pan** (P), **Cursors** (C).
 4. **Clear cursors** (Esc), **Back** (⌥← / Alt+←), **Fit** (F), **Play back** (Space), **Event markers** (E), **Lock** (L).
-5. On a window at least 1,200 px wide, **Charts / Tables / Both** set every pane's view at once. Values, gauges, spectrum, checks and XY panes stay as they are, and a note says so. At 1,300 px, **Remove every channel** and **Remove every pane** appear too.
+5. On a window at least 1,200 px wide, **Charts / Tables / Both** set every pane's view at once. Values, gauges, spectrum, spectrogram, checks and XY panes stay as they are, and a note says so. At 1,300 px, **Remove every channel** and **Remove every pane** appear too.
 6. **Export**: to HTML, data files or an image.
 7. **⋯ More**: **Open recording…**, **Link time view with other windows** and **Link cursors too**, **Overview above the panes**, the all-panes views, **Collapse or expand the sidebar panels**, **Switch theme** (T), **Focus mode**, **Show performance details**, **Settings…**. On a narrower window, Clear, Back, Fit, Play and Lock move into this menu.
 

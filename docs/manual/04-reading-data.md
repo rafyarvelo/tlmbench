@@ -71,7 +71,7 @@ Open **Measure** from the rail (⌥⌘B / Ctrl+Alt+B). It has two panels, which 
 
 ## Tables
 
-Switch a pane to **Table** (or **Chart and table**) from its view button, or use **Charts / Tables / Both** in the top bar for every pane. For the other views, **⋯ › Every pane as ▸** offers Chart and values, Values, Gauges, Stats, Spectrum and Checks, for every pane with channels. A table lists the samples in the time view, one row per sample of its first channel. **Sample** and **Time** are always columns. Other channels' columns hold their last value between their own samples, dimmed where a cell repeats the one above. The table reads its rows from the file as you scroll, and only the columns on screen: rows not read yet are blank for a moment and then fill in, and a column that just scrolled into view shows … until its values come. If reading takes longer than half a second, "Reading the table…" shows under the top bar. A band on the charts marks the rows on screen; it moves once you stop scrolling. With several tables it is the selected table's (or the one scrolled last), and it goes with its table when panes move. Point at the band to see whose rows it marks; a click selects that table.
+Switch a pane to **Table** (or **Chart and table**) from its view button, or use **Charts / Tables / Both** in the top bar for every pane. For the other views, **⋯ › Every pane as ▸** offers Chart and values, Values, Gauges, Stats, Spectrum, Spectrogram and Checks, for every pane with channels. A table lists the samples in the time view, one row per sample of its first channel. **Sample** and **Time** are always columns. Other channels' columns hold their last value between their own samples, dimmed where a cell repeats the one above. The table reads its rows from the file as you scroll, and only the columns on screen: rows not read yet are blank for a moment and then fill in, and a column that just scrolled into view shows … until its values come. If reading takes longer than half a second, "Reading the table…" shows under the top bar. A band on the charts marks the rows on screen; it moves once you stop scrolling. With several tables it is the selected table's (or the one scrolled last), and it goes with its table when panes move. Point at the band to see whose rows it marks; a click selects that table.
 
 ![A table with a filter row, the match stepper and Apply to charts ticked.](../images/manual/table-pane.png)
 
@@ -112,6 +112,43 @@ Switch a pane to **XY plot** to plot one channel against another over the time v
 - **Fit** returns to automatic ranges (so does a double-click).
 - Scroll to zoom at the pointer, and drag as the mouse mode says. Zoom here belongs to the pane and never changes the time view. Alt-drag selects points and sets the time view to the stretch they span.
 - Cursors A and B and the pointer are marked on the track.
+
+## Spectrum and Spectrogram
+
+Both show a channel's frequencies, worked out from its samples. Use **Spectrum** for which frequencies are in the time view, and **Spectrogram** for when each one starts, moves or stops: a motor spinning up, a resonance that comes with speed, a fault that buzzes for a second.
+
+Switch a pane to **Spectrogram** from its view button. Time runs along the bottom as on the charts, so the pane lines up with the ones above and below it, and frequency goes up the side in Hz. The stronger a frequency is at that time, the more it stands out from the background.
+
+![A spectrogram of a vibration channel under its chart: one frequency climbs through the recording.](../images/manual/spectrogram-pane.png)
+
+It works like a chart: zoom, pan, box zoom, cursors A and B, **Marker here** and event markers are all there. Point at it to read the frequency and amplitude under the pointer. To look at part of the frequencies:
+
+- Hold **Shift** and scroll over the plot, or drag up or down on the Hz axis.
+- Double-click the Hz axis to see all of them again.
+
+A spectrogram shows one channel. With more in the pane, pick it in the drop-down in the pane's header. Under the plot, a line says:
+
+- **The colours**: the amplitudes they run between, in the channel's unit. A pure tone of amplitude 1 reads about 1.
+- **The strongest** frequency in view, and when. Click it to put cursor A there.
+- **The window**: how many samples each column is worked out from, and how long that is.
+- **reads N% of the view**: only when the view holds more than about four million samples. Each column then comes from a few stretches of its time, so a short burst can be missed. Zoom in to read them all.
+
+**Settings.** **Window, colours and frequencies…** in the pane's ⋯ menu has:
+
+- **Window**: **Automatic** follows the zoom. A longer window tells close frequencies apart, and a shorter one tells better when they change. The list says what each does at this recording's rate.
+- **Colours**: how far below the strongest the scale goes. 60 dB is down to a thousandth of it. Raise it to see faint frequencies, lower it to keep only the strong ones.
+- **Lowest** and **Highest**: the frequencies shown, in Hz. Leave them empty for all.
+
+![A spectrogram's settings: the window, the colours and the frequencies shown.](../images/manual/spectrogram-settings.png)
+
+The settings and the channel are kept with the pane in its layout. Some things to know:
+
+- Stretches with no data stay blank, as does a column with fewer than half of its window's samples. Nothing is filled in.
+- The highest frequency is half the sample rate. Faster changes in the real signal show up as lower frequencies, as in any sampled recording.
+- The steady part of the signal (0 Hz) is taken out first, so an offset doesn't hide the rest.
+- The view needs at least 16 samples; below that the pane asks you to zoom out.
+
+It works on derived channels, on every file of a tab, on live recordings, in HTML exports and in browser-only mode, and it follows a table's **Apply to charts**.
 
 ## Time modes and time display
 

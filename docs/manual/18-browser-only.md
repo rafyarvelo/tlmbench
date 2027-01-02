@@ -44,7 +44,7 @@ A CSV or MAT file opens through the **import dialog** the first time its columns
 
 ![Two flights in one browser tab: a slot each in Explorer, the Alignment section open on the second, and their altitudes in one pane.](../images/manual/browser-together.png)
 
-**Events** work as in the app (see [Events](07-events.md)): **Events** in the rail with its filters and groups, **Marker at A** and **Range A–B**, **Marker here** in a chart's right-click menu, names, categories and deleting, and marks on the charts, the overview and tables.
+**Events** work as in the app (see [Events](07-events.md)): **Events** in the rail with its filters and groups, **Marker at A** and **Range A–B**, **Marker here** in a chart's right-click menu, names, categories, notes and deleting, and marks on the charts, the overview and tables.
 
 - **Events you add are kept in this browser**, by what the file holds: rename or move the file and they are still there. Read the file another way (another time column or rate in **Import settings…**) and it counts as another recording, as in the app. **Reset app…** forgets them.
 - **An open folder's events** (its `.tlmbench/events/`) are listed beside yours, tagged **Shared** and read-only. A tab finds them by the recording's name in the folder, so a file renamed since they were shared shows none (the app also knows it by its contents).

@@ -2,6 +2,21 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- **Spectrogram.** A pane view that shows how the frequencies of a channel change over time, on the charts' own time axis, with
+  their zoom, cursors and event markers. The line under it names the strongest frequency and when it is; the window, the colours'
+  range and the frequencies shown are in the pane's settings and kept with the layout. On derived channels, every file of a tab, live
+  recordings, HTML exports and browser-only mode. 1.1.0 opens a layout with one as a chart.
+- **Notes on events.** An event you add can have a longer comment, with line breaks. An icon on its row opens it, the chart's
+  tooltip shows its start, and the panel's filter searches it. Notes are shared, exported and read by Python
+  (`add_event(..., note="…")`). 1.1.0 reads files with notes, but leaves the notes out of an events file it writes.
+
+### Changed
+- `tlmbench export html` and Python's `show` keep the raw samples of channels in a Spectrum pane in a Light export, as the app
+  does: without them the pane was empty.
+
 ## 1.1.0
 
 ### Added

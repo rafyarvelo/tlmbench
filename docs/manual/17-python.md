@@ -135,7 +135,7 @@ fast.read(["speed_kmh"])
 rec.derive(recipes=[{"name": "power", "expr": "battery_v * current_a", "unit": "W"}])
 rec.derive()                      # the recipes of the nearest .tlmbench/ that apply
 
-rec.add_event("Spike", "12.5 s", duration="2 s", category="Alarm")
+rec.add_event("Spike", "12.5 s", duration="2 s", category="Alarm", note="Same as run 12.")
 rec.events()                      # yours, plus the ones shared in .tlmbench/events/
 rec.delete_event(id)              # one of the events you added, by its id
 ```

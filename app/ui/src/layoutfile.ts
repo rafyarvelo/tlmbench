@@ -3,10 +3,10 @@
 // The tables below name every field of the types in workspaces.ts and stack.svelte.ts: a field added there and not here
 // doesn't compile.
 
-import type { AxisKey, AxisSettings, CheckTile, PaneMode, SpecSettings, StatOver, StatShow, TileStat, WidgetCfg } from './stack.svelte';
+import type { AxisKey, AxisSettings, CheckTile, PaneMode, StatOver, StatShow, TileStat, WidgetCfg } from './stack.svelte';
 import { SPANS_DB, WINDOWS } from './spectrogram';
 import { sumOf } from './tablesum';
-import { type SavedAlign, slotsUsed, type Workspace, type WsPane } from './workspaces';
+import { type SavedAlign, slotsUsed, type Workspace, type WsPane, type WsSpec } from './workspaces';
 
 /** The files a layout is saved as. */
 export const LAYOUT_FILE = /\.tlmview\.json$/i;
@@ -87,7 +87,7 @@ const tileStat: Fields<TileStat> = { show: one<StatShow>('value', 'min', 'max', 
 // a tile's result as an export took it is an export's own: the live one is shown here
 const checkTile: Fields<CheckTile> = { set: name, check: name, snap: () => undefined };
 
-const spec: Fields<SpecSettings & { channel?: string }> = {
+const spec: Fields<WsSpec> = {
   channel: name,
   window: (v) => (WINDOWS.includes(v as number) ? (v as number) : undefined),
   span: (v) => (SPANS_DB.includes(v as number) ? (v as number) : undefined),

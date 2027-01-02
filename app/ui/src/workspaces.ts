@@ -2,8 +2,20 @@
 // them, so it applies to any recording that has them; yours are kept in the app's settings, never beside the data.
 // The format is the one shared views use (`.tlmbench/views/*.tlmview.json`).
 
-import type { AxisKey, AxisSettings, CheckTile, Pane, PaneMode, SpecSettings, StatOver, TileStat, WidgetCfg } from './stack.svelte';
+import type { AxisKey, AxisSettings, CheckTile, Pane, PaneMode, StatOver, TileStat, WidgetCfg } from './stack.svelte';
 import { sumOf, type TableSum } from './tablesum';
+
+/** A Spectrogram pane's choices (the stack's `SpecSettings`, with the channel by name). */
+export interface WsSpec {
+  /** The channel shown, by name; the pane's first when left out. */
+  channel?: string;
+  /** Samples in each window, a power of two from 64 to 16384; it follows the zoom when left out. */
+  window?: number;
+  /** How far the colours go below the strongest amplitude, in decibels: 20, 40, 80, 100 or 120; 60 when left out. */
+  span?: number;
+  /** The lowest and highest frequency shown, in Hz; all of them when left out. */
+  hz?: [number, number];
+}
 
 export interface WsPane {
   /** The pane's channels by name, in order; a `·n` suffix names file n of a shared view of several files (`speed·2`). */
@@ -45,8 +57,8 @@ export interface WsPane {
   xyEqual?: boolean;
   /** XY: the local zoom as `[x0, x1, y0, y1]`. */
   xyView?: [number, number, number, number];
-  /** Spectrogram: the channel shown, by name (the pane's first when left out), and what isn't automatic. */
-  spec?: SpecSettings & { channel?: string };
+  /** Spectrogram: the channel shown and how, where that isn't automatic. */
+  spec?: WsSpec;
   /** A Stats pane's span (D-ui-89). */
   over?: StatOver;
   /** Tiles that show a statistic, by channel name (D-ui-90). */

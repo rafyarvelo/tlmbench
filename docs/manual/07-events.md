@@ -1,6 +1,6 @@
 # Events
 
-An event is a named moment or range in a recording: a name, a start, a duration (0 for an instant) and a category. Events come from four places: you add them, the file itself makes them, rules mark them wherever a condition holds, and checks mark where they fail. The Events panel lists them all, and charts, the overview strip and tables mark them. Events you add are yours; the others are read-only and tagged with where they came from.
+An event is a named moment or range in a recording: a name, a start, a duration (0 for an instant) and a category. One you add can have a note too. Events come from four places: you add them, the file itself makes them, rules mark them wherever a condition holds, and checks mark where they fail. The Events panel lists them all, and charts, the overview strip and tables mark them. Events you add are yours; the others are read-only and tagged with where they came from.
 
 ## The Events panel
 
@@ -14,12 +14,24 @@ Press **E** to show or hide event markers on the charts (View › **Event marker
 
 1. Place cursor A: press **C** for cursors, then click the chart. For a range, place A and B.
 2. In the Events panel press **Marker at A** (an instant), or **Range A–B**.
-3. The new event opens for editing. Change **Name** (it starts as "Marker" or "Range") and **Category**.
+3. The new event opens for editing. Change **Name** (it starts as "Marker" or "Range") and **Category**, and write a **Note** if there is more to say.
 4. Press **Done**. **Delete** removes it.
 
 Reopen an event's editor with its pencil button (**Edit**). In a tab with several files, a new event goes to file 1 unless the selected pane holds only another file's channels. The **File** menu in the editor moves it to another file; each file keeps its events in its own clock.
 
 If cursor A isn't placed, the panel tells you to place it first.
+
+## Notes
+
+A note is room for a longer comment: what happened, what you tried, what to check next. Write it in **Note** in an event's editor, or right-click the event and choose **Add a note…**. Enter starts a new line; ⌘Enter (Ctrl+Enter) saves and closes the editor. A note holds up to 10,000 characters of plain text.
+
+![An event's note open under its row, and the same note in the tooltip of its marker on the chart.](../images/manual/event-note.png)
+
+An event with a note has a page icon on its row. Click it to read the note there. Pointing at the event's marker on a chart shows the start of it, and so does a table's event tag. **Filter** finds words in notes.
+
+Notes go where the event goes: into Share…, HTML exports and browser-only mode's **Export your events**. Hiding a channel from an export doesn't look inside notes, so read them before you send one out. Events from the file, rules and checks are made again each time, so they have no notes.
+
+Version 1.1.0 opens events that have notes, but doesn't show them. If someone on 1.1.0 edits such an event, or shares events into a folder that has notes, the notes are lost from what they save.
 
 ## Categories
 
@@ -34,7 +46,7 @@ Charts mark an event when its category is on and the Events panel shows it.
 
 ## Filter, group and find
 
-- **Filter** searches name, category and channel.
+- **Filter** searches name, category, channel and note.
 - The grouping box offers **No groups**, **By category**, **By name**, **By channel**, **By source** and **By file**. Each group shows a count and collapses.
 - **Category chips** appear when there is more than one category. Click a chip to hide or show that category. Double-click it, or Alt-click, to show only that one. **All** and **None** set them all.
 - The link button at the start of the chips decides whether the charts follow these filters. On: what's hidden in the list is hidden on the charts too, in this tab. Off: each category's **Charts** setting decides.

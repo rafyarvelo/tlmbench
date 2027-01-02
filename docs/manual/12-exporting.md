@@ -50,7 +50,7 @@ Writes the tab's view, with its data and a viewer, as static files. Whoever open
 **Mode** is **Automatic**, **Full** or **Light**, each with its size.
 
 - **Full** carries every raw sample of every channel. Charts, tables, values and exact statistics all work.
-- **Light** carries the min/max summaries (the pyramid) for every channel, and raw samples only where needed: channels shown as a table, values or XY, and windows around events and check violations. Charts are drawn from summaries and labelled *coarse* where raw samples aren't there; a table, a value at the cursor or an exact statistic is left blank rather than guessed.
+- **Light** carries the min/max summaries (the pyramid) for every channel, and raw samples only where needed: channels shown in any view but a chart (a table, values, XY, a spectrogram), and windows around events and check violations. Charts are drawn from summaries and labelled *coarse* where raw samples aren't there; a table, a value at the cursor or an exact statistic is left blank rather than guessed.
 - **Automatic** picks Full when it fits the size limit, otherwise Light.
 
 For Light, **Raw around events**, **At least (s)** and **At most (s)** set the raw windows kept around each event or violation (a multiple of its length, with a minimum and a cap). The default is 3 times the length, at least 30 s and at most 10 min.

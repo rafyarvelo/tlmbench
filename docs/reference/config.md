@@ -587,6 +587,7 @@ by = "j.kim"
 | `category` | text | `""` | A category's `id` (empty: uncategorized). |
 | `channels` | list of text | — | Channels it concerns, by name. |
 | `by` | text | — | Who added it. |
+| `note` | text | — | A longer comment on it, in as many lines as it takes. |
 
 ## `timemaps/<pair>.toml`: how a pair of files lines up
 
@@ -638,7 +639,7 @@ generated from `app/ui/src/workspaces.ts`.
 | `name` | text | — | The pane's own name, where it has one. |
 | `beside` | `true` or `false` | — | Right of the pane before, in the same row (a new column). |
 | `under` | `true` or `false` | — | Below the pane before, in the same column. |
-| `view` | `"chart"`, `"table"`, `"both"`, `"values"`, `"spectrum"`, `"checks"`, `"gauges"`, `"xy"`, `"cv"` or `"stats"` | — | The pane's view (`cv` is chart and values); left out for a chart. |
+| `view` | `"chart"`, `"table"`, `"both"`, `"values"`, `"spectrum"`, `"spectrogram"`, `"checks"`, `"gauges"`, `"xy"`, `"cv"` or `"stats"` | — | The pane's view (`cv` is chart and values); left out for a chart. |
 | `axis` | object of [`axis`](#axis) by `"u0"` or `"u1"` | — | The value axes' settings: `u0` for the first unit (left), `u1` for the second (right). |
 | `widths` | object of number by name | — | Table column widths in px: `n` and `t` for the sample and time columns, `c:<channel name>` for a channel's. |
 | `tableH` | number | — | The table's height in px under a chart (`both`), where dragged. |
@@ -653,6 +654,7 @@ generated from `app/ui/src/workspaces.ts`.
 | `x` | text | — | XY: the X channel by name (the pane's first channel when left out). |
 | `xyEqual` | `true` or `false` | — | XY: the axes keep equal scale (on for a longitude/latitude pair). |
 | `xyView` | [number, number, number, number] | — | XY: the local zoom as `[x0, x1, y0, y1]`. |
+| `spec` | [`spec`](#spec) | — | Spectrogram: the channel shown and how, where that isn't automatic. |
 | `over` | `"file"`, `"view"` or `"ab"` | — | A Stats pane's span. |
 | `tileStat` | object of [`tileStat`](#tilestat) by name | — | Tiles that show a statistic, by channel name. |
 | `checkTiles` | list of [`checkTiles`](#checktiles) | — | A Gauges pane's check tiles, with an export's snapshot. |
@@ -704,6 +706,15 @@ generated from `app/ui/src/workspaces.ts`.
 | --- | --- | --- | --- |
 | `over` | `"file"` | — | `"file"` for the whole file; the rows in view when left out. A filter's rows, while one is on. |
 | `show` | list of `"min"`, `"max"`, `"mean"`, `"std"`, `"median"`, `"p95"` or `"p99"` | — | The statistics shown, a line each: `min`, `max`, `mean` and `std` when left out. |
+
+### `spec`
+
+| Key | Type | Default | What |
+| --- | --- | --- | --- |
+| `channel` | text | — | The channel shown, by name; the pane's first when left out. |
+| `window` | number | — | Samples in each window, a power of two from 64 to 16384; it follows the zoom when left out. |
+| `span` | number | — | How far the colours go below the strongest amplitude, in decibels: 20, 40, 80, 100 or 120; 60 when left out. |
+| `hz` | [number, number] | — | The lowest and highest frequency shown, in Hz; all of them when left out. |
 
 ### `files[].align`
 
