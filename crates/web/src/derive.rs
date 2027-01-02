@@ -192,9 +192,9 @@ impl Env for DsEnv<'_> {
         let (d, info) = (self.d, &self.d.info);
         let without = match (&info.time, info.t_first, info.t_last) {
             (TimeSource::Column { .. }, Some(a), Some(b))
-                if gaps::may_stretch(info.samples, b - a, |x, y| d.read_times(x, y)) =>
+                if gaps::may_stretch(info.samples, b.saturating_sub(a), |x, y| d.read_times(x, y)) =>
             {
-                d.gaps.step_without_gaps(info.samples, b - a)
+                d.gaps.step_without_gaps(info.samples, b.saturating_sub(a))
             }
             _ => None,
         };

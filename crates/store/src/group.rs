@@ -390,6 +390,21 @@ impl Group {
         Some(r)
     }
 
+    /// The spectrogram of any channel of the tab over the shared span, from its own file's samples without those `mask`
+    /// leaves out, carried to that file (see [`Opened::spectrogram`]). `None` too for a channel out of range.
+    pub fn spectrogram(
+        &self,
+        channel: usize,
+        span: (Timestamp, Timestamp),
+        ask: &tlmbench_expr::spectrogram::Ask,
+        mask: &Mask,
+    ) -> Option<tlmbench_expr::spectrogram::Spectrogram> {
+        let masks = self.carry(mask);
+        let (si, local) = self.route(channel)?;
+        let m = self.slots[si].map();
+        self.slots[si].opened.spectrogram(local, span, |t| m.inverse(t), ask, &masks[si])
+    }
+
     /// The primary's rows in the shared span (the primary's clock is the timeline) that pass `filters`, in `sort`
     /// order, by any file's columns: another file's column is read held at the rows' times, as the table shows it
     /// (see [`Opened::select_rows`]).

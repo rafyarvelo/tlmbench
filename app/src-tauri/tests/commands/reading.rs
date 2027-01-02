@@ -170,6 +170,54 @@ fn a_spectrum_finds_the_tone() {
     assert_eq!(s, json!([]));
 }
 
+/// The Spectrogram view's reply: the tone moves from 5 to 20 Hz half-way through, and the rows a table's Apply to charts
+/// leaves out of this tab are blank in it and in no other tab.
+#[test]
+fn a_spectrogram_follows_the_tone_and_the_tabs_filter() {
+    let mut d = Daemon::start();
+    let mut csv = String::from("time,tone,part\n");
+    for i in 0..6000 {
+        let t = f64::from(i) / 100.0;
+        let hz = if t < 30.0 { 5.0 } else { 20.0 };
+        csv += &format!("{t:.2},{},{}\n", 3.0 * (std::f64::consts::TAU * hz * t).sin(), i / 1000);
+    }
+    let path = d.write("sweep.csv", csv);
+    let o = d.open(&path);
+    let c = channel(&o, "tone");
+    let mut ask = |d: &mut Daemon, tab: u32, t1: f64| {
+        let b = d.raw(
+            "spectrogram",
+            json!({ "file": o["id"], "channel": c, "t0": "0", "t1": ns(t1), "tab": tab,
+                                            "ask": { "cols": 60, "rows": 50, "window": null, "hz": null } }),
+        );
+        assert_eq!(&b[..4], b"TLMG");
+        let u = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) as usize;
+        let f = |at: usize| f64::from_le_bytes(b[at..at + 8].try_into().unwrap());
+        let (cols, rows, lo, hi) = (u(4), u(8), f(48), f(56));
+        let amp: Vec<f32> = b[104..].chunks_exact(4).map(|x| f32::from_le_bytes(x.try_into().unwrap())).collect();
+        assert_eq!(amp.len(), cols * rows);
+        // the strongest frequency of each column, if it has any
+        (0..cols)
+            .map(|j| {
+                let c = &amp[j * rows..(j + 1) * rows];
+                let r = (1..rows).filter(|&r| !c[r].is_nan()).max_by(|&a, &b| c[a].total_cmp(&c[b]))?;
+                Some(lo + (r as f64 + 0.5) * (hi - lo) / rows as f64)
+            })
+            .collect::<Vec<_>>()
+    };
+    let near = |v: Option<f64>, want: f64| v.is_some_and(|v| (v - want).abs() < 1.5);
+    let s = ask(&mut d, 1, 60.0);
+    assert!(s.len() == 60 && near(s[10], 5.0) && near(s[50], 20.0), "{s:?}");
+    // rows with part 1 only: 10 to 20 s
+    let part = format!("c{}", channel(&o, "part"));
+    let filters = json!([{ "col": part, "expr": "1..1" }]);
+    d.ok("table_mask", json!({ "file": o["id"], "tab": 1, "owner": 1, "filters": filters, "token": 3 }));
+    let s = ask(&mut d, 1, 60.0);
+    assert!(near(s[15], 5.0) && s[5].is_none() && s[30..].iter().all(Option::is_none), "{s:?}");
+    assert!(near(ask(&mut d, 2, 60.0)[50], 20.0), "another tab's is whole");
+    assert!(ask(&mut d, 2, 0.1).is_empty(), "under 16 samples");
+}
+
 #[test]
 fn adjustments_scale_a_channel_and_call_values_missing() {
     let mut d = Daemon::start();

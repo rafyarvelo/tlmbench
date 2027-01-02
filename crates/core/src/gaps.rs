@@ -27,29 +27,48 @@ const RARE: usize = 10;
 /// How much the long gaps must stretch the mean spacing for it to be taken without them.
 const STRETCH: f64 = 1.1;
 
-/// Whether long gaps may stretch the mean spacing of `n` samples over `span_ns`: it is well over the median of a few
-/// thousand intervals read through the file with `read` (the times of samples `a..b`). Cheap, so a file with even times
-/// is not scanned for its gaps.
-pub fn may_stretch(n: usize, span_ns: i64, mut read: impl FnMut(usize, usize) -> Vec<i64>) -> bool {
+/// The intervals between the samples at a few places through a file of `n`, in order of time: at most 64 at each of 64
+/// places, read with `read` (the times of samples `a..b`). Cheap however long the file is.
+fn a_few_steps(n: usize, mut read: impl FnMut(usize, usize) -> Vec<i64>) -> Vec<i64> {
     /// Places looked at, and the intervals read at each.
     const PLACES: usize = 64;
     const EACH: usize = 64;
-    if n < 3 {
-        return false;
-    }
-    let last = n - 1;
+    let last = n.saturating_sub(1);
     let mut steps: Vec<i64> = Vec::new();
     let mut from = 0;
     for k in 0..PLACES {
         let a = ((k as u128 * last as u128 / PLACES as u128) as usize).max(from);
         let b = (a + EACH).min(last);
         if a < b {
-            steps.extend(read(a, b + 1).windows(2).map(|w| w[1] - w[0]).filter(|&d| d > 0));
+            steps.extend(read(a, b + 1).windows(2).map(|w| w[1].saturating_sub(w[0])));
             from = b;
         }
     }
-    let mid = steps.len() / 2;
-    !steps.is_empty() && span_ns as f64 / last as f64 > *steps.select_nth_unstable(mid).1 as f64 * STRETCH
+    steps
+}
+
+/// The median of the intervals over 0.
+fn middle(steps: &[i64]) -> Option<f64> {
+    let mut over: Vec<i64> = steps.iter().copied().filter(|&d| d > 0).collect();
+    let mid = over.len() / 2;
+    (!over.is_empty()).then(|| *over.select_nth_unstable(mid).1 as f64)
+}
+
+/// Whether long gaps may stretch the mean spacing of `n` samples over `span_ns`: it is well over the median of a few
+/// thousand intervals read through the file with `read` (the times of samples `a..b`). Cheap, so a file with even times
+/// is not scanned for its gaps.
+pub fn may_stretch(n: usize, span_ns: i64, read: impl FnMut(usize, usize) -> Vec<i64>) -> bool {
+    n >= 3 && middle(&a_few_steps(n, read)).is_some_and(|m| span_ns as f64 / (n - 1) as f64 > m * STRETCH)
+}
+
+/// The mean spacing in seconds without the long gaps, as [`GapIndex::step_without_gaps`] has it, from a few thousand
+/// intervals: for a file whose gap index isn't built yet, where [`may_stretch`] says that the plain mean is off. None
+/// when so many of them are long that it is how the file is sampled.
+pub fn step_from_a_few(n: usize, read: impl FnMut(usize, usize) -> Vec<i64>) -> Option<f64> {
+    let steps = a_few_steps(n, read);
+    let long = middle(&steps)? * LONG_FACTOR;
+    let (k, sum) = steps.iter().map(|&d| d as f64).filter(|&d| d <= long).fold((0, 0.0), |(k, s), d| (k + 1, s + d));
+    ((steps.len() - k) * RARE <= steps.len()).then(|| sum / k as f64 / 1e9)
 }
 
 /// A jump in time: sample `index` comes `dt_ns` after sample `index - 1`.
@@ -259,6 +278,11 @@ mod tests {
         assert!(read.get() <= 64 * 65, "a few places of a long file, not all of it");
         let step = GapIndex::build(t).step_without_gaps(n, span);
         assert!(look || step.is_none(), "a gap that matters is always looked for");
+        // and a few places of the file say nearly the same before it is scanned
+        let few = step_from_a_few(n, |a, b| t[a..b].to_vec()).filter(|_| look);
+        if let Some(s) = step {
+            assert!((few.unwrap() / s - 1.0).abs() < 0.02, "{few:?} for {s}");
+        }
         step
     }
 

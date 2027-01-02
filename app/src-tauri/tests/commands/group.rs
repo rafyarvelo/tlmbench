@@ -49,6 +49,13 @@ fn two_files_share_a_timeline() {
     assert!(u32::from_le_bytes(xy[52..56].try_into().unwrap()) > 0, "the files overlap from 5 s to 10 s");
     let s = d.ok("spectrum", json!({ "file": g["id"], "channels": [n + temp], "t0": ns(5.0), "t1": ns(14.0) }));
     assert_eq!(s[0]["channel"], n + temp);
+    let ask = json!({ "file": g["id"], "channel": n + temp, "t0": ns(0.0), "t1": ns(15.0), "ask": { "cols": 15, "rows": 9 } });
+    let s = d.raw("spectrogram", ask);
+    let (cols, rows) = (s[4] as usize, s[8] as usize);
+    let blank = |j: usize| {
+        s[104 + 4 * j * rows..][..4 * rows].chunks_exact(4).all(|x| f32::from_le_bytes(x.try_into().unwrap()).is_nan())
+    };
+    assert!(cols == 15 && blank(2) && !blank(9), "the second file starts at 5 s");
 }
 
 /// A tab put together while its files are still being summarized opens at once and says how far the files are, counted

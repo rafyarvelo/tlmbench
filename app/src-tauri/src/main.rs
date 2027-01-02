@@ -1478,6 +1478,35 @@ fn channel_spectrum(
     s.opened.spectrum(local, m.inverse(t0), m.inverse(t1), tlmbench_expr::fft::MAX_POINTS)
 }
 
+/// The Spectrogram view: how one channel's frequencies change over `t0..t1` (see
+/// [`tlmbench_expr::spectrogram::encode`] for the reply's bytes), without the rows the tab's Apply to charts leaves out.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn spectrogram<R: tauri::Runtime>(
+    file: u32,
+    channel: u32,
+    t0: String,
+    t1: String,
+    ask: tlmbench_expr::spectrogram::Ask,
+    tab: Option<u32>,
+    window: tauri::Window<R>,
+    files: State<'_, Files>,
+) -> Result<Response, String> {
+    let o = files.get(file)?;
+    let group = files.group(file);
+    let mask = tab_mask(&o, window.label(), tab);
+    let span = (parse_time(&t0)?, parse_time(&t1)?);
+    spawn_blocking(move || {
+        let s = match &group {
+            Some(g) => g.spectrogram(channel as usize, span, &ask, &mask),
+            None => o.spectrogram(channel as usize, span, |t| t, &ask, &mask),
+        };
+        Response::new(tlmbench_expr::spectrogram::encode(s.as_ref(), span))
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// A window stops using a file, group or source: it closes when no window holds it.
 #[tauri::command]
 fn close<R: tauri::Runtime>(file: u32, window: tauri::Window<R>, files: State<'_, Files>) {
@@ -4757,6 +4786,7 @@ macro_rules! commands {
             event_save,
             event_delete,
             spectrum,
+            spectrogram,
             packet_parts,
             import_inspect,
             profile_save,

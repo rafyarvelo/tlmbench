@@ -27,6 +27,10 @@ fn asks(file: &Value, out: &str) -> Vec<(&'static str, Value)> {
         ("stats", json!({ "file": file, "channels": [0], "span": span })),
         ("spectrum", json!({ "file": file, "channels": [0], "t0": "0", "t1": ns(9.0) })),
         (
+            "spectrogram",
+            json!({ "file": file, "channel": 0, "t0": "0", "t1": ns(9.0), "ask": { "cols": 10, "rows": 10 } }),
+        ),
+        (
             "xy_points",
             json!({ "file": file, "span": span, "ask": { "x": 0, "ys": [1], "grid": [100, 100], "rect": null } }),
         ),
@@ -65,7 +69,7 @@ fn a_closed_file_answers_nothing_and_says_so() {
     let out = d.data().join("out").to_str().unwrap().to_owned();
     // the arguments are ones that work: what is refused below is the file
     for (cmd, args) in asks(&o["id"], &out).into_iter().filter(|a| !matches!(a.0, "group_set" | "export_html")) {
-        if matches!(cmd, "view" | "rows" | "xy_points") {
+        if matches!(cmd, "view" | "rows" | "xy_points" | "spectrogram") {
             d.raw(cmd, args);
         } else {
             d.ok(cmd, args);
@@ -121,6 +125,7 @@ fn a_time_that_is_no_time_is_named() {
                     | "stats"
                     | "spectrum"
                     | "xy_points"
+                    | "spectrogram"
                     | "widgets_frame"
                     | "missing_between"
                     | "table_query"

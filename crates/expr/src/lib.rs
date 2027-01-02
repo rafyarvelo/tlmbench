@@ -10,6 +10,7 @@ pub mod lex;
 pub mod parse;
 pub mod recipe;
 pub mod series;
+pub mod spectrogram;
 
 pub use ast::{BinOp, Expr, ExprError, UnOp};
 pub use eval::{

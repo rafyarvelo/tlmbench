@@ -223,6 +223,49 @@ fn spectrum_of_a_channel_over_the_time_view() {
     assert_eq!(o.spectrum(1, t0, t1, 1024).unwrap().n, 1024);
 }
 
+/// The Spectrogram view: a tone that changes half-way through a CSV with a gap, at the rate of its samples and not of its
+/// length; what a tab's Apply to charts leaves out is blank.
+#[test]
+fn a_spectrogram_of_a_channel_with_a_gap_and_rows_left_out() {
+    use tlmbench_core::mask::Mask;
+    use tlmbench_expr::spectrogram::{Ask, Spectrogram};
+    const S: i64 = 1_000_000_000;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("p.csv");
+    // 200 Hz: 10 Hz over 0 to 40 s, nothing for 100 s, 60 Hz over 140 to 180 s
+    let mut text = String::from("time,v\n");
+    for i in 0..16_000 {
+        let (t, hz) = if i < 8_000 { (i as f64 / 200.0, 10.0) } else { (i as f64 / 200.0 + 100.0, 60.0) };
+        text.push_str(&format!("{t:.3},{}\n", 5.0 + 2.0 * (std::f64::consts::TAU * hz * t).sin()));
+    }
+    std::fs::write(&src, text).unwrap();
+    let store = Store::new(Some(&tmp.path().join("cache")));
+    let o = store.open(&src, None).unwrap();
+    let ask = Ask { cols: 180, rows: 100, ..Ask::default() };
+    let get = |channel: usize, mask: &Mask| o.spectrogram(channel, (0, 180 * S), |t| t, &ask, mask);
+    // the gap doesn't count, before the recording is scanned for its gaps and after
+    let s = get(1, &Mask::default()).unwrap();
+    assert!((s.rate - 200.0).abs() < 0.5, "{}", s.rate);
+    o.build(&mut |_, _| {}).unwrap();
+    let s = get(1, &Mask::default()).unwrap();
+    assert!((s.rate - 200.0).abs() < 0.5, "{}", s.rate);
+    assert_eq!(s.cols, 180, "a column a second");
+    let top = |s: &Spectrogram, j: usize| {
+        let c = &s.amp[j * s.rows..(j + 1) * s.rows];
+        let r = (1..s.rows).filter(|&r| !c[r].is_nan()).max_by(|&a, &b| c[a].total_cmp(&c[b]))?;
+        Some((s.hz.0 + (r as f64 + 0.5) * (s.hz.1 - s.hz.0) / s.rows as f64, c[r]))
+    };
+    for (j, want) in [(2, 10.0), (37, 10.0), (142, 60.0), (177, 60.0)] {
+        let (hz, a) = top(&s, j).unwrap();
+        assert!((hz - want).abs() < 2.0 && (1.6..2.2).contains(&a), "{j} s: {hz} Hz, {a}");
+    }
+    assert!((45..135).all(|j| top(&s, j).is_none()), "nothing is drawn over the gap");
+    // samples 2000 to 4000 (10 to 20 s) left out
+    let s = get(1, &Mask::from_runs(vec![2000..4000])).unwrap();
+    assert!((12..18).all(|j| top(&s, j).is_none()) && top(&s, 5).is_some() && top(&s, 25).is_some());
+    assert!(get(9, &Mask::default()).is_none(), "no such channel");
+}
+
 /// Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference: the span still has its spectrum.
 #[test]
 fn a_spectrum_of_times_too_far_apart_to_subtract() {
@@ -240,6 +283,9 @@ fn a_spectrum_of_times_too_far_apart_to_subtract() {
     assert_eq!(s.n, 128);
     // one cycle every four samples, a sample every 1e8 s
     assert!((s.peak_hz * 1e8 - 0.25).abs() < 0.01, "{}", s.peak_hz);
+    // and its spectrogram is asked for without a panic, whatever such a clock makes of it
+    let ask = tlmbench_expr::spectrogram::Ask { cols: 10, rows: 10, ..Default::default() };
+    o.spectrogram(1, (info.t_first.unwrap(), info.t_last.unwrap()), |t| t, &ask, &Default::default());
 }
 
 #[test]

@@ -34,8 +34,13 @@ pub fn points(available: usize, max: usize) -> Option<usize> {
     Some(n)
 }
 
+/// A Hann window of `n` weights.
+pub(crate) fn hann(n: usize) -> Vec<f64> {
+    (0..n).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / (n - 1) as f64).cos()).collect()
+}
+
 /// In-place radix-2 FFT of `re`/`im` (length a power of two).
-fn fft(re: &mut [f64], im: &mut [f64]) {
+pub(crate) fn fft(re: &mut [f64], im: &mut [f64]) {
     let n = re.len();
     let mut j = 0;
     for i in 1..n {
@@ -81,11 +86,7 @@ pub fn spectrum(x: &[f64], rate_hz: f64) -> Option<Spectrum> {
         return None;
     }
     let mean = good.iter().sum::<f64>() / good.len() as f64;
-    let mut re: Vec<f64> = x
-        .iter()
-        .enumerate()
-        .map(|(i, v)| if v.is_finite() { v - mean } else { 0.0 } * (0.5 - 0.5 * (2.0 * PI * i as f64 / (n - 1) as f64).cos()))
-        .collect();
+    let mut re: Vec<f64> = x.iter().zip(hann(n)).map(|(v, w)| if v.is_finite() { v - mean } else { 0.0 } * w).collect();
     let mut im = vec![0.0; n];
     fft(&mut re, &mut im);
     // ×2 for the single side, ×2 for the Hann window's gain

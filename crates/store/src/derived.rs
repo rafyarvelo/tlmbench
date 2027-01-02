@@ -17,6 +17,7 @@ use std::{
 use rayon::prelude::*;
 use tlmbench_core::chunks::{Held, chunk_of};
 use tlmbench_core::gaps;
+use tlmbench_core::mask::Mask;
 use tlmbench_core::timemap::TimeMap;
 use tlmbench_core::{Recording, TimeSource, nanos_between};
 #[cfg(feature = "native")]
@@ -308,9 +309,9 @@ impl Env for RecEnv<'_> {
             let info = self.rec.info();
             let without = match (&info.time, info.t_first, info.t_last) {
                 (TimeSource::Column { .. }, Some(a), Some(b))
-                    if gaps::may_stretch(info.samples, b - a, |x, y| self.rec.read_times(x, y)) =>
+                    if gaps::may_stretch(info.samples, b.saturating_sub(a), |x, y| self.rec.read_times(x, y)) =>
                 {
-                    let of = |g: &gaps::GapIndex| g.step_without_gaps(info.samples, b - a);
+                    let of = |g: &gaps::GapIndex| g.step_without_gaps(info.samples, b.saturating_sub(a));
                     let known = self.opened.and_then(|o| o.with_gaps(of));
                     known.unwrap_or_else(|| of(&self.rec.gap_index()))
                 }
@@ -596,5 +597,59 @@ impl Opened {
         let v = rec.read(channel, lo, hi + 1).to_f64(scale, offset);
         let x: Vec<f64> = idx.iter().map(|i| i.map_or(f64::NAN, |i| v[i - lo])).collect();
         tlmbench_expr::spectrum(&x, rate)
+    }
+
+    /// How the frequencies of `channel` change over the time view `span` (the Spectrogram view; see
+    /// [`spectrogram`](tlmbench_expr::spectrogram::spectrogram)), at the recording's sample rate without its long gaps.
+    /// `own` says what a time of the view is on this recording's clock; the samples `mask` leaves out are missing.
+    pub fn spectrogram(
+        &self,
+        channel: usize,
+        span: (tlmbench_core::Timestamp, tlmbench_core::Timestamp),
+        own: impl Fn(tlmbench_core::Timestamp) -> tlmbench_core::Timestamp,
+        ask: &tlmbench_expr::spectrogram::Ask,
+        mask: &Mask,
+    ) -> Option<tlmbench_expr::spectrogram::Spectrogram> {
+        let rec = self.recording();
+        let info = rec.info();
+        if channel >= info.channels.len() {
+            return None;
+        }
+        // a recording whose gaps aren't known yet isn't scanned for them at each ask: a few places of it tell
+        let step = match self.with_gaps(|_| ()) {
+            Some(()) => RecEnv::of(self).step()?,
+            None => {
+                let few = match (&info.time, info.t_first, info.t_last) {
+                    (TimeSource::Column { .. }, Some(a), Some(b))
+                        if gaps::may_stretch(info.samples, b.saturating_sub(a), |x, y| rec.read_times(x, y)) =>
+                    {
+                        gaps::step_from_a_few(info.samples, |x, y| rec.read_times(x, y))
+                    }
+                    _ => None,
+                };
+                few.unwrap_or_else(|| 1.0 / RecEnv::of(self).hz().filter(|h| *h > 0.0).unwrap_or(1.0))
+            }
+        };
+        tlmbench_expr::spectrogram::spectrogram(&ChannelOf(rec, channel, mask), step, span, own, ask)
+    }
+}
+
+/// One channel of a recording without the samples a mask leaves out, as a spectrogram reads it.
+struct ChannelOf<'a>(&'a dyn Recording, usize, &'a Mask);
+
+impl tlmbench_expr::spectrogram::Source for ChannelOf<'_> {
+    fn lower_bound(&self, t: tlmbench_core::Timestamp) -> usize {
+        self.0.lower_bound(t)
+    }
+    fn times(&self, a: usize, b: usize) -> Vec<tlmbench_core::Timestamp> {
+        self.0.read_times(a, b)
+    }
+    fn values(&self, a: usize, b: usize) -> Option<Vec<f64>> {
+        let (scale, offset) = self.0.scale_offset(self.1);
+        let mut v = self.0.read(self.1, a, b).to_f64(scale, offset);
+        if !self.2.is_empty() {
+            (a..b).zip(&mut v).filter(|(i, _)| self.2.hides(*i)).for_each(|(_, v)| *v = f64::NAN);
+        }
+        Some(v)
     }
 }

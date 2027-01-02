@@ -382,8 +382,7 @@ fn each_alignment_method_finds_a_known_shift() {
         duration: "0".into(),
         category: String::new(),
         source: "user".into(),
-        channels: Vec::new(),
-        by: None,
+        ..Default::default()
     };
     for (o, list) in
         [(&a, vec![("Sync", 2.0), ("Sync", 12.0), ("Only a", 4.0)]), (&b, vec![("Sync", 1.0), ("Sync", 11.0)])]

@@ -338,6 +338,7 @@ pub fn dispatch(st: &mut State, cmd: &str, a: &Value, bin: &[u8]) -> Result<Repl
         "widgets_frame" => widgets_frame(st, a),
         "xy_points" => xy_points(st, a),
         "spectrum" => spectrum(st, a),
+        "spectrogram" => spectrogram(st, a),
         "rows" => rows(st, a),
         "table_query" => crate::table::query(st, a),
         "table_summary" => crate::table::summary(st, a),
@@ -1029,6 +1030,37 @@ fn spectrum(st: &State, a: &Value) -> Result<Reply, String> {
     Ok(Reply::Json(Value::Array(out)))
 }
 
+/// One channel of a file without the samples a mask leaves out, as a spectrogram reads it: a window that needs a sample
+/// the export doesn't hold is not drawn.
+struct ChannelOf<'a>(&'a Ds, usize, Option<&'a Mask>);
+
+impl tlmbench_expr::spectrogram::Source for ChannelOf<'_> {
+    fn lower_bound(&self, t: i64) -> usize {
+        self.0.lower_bound(t)
+    }
+    fn times(&self, a: usize, b: usize) -> Vec<i64> {
+        self.0.read_times(a, b)
+    }
+    fn values(&self, a: usize, b: usize) -> Option<Vec<f64>> {
+        self.0.cols[self.1].raw.covers(a, b).then(|| held(self.0, self.1, a, b, self.2))
+    }
+}
+
+/// The Spectrogram view: how one channel's frequencies change over `t0..t1`, as the app's.
+fn spectrogram(st: &State, a: &Value) -> Result<Reply, String> {
+    let sl = slots(st, arg(a, "file")?)?;
+    let span = (time(&arg::<String>(a, "t0")?)?, time(&arg::<String>(a, "t1")?)?);
+    let ask: tlmbench_expr::spectrogram::Ask = arg(a, "ask")?;
+    let found = route(&sl, arg::<u32>(a, "channel")? as usize).and_then(|(si, local)| {
+        let (d, m) = (sl[si].ds, &sl[si].map);
+        let mask = slot_mask(&sl, si, tab_of(a));
+        let step = tlmbench_expr::Env::step(&crate::derive::DsEnv::new(d, Vec::new()))?;
+        let src = ChannelOf(d, local, mask.as_deref());
+        tlmbench_expr::spectrogram::spectrogram(&src, step, span, |t| m.inverse(t), &ask)
+    });
+    Ok(Reply::Bytes(tlmbench_expr::spectrogram::encode(found.as_ref(), span)))
+}
+
 fn rows(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
     let channels: Vec<u32> = arg(a, "channels")?;
@@ -1284,6 +1316,14 @@ mod tests {
         assert_eq!((back.recording.as_str(), back.identity.as_str()), ("day 1/run.csv", ""));
         let ids: Vec<_> = crate::config_core::events_of(&back.events, "shared").into_iter().map(|e| e.id).collect();
         assert_eq!(ids, ["a", "b"]);
+        // a note goes with its event, into the file too
+        let mut noted = ev("n", "7", "0");
+        noted["note"] = json!(" Loose\nconnector ");
+        let l = ask("event_put", json!({ "events": [], "event": noted })).unwrap();
+        assert_eq!(l[0]["note"], "Loose\nconnector");
+        let out = ask("events_to_toml", json!({ "recording": "a.csv", "events": l })).unwrap();
+        let back = crate::config_core::events_from_toml(out["text"].as_str().unwrap()).unwrap();
+        assert_eq!(crate::config_core::events_of(&back.events, "shared")[0].note.as_deref(), Some("Loose\nconnector"));
         let mut why = |e: Value| ask("event_put", json!({ "events": [], "event": e })).unwrap_err();
         assert_eq!(why(ev("c", "1.5", "0")), "An event's start is a whole number of nanoseconds");
         assert_eq!(why(ev("c", "1", "-2")), "An event can't last a negative time");
@@ -1316,14 +1356,6 @@ mod tests {
         assert_eq!(v.len(), 1, "file 2 holds nothing at its 45 s: {v:?}");
         assert_eq!(v[0]["channel"], 0);
         // shared 32 s is 22 s in file 2: held, and reported at 32 s
-        // a note goes with its event, into the file too
-        let mut noted = ev("n", "7", "0");
-        noted["note"] = json!(" Loose\nconnector ");
-        let l = ask("event_put", json!({ "events": [], "event": noted })).unwrap();
-        assert_eq!(l[0]["note"], "Loose\nconnector");
-        let out = ask("events_to_toml", json!({ "recording": "a.csv", "events": l })).unwrap();
-        let back = crate::config_core::events_from_toml(out["text"].as_str().unwrap()).unwrap();
-        assert_eq!(crate::config_core::events_of(&back.events, "shared")[0].note.as_deref(), Some("Loose\nconnector"));
         let v = at(32);
         assert_eq!(v.len(), 2);
         assert_eq!(v[1]["value"].as_f64(), Some(value(22_000)));
@@ -1473,6 +1505,52 @@ mod tests {
         assert_eq!(sp(&st, 20, 30).len(), 1, "a window inside the held samples has a spectrum");
     }
 
+    /// A spectrogram's columns, rows, edges and amplitudes from its reply's bytes.
+    fn spectrogram_of(st: &State, a: Value) -> (usize, usize, [f64; 2], Vec<f32>) {
+        let Reply::Bytes(b) = spectrogram(st, &a).unwrap() else { unreachable!() };
+        assert_eq!(&b[..4], b"TLMG");
+        let u = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) as usize;
+        let f = |at: usize| f64::from_le_bytes(b[at..at + 8].try_into().unwrap());
+        let amp = b[tlmbench_expr::spectrogram::HEADER..]
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .collect();
+        (u(4), u(8), [f(48), f(56)], amp)
+    }
+
+    #[test]
+    fn a_spectrogram_draws_only_held_samples_in_either_files_clock() {
+        // 90 s at 1 kHz of which the export holds 20 to 30 s
+        let s = 1_000_000_000i64;
+        let mut st = State::default();
+        st.files.push(Some(trimmed(0, &[(20_000, 30_000)])));
+        let ask = |file: u32, channel: u32, t0: i64, t1: i64| {
+            json!({ "file": file, "channel": channel, "t0": t0.to_string(), "t1": t1.to_string(),
+                "ask": { "cols": 90, "rows": 64, "hz": [0.0, 20.0] } })
+        };
+        let drawn = |amp: &[f32], rows: usize| -> Vec<usize> {
+            (0..amp.len() / rows).filter(|j| !amp[j * rows + 1].is_nan()).collect()
+        };
+        let (cols, rows, hz, amp) = spectrogram_of(&st, ask(0, 0, 0, 90 * s));
+        assert!(cols == 90 && hz[1] > 19.0 && hz[1] < 24.0, "{cols} {hz:?}");
+        let got = drawn(&amp, rows);
+        assert!(got.len() >= 7 && got[0] >= 20 && *got.last().unwrap() < 30, "only the held window: {got:?}");
+        // the sine is at 2.07 Hz
+        let c = &amp[25 * rows..26 * rows];
+        let top = (1..rows).fold(1, |p, r| if c[r] > c[p] { r } else { p });
+        let at = hz[0] + (top as f64 + 0.5) * (hz[1] - hz[0]) / rows as f64;
+        assert!((at - 2.07).abs() < 1.0, "{at}");
+        // under 16 samples, or a channel that isn't there: no columns
+        assert_eq!(spectrogram_of(&st, ask(0, 0, 0, s / 100)).0, 0);
+        assert_eq!(spectrogram_of(&st, ask(0, 7, 0, 90 * s)).0, 0);
+        assert!(spectrogram(&st, &ask(9, 0, 0, s)).is_err(), "no such file");
+        // file 2 is logged 10 s after file 1 starts, and holds its own 20 to 30 s: 30 to 40 s of the tab
+        let (st, g) = two_files();
+        let (_, rows, _, amp) = spectrogram_of(&st, ask(g, 1, 0, 90 * s));
+        let got = drawn(&amp, rows);
+        assert!(got.len() >= 7 && got[0] >= 30 && *got.last().unwrap() < 40, "{got:?}");
+    }
+
     /// Times over 292 years apart don't fit in 64 bits as a difference: the span still has its spectrum.
     #[test]
     fn a_spectrum_of_times_too_far_apart_to_subtract() {
@@ -1486,5 +1564,8 @@ mod tests {
         let a = json!({ "file": 0, "channels": [1], "t0": (-t).to_string(), "t1": t.to_string() });
         let Reply::Json(Value::Array(v)) = spectrum(&st, &a).unwrap() else { unreachable!() };
         assert_eq!(v[0]["n"], 128);
+        // its spectrogram is asked for without a panic
+        let ask = json!({ "cols": 10, "rows": 10 });
+        spectrogram(&st, &json!({ "file": 0, "channel": 1, "t0": a["t0"], "t1": a["t1"], "ask": ask })).unwrap();
     }
 }
