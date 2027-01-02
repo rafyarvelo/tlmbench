@@ -5,12 +5,12 @@ use std::borrow::Cow;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tlmbench_core::chunks::Held;
-use tlmbench_core::gaps::{self, DEFAULT_FACTOR, MIN_FACTOR};
+use tlmbench_core::gaps::{DEFAULT_FACTOR, MIN_FACTOR};
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Stats, Summary, span};
 use tlmbench_core::recording::{ChannelInfo, ChannelOp, Channels, TimeSource};
 use tlmbench_core::wire;
-use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport, nanos_between};
+use tlmbench_core::{RateTimes, Recording, Trace, TraceKind, Viewport};
 
 use crate::Reply;
 use crate::checks_core::{Check, CheckSet};
@@ -975,18 +975,8 @@ fn xy_points(st: &State, a: &Value) -> Result<Reply, String> {
     Ok(Reply::Bytes(out))
 }
 
-/// The sample rate of a file: its fixed rate, else from its median interval.
-fn rate_hz(d: &Ds) -> Option<f64> {
-    match &d.info.time {
-        TimeSource::Rate { hz } if *hz > 0.0 => Some(*hz),
-        _ if d.gaps.median_ns > 0 => Some(1e9 / d.gaps.median_ns as f64),
-        _ => None,
-    }
-}
-
-/// The Spectrum view: each channel's frequency content over `t0..t1`, from a window of up to 16384 held samples
-/// centred in the span at the file's sample rate. A window that needs a sample the export doesn't hold has no spectrum
-/// (nothing is filled in).
+/// The Spectrum view: each channel's frequency content over `t0..t1`, as the app's. A window that needs a sample the export
+/// doesn't hold has no spectrum (nothing is filled in).
 fn spectrum(st: &State, a: &Value) -> Result<Reply, String> {
     let sl = slots(st, arg(a, "file")?)?;
     let channels: Vec<u32> = arg(a, "channels")?;
@@ -995,39 +985,21 @@ fn spectrum(st: &State, a: &Value) -> Result<Reply, String> {
     for &c in &channels {
         let Some((si, local)) = route(&sl, c as usize) else { continue };
         let (d, m) = (sl[si].ds, &sl[si].map);
-        let (t0, t1) = (m.inverse(t0), m.inverse(t1));
-        let (Some(first), Some(last), Some(rate)) = (d.info.t_first, d.info.t_last, rate_hz(d)) else { continue };
-        let span = nanos_between(t0, t1);
-        let available = (span / 1e9 * rate).floor();
-        let Some(n) = tlmbench_expr::fft::points(
-            if available.is_finite() && available > 0.0 { available as usize } else { 0 },
-            tlmbench_expr::fft::MAX_POINTS,
-        ) else {
+        let view = (m.inverse(t0), m.inverse(t1));
+        let Some(s) = usual_step(d).and_then(|usual| {
+            let max = tlmbench_expr::fft::MAX_POINTS;
+            tlmbench_expr::spectrogram::spectrum_of(&ChannelOf(d, local, None), usual, view, max)
+        }) else {
             continue;
         };
-        let start = t0 as f64 + (span - n as f64 / rate * 1e9) / 2.0;
-        let idx: Vec<Option<usize>> = (0..n)
-            .map(|i| {
-                let t = (start + i as f64 / rate * 1e9).round() as i64;
-                (first..=last).contains(&t).then(|| d.lower_bound(t.saturating_add(1)).clamp(1, d.len) - 1)
-            })
-            .collect();
-        let raw = &d.cols[local].raw;
-        // every sample the window reads must be held
-        let Some(x) = idx
-            .iter()
-            .map(|i| match i {
-                Some(i) => raw.get(*i),
-                None => Some(f64::NAN),
-            })
-            .collect::<Option<Vec<f64>>>()
-        else {
-            continue;
-        };
-        let Some(s) = tlmbench_expr::spectrum(&x, rate) else { continue };
         out.push(json!({ "channel": c, "df": s.df, "nyquist": s.nyquist, "peak_hz": s.peak_hz, "peak_amp": s.peak_amp, "n": s.n, "mag": s.mag.iter().map(|&v| v as f32).collect::<Vec<_>>() }));
     }
     Ok(Reply::Json(Value::Array(out)))
+}
+
+/// Seconds from one sample of a file to the next, where a view has too few to say.
+fn usual_step(d: &Ds) -> Option<f64> {
+    tlmbench_expr::Env::step(&crate::derive::DsEnv::new(d, Vec::new()))
 }
 
 /// One channel of a file without the samples a mask leaves out, as a spectrogram reads it: a window that needs a sample
@@ -1054,15 +1026,8 @@ fn spectrogram(st: &State, a: &Value) -> Result<Reply, String> {
     let found = route(&sl, arg::<u32>(a, "channel")? as usize).and_then(|(si, local)| {
         let (d, m) = (sl[si].ds, &sl[si].map);
         let mask = slot_mask(&sl, si, tab_of(a));
-        let even = match (&d.info.time, d.info.t_first, d.info.t_last) {
-            (TimeSource::Column { .. }, Some(a), Some(b)) => {
-                gaps::even_step(d.info.samples, b.saturating_sub(a), |x, y| d.read_times(x, y))
-            }
-            _ => None,
-        };
-        let step = even.or_else(|| tlmbench_expr::Env::step(&crate::derive::DsEnv::new(d, Vec::new())))?;
         let src = ChannelOf(d, local, mask.as_deref());
-        tlmbench_expr::spectrogram::spectrogram(&src, step, span, |t| m.inverse(t), &ask)
+        tlmbench_expr::spectrogram::spectrogram(&src, usual_step(d)?, span, |t| m.inverse(t), &ask)
     });
     Ok(Reply::Bytes(tlmbench_expr::spectrogram::encode(found.as_ref(), span)))
 }
@@ -1550,6 +1515,9 @@ mod tests {
         assert_eq!(spectrogram_of(&st, ask(0, 0, 0, s / 100)).0, 0);
         assert_eq!(spectrogram_of(&st, ask(0, 7, 0, 90 * s)).0, 0);
         assert!(spectrogram(&st, &ask(9, 0, 0, s)).is_err(), "no such file");
+        // where nothing is held, the reply says that it isn't
+        let Reply::Bytes(b) = spectrogram(&st, &ask(0, 0, 50 * s, 60 * s)).unwrap() else { unreachable!() };
+        assert!(b[20] == 1 && drawn(&spectrogram_of(&st, ask(0, 0, 50 * s, 60 * s)).3, 1).is_empty());
         // file 2 is logged 10 s after file 1 starts, and holds its own 20 to 30 s: 30 to 40 s of the tab
         let (st, g) = two_files();
         let (_, rows, _, amp) = spectrogram_of(&st, ask(g, 1, 0, 90 * s));
