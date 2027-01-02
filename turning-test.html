@@ -1,0 +1,178 @@
+<!doctype html><meta charset="utf-8"><title>3D view: turning test</title>
+<style>body{margin:0;background:#0d1117;color:#e6eaf0;font:13px system-ui}header{padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}canvas{display:block;width:100vw;height:42vh;background:#11161e;touch-action:none}pre{margin:0;padding:4px 14px 10px;min-height:270px;font:600 17px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap}button{font:inherit}</style>
+<header><button id="run">Time it (about 40 s)</button><span>Drag turns, Shift+drag moves, scroll zooms at the pointer, double-click fits. Keep this window in front while it runs.</span></header>
+<pre id="o"></pre><canvas id="c"></canvas>
+<script type="module">
+// The 3D view's math, as the plan has it: a parallel camera that turns about a point, kept upright. Shared by the pictures,
+// the numbers and the page for the Mac. A sketch for the plan, not app code.
+const rad = (d) => (d * Math.PI) / 180;
+/** cam: {yaw, pitch (degrees; 90 looks straight down), scale (pixels a meter), at: [x, y, z] in the middle, up (height factor), w, h} */
+function axes(c) {
+  const [y, p] = [rad(c.yaw), rad(c.pitch)];
+  const [sy, cy, sp, cp] = [Math.sin(y), Math.cos(y), Math.sin(p), Math.cos(p)];
+  // rows: right, up on the screen, away from the viewer
+  return [[cy, -sy, 0], [sy * sp, cy * sp, cp], [sy * cp, cy * cp, -sp]];
+}
+function project(c, m = axes(c)) {
+  const [r, u, d] = m;
+  return (x, y, z) => {
+    const [a, b, e] = [x - c.at[0], y - c.at[1], (z - c.at[2]) * c.up];
+    return [c.w / 2 + c.scale * (r[0] * a + r[1] * b + r[2] * e), c.h / 2 - c.scale * (u[0] * a + u[1] * b + u[2] * e), d[0] * a + d[1] * b + d[2] * e];
+  };
+}
+/** The point nearest (px, py) within `reach` pixels; of two as near on screen, the one in front. */
+function nearest(c, p, px, py, reach = 20) {
+  const [r, u, d] = axes(c);
+  const n = p.length / 3;
+  let [best, bd, bz] = [-1, reach * reach, Infinity];
+  const [s, w, h, ax, ay, az, k] = [c.scale, c.w / 2, c.h / 2, c.at[0], c.at[1], c.at[2], c.up];
+  for (let i = 0, q = 0; i < n; i++, q += 3) {
+    const a = p[q] - ax, b = p[q + 1] - ay, e = (p[q + 2] - az) * k;
+    const dx = w + s * (r[0] * a + r[1] * b + r[2] * e) - px, dy = h - s * (u[0] * a + u[1] * b + u[2] * e) - py;
+    const g = dx * dx + dy * dy;
+    if (g > bd + 4 || g > reach * reach) continue;
+    const z = d[0] * a + d[1] * b + d[2] * e;
+    if (g < bd - 4 || z < bz) [best, bd, bz] = [i, Math.min(g, bd), z];
+  }
+  return best;
+}
+/** Zoom by f with the point under the pointer staying under it. */
+function zoomAt(c, px, py, f) {
+  const [r, u] = axes(c);
+  const k = 1 / c.scale - 1 / (c.scale * f);
+  const [dx, dy] = [(px - c.w / 2) * k, -(py - c.h / 2) * k];
+  const at = [0, 1, 2].map((q) => c.at[q] + (r[q] * dx + u[q] * dy) / (q === 2 ? c.up : 1));
+  return { ...c, scale: c.scale * f, at };
+}
+/** Everything in the box at any angle: turning never cuts the path off. */
+function fit(lo, hi, w, h, up = 1, pad = 0.86) {
+  const d = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], (hi[2] - lo[2]) * up) || 1;
+  return { at: [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2), scale: (Math.min(w, h * 1.45) * pad) / d, up, w, h };
+}
+const niceStep = (span, n) => { const s = span / n, e = 10 ** Math.floor(Math.log10(s)), f = s / e; return (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10) * e; };
+
+// ---------- drawing with WebGL2: a flat ribbon a segment, always as wide on screen; a turn changes the uniforms only ----------
+const VERT = `#version 300 es
+in vec3 a_p0;
+in vec3 a_p1;
+in float a_c0;
+in float a_c1;
+uniform mat3 u_m;      // right, up, away, in clip units a meter (columns: x, y, z of the data)
+uniform vec2 u_vp;     // the pane in device pixels
+uniform float u_w;     // line width, device pixels
+uniform float u_ground; // 1: the shadow, every height at u_floor
+uniform float u_floor;
+out float v_c;
+void main() {
+  vec3 a = a_p0, b = a_p1;
+  if (u_ground > 0.5) { a.z = u_floor; b.z = u_floor; }
+  vec3 p0 = u_m * a, p1 = u_m * b;
+  vec2 d = (p1.xy - p0.xy) * u_vp * 0.5;
+  float len = length(d);
+  d = len > 1e-4 ? d / len : vec2(1.0, 0.0);
+  float side = (gl_VertexID & 1) == 0 ? -1.0 : 1.0;
+  bool first = gl_VertexID < 2;
+  vec3 base = first ? p0 : p1;
+  vec2 off = (vec2(-d.y, d.x) * side + d * (first ? -1.0 : 1.0)) * (u_w * 0.5);
+  gl_Position = vec4(base.xy + off * 2.0 / u_vp, base.z, 1.0);
+  v_c = first ? a_c0 : a_c1;
+}`;
+const FRAG = `#version 300 es
+precision mediump float;
+in float v_c;
+uniform vec3 u_c0;
+uniform vec3 u_c1;
+uniform float u_a;
+out vec4 color;
+void main() { color = vec4(mix(u_c0, u_c1, clamp(v_c, 0.0, 1.0)), u_a); }`;
+/** u_m for points given from `c.at`, column by column. */
+function clip(c, depth) {
+  const [r, u, d] = axes(c);
+  const [sx, sy, sz] = [(2 * c.scale) / c.w, (2 * c.scale) / c.h, 1 / depth];
+  return new Float32Array([0, 1, 2].flatMap((k) => { const f = k === 2 ? c.up : 1; return [r[k] * sx * f, u[k] * sy * f, d[k] * sz * f]; }));
+}
+
+// ---------- a made-up flight, 15 minutes at 10 Hz, as latitude, longitude and altitude ----------
+function flight(n = 9000) {
+  const out = { lat: [], lon: [], alt: [], amps: [] };
+  const s = (t, a, b) => { const v = Math.min(1, Math.max(0, (t - a) / (b - a))); return v * v * (3 - 2 * v); };
+  const [lat0, lon0] = [45, 7];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
+  let [de, dn, du] = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    let e = 0, k = 0, h = 0;
+    const climb = Math.min(1, Math.max(0, (t - 0.03) / 0.17));
+    const a = climb * 5.5 * Math.PI, rr = 70 * Math.min(1, climb * 4);
+    e = rr * Math.sin(a); k = rr * (1 - Math.cos(a)); h = 95 * climb;
+    const q = Math.min(1, Math.max(0, (t - 0.2) / 0.5)), L = 9;
+    if (q > 0) { const j = Math.min(L - 1, Math.floor(q * L)), w = q * L - j, run = Math.min(1, w / 0.86), x = run * run * (3 - 2 * run) * 0.25 + run * 0.75, turn = Math.max(0, (w - 0.86) / 0.14);
+      const join = s(q, 0, 0.05), east = j % 2 ? 1 - x : x;
+      const E = 110 + 430 * east + (turn ? (j % 2 ? -1 : 1) * 24 * Math.sin(turn * Math.PI) : 0), K = -130 + 48 * (j + (1 - Math.cos(turn * Math.PI)) / 2);
+      e = e * (1 - join) + E * join; k = k * (1 - join) + K * join; h = 95 + 16 * Math.sin(E / 75 + K / 120) * join; }
+    const o = Math.min(1, Math.max(0, (t - 0.7) / 0.13));
+    if (o > 0) { const b = o * 3.4 * Math.PI, j = s(o, 0, 0.12); const E = 330 + 120 * Math.sin(b + 1.2), K = 90 + 120 * Math.cos(b + 1.2); e = e * (1 - j) + E * j; k = k * (1 - j) + K * j; h = h * (1 - j) + (88 + 34 * o) * j; }
+    const r = s(t, 0.83, 0.93); e *= 1 - r; k *= 1 - r; h = h * (1 - s(t, 0.86, 0.985));
+    de = de * 0.995 + rnd() * 0.12; dn = dn * 0.995 + rnd() * 0.12; du = du * 0.99 + rnd() * 0.16;
+    const E = e + de, N = k + dn, U = h + du;
+    out.lat.push(lat0 + N / 110778); out.lon.push(lon0 + E / (111320 * Math.cos(rad(lat0)))); out.alt.push(6.2 + U);
+    out.amps.push(h < 0.5 ? 0.6 : 14 + 9 * Math.max(0, Math.cos(a) * (climb < 1 ? 1 : 0)) + 5 * s(t, 0.03, 0.05) * (1 - s(t, 0.18, 0.2)) + 1.5 * rnd());
+  }
+  return out;
+}
+/** Latitude, longitude and altitude to meters east, north and up from the first: the way the plan recommends. */
+function level(lat, lon, alt, o = 0) {
+  const A = 6378137, E2 = 0.0066943799901413165, n = lat.length, p = new Float64Array(3 * n);
+  const ecef = (la, lo) => { const [s, c] = [Math.sin(rad(la)), Math.cos(rad(la))], N = A / Math.sqrt(1 - E2 * s * s); return [N * c * Math.cos(rad(lo)), N * c * Math.sin(rad(lo)), N * (1 - E2) * s]; };
+  const [sa, ca, sl, cl] = [Math.sin(rad(lat[o])), Math.cos(rad(lat[o])), Math.sin(rad(lon[o])), Math.cos(rad(lon[o]))];
+  const O = ecef(lat[o], lon[o]), w = 1 - E2 * sa * sa, N = A / Math.sqrt(w), M = (N * (1 - E2)) / w;
+  for (let i = 0; i < n; i++) {
+    const q = ecef(lat[i], lon[i]), [x, y, z] = [q[0] - O[0], q[1] - O[1], q[2] - O[2]];
+    const e = -sl * x + cl * y, k = -sa * cl * x - sa * sl * y + ca * z, r = Math.hypot(e, k);
+    const R = r ? (r * r) / ((k * k) / M + (e * e) / N) : N, f = r ? (R * Math.asin(Math.min(1, r / R))) / r : 1;
+    p.set([e * f, k * f, alt[i] - alt[o]], 3 * i);
+  }
+  return p;
+}
+
+const cv = document.getElementById('c'), o = document.getElementById('o'), say = (s) => (o.textContent += s + '\n');
+const F = flight(), base = level(F.lat, F.lon, F.alt), lo = [-70.1, -130.7, -0.7], hi = [564.4, 302.3, 123.1];
+const dpr = devicePixelRatio || 1; cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+const [W, H] = [cv.clientWidth, cv.clientHeight], mid = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2);
+let cam = { yaw: -32, pitch: 27, ...fit(lo, hi, W, H, 2) };
+/** n points along the flight, with a little wander so none fall on the same place. */
+function points(n) { const a = new Float32Array(4 * n); for (let i = 0; i < n; i++) { const q = (i / (n - 1)) * (base.length / 3 - 1), j = Math.min(base.length / 3 - 2, Math.floor(q)), f = q - j; for (let k = 0; k < 3; k++) a[4 * i + k] = base[3 * j + k] * (1 - f) + base[3 * j + 3 + k] * f - mid[k] + Math.sin(i * (1.7 + k)) * 0.8; a[4 * i + 3] = i / (n - 1); } return a; }
+const gl = document.createElement('canvas').getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
+let draw = null, n = 0;
+if (!gl) say('WebGL2 is not available here'); else {
+  const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) say('shader: ' + gl.getShaderInfoLog(x)); return x; };
+  const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(p); gl.useProgram(p);
+  const U = (s) => gl.getUniformLocation(p, s), b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  for (const [s, size, at] of [['a_p0', 3, 0], ['a_c0', 1, 12], ['a_p1', 3, 16], ['a_c1', 1, 28]]) { const l = gl.getAttribLocation(p, s); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 16, at); gl.vertexAttribDivisor(l, 1); }
+  gl.canvas.width = cv.width; gl.canvas.height = cv.height; gl.viewport(0, 0, cv.width, cv.height); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  draw = { load(a) { n = a.length / 4; gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); }, frame(c) {
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // the buffer is from the middle of the data, so the matrix looks from there too
+    const m = { ...c, at: c.at.map((v, k) => v - mid[k]) }, M = clip(m, 20000), P = project(m), q = P(0, 0, 0);
+    gl.uniformMatrix3fv(U('u_m'), false, M); gl.uniform2f(U('u_vp'), cv.width, cv.height);
+    gl.viewport(Math.round((q[0] - W / 2) * dpr), Math.round(-(q[1] - H / 2) * dpr), cv.width, cv.height);
+    gl.uniform1f(U('u_ground'), 1); gl.uniform1f(U('u_floor'), -mid[2]); gl.uniform1f(U('u_w'), 1 * dpr); gl.uniform3f(U('u_c0'), .35, .4, .46); gl.uniform3f(U('u_c1'), .35, .4, .46); gl.uniform1f(U('u_a'), .5); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n - 1);
+    gl.uniform1f(U('u_ground'), 0); gl.uniform1f(U('u_w'), 1.9 * dpr); gl.uniform3f(U('u_c0'), .3, .76, 1); gl.uniform3f(U('u_c1'), 1, .71, .28); gl.uniform1f(U('u_a'), 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n - 1);
+    const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(gl.canvas, 0, 0); } };
+}
+function flat(a, c) { const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const P = project({ ...c, at: c.at.map((v, k) => v - mid[k]) }), m = a.length / 4, step = Math.ceil(m / 60); g.lineWidth = 1.5;
+  for (let f = 0; f < m - 1; f += step) { const t = f / m; g.strokeStyle = `rgb(${76 + 179 * t},${194 - 13 * t},${255 - 184 * t})`; g.beginPath(); for (let i = f; i <= Math.min(m - 1, f + step); i++) { const q = P(a[4 * i], a[4 * i + 1], a[4 * i + 2]); i === f ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1]); } g.stroke(); } }
+const show = () => draw?.frame(cam);
+const time = (f) => new Promise((ok) => { const ts = []; let t0 = 0; const go = (t) => { t0 ||= t; ts.push(t); f({ ...cam, yaw: cam.yaw + (t - t0) * 0.06, pitch: 27 + 25 * Math.sin((t - t0) / 900) }); t - t0 < 4000 ? requestAnimationFrame(go) : ok(ts.slice(1).map((v, k) => v - ts[k]).slice(5).sort((a, b) => a - b)); }; requestAnimationFrame(go); });
+const report = (what, d) => say(`${what}: middle frame ${d[d.length >> 1].toFixed(1)} ms, 99 of 100 within ${d[Math.floor(d.length * .99)].toFixed(1)} ms, longest ${d.at(-1).toFixed(1)} ms, ${d.length} frames`);
+document.getElementById('run').onclick = async () => { o.textContent = ''; say(navigator.userAgent + '; ' + cv.width + ' x ' + cv.height + ' device pixels');
+  if (gl) { const e = gl.getExtension('WEBGL_debug_renderer_info'); say('WebGL2 on ' + (e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER))); for (const m of [27000, 100000, 250000, 1000000]) { draw.load(points(m)); report('WebGL2, ' + m.toLocaleString('en') + ' points', await time(draw.frame)); } }
+  for (const m of [5000, 27000, 100000]) { const a = points(m); report('Canvas 2D, ' + m.toLocaleString('en') + ' points', await time((c) => flat(a, c))); }
+  draw?.load(points(27000)); show(); say('DONE'); };
+// opened with #run at the end of its address: times itself, for a window nobody can click in
+if (location.hash === '#run') { say('Starting in 3 seconds'); setTimeout(() => document.getElementById('run').onclick(), 3000); }
+draw?.load(points(27000)); show();
+let d = null; cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); d = { x: e.clientX, y: e.clientY, c: cam, move: e.shiftKey || e.button === 1 }; };
+cv.onpointermove = (e) => { if (!d) return; const [x, y] = [e.clientX - d.x, e.clientY - d.y]; if (d.move) { const [r, u] = axes(d.c); cam = { ...d.c, at: d.c.at.map((v, k) => v - (r[k] * x - u[k] * y) / d.c.scale / (k === 2 ? d.c.up : 1)) }; } else cam = { ...d.c, yaw: d.c.yaw - x * 0.4, pitch: Math.max(-90, Math.min(90, d.c.pitch + y * 0.4)) }; show(); };
+cv.onpointerup = () => (d = null); cv.addEventListener('wheel', (e) => { e.preventDefault(); const b = cv.getBoundingClientRect(); cam = zoomAt(cam, e.clientX - b.left, e.clientY - b.top, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))); show(); }, { passive: false }); cv.ondblclick = () => { cam = { ...cam, ...fit(lo, hi, W, H, 2) }; show(); };
+</script>
