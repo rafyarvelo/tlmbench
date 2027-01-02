@@ -261,7 +261,7 @@ fn a_spectrogram_of_a_channel_with_a_gap_and_rows_left_out() {
     }
     assert!((45..135).all(|j| top(&s, j).is_none()), "nothing is drawn over the gap");
     // samples 2000 to 4000 (10 to 20 s) left out
-    let s = get(1, &Mask::from_runs(vec![2000..4000])).unwrap();
+    let s = get(1, &Mask::from_runs(vec![2000..3000, 3000..4000])).unwrap();
     assert!((12..18).all(|j| top(&s, j).is_none()) && top(&s, 5).is_some() && top(&s, 25).is_some());
     assert!(get(9, &Mask::default()).is_none(), "no such channel");
 }

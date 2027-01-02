@@ -184,7 +184,7 @@ fn a_spectrogram_follows_the_tone_and_the_tabs_filter() {
     let path = d.write("sweep.csv", csv);
     let o = d.open(&path);
     let c = channel(&o, "tone");
-    let mut ask = |d: &mut Daemon, tab: u32, t1: f64| {
+    let ask = |d: &mut Daemon, tab: u32, t1: f64| {
         let b = d.raw(
             "spectrogram",
             json!({ "file": o["id"], "channel": c, "t0": "0", "t1": ns(t1), "tab": tab,
@@ -194,7 +194,7 @@ fn a_spectrogram_follows_the_tone_and_the_tabs_filter() {
         let u = |at: usize| u32::from_le_bytes(b[at..at + 4].try_into().unwrap()) as usize;
         let f = |at: usize| f64::from_le_bytes(b[at..at + 8].try_into().unwrap());
         let (cols, rows, lo, hi) = (u(4), u(8), f(48), f(56));
-        let amp: Vec<f32> = b[104..].chunks_exact(4).map(|x| f32::from_le_bytes(x.try_into().unwrap())).collect();
+        let amp: Vec<f32> = b[104..].as_chunks::<4>().0.iter().map(|x| f32::from_le_bytes(*x)).collect();
         assert_eq!(amp.len(), cols * rows);
         // the strongest frequency of each column, if it has any
         (0..cols)

@@ -40,7 +40,7 @@ run('contextmenus', async ({ p, check, until, fake, plotAt }) => {
   await until(() => document.querySelectorAll('#eventsPanel .evitem').length > 0);
   await p.click('#eventsPanel .evitem .ev', { button: 'right' });
   const ev = await labels('.evmenu');
-  check('an event\'s right-click: Show on the charts, Edit…, Delete', ev.join('|') === 'Show on the charts|Edit…|Delete', ev);
+  check('an event\'s right-click: Show on the charts, Edit…, Add a note…, Delete', ev.join('|') === 'Show on the charts|Edit…|Add a note…|Delete', ev);
   await p.click('.evmenu [data-em="edit"]');
   check('...Edit… opens it for editing', await until(() => !!document.querySelector('#eventsPanel [data-evf="name"]')));
   await p.click('#eventsPanel [data-evdone]');

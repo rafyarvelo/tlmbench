@@ -58,11 +58,12 @@ The `.tlmbench/` folder at `path` (or the nearest one above it, for a recording 
 
 An opened recording. Channels are given by name or index.
 
-### `Recording.add_event(self, name: 'str', start: 'Any', duration: 'Any' = 0, category: 'str' = '', channels: 'Sequence[str] | None' = None) -> 'dict[str, Any]'`
+### `Recording.add_event(self, name: 'str', start: 'Any', duration: 'Any' = 0, category: 'str' = '', channels: 'Sequence[str] | None' = None, note: 'str | None' = None) -> 'dict[str, Any]'`
 
 Adds an event: a marker at `start`, or a range when `duration` isn't 0. Times are as for `read` (seconds from the
-first sample, "10 s" text or ISO 8601); `duration` is a length ("2 s", "250 ms" or seconds). Kept in the app's cache for
-this recording, so the app shows it too; nothing is written beside the data. Returns the event.
+first sample, "10 s" text or ISO 8601); `duration` is a length ("2 s", "250 ms" or seconds). `note` is a longer comment,
+in as many lines as it takes. Kept in the app's cache for this recording, so the app shows it too; nothing is written
+beside the data. Returns the event.
 
 ### `Recording.arrow_stream(self, channels: 'Sequence[str | int] | None' = None, start: 'Any' = None, until: 'Any' = None) -> "'ArrowStream'"`
 
@@ -100,7 +101,7 @@ recipes that don't apply are skipped with a warning. This recording is not chang
 
 The events of this recording in start order: the ones you added (in the app's cache) and the ones shared in the
 nearest `.tlmbench/events/`. Each is `{id, name, start, duration, category, source, channels}` with `start` and
-`duration` as nanosecond integers.
+`duration` as nanosecond integers, and with `by` (who added it) and `note` (a longer comment) where it has them.
 
 ### `Recording.export_html(self, out: 'str', layout: 'dict | str | None' = None, channels: 'Sequence[str | int] | None' = None, raw: 'Sequence[str | int] | None' = None, mode: 'str' = 'auto', budget: 'int | None' = None, *, start: 'Any' = None, until: 'Any' = None, single_file: 'bool' = False) -> 'dict[str, Any]'`
 

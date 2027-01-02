@@ -81,9 +81,8 @@ run(
     await p.hover('#stack [data-pane="0"] .phead');
     await p.click('#stack [data-pane="0"] [data-vmenu]');
     await p.click('.viewmenu [data-vm="table"]');
-    await p.hover(row('Liftoff'));
-    await p.click('#eventsPanel .ev[data-ev="a"]');
-    await until(() => !!document.querySelector('[data-evtag]'));
+    // from the event on: the tagged row is the first in sight
+    await p.evaluate(() => { const e = window.__tlmFake.events['/data/flight.tlm'].find((x) => x.id === 'a'); window.__tlmApp.setView(e.start, String(BigInt(e.start) + 500000000n)); });
     check('and on one line in a table’s tag', await until(() => { const t = [...document.querySelectorAll('[data-evtag]')].map((e) => e.dataset.tip ?? '').find((x) => x.startsWith('Liftoff')) ?? ''; return /^Liftoff · Mode[^·]* · Pump 2 cut out\. xxx+…$/.test(t); }), await p.$$eval('[data-evtag]', (e) => e.map((x) => x.dataset.tip)));
 
     // ---------- taking it away ----------

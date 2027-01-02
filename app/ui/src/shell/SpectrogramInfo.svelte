@@ -38,7 +38,7 @@
   };
 </script>
 
-<div class="specline" data-specline data-state={s?.state ?? 'asking'} aria-live="polite">
+<div class="specline" data-specline data-state={s?.state ?? 'asking'}>
   {#if s?.state === 'shown'}
     {#if s.scale}
       <span class="sl" data-specscale data-tip="Amplitude: a tone of amplitude 1 reads about 1. The colours start at the strongest in view."><span class="num">{value(+s.scale.lo.toPrecision(2))}</span><canvas bind:this={scale} width="64" height="8" aria-hidden="true"></canvas><span class="num">{value(+s.scale.hi.toPrecision(3))}{unit ? ` ${unit}` : ''}</span></span>

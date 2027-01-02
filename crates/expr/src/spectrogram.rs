@@ -143,9 +143,8 @@ pub fn spectrogram(
                 for k in from..(from + a_row).min(b1 + 1) {
                     // the other half of the spectrum is this one's mirror, but for the two ends
                     let a = re[k].hypot(im[k]) * if k > 0 && k < n / 2 { 2.0 } else { 1.0 } / held;
-                    if !(f64::from(*cell) >= a) {
-                        *cell = a as f32;
-                    }
+                    // (`max` takes the other when one is NaN, as a cell is before its first)
+                    *cell = cell.max(a as f32);
                     if k > 0 && peak.is_none_or(|p| a > p.2) {
                         peak = Some((at, k as f64 * df, a));
                     }

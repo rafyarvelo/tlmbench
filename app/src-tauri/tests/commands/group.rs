@@ -53,7 +53,7 @@ fn two_files_share_a_timeline() {
     let s = d.raw("spectrogram", ask);
     let (cols, rows) = (s[4] as usize, s[8] as usize);
     let blank = |j: usize| {
-        s[104 + 4 * j * rows..][..4 * rows].chunks_exact(4).all(|x| f32::from_le_bytes(x.try_into().unwrap()).is_nan())
+        s[104 + 4 * j * rows..][..4 * rows].as_chunks::<4>().0.iter().all(|x| f32::from_le_bytes(*x).is_nan())
     };
     assert!(cols == 15 && blank(2) && !blank(9), "the second file starts at 5 s");
 }

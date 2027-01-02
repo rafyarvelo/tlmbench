@@ -119,7 +119,7 @@ Both show a channel's frequencies, worked out from its samples. Use **Spectrum**
 
 Switch a pane to **Spectrogram** from its view button. Time runs along the bottom as on the charts, so the pane lines up with the ones above and below it, and frequency goes up the side in Hz. The stronger a frequency is at that time, the more it stands out from the background.
 
-![A spectrogram of a vibration channel under its chart: one frequency climbs through the recording.](../images/manual/spectrogram-pane.png)
+<!-- shot: spectrogram-pane — A spectrogram of a vibration channel under its chart: one frequency climbs through the recording. -->
 
 It works like a chart: zoom, pan, box zoom, cursors A and B, **Marker here** and event markers are all there. Point at it to read the frequency and amplitude under the pointer. To look at part of the frequencies:
 
@@ -139,7 +139,7 @@ A spectrogram shows one channel. With more in the pane, pick it in the drop-down
 - **Colours**: how far below the strongest the scale goes. 60 dB is down to a thousandth of it. Raise it to see faint frequencies, lower it to keep only the strong ones.
 - **Lowest** and **Highest**: the frequencies shown, in Hz. Leave them empty for all.
 
-![A spectrogram's settings: the window, the colours and the frequencies shown.](../images/manual/spectrogram-settings.png)
+<!-- shot: spectrogram-settings — A spectrogram's settings: the window, the colours and the frequencies shown. -->
 
 The settings and the channel are kept with the pane in its layout. Some things to know:
 

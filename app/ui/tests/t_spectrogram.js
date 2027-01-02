@@ -58,7 +58,7 @@ run(
     check('the plots under it still start at its left edge', await p.evaluate(() => { const l = window.__tlmApp.gutter().lefts.filter((x) => x != null); return l.length > 1 && l.every((x) => x === l[0]); }), await app('gutter'));
 
     // ---------- the line ----------
-    check('the line gives the scale in the channel’s unit, 60 dB of it', /^0\.001\b/.test(await text(`${line} [data-specscale]`)) && /\b1\b/.test(await text(`${line} [data-specscale]`)), await text(`${line} [data-specscale]`));
+    check('the line gives the scale in the channel’s unit, 60 dB of it', (await p.$$eval(`${line} [data-specscale] .num`, (e) => e.map((x) => x.textContent))).join() === '0.001,1 g', await text(`${line} [data-specscale]`));
     check('...the strongest frequency and when', /strongest\s+[\d.]+ Hz\s+at\s+\S*\d/.test(await text(`${line} [data-specpeak]`)), await text(`${line} [data-specpeak]`));
     check('...and the window, with how long it is', /2,048 samples a column \(2\.\d+ s\)/.test(await text(`${line} [data-specwin]`)), await text(`${line} [data-specwin]`));
     check('nothing is said of reading when all of it was', !(await p.$(`${line} [data-specread]`)));
@@ -74,6 +74,8 @@ run(
     await fake(() => (window.__tlmFake.spectrogramRead = 1));
 
     // ---------- the pointer, the time view ----------
+    await p.keyboard.press('+');
+    await wait(400);
     await settled();
     const mid = await plotAt(0, 0.5);
     const n0 = (await asked()).length;
@@ -119,7 +121,7 @@ run(
     await p.selectOption('.axdlg [data-sp="window"]', '256');
     check('a picked window is asked for', (await until(() => window.__tlmFake.spectrograms.at(-1).ask.window === 256)) && (await until((l) => /256 samples a column/.test(document.querySelector(l).textContent), line)), await text(line));
     await p.selectOption('.axdlg [data-sp="span"]', '40');
-    check('the colours span 40 dB: a hundredth of the strongest', await until((l) => /^0\.01\b/.test(document.querySelector(`${l} [data-specscale]`).textContent.trim()), line), await text(line));
+    check('the colours span 40 dB: a hundredth of the strongest', await until((l) => document.querySelector(`${l} [data-specscale] .num`).textContent === '0.01', line), await text(line));
     await p.fill('.axdlg [data-sp="hi"]', '200');
     await p.press('.axdlg [data-sp="hi"]', 'Tab');
     await p.fill('.axdlg [data-sp="lo"]', '20');
@@ -184,8 +186,10 @@ run(
     await fake(() => (window.__tlmFake.spectrogramAs = 'fails'));
     await p.keyboard.press('+');
     check('a failure is said, once', await until(() => /Couldn't draw the spectrogram: no such channel/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));
+    // the zoom has ended and the note has taken its room
+    await wait(1000);
     const n1 = (await asked()).length;
-    await wait(600);
+    await wait(800);
     check('and not asked for again and again', (await asked()).length === n1, [(await asked()).length, n1]);
     await fake(() => (window.__tlmFake.spectrogramAs = null));
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'spectrogram' }, { channels: [2], mode: 'spectrogram' }]));
