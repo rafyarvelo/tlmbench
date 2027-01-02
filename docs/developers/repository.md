@@ -20,7 +20,8 @@ app/
   viewer/       the packed viewer an export ships; browser/ the browser-only site (both built by `just viewer`)
 plugins/        plugin templates and the plugins the tests use (standalone crates)
 tools/          gen (synthetic recordings), testdata (the release test data), manual (PDF/HTML build), icons, smoke.mjs
-                (the release smoke test), third_party.py (THIRD_PARTY_LICENSES.md, sbom.cdx.json), scripts
+                (the release smoke test), third_party.py (THIRD_PARTY_LICENSES.md, sbom.cdx.json), appimage_sbom.py
+                (the AppImage's Ubuntu packages, in the release build), appimage_scan.py, scripts and their tests
 ci/             the CI image and setup, gates, the read-only check, the ledger check, versions
 docs/           manual/, developers/ (this guide), reference/ (generated), design, install, release/, images/, web/
 examples/       an example `.tlmbench/` folder

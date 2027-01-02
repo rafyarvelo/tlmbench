@@ -13,7 +13,8 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
   `.tlmbench/`, the manual and the licence files as resources, `.tlm` registered (CSV, TSV, Parquet, HDF5 and MAT
   offered in Open With), the hardened runtime with
   `entitlements.plist` (the WASM runtime's JIT, native plugins). The base config keeps bundling off, so a development
-  build and CI need none of this. `just bundle-mac` builds the same `.app` and `.dmg` on a Mac.
+  build and CI need none of this. `just bundle-mac` builds the same `.app` and `.dmg` on a Mac. On Linux the job then
+  lists what the AppImage took from the machine ("The AppImage's own list", below), and fails on a file it can't place.
 - **smoke**: each installer installed on a clean runner of its OS, then `tools/smoke.mjs` (also `just smoke`) from the
   installed files: `tlmbench --version`, a recording opened in a read-only folder through the app's daemon and read
   back, nothing written next to it. Then it is uninstalled.
@@ -23,8 +24,8 @@ pre-release), and by hand (Actions › Release › Run workflow), which builds a
   **wheels**: `python.yml` (each wheel carries the same three licence files, copied into `python/`, the viewer and
   `sbom.cdx.json`), built after every other job has passed;
   **pypi**: for a final tag, uploads them to PyPI.
-- **release** (tags only): every file, the software bill of materials (`sbom.cdx.json`, which must name the version),
-  `SHA256SUMS`, a build-provenance attestation for each, and a draft GitHub
+- **release** (tags only): every file, the software bill of materials (`sbom.cdx.json`, which must name the version) beside the
+  AppImage's own, `SHA256SUMS`, a build-provenance attestation for each, and a draft GitHub
   Release with the CHANGELOG's entry. The owner reads it and publishes it.
 
 Signing (nothing is paid for in v1): macOS builds are ad-hoc signed (`signingIdentity: "-"` in
@@ -50,6 +51,8 @@ one naming `python.yml` serves a `py-v<version>` tag, which publishes the wheels
    IBM Plex fonts, whose licence (`OFL.txt`) `fonts.css` references so every build carries it. So is what a crate brings
    that isn't Rust (`native`), and what the AppImage takes from Ubuntu (`APPIMAGE`, in words): the release build drops the
    TIFF picture loader there, since it brings the one library under the GPL alone, and stops if that is back.
+   The versions of those packages are in no file here: run the Release workflow by hand, then the Advisories workflow by hand
+   with that run's id (`release_run`), and read its summary for what Ubuntu has fixed since.
 3. Run the release candidate's gates ([Gates](gates.md#the-release-candidates-pass)) on a build of this commit.
 4. Tag `v<version>-rc.N` and push it: the workflow builds, smoke-tests and drafts a pre-release. Download every
    installer on each OS and follow the owner's test plan (`docs/release/test-plan.md`). Its per-OS copies are kept
@@ -61,6 +64,24 @@ one naming `python.yml` serves a `py-v<version>` tag, which publishes the wheels
    `THIRD_PARTY_LICENSES.md`, the manual inside the app. Publish it.
 
 A tag is outward-facing and can't be taken back: the owner pushes it.
+
+## The AppImage's own list
+
+The bundler copies about 100 Ubuntu packages' libraries from the build machine into the AppImage, and only that machine
+knows their versions. So `tools/appimage_sbom.py` runs there, right after the bundler, and writes
+`TelemetryBench-<version>-linux-appimage-sbom.cdx.json` (CycloneDX 1.6): each package with its version, source package, the
+licences its copyright file names and the files it brought, then the parts the bundler adds (the AppImage runtime, AppRun, the
+GTK start-up script) with their checksums. The `release` job publishes it with the other files, in `SHA256SUMS` and attested.
+
+Every file in the AppImage must be somebody's, or the build fails and names it. A library is matched to the installed file
+of its name by the build ID in it, which stays when the bundler strips it; any other file by its bytes. When it fails:
+
+- a library or file that came from the machine but not from a package: find what put it there, and keep it out or package it;
+- a new file of TelemetryBench's or the bundler's: add it to `OURS`, `OUR_PROGRAMS`, `WRITTEN` or `BUNDLER` in that script.
+
+`just appimage-advisories LIST` reads such a list with Grype (in Docker, pinned by its digest in the justfile) and sorts the
+findings into those Ubuntu has fixed, which the next build takes, and those with no fix yet. The Advisories workflow does it
+every Monday for the latest release.
 
 ## The web copy
 

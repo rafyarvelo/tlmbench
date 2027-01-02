@@ -18,7 +18,8 @@ the app, the viewer and the browser page), with what they depend on, and the dev
 bundles too (BUNDLED_DEV). Files vendored into the repository rather than installed (VENDORED: the IBM Plex fonts) are
 listed by hand, with their licence texts. So is what a crate brings along that isn't Rust (`native`): the C libraries it
 compiles in (HDF5, zlib, Zstandard), Microsoft's WebView2 loader, and Rust's own library. A package that ships no licence
-text gets the standard one (`standard`). What the Linux AppImage takes from Ubuntu is told in words (APPIMAGE).
+text gets the standard one (`standard`). What the Linux AppImage takes from Ubuntu is told in words (APPIMAGE); its versions are known only
+where it is built, and tools/appimage_sbom.py lists them there.
 """
 import json
 import re
@@ -61,7 +62,8 @@ the MIT License or a BSD licence. `./TelemetryBench-<version>-linux-x86_64.AppIm
 package's licence is in `squashfs-root/usr/share/doc/<package>/copyright`, a library in `squashfs-root/usr/lib` can be
 replaced with your own build, and `squashfs-root/AppRun` starts the result. Six come without that file: bzip2 and libcap
 (BSD), D-Bus (AFL-2.1 or GPL-2.0-or-later), keyutils (LGPL-2.1-or-later), liblzma (0BSD) and libselinux (public domain).
-Their source code is Ubuntu's, at https://packages.ubuntu.com/source/jammy/. The `.deb` carries none of them: it uses
+Their source code is Ubuntu's, at https://packages.ubuntu.com/source/jammy/. From the release after 1.1.0 on, each release lists
+every one of these packages with its exact version, in `TelemetryBench-<version>-linux-appimage-sbom.cdx.json`. The `.deb` carries none of them: it uses
 the system's."""
 
 

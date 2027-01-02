@@ -40,9 +40,11 @@ software bill of materials, [`sbom.cdx.json`](../sbom.cdx.json) (CycloneDX 1.6: 
 scanners and audits; each release has it as `TelemetryBench-<version>-sbom.cdx.json`. Both are written from the lock
 files by `tools/third_party.py`, and CI fails if either falls behind a dependency.
 
-The Linux AppImage also carries Ubuntu 22.04's builds of WebKitGTK, GTK and what they need, which that list describes in
-words and the bill of materials leaves out. They get no updates from your system, so prefer the `.deb` where you can: it
-uses the system's own.
+The Linux AppImage also carries Ubuntu 22.04's builds of WebKitGTK, GTK and what they need. They have a software bill of
+materials of their own, `TelemetryBench-<version>-linux-appimage-sbom.cdx.json` in each release after 1.1.0: every Ubuntu
+package inside, with its exact version, its source package, its licences and the files it brought. To see what is known
+of them today, give it to a scanner, such as `grype sbom:<file>` or `trivy sbom <file>`. They get no updates from your
+system, only from the next release, so prefer the `.deb` where you can: it uses the system's own.
 
 ## macOS
 

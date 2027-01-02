@@ -14,7 +14,9 @@ the run fails with the files it can't place:
 - any other file (typelibs, settings schemas) is the installed file of the same name with the same bytes;
 - OURS, WRITTEN and BUNDLER name the rest: TelemetryBench's own files, what the bundler writes, and the parts it adds.
 
-The package URLs carry the release of Ubuntu and the source package, which Ubuntu's security notices go by.
+Ubuntu's security notices go by the release of Ubuntu and the source package. The package URLs carry both, where Grype and
+others look; Trivy takes them from an operating-system component and from properties of its own, so those are there too
+(without them it finds a flaw only in a package named as its source is).
 """
 import argparse
 import hashlib
@@ -131,7 +133,13 @@ def find(appdir: Path, rel: str, installed: dict, root: Path = Path("/")) -> str
     found = []
     for where, package in installed.get(path.name, ()):
         there = root / where.lstrip("/")
-        if there.is_file() and same(there):
+        if not there.is_file() or not same(there):
+            continue
+        if there.is_symlink():  # libx.so in libx-dev is a link to libx's own file: that package's, where one has it
+            real = there.resolve()
+            behind = [(w, p) for w, p in installed.get(real.name, ()) if (root / w.lstrip("/")).resolve() == real]
+            found += behind or [(where, package)]
+        else:
             found.append((where, package))
     # the same file in two packages: the one installed where the AppImage has it, then the first by name
     return min(found, key=lambda f: (not f[0].endswith("/" + rel), f[1]))[1] if found else None
@@ -149,12 +157,16 @@ def spdx(name: str) -> str | None:
     return SPDX.get(low)
 
 
+def is_spdx(name: str) -> bool:
+    return name in SPDX.values() or re.fullmatch(r"(L?GPL|GFDL)-[0-9.]+-(only|or-later)", name) is not None
+
+
 def licences(copyright_file: str) -> list[str]:
     """The licences a Debian copyright file names, for the package's whole source: its `License:` fields (the
     machine-readable form), else the texts it points at in /usr/share/common-licenses. Empty when it has neither."""
     if re.match(r"\s*Format(-Specification)?:", copyright_file, re.I):
         said = re.findall(r"^License:[ \t]*(\S.*?)[ \t]*$", copyright_file, re.M | re.I)
-        names = [n for s in said for n in re.split(r",?\s+(?:and/or|and|or)\s+|,\s+|\s*\|\s*", s)]
+        names = [n for s in said for n in re.split(r",?\s+(?:and/or|and|or)\s+|,\s+(?:and\s+)?|\s*\|\s*", s, flags=re.I)]
     else:
         # "LGPL-2.1" there is a file's name, which doesn't say "or later": kept as Debian's name, not an SPDX identifier
         names = [f"{n} (Debian's common-licenses)" for n in re.findall(r"/usr/share/common-licenses/([A-Za-z]+(?:-[0-9.]*[0-9])?)", copyright_file)]
@@ -179,6 +191,14 @@ def purl(p: Package, distro: str) -> str:
     upstream = p.source if p.source_version == p.version else f"{p.source}@{p.source_version}"
     return (f"pkg:deb/ubuntu/{quote(p.name, safe='')}@{quote(p.version, safe='')}"
             f"?arch={p.arch}&distro={distro}&upstream={quote(upstream, safe='')}")
+
+
+def source_properties(p: Package) -> list[dict]:
+    """The source package as Trivy reads it back: its version in Debian's parts, [epoch:]upstream[-revision]."""
+    epoch, colon, rest = p.source_version.rpartition(":")
+    upstream, dash, revision = rest.rpartition("-")
+    parts = {"SrcName": p.source, "SrcVersion": upstream if dash else rest, "SrcRelease": revision if dash else "", "SrcEpoch": epoch if colon else ""}
+    return [{"name": f"aquasecurity:trivy:{k}", "value": v} for k, v in parts.items() if v]
 
 
 def classify(appdir: Path, installed: dict, root: Path = Path("/")) -> tuple[dict[str, list[str]], list[str]]:
@@ -208,17 +228,17 @@ def bom(appdir: Path, appimage: Path, version: str, held: dict, known: dict[str,
         ref = purl(p, distro)
         text = root / f"usr/share/doc/{p.name}/copyright"
         named = licences(text.read_text(encoding="utf-8", errors="replace")) if text.is_file() else []
-        ids = {*SPDX.values()}
         comps.append({
             "type": "library",
             "bom-ref": ref,
             "name": p.name,
             "version": p.version,
-            "licenses": [{"license": {"id" if n in ids or re.fullmatch(r"(L?GPL|GFDL)-[0-9.]+-(only|or-later)", n) else "name": n}} for n in named]
+            "licenses": [{"license": {"id" if is_spdx(n) else "name": n}} for n in named]
             or [{"license": {"name": f"see /usr/share/doc/{p.name}/copyright"}}],
             "purl": ref,
-            "externalReferences": [{"type": "distribution", "url": f"https://packages.ubuntu.com/source/jammy/{p.source}"}],
+            "externalReferences": [{"type": "source-distribution", "url": f"https://launchpad.net/ubuntu/+source/{quote(p.source)}/{quote(p.source_version, safe=':+~')}"}],
             "evidence": {"occurrences": [{"location": f} for f in files]},
+            "properties": source_properties(p),
         })
     comps.sort(key=lambda c: c["purl"])
     program, commit = runtime(appimage)
@@ -233,6 +253,9 @@ def bom(appdir: Path, appimage: Path, version: str, held: dict, known: dict[str,
             "hashes": [{"alg": "SHA-256", "content": digest}], "licenses": [{"license": {"id": lic}}], "purl": ref,
             "externalReferences": [{"type": "vcs", "url": f"https://github.com/{repo}"}],
         })
+    system, release = distro.split("-", 1)
+    comps.insert(0, {"type": "operating-system", "bom-ref": distro, "name": system, "version": release,
+                     "description": "The system these packages are from; the AppImage has only the packages listed"})
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.6",
@@ -244,7 +267,8 @@ def bom(appdir: Path, appimage: Path, version: str, held: dict, known: dict[str,
                 "bom-ref": f"TelemetryBench-{version}-linux-x86_64.AppImage",
                 "name": "TelemetryBench AppImage",
                 "version": version,
-                "description": "What the Linux AppImage takes from Ubuntu and its bundler. What TelemetryBench itself is built from is in the release's other list.",
+                "description": "What the Linux AppImage takes from Ubuntu and its bundler. What TelemetryBench itself is built from is in the release's "
+                               "other list. A package's licences are those its copyright file names for the whole source, its tests and build scripts too.",
                 "hashes": [{"alg": "SHA-256", "content": sha256(appimage)}],
                 "externalReferences": [{"type": "bom", "url": f"{REPO}/releases/download/v{version}/TelemetryBench-{version}-sbom.cdx.json"}],
             },

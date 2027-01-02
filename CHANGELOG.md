@@ -2,6 +2,13 @@
 
 All notable changes, by release. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Licences and security
+- Each release has a second software bill of materials, `TelemetryBench-<version>-linux-appimage-sbom.cdx.json`: every Ubuntu
+  package whose files the Linux AppImage carries, with its exact version, source package and licences. Security scanners
+  read it, and the project checks the latest release's against Ubuntu's security notices every week.
+
 ## 1.1.0
 
 ### Added

@@ -9,6 +9,7 @@ you finish. Tool versions are pinned ([Building and testing](building-and-testin
 | The app's commands with the real core: `tlmbench-app --daemon` under a temporary home folder, asked over its socket as the page asks (macOS and Linux) | `just test` | `app/src-tauri/tests/commands` |
 | The WASM crates' tests, natively | `just test` | `crates/web`, `crates/web-parquet` |
 | Python binding tests, and the API reference check | `just test` | `python/tests` |
+| The release build's scripts: the AppImage's list of Ubuntu packages and the summary of its scan | `just test` | `tools/tests` |
 | Golden output: `convert`, `check`, `derive` and the bindings, byte for byte (`TLMBENCH_BLESS=1` stores them again; read the diff) | `just test` | `cli/tests/golden.rs`, `cli/tests/golden/` |
 | The app's UI tests (Chromium, a fake core) | `just app-test [t_name …]` | `app/ui/tests` |
 | The UI against the real daemon | `t_browser` and the `t_*real*` tests, in the same run | `app/ui/tests` |

@@ -98,7 +98,7 @@ lint: ui
     cd crates/web-parquet && cargo fmt --check && cargo clippy --target wasm32-unknown-unknown -- -D warnings
     cd python && cargo fmt --check && cargo clippy -- -D warnings
 
-# Rust unit, property and doc tests, then the Python binding tests
+# Rust unit, property and doc tests, then the Python binding tests and the release scripts'
 test: ui
     if [ -f Cargo.toml ]; then cargo nextest run --workspace --no-tests=pass && cargo test --workspace --doc; \
     else echo "test: no Cargo workspace yet, skipping Rust tests"; fi
@@ -107,6 +107,8 @@ test: ui
     if [ -d python ]; then VIRTUAL_ENV="$(dirname "$(dirname "{{python}}")")" "{{python}}" -m maturin develop -m python/Cargo.toml ${CI:+--jobs=2} \
       && { "{{python}}" -m pytest python || { echo "the extension as installed, and the disk (CI 46420952400: not a valid mach-o file once):"; ls -l python/tlmbench/; file python/tlmbench/_core* || true; df -h . || true; exit 1; }; } \
       && "{{python}}" tools/python_docs.py --check; else echo "test: no python/ yet, skipping binding tests"; fi
+    # the release build's own scripts
+    "{{python}}" -m pytest tools/tests
 
 # The reference pages in docs/reference/ (CLI help, expression functions, settings keys, shortcuts, .tlmbench/ files) from the source; `just reference --check` fails when one is stale
 reference *args:
@@ -193,9 +195,11 @@ advisories:
 appimage-advisories list:
     #!/usr/bin/env bash
     set -euo pipefail
+    # pinned here and not in ci/versions.env, whose every change builds the CI image again; by digest, since a tag can be moved
+    grype=anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
     cp "{{list}}" "$tmp/list.json"
-    docker run --rm -v "$tmp/list.json:/list.json:ro" "$GRYPE_IMAGE" -q sbom:/list.json -o json > "$tmp/found.json"
+    docker run --rm -v "$tmp/list.json:/list.json:ro" "$grype" -q sbom:/list.json -o json > "$tmp/found.json"
     python3 tools/appimage_scan.py "$tmp/list.json" "$tmp/found.json"
 
 # Unused dependencies and files: cargo machete (a Rust crate's unused dependency), knip in app/ui (unused files, dependencies and

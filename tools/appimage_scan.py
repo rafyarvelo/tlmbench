@@ -22,13 +22,17 @@ def rank(severity: str) -> int:
     return RANK.index(severity) if severity in RANK else len(RANK) - 1
 
 
+def packages(listed: dict) -> set[tuple[str, str]]:
+    """The list's Ubuntu packages: (name, version)."""
+    return {(c["name"], c["version"]) for c in listed["components"] if c.get("purl", "").startswith("pkg:deb/")}
+
+
 def check(listed: dict, found: dict) -> str:
     """Why the scan can't be believed, "" when it can."""
     distro = found.get("distro") or {}
     if distro.get("name") != "ubuntu":
         return f"Grype took the list for {distro.get('name') or 'no system it knows'}, not Ubuntu: nothing was compared with Ubuntu's notices"
-    have = {(c["name"], c["version"]) for c in listed["components"] if c["purl"].startswith("pkg:deb/")}
-    other = sorted({(m["artifact"]["name"], m["artifact"]["version"]) for m in found["matches"] if m["artifact"]["type"] == "deb"} - have)
+    other = sorted({(m["artifact"]["name"], m["artifact"]["version"]) for m in found["matches"] if m["artifact"]["type"] == "deb"} - packages(listed))
     if other:
         return f"Grype found something in {other[0][0]} {other[0][1]}, which the list doesn't have"
     return ""
@@ -48,7 +52,7 @@ def report(listed: dict, found: dict) -> tuple[str, int]:
         else:
             waiting.setdefault(v.get("severity", "Unknown"), set()).add(v["id"])
     of = listed["metadata"]["component"]
-    debs = sum(c["purl"].startswith("pkg:deb/") for c in listed["components"])
+    debs = len(packages(listed))
     lines = [f"## The AppImage's Ubuntu packages: {of['name']} {of['version']}", ""]
     if fixed:
         n = len({i for r in fixed.values() for i in r["ids"]})

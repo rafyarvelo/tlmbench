@@ -76,6 +76,7 @@ instead (it opens its window). It keeps its settings and cache under a temporary
 | Svelte, its Vite plugin, svelte-check, TypeScript, Vite, the Tauri JS API, TanStack Table (table-core) | `app/ui/package.json` (+ lock file) |
 | maturin, pytest, numpy, pyarrow | `requirements-dev.txt` |
 | CI base image | digest in `ci/Dockerfile` |
+| Grype (`just appimage-advisories`, in Docker) | digest in the `justfile` |
 
 The UI stays on TypeScript 6 until svelte-check supports 7 (it needs TypeScript's JavaScript API, which 7 doesn't have).
 
@@ -115,7 +116,8 @@ file in the folder, and a short UDP `record`. A new command that reads recording
 pull request and weekly (an advisory can appear with no change here): `just advisories` runs `cargo audit` on every
 lock file, those of the plugin templates and examples included, and `npm audit --omit=dev` in `app/ui`. A vulnerability
 fails it, and so does a critical one in the tools that build and test the UI; warnings are justified in
-[`security.md`](security.md).
+[`security.md`](security.md). Weekly and by hand it also reads the latest release's list of the AppImage's Ubuntu packages
+(`just appimage-advisories`); that job warns and doesn't fail on a finding.
 
 `.github/workflows/coverage.yml` measures the test coverage of `main` every Monday, Rust and the UI, on Linux in the CI
 image. It is a report that nothing waits for ([Test coverage](coverage.md)).

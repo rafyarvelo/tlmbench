@@ -648,7 +648,8 @@ the MIT License or a BSD licence. `./TelemetryBench-<version>-linux-x86_64.AppIm
 package's licence is in `squashfs-root/usr/share/doc/<package>/copyright`, a library in `squashfs-root/usr/lib` can be
 replaced with your own build, and `squashfs-root/AppRun` starts the result. Six come without that file: bzip2 and libcap
 (BSD), D-Bus (AFL-2.1 or GPL-2.0-or-later), keyutils (LGPL-2.1-or-later), liblzma (0BSD) and libselinux (public domain).
-Their source code is Ubuntu's, at https://packages.ubuntu.com/source/jammy/. The `.deb` carries none of them: it uses
+Their source code is Ubuntu's, at https://packages.ubuntu.com/source/jammy/. From the release after 1.1.0 on, each release lists
+every one of these packages with its exact version, in `TelemetryBench-<version>-linux-appimage-sbom.cdx.json`. The `.deb` carries none of them: it uses
 the system's.
 
 ## Licence texts
