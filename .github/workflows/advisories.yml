@@ -78,4 +78,6 @@ jobs:
             echo "$from has no list of its AppImage's packages: nothing to read." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # the log keeps what was read, a line for each part, to go with what was found in it
+          echo "::group::${lists[0]}, from $from"; jq -c '.metadata, .components[]' "${lists[0]}"; echo "::endgroup::"
           just appimage-advisories "${lists[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
