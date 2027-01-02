@@ -273,8 +273,9 @@ class Recording:
             layout = {"schema": 1, "name": "Charts", "panes": panes}
         if isinstance(layout, str):
             layout = json.loads(layout)
-        # what a table, values or an XY pane reads keeps its raw samples in Light, as the command line has it
-        used = {c for p in (layout or {}).get("panes", []) if p.get("view") in ("table", "both", "values", "xy") for c in p.get("channels", [])}
+        # what a table, values, an XY pane or a spectrum reads keeps its raw samples in Light, as the command line has it
+        reads = ("table", "both", "values", "xy", "spectrum", "spectrogram")
+        used = {c for p in (layout or {}).get("panes", []) if p.get("view") in reads for c in p.get("channels", [])}
         what = dict(
             layout=layout, channels=channels, raw=[c for c in used if c in self._by_name],
             mode=mode, budget=budget, start=start, until=until, locked=False,

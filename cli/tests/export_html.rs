@@ -78,6 +78,20 @@ fn writes_the_layout_channels_and_nothing_beside_the_input() {
         .map(|c| (c["name"].as_str().unwrap(), c["raw"].as_bool().unwrap()))
         .collect();
     assert_eq!(raw, [("Open", true), ("Close", false)]);
+    // a spectrum and a spectrogram are worked out from the samples in the page, so their channels keep them too
+    let freq = tmp.path().join("freq.json");
+    std::fs::write(&freq, r#"{"schema":1,"name":"F","panes":[{"channels":["Close"],"view":"spectrogram","spec":{"window":64}},{"channels":["Open"],"view":"spectrum"},{"channels":["High"]}]}"#).unwrap();
+    let out = tmp.path().join("freq");
+    let r = run(
+        &cache,
+        &["--no-viewer", "--mode", "light", "--layout", freq.to_str().unwrap(), "--out", out.to_str().unwrap(), src],
+    );
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let m = manifest(&out);
+    let raw = m["files"][0]["channels"].as_array().unwrap().iter();
+    let raw: Vec<_> = raw.map(|c| (c["name"].as_str().unwrap(), c["raw"].as_bool().unwrap())).collect();
+    assert_eq!(raw, [("Open", true), ("High", false), ("Close", true)]);
+    assert_eq!(m["layout"]["panes"][0]["spec"]["window"], 64, "how the pane shows it goes with the layout");
     // bad input: exit 3 for a view that isn't there, a size that isn't one
     assert_eq!(run(&cache, &["--no-viewer", "--layout", "Nope", "--out", o, src]).status.code(), Some(3));
     assert_eq!(run(&cache, &["--no-viewer", "--budget", "lots", "--out", o, src]).status.code(), Some(3));

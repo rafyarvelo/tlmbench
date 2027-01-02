@@ -217,7 +217,7 @@ pub fn run(a: Args) -> Result<(), Fail> {
         let info = rec.info();
         let used = |slot: usize, name: &str, raw_only: bool| {
             panes.iter().any(|(chans, view)| {
-                (!raw_only || matches!(view.as_str(), "table" | "both" | "values" | "xy"))
+                (!raw_only || matches!(view.as_str(), "table" | "both" | "values" | "xy" | "spectrum" | "spectrogram"))
                     && chans.iter().any(|c| split_slot(c) == (slot, name))
             })
         };

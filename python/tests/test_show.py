@@ -215,6 +215,10 @@ def test_channels_times_and_layouts(rec: tlmbench.Recording):
         m = manifest(rec.show(layout=given, mode="light"))
         assert m["layout"] == layout and m["report"]["mode"] == "light"
         assert {c["name"]: c["raw"] for c in m["files"][0]["channels"]} == {"time": False, "rpm": True, "temp": False}
+    # so does a spectrum, or a spectrogram: both are worked out from the samples in the page
+    for view in ("spectrum", "spectrogram"):
+        m = manifest(rec.show(layout={"schema": 1, "name": "Mine", "panes": [{"channels": ["temp"], "view": view}]}, mode="light"))
+        assert {c["name"]: c["raw"] for c in m["files"][0]["channels"]}["temp"] is True
 
 
 def test_a_mistake_leaves_nothing_behind(rec: tlmbench.Recording, tmp_path: Path, opened: list[str], monkeypatch):
