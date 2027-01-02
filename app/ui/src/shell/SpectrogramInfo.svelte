@@ -46,6 +46,8 @@
     {/if}
     {#if s.peak}
       <button class="speak" data-specpeak data-tip="Put cursor A there" onclick={() => actions.cursorAAt(s.peak!.t)}>strongest <span class="num">{hzText(s.peak.hz, s.step)}</span> at <span class="num">{s.peak.at}</span></button>
+    {:else}
+      <span data-specflat>The channel doesn't change in view</span>
     {/if}
     <span data-specwin data-tip="Each column is the spectrum of this many samples around its time. Change it in the pane's settings."><span class="num">{s.window.toLocaleString('en-US')}</span> samples a column (<span class="num">{duration(s.secs * 1e9)}</span>)</span>
     {#if s.read < 1}

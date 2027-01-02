@@ -183,6 +183,8 @@ run(
     };
     await why('short', 'short', 'Zoom out: the time view needs at least 16 samples', '+');
     await why('blank', 'none', 'No samples in view', '-');
+    await why('flat', 'shown', 'The channel doesn\'t change in view', '+');
+    check('with no scale and nothing strongest', !(await p.$(`${line} [data-specscale]`)) && !(await p.$(`${line} [data-specpeak]`)), await text(line));
     await fake(() => (window.__tlmFake.spectrogramAs = 'fails'));
     await p.keyboard.press('+');
     check('a failure is said, once', await until(() => /Couldn't draw the spectrogram: no such channel/.test(document.querySelector('#wsNote')?.textContent ?? '')), await text('#wsNote'));

@@ -159,6 +159,19 @@ fn a_tone_has_no_false_lines_beside_it() {
 }
 
 #[test]
+fn a_channel_that_never_changes_shows_nothing() {
+    // rounding left 1e-14 here and there, which the colours, relative to the strongest, would have drawn as a pattern
+    for v in [5.0, 0.1, -1e9, 0.0] {
+        let s = of(&mem(10_000, 1000.0, |_| v), 1000.0, (S, 9 * S), &ask(50, 100));
+        assert!(s.peak.is_none() && s.amp.iter().all(|a| *a == 0.0), "{v}: {:?}", s.peak);
+    }
+    // a faint tone on a large offset is still the signal's
+    let s = of(&mem(10_000, 1000.0, |t| 1e6 + 1e-6 * sine(100.0, t)), 1000.0, (S, 9 * S), &ask(50, 100));
+    let (hz, a) = top(&s, 25);
+    assert!((hz - 100.0).abs() < 10.0 && (0.5e-6..1.2e-6).contains(&a), "{hz} Hz, {a}");
+}
+
+#[test]
 fn samples_that_are_not_held_are_never_drawn() {
     let mut m = mem(20_000, 1000.0, |t| sine(100.0, t));
     m.absent = 8_000..12_000;

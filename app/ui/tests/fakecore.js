@@ -438,7 +438,7 @@
     adjustFiles: [],
     checks: [],
     spectra: [],
-    /** Every spectrogram asked for. `spectrogramAs`: 'short' (too few samples), 'blank' (none in view) or 'fails';
+    /** Every spectrogram asked for. `spectrogramAs`: 'short' (too few samples), 'blank' (none in view), 'flat' (a channel that never changes) or 'fails';
      *  `spectrogramRead`: the share of the view that was read. */
     spectrograms: [],
     spectrogramAs: null,
@@ -1054,7 +1054,7 @@
         const tone = top * (0.1 + 0.6 * ((t - f0) / (f1 - f0)));
         for (let q = 0; q < rows; q++) {
           const hz = lo + ((q + 0.5) / rows) * (hi - lo);
-          const x = fake.spectrogramAs === 'blank' || t < f0 || t > f1 ? NaN : 1e-4 + (1 + channel) * Math.exp(-(((hz - tone) / (top * 0.02)) ** 2));
+          const x = fake.spectrogramAs === 'blank' || t < f0 || t > f1 ? NaN : fake.spectrogramAs === 'flat' ? 0 : 1e-4 + (1 + channel) * Math.exp(-(((hz - tone) / (top * 0.02)) ** 2));
           amp[c * rows + q] = x;
           if (x > (best?.x ?? 0)) best = { x, t, hz };
         }

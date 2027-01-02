@@ -146,6 +146,7 @@ The settings and the channel are kept with the pane in its layout. Some things t
 - Stretches with no data stay blank, as does a column with fewer than half of its window's samples. Nothing is filled in.
 - The highest frequency is half the sample rate. Faster changes in the real signal show up as lower frequencies, as in any sampled recording.
 - The steady part of the signal (0 Hz) is taken out first, so an offset doesn't hide the rest.
+- A channel that never changes has no frequencies: the plot stays at its background, and the line says so.
 - The view needs at least 16 samples; below that the pane asks you to zoom out.
 
 It works on derived channels, on every file of a tab, on live recordings, in HTML exports and in browser-only mode, and it follows a table's **Apply to charts**.

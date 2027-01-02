@@ -18,6 +18,8 @@ pub const MAX_READ: usize = 1 << 22;
 const GAP: f64 = 4.0;
 /// A stretch sampled this many times faster than the recording as a whole is left blank rather than thinned out.
 const DENSE: usize = 64;
+/// An amplitude under this part of the largest value in its window is the arithmetic's rounding, not the signal's: 0.
+const ROUNDING: f64 = 1e-13;
 
 /// A recording's samples of one channel, as whoever holds them reads them.
 pub trait Source {
@@ -59,7 +61,7 @@ pub struct Spectrogram {
     pub hz: (f64, f64),
     /// How much of the view the windows read: 1 is every sample.
     pub read: f64,
-    /// Time, frequency and amplitude of the strongest cell above DC.
+    /// Time, frequency and amplitude of the strongest cell above DC; none where nothing changes.
     pub peak: Option<(Timestamp, f64, f64)>,
     /// Column after column, lowest frequency first: the strongest amplitude in each cell (a sine of amplitude A shows
     /// as about A), NaN where there are no samples to say.
@@ -121,11 +123,12 @@ pub fn spectrogram(
                 continue;
             }
             // what is there, and how much of the window's weight it has
-            let (mut held, mut sum) = (0.0, 0.0);
+            let (mut held, mut sum, mut largest) = (0.0, 0.0, 0.0f64);
             for (x, w) in re.iter().zip(&weights) {
                 if x.is_finite() {
                     held += w;
                     sum += w * x;
+                    largest = largest.max(x.abs());
                 }
             }
             if held < whole * 0.5 {
@@ -142,9 +145,10 @@ pub fn spectrogram(
                 for k in from..(from + a_row).min(b1 + 1) {
                     // the other half of the spectrum is this one's mirror, but for the two ends
                     let a = re[k].hypot(im[k]) * if k > 0 && k < n / 2 { 2.0 } else { 1.0 } / held;
+                    let a = if a > largest * ROUNDING { a } else { 0.0 };
                     // (`max` takes the other when one is NaN, as a cell is before its first)
                     *cell = cell.max(a as f32);
-                    if k > 0 && peak.is_none_or(|p| a > p.2) {
+                    if k > 0 && a > peak.map_or(0.0, |p| p.2) {
                         peak = Some((at, k as f64 * df, a));
                     }
                 }
