@@ -3,7 +3,8 @@
 // The tables below name every field of the types in workspaces.ts and stack.svelte.ts: a field added there and not here
 // doesn't compile.
 
-import type { AxisKey, AxisSettings, CheckTile, PaneMode, StatOver, StatShow, TileStat, WidgetCfg } from './stack.svelte';
+import type { AxisKey, AxisSettings, CheckTile, PaneMode, SpecSettings, StatOver, StatShow, TileStat, WidgetCfg } from './stack.svelte';
+import { SPANS_DB, WINDOWS } from './spectrogram';
 import { sumOf } from './tablesum';
 import { type SavedAlign, slotsUsed, type Workspace, type WsPane } from './workspaces';
 
@@ -86,12 +87,22 @@ const tileStat: Fields<TileStat> = { show: one<StatShow>('value', 'min', 'max', 
 // a tile's result as an export took it is an export's own: the live one is shown here
 const checkTile: Fields<CheckTile> = { set: name, check: name, snap: () => undefined };
 
+const spec: Fields<SpecSettings & { channel?: string }> = {
+  channel: name,
+  window: (v) => (WINDOWS.includes(v as number) ? (v as number) : undefined),
+  span: (v) => (SPANS_DB.includes(v as number) ? (v as number) : undefined),
+  hz: (v) => {
+    const n = Array.isArray(v) && v.length === 2 ? v.map(number) : [];
+    return n.length === 2 && n.every((x) => x != null && x >= 0) && n[1]! > n[0]! ? (n as [number, number]) : undefined;
+  },
+};
+
 const pane: Fields<WsPane> = {
   channels: list(name),
   name: title(60),
   beside: flag,
   under: flag,
-  view: one<PaneMode>('chart', 'table', 'both', 'values', 'spectrum', 'checks', 'gauges', 'xy', 'cv', 'stats'),
+  view: one<PaneMode>('chart', 'table', 'both', 'values', 'spectrum', 'spectrogram', 'checks', 'gauges', 'xy', 'cv', 'stats'),
   axis: (v) => some(v, axes),
   widths: byName(within(1, 10_000)),
   tableH: within(1, 10_000),
@@ -107,6 +118,10 @@ const pane: Fields<WsPane> = {
   xyView: (v) => {
     const n = Array.isArray(v) && v.length === 4 ? v.map(number) : [];
     return n.length === 4 && n.every((x) => x != null) && n[1]! > n[0]! && n[3]! > n[2]! ? (n as [number, number, number, number]) : undefined;
+  },
+  spec: (v) => {
+    const s = some(v, spec);
+    return Object.keys(s).length ? s : undefined;
   },
   over,
   tileStat: byName(all(tileStat, 'show')),

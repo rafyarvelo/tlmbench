@@ -1,8 +1,11 @@
 <!-- A pane's axes ("Axis and scale…" in its ⋯ menu): for each unit's axis (the first on the left, a second on the
-     right) its range, decimals, label and log scale. Changes apply as they're made and are kept with the pane. -->
+     right) its range, decimals, label and log scale; for a Spectrogram pane its window, the colours' span and the
+     frequencies shown. Changes apply as they're made and are kept with the pane. -->
 <script lang="ts">
-  import { type AxisKey, axisOf, resetAxes, setAxis, units } from '../stack.svelte';
-  import { actions } from '../ui.svelte';
+  import { duration } from '../axes';
+  import { bandOf, hzText, SPAN_DB, SPANS_DB, WINDOWS } from '../spectrogram';
+  import { type AxisKey, axisOf, isSpec, resetAxes, setAxis, setSpec, stack, units } from '../stack.svelte';
+  import { actions, ui } from '../ui.svelte';
   import { settings } from '../settings.svelte';
 
   let { i, x, y, onclose }: { i: number; x: number; y: number; onclose: () => void } = $props();
@@ -17,11 +20,54 @@
     const now = range === 'fixed' && (ax.min == null || ax.max == null) ? actions.axisRange(i, key) : null;
     setAxis(i, key, now ? { range, min: +now[0].toPrecision(4), max: +now[1].toPrecision(4) } : { range });
   }
+
+  const spec = $derived(stack.panes[i]?.spec ?? {});
+  /** What the pane shows now: its window and rate, once it has an answer. */
+  const now = $derived.by(() => {
+    const s = ui.specs[i];
+    return s?.state === 'shown' ? { window: s.window, rate: 2 * s.top, top: s.top } : null;
+  });
+  /** What a window of `n` samples tells apart. */
+  const tells = (n: number) => (now ? ` · ${duration((n / now.rate) * 1e9)}, ${hzText(now.rate / n)} apart` : '');
+  /** The lowest or highest frequency typed: empty is all the way. */
+  function band(end: 0 | 1, v: string) {
+    const top = now?.top ?? spec.hz?.[1];
+    if (!top) return;
+    const [lo, hi] = spec.hz ?? [0, top];
+    const x = num(v);
+    setSpec(i, { hz: end ? bandOf(lo, x ?? top, top) : bandOf(x ?? 0, hi, top) });
+  }
 </script>
 
 <div class="dlg axdlg" role="dialog" aria-label="Axes of pane {i + 1}" style="left: {x}px; top: {y}px">
-  <header><b>Pane {i + 1} settings</b><span class="muted">axes</span><span class="spacer"></span><button class="ibtn" data-close aria-label="Close" onclick={onclose}>×</button></header>
+  <header><b>Pane {i + 1} settings</b><span class="muted">{isSpec(i) ? 'spectrogram' : 'axes'}</span><span class="spacer"></span><button class="ibtn" data-close aria-label="Close" onclick={onclose}>×</button></header>
   <div class="dbody">
+    {#if isSpec(i)}
+      <section class="axsec">
+        <label class="axf"
+          ><span>Window</span>
+          <select class="sel" data-sp="window" value={spec.window == null ? '' : String(spec.window)} onchange={(e) => setSpec(i, { window: num(e.currentTarget.value) })}>
+            <option value="">Automatic{now && spec.window == null ? ` · ${now.window.toLocaleString('en-US')} samples now` : ''}</option>
+            {#each WINDOWS as n (n)}<option value={String(n)}>{n.toLocaleString('en-US')} samples{tells(n)}</option>{/each}
+          </select></label
+        >
+        <label class="axf"
+          ><span>Colours</span>
+          <select class="sel" data-sp="span" value={String(spec.span ?? SPAN_DB)} onchange={(e) => setSpec(i, { span: +e.currentTarget.value === SPAN_DB ? undefined : +e.currentTarget.value })}>
+            {#each SPANS_DB as d (d)}<option value={String(d)}>{d} dB · from the strongest down to 1/{(10 ** (d / 20)).toLocaleString('en-US')} of it</option>{/each}
+          </select></label
+        >
+        <div class="axrow">
+          <label class="axf"
+            ><span>Lowest (Hz)</span><input class="sel" type="number" min="0" step="any" data-sp="lo" placeholder="0" value={spec.hz?.[0] ?? ''} onchange={(e) => band(0, e.currentTarget.value)} /></label
+          >
+          <label class="axf"
+            ><span>Highest (Hz)</span><input class="sel" type="number" min="0" step="any" data-sp="hi" placeholder={now ? String(+now.top.toPrecision(6)) : ''} value={spec.hz?.[1] ?? ''} onchange={(e) => band(1, e.currentTarget.value)} /></label
+          >
+        </div>
+      </section>
+      <p class="dnote">A longer window tells closer frequencies apart, a shorter one tells better when they change. Shift + scroll over the plot, or a drag on its Hz axis, zooms the frequencies; double-click the axis for all of them.</p>
+    {:else}
     {#each axes as { unit, key, ax } (key)}
       <section class="axsec" data-axis={key}>
         <div class="axhead"><b>{key === 'u0' ? 'Left axis' : 'Right axis'}</b><span class="dsub">{unit || 'no unit'}</span></div>
@@ -71,9 +117,10 @@
       </section>
     {/each}
     <p class="dnote">Kept with the pane, so saved and shared layouts keep their axes. A fixed range turns off auto-fit; double-click still fits the time axis.</p>
+    {/if}
   </div>
   <footer>
-    <button class="tbtn" data-axreset onclick={() => resetAxes(i)}>Reset axes</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={onclose}
+    <button class="tbtn" data-axreset onclick={() => (isSpec(i) ? setSpec(i, { window: undefined, span: undefined, hz: undefined }) : resetAxes(i))}>{isSpec(i) ? 'Reset' : 'Reset axes'}</button><span class="spacer"></span><button class="tbtn primary" data-close onclick={onclose}
       >Done</button
     >
   </footer>

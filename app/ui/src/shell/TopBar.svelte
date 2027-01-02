@@ -171,6 +171,7 @@
     ['gauges', 'gauges', 'Show every pane with channels as gauges, one per channel'],
     ['stats', 'stats', 'Show every pane with channels as exact statistics'],
     ['spectrum', 'spectrum', 'Show every pane with channels as the frequency content of its channels'],
+    ['spectrogram', 'spectrogram', 'Show every pane with channels as how the frequencies of one change over time'],
     ['checks', 'checks', 'Show every pane with channels as the checks that read them'],
   ];
   const viewItems = (): MenuItem[] => [

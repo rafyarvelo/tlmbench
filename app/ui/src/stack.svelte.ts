@@ -10,7 +10,7 @@ import type { TableSum } from './tablesum';
 
 /** How a pane shows its channels: the chart (the default, left out of saved layouts), a table of the samples in
  * view, the chart with its table below, or value tiles. */
-export type PaneMode = 'chart' | 'table' | 'both' | 'values' | 'spectrum' | 'checks' | 'gauges' | 'xy' | 'cv' | 'stats';
+export type PaneMode = 'chart' | 'table' | 'both' | 'values' | 'spectrum' | 'spectrogram' | 'checks' | 'gauges' | 'xy' | 'cv' | 'stats';
 
 /** What a statistic is taken over: the whole file, the time view, or between cursors A and B. */
 export type StatOver = 'file' | 'view' | 'ab';
@@ -96,6 +96,8 @@ export interface Pane {
   x?: number;
   xyEqual?: boolean;
   xyView?: [number, number, number, number];
+  /** Spectrogram: the channel shown, by number (the pane's first when left out), and what is not as by default. */
+  spec?: SpecSettings & { channel?: number };
   beside?: boolean;
   under?: boolean;
   /** A Stats pane's span (D-ui-89; in view when left out). */
@@ -107,6 +109,16 @@ export interface Pane {
   /** In panes just read from a layout: the automatic colour each channel was drawn in, a palette slot 1 to 8. The tab
    *  takes them over (`stack.colors`) as it shows the panes. */
   colors?: Record<number, number>;
+}
+
+/** How a Spectrogram pane shows its channel; what's left out is automatic. */
+export interface SpecSettings {
+  /** Samples in each window, a power of two: more tell closer frequencies apart, fewer tell closer times apart. */
+  window?: number;
+  /** The colours' span in decibels down from the strongest amplitude shown (60 when left out). */
+  span?: number;
+  /** The frequencies shown, `[lowest, highest]` in Hz (all of them when left out). */
+  hz?: [number, number];
 }
 
 /** A tile bound to one check. `snap` is its result as an HTML export took it (owner, Dec 12: a snapshot, no checks run
@@ -839,7 +851,7 @@ export function dropPane(from: number, to: number, zone: Zone, copy = false): vo
 }
 
 /** The views "every pane as…" leaves as they are, by the name a note gives them. */
-const KEEPS: Partial<Record<PaneMode, string>> = { values: 'values', spectrum: 'spectrum', checks: 'checks', gauges: 'gauges', xy: 'XY', stats: 'stats' };
+const KEEPS: Partial<Record<PaneMode, string>> = { values: 'values', spectrum: 'spectrum', spectrogram: 'spectrogram', checks: 'checks', gauges: 'gauges', xy: 'XY', stats: 'stats' };
 /** Every pane with channels as a chart, a table or both (panes of values keep their view, and a note says so: owner,
  * Windows test plan note 7). */
 export function setAllModes(mode: 'chart' | 'table' | 'both'): void {
@@ -858,7 +870,7 @@ export function setAllModes(mode: 'chart' | 'table' | 'both'): void {
 }
 
 /** The views "every pane as…" offers besides chart, table and both (the top bar's ⋯; XY is left out: it needs a pair). */
-export type AllView = 'cv' | 'values' | 'gauges' | 'stats' | 'spectrum' | 'checks';
+export type AllView = 'cv' | 'values' | 'gauges' | 'stats' | 'spectrum' | 'spectrogram' | 'checks';
 /** Every pane with channels as `mode`, whatever it showed (owner, Dec 15); a pane with no channels stays as it is. */
 export function setAllViews(mode: AllView): void {
   if (viewLocked()) return edit(() => {});
@@ -875,7 +887,7 @@ export function allView(): PaneMode | null {
 
 /** The view every pane shares, when they do (else null). */
 export function allMode(): null | 'chart' | 'table' | 'both' {
-  const ms = new Set(stack.panes.filter((p) => p.channels.length && p.mode !== 'values' && p.mode !== 'spectrum' && p.mode !== 'checks' && p.mode !== 'stats').map((p) => p.mode ?? 'chart'));
+  const ms = new Set(stack.panes.filter((p) => p.channels.length && p.mode !== 'values' && p.mode !== 'spectrum' && p.mode !== 'spectrogram' && p.mode !== 'checks' && p.mode !== 'stats').map((p) => p.mode ?? 'chart'));
   return ms.size === 1 ? ([...ms][0] as 'chart' | 'table' | 'both') : null;
 }
 
@@ -1071,10 +1083,29 @@ export function setTable(i: number, patch: Partial<Pick<Pane, 'widths' | 'tableH
 }
 
 const unitOf = (ch: number) => ui.channels[ch]?.unit ?? '';
-/** Whether pane `i` draws a chart. */
+/** Whether pane `i` shows a spectrogram: drawn on a plot with the charts' time axis, and frequencies up the side. */
+export const isSpec = (i: number): boolean => stack.panes[i]?.mode === 'spectrogram';
+/** The channel a Spectrogram pane shows: the one picked, else the pane's first. */
+export function specChannelOf(i: number): number | undefined {
+  const p = stack.panes[i];
+  return p?.spec?.channel != null && p.channels.includes(p.spec.channel) ? p.spec.channel : p?.channels[0];
+}
+/** Changes how pane `i` shows its spectrogram (undefined: back to automatic). Looking, not layout: a locked view allows it. */
+export function setSpec(i: number, patch: Partial<NonNullable<Pane['spec']>>): void {
+  edit(() => {
+    const p = stack.panes[i];
+    if (!p) return;
+    const spec: NonNullable<Pane['spec']> = { ...p.spec, ...patch };
+    for (const k of Object.keys(spec) as (keyof typeof spec)[]) if (spec[k] === undefined) delete spec[k];
+    if (Object.keys(spec).length) p.spec = spec;
+    else delete p.spec;
+  }, true);
+}
+/** Whether pane `i` has a plot over time: a chart, or a spectrogram. */
 export const hasChart = (i: number) => !['values', 'table', 'spectrum', 'checks', 'gauges', 'xy', 'stats'].includes(stack.panes[i]?.mode ?? 'chart');
-/** Pane `i`'s units, an axis each: the first on the left, the second on the right (any more share the left). */
-export const units = (i: number): string[] => [...new Set((stack.panes[i]?.channels ?? []).map(unitOf))].slice(0, 2);
+/** Pane `i`'s units, an axis each: the first on the left, the second on the right (any more share the left). A spectrogram
+ *  has one axis, in Hz. */
+export const units = (i: number): string[] => isSpec(i) ? ['Hz'] : [...new Set((stack.panes[i]?.channels ?? []).map(unitOf))].slice(0, 2);
 /** The axis channel `ch` is drawn against in pane `i`. */
 export const axisKey = (i: number, ch: number): AxisKey => (units(i).indexOf(unitOf(ch)) === 1 ? 'u1' : 'u0');
 export const axisOf = (i: number, key: AxisKey): AxisSettings => stack.panes[i]?.axis?.[key] ?? {};

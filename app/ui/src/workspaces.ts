@@ -2,7 +2,7 @@
 // them, so it applies to any recording that has them; yours are kept in the app's settings, never beside the data.
 // The format is the one shared views use (`.tlmbench/views/*.tlmview.json`).
 
-import type { AxisKey, AxisSettings, CheckTile, Pane, PaneMode, StatOver, TileStat, WidgetCfg } from './stack.svelte';
+import type { AxisKey, AxisSettings, CheckTile, Pane, PaneMode, SpecSettings, StatOver, TileStat, WidgetCfg } from './stack.svelte';
 import { sumOf, type TableSum } from './tablesum';
 
 export interface WsPane {
@@ -45,6 +45,8 @@ export interface WsPane {
   xyEqual?: boolean;
   /** XY: the local zoom as `[x0, x1, y0, y1]`. */
   xyView?: [number, number, number, number];
+  /** Spectrogram: the channel shown, by name (the pane's first when left out), and what isn't automatic. */
+  spec?: SpecSettings & { channel?: string };
   /** A Stats pane's span (D-ui-89). */
   over?: StatOver;
   /** Tiles that show a statistic, by channel name (D-ui-90). */
@@ -140,6 +142,11 @@ export function toWorkspace(name: string, panes: Pane[], names: string[], colors
       if (p.x != null && names[p.x] != null) w.x = names[p.x];
       if (p.xyEqual != null) w.xyEqual = p.xyEqual;
       if (p.xyView) w.xyView = [...p.xyView];
+      if (p.spec) {
+        const { channel, ...rest } = JSON.parse(JSON.stringify(p.spec)) as NonNullable<Pane['spec']>;
+        const spec = { ...rest, ...(channel != null && names[channel] != null ? { channel: names[channel] } : {}) };
+        if (Object.keys(spec).length) w.spec = spec;
+      }
       if (p.over) w.over = p.over;
       const ts = Object.entries(p.tileStat ?? {}).flatMap(([k, v]) => (names[Number(k)] != null ? [[names[Number(k)], { ...v }]] : []));
       if (ts.length) w.tileStat = Object.fromEntries(ts);
@@ -194,6 +201,11 @@ export function fromWorkspace(ws: Workspace, names: string[]): { panes: Pane[]; 
     if (w.x != null && index.has(w.x)) p.x = index.get(w.x);
     if (w.xyEqual != null) p.xyEqual = w.xyEqual;
     if (w.xyView) p.xyView = [...w.xyView];
+    if (w.spec) {
+      const { channel, ...rest } = JSON.parse(JSON.stringify(w.spec)) as NonNullable<WsPane['spec']>;
+      const spec = { ...rest, ...(channel != null && index.has(channel) ? { channel: index.get(channel) } : {}) };
+      if (Object.keys(spec).length) p.spec = spec;
+    }
     if (w.over === 'file' || w.over === 'ab') p.over = w.over;
     const ts = Object.entries(w.tileStat ?? {}).flatMap(([n, v]) => (index.has(n) && v && typeof v.show === 'string' ? [[String(index.get(n)), { ...v }]] : []));
     if (ts.length) p.tileStat = Object.fromEntries(ts);

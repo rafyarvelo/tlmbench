@@ -246,6 +246,7 @@ export async function installViewerCore(): Promise<void> {
     table_mask: async (a) => (await waitRaw(a.file, tableChannels(a)), core('table_mask', a)),
     xy_points: async (a) => (await waitRaw(a.file, [(a.ask as { x: number }).x, ...(a.ask as { ys: number[] }).ys]), core('xy_points', a)),
     spectrum: async (a) => (await waitRaw(a.file, a.channels), core('spectrum', a)),
+    spectrogram: async (a) => (await waitRaw(a.file, [a.channel]), core('spectrogram', a)),
     widgets_frame: async (a) => (await waitRaw(a.file, (a.widgets as { channel: number }[]).map((w) => w.channel)), core('widgets_frame', a)),
     events_list: (a) => (manifest.events.find((e) => e.file === Number(a.file) - 0)?.events ?? []),
     // the check sets the export ran, and their results as the app's Checks pane reads them

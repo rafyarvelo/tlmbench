@@ -211,6 +211,42 @@ scene('events-panel', { viewport: WIDE }, async (p) => {
   await p.click('#evRange');
   await p.waitForTimeout(500);
 });
+/** A bench run with a vibration channel, sampled fast enough to have frequencies to show. */
+const MOTOR = { viewport: WIDE, files: { [`${DIR}/motor-run.csv`]: { channels: ['vibration', 'rpm'], units: ['g', 'rpm'], samples: 120000, rate: 2000 } }, launch: `${DIR}/motor-run.csv` };
+const spectrogram = async (p) => {
+  await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [0] }, { channels: [0], mode: 'spectrogram', h: 340 }]));
+  await p.waitForSelector('#stack [data-pane="1"] [data-specline][data-state="shown"]');
+};
+scene('spectrogram-pane', MOTOR, async (p) => {
+  await spectrogram(p);
+  const r = await p.evaluate(() => { const b = document.querySelector('#stack [data-pane="1"] .plot').getBoundingClientRect(); return { x: b.left + 60 + (b.width - 76) * 0.55, y: b.top + 4 + (b.height - 30) * 0.57 }; });
+  await p.mouse.move(r.x, r.y);
+  await p.waitForTimeout(500);
+});
+scene('spectrogram-settings', MOTOR, async (p) => {
+  await spectrogram(p);
+  await hoverHead(p, 1);
+  await p.click('#stack [data-pane="1"] [data-pmenu]');
+  await p.click('.panemenu [data-pm="axes"]');
+  await p.waitForSelector('.axdlg [data-sp="window"]');
+  await p.waitForTimeout(400);
+});
+scene('event-note', { viewport: WIDE, open: { setup: (fake) => {
+  const at = (sec) => String(1767225600000000000n + BigInt(sec) * 1_000_000_000n);
+  fake.events['/home/you/flights/flight-1.csv'] = [
+    { id: 'a', name: 'Liftoff', start: at(8), duration: '0', category: 'mode', source: 'user', channels: [] },
+    { id: 'b', name: 'Battery sag', start: at(27), duration: '0', category: 'alarm', source: 'user', channels: ['battery_v'], note: 'Dropped to 10.9 V in the climb, back within two seconds.\nSame pack as last week. Check its cells before the next flight.' },
+    { id: 'c', name: 'Gusts', start: at(41), duration: '6000000000', category: 'mode', source: 'shared', by: 'Ana', channels: [], note: 'Wind from the west, about 9 m/s.' },
+  ];
+} } }, async (p) => {
+  await p.click('[data-rail="events"]');
+  await p.click('#eventsPanel [data-evnote="b"]');
+  const x = await p.evaluate(() => { const v = window.__tlmApp.view(); const el = document.querySelector('#stack [data-pane="1"] .plot'); const r = el.getBoundingClientRect(); const [l, w] = [window.__tlmApp.gutter().px, parseFloat(el.style.getPropertyValue('--pr'))]; return { x: r.left + l + ((r.width - l - w) * Number(1767225627000000000n - BigInt(v.t0))) / Number(BigInt(v.t1) - BigInt(v.t0)), y: r.top + r.height / 2 }; });
+  await p.mouse.move(x.x + 30, x.y);
+  await p.mouse.move(x.x, x.y);
+  await p.waitForSelector('#evTip');
+  await p.waitForTimeout(300);
+});
 scene('check-editor', { viewport: WIDE, open: { setup: (f, [a, b]) => { f.checkSets = [a, b]; }, setupArg: [LIMITS, RULES] } }, async (p) => {
   await p.click('[data-rail="checks"]');
   await p.waitForSelector('#checksBody');

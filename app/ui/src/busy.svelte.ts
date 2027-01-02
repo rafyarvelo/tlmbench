@@ -22,6 +22,7 @@ const LABELS: Record<string, (a: Args) => string> = {
   stats: () => 'Measuring',
   values_at: () => 'Reading values',
   spectrum: () => 'Computing the spectrum',
+  spectrogram: () => 'Computing the spectrogram',
   xy_points: () => 'Drawing the XY',
   derive_apply: () => 'Computing derived channels',
   adjust_apply: () => 'Applying the change',

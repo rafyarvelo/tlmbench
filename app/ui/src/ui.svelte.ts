@@ -83,7 +83,27 @@ export interface SlotRow {
   align: AlignView;
 }
 
+/** What the line under a Spectrogram pane says: nothing to show and why, or how what is shown was made. */
+export type SpecInfo =
+  | { state: 'empty' | 'asking' | 'short' | 'none' }
+  | {
+      state: 'shown';
+      /** Samples in a window, how long that is (s), how far apart its frequencies are and the highest one there is (Hz). */
+      window: number;
+      secs: number;
+      step: number;
+      top: number;
+      /** How much of the view was read (1: every sample). */
+      read: number;
+      /** The amplitudes the colours run between. */
+      scale: { lo: number; hi: number } | null;
+      /** The strongest cell: its time as text and in ns. */
+      peak: { hz: number; amp: number; at: string; t: string } | null;
+    };
+
 export const ui = $state({
+  /** Each Spectrogram pane's line, by pane. */
+  specs: {} as Record<number, SpecInfo>,
   /** Counts theme changes (a setting, or the system's under Match system): canvases the page draws itself repaint on it. */
   themeTick: 0,
   /** Counts changes the core made to the cache's limits (Settings reads the cache again on it). */

@@ -25,6 +25,9 @@
     duplicate,
     hasBelow,
     hasChart,
+    isSpec,
+    setSpec,
+    specChannelOf,
     labelled,
     moveChannel,
     dropPane,
@@ -59,6 +62,7 @@
   import Gauges from './Gauges.svelte';
   import XY from './XY.svelte';
   import StatsPane from './StatsPane.svelte';
+  import SpectrogramInfo from './SpectrogramInfo.svelte';
   import Spectrum from './Spectrum.svelte';
   import Table from './Table.svelte';
 
@@ -111,9 +115,10 @@
     { mode: 'xy', label: 'XY plot', hint: 'One channel against another: a GPS track, current against throttle' },
     { mode: 'stats', label: 'Stats', hint: 'Count, min, max, mean, std and missing for each channel, exact' },
     { mode: 'spectrum', label: 'Spectrum', hint: 'The frequency content of each channel over the time view' },
+    { mode: 'spectrogram', label: 'Spectrogram', hint: 'How the frequencies of one channel change over time' },
     { mode: 'checks', label: 'Checks', hint: 'What the rules and checks found: the sets, their groups and verdicts' },
   ] as const;
-  const VIEW_ICON = { chart: ICON.vchart, table: ICON.vtable, both: ICON.vboth, cv: ICON.vboth, values: ICON.vvalues, spectrum: ICON.vspectrum, checks: ICON.vchecks, gauges: ICON.vgauges, xy: ICON.vxy, stats: ICON.vstats } as const;
+  const VIEW_ICON = { chart: ICON.vchart, table: ICON.vtable, both: ICON.vboth, cv: ICON.vboth, values: ICON.vvalues, spectrum: ICON.vspectrum, spectrogram: ICON.vspectrogram, checks: ICON.vchecks, gauges: ICON.vgauges, xy: ICON.vxy, stats: ICON.vstats } as const;
   const viewName = (i: number) => VIEWS.find((v) => v.mode === (stack.panes[i]?.mode ?? 'chart'))!.label;
   /** A channel dragged from Explorer: the pane it would land in (-1: a new pane). */
   let chanOver = $state<number | null>(null);
@@ -475,7 +480,7 @@
     ...(hasChart(i)
       ? [
           { label: 'Event markers in this pane', checked: paneEvents(i), data: { pm: 'events' }, run: () => toggleEvents(i) },
-          { label: 'Axis and scale…', run: () => (axes = { ...menuAt!, i }) },
+          { label: isSpec(i) ? 'Window, colours and frequencies…' : 'Axis and scale…', data: { pm: 'axes' }, run: () => (axes = { ...menuAt!, i }) },
           { sep: true } as const,
         ]
       : []),
@@ -546,7 +551,7 @@
     e.preventDefault();
     const at = { x: e.clientX, y: e.clientY };
     const mode = stack.panes[i]?.mode ?? 'chart';
-    const hit = mode === 'chart' || mode === 'both' ? actions.timeAt(e.clientX, e.clientY) : null;
+    const hit = mode === 'chart' || mode === 'both' || mode === 'spectrogram' ? actions.timeAt(e.clientX, e.clientY) : null;
     const pre: MenuItem[] = [];
     if (hit && hit.pane === i) {
       const t = hit.t;
@@ -663,7 +668,7 @@
         <div class="pcol" style:flex-grow={stack.panes[col[0]].grow ?? 1}>
           {#each col as i (stack.panes[i])}
             {@const p = stack.panes[i]}
-            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} class:bandhover={ui.bandTag?.pane === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={[p.h ? `--ph: ${p.h}px` : '', vis?.i === i && (zoneAt?.i === i || chanOver === i) ? `--vt: ${vis.vt}px; --vh: ${vis.vh}px` : ''].filter(Boolean).join('; ') || undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
+            <section class="pane" class:tablemode={p.mode === 'table'} class:sel={i === stack.sel} class:dragging={dragging === i} class:drop={dropAt === i} class:chanover={chanOver === i} data-side={chanOver === i ? (chanSide ?? undefined) : undefined} class:zone={zoneAt?.i === i} class:bandhover={ui.bandTag?.pane === i} data-zone={zoneAt?.i === i ? zoneAt.zone : undefined} data-copy={zoneAt?.i === i && paneCopy ? '' : undefined} data-pane={i} style={[p.h ? `--ph: ${p.h}px` : p.mode === 'spectrogram' ? '--ph: 220px' : '', vis?.i === i && (zoneAt?.i === i || chanOver === i) ? `--vt: ${vis.vt}px; --vh: ${vis.vh}px` : ''].filter(Boolean).join('; ') || undefined} ondragover={(e) => paneOver(e, i)} ondragleave={() => (zoneAt?.i === i && (zoneAt = null), chanOver === i && (chanSide = null))} ondrop={(e) => paneDrop(e, i)} oncontextmenu={(e) => bodyContext(e, i)} role="presentation">
               <div
                 class="phead"
                 use:fitChips={[i, p.channels.length]}
@@ -754,6 +759,11 @@
                   <button class="tbtn xyb" data-xyeq aria-pressed={xyEqualOf(i)} data-tip="Equal scale: one unit is the same length on both axes (longitude is corrected for latitude), so shapes aren't stretched" onclick={() => setXy(i, { xyEqual: !xyEqualOf(i), xyView: undefined })}>1:1</button>
                   <button class="tbtn xyb" data-xyfit disabled={!p.xyView} data-tip="Fit: back to automatic ranges (or double-click the plot). Scroll zooms at the pointer; drag with Box zoom or Pan as the toolbar's mouse mode says." onclick={() => setXy(i, { xyView: undefined })}>Fit</button>
                 {/if}
+                {#if p.mode === 'spectrogram' && p.channels.length > 1}
+                  <select class="xysel" data-specch aria-label="Channel of the spectrogram" data-tip="The channel shown: a spectrogram is of one" value={specChannelOf(i)} onchange={(e) => setSpec(i, { channel: Number(e.currentTarget.value) })}>
+                    {#each p.channels as c (c)}<option value={c}>{chName(c)}</option>{/each}
+                  </select>
+                {/if}
                 <button
                   class="pmore vmenu"
                   data-vmenu
@@ -770,9 +780,9 @@
                 <!-- the prototype's pane actions, in its order, on hover or focus; those that don't fit give way, rarer first
                      (each is also in ⋯; see fitChips) (owner decision 9) -->
                 {#if hasChart(i)}
-                  <button class="pmore pact-axis" data-paxis aria-label="Axis and scale of pane {i + 1}" data-tip="Pane settings: axis range, label, decimals, log scale" onclick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); axes = { i, x: Math.max(8, Math.min(r.left, window.innerWidth - 400)), y: Math.min(r.bottom + 4, window.innerHeight - 460) }; }}>{@html ICON.settings}</button>
+                  <button class="pmore pact-axis" data-paxis aria-label="{isSpec(i) ? 'Settings of the spectrogram in' : 'Axis and scale of'} pane {i + 1}" data-tip={isSpec(i) ? 'Pane settings: window, colours, frequencies' : 'Pane settings: axis range, label, decimals, log scale'} onclick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); axes = { i, x: Math.max(8, Math.min(r.left, window.innerWidth - 400)), y: Math.min(r.bottom + 4, window.innerHeight - 460) }; }}>{@html ICON.settings}</button>
                 {/if}
-                {#if p.channels.length && (!p.mode || p.mode === 'chart' || p.mode === 'both' || p.mode === 'cv' || p.mode === 'table')}
+                {#if p.channels.length && (!p.mode || p.mode === 'chart' || p.mode === 'both' || p.mode === 'cv' || p.mode === 'table' || p.mode === 'spectrogram')}
                   <button class="pmore pact-ev" data-pevents aria-pressed={paneEvents(i)} aria-label="Event markers in pane {i + 1}" data-tip={paneEvents(i) ? 'Hide event markers in this pane' : 'Show event markers in this pane'} onclick={() => toggleEvents(i)}>{@html ICON.events}</button>
                 {/if}
                 {#if p.channels.length}
@@ -818,9 +828,10 @@
                   </div>
                 {/if}
                 <div class="plot" style="--pb: {labelled(i) ? PAD.timeLabels : 4}px; --pr: {rightPad()}px"></div>
+                {#if p.mode === 'spectrogram'}<SpectrogramInfo {i} />{/if}
                 <!-- the chart's height grip: under the plot, except Chart and values, where it sits under the tiles at the pane's
                      bottom (sheet B5); Chart and table also has the table's grip at its bottom, as the prototype -->
-                {#if p.mode !== 'cv'}{@render heightGrip(i, p.h ?? 150, 'Chart height', 'Drag to resize the chart (double-click resets, ↑ ↓ step)')}{/if}
+                {#if p.mode !== 'cv'}{@render heightGrip(i, p.h ?? (p.mode === 'spectrogram' ? 220 : 150), 'Chart height', 'Drag to resize the chart (double-click resets, ↑ ↓ step)')}{/if}
                 {#if p.mode === 'both'}<Table {i} height={p.tableH ?? 210} />{/if}
                 {#if p.mode === 'cv'}{@render tileGrid(p)}{@render heightGrip(i, p.h ?? 150, 'Chart height', 'Drag to resize the chart above the values (double-click resets, ↑ ↓ step)')}{/if}
               {/if}

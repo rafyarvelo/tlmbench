@@ -54,7 +54,7 @@ run('allmodes', async ({ p, check, until, wait }) => {
   check('⋯ has Every pane as ▸', await until(() => !!document.querySelector('.menu [data-more="views"]')));
   await p.click('.menu [data-more="views"]');
   const offered = await p.$$eval('.menu [data-allview]', (b) => b.map((x) => x.dataset.allview));
-  check('...it lists the other views, not XY', offered.join() === 'cv,values,gauges,stats,spectrum,checks', offered);
+  check('...it lists the other views, not XY', offered.join() === 'cv,values,gauges,stats,spectrum,spectrogram,checks', offered);
   await p.click('.menu [data-allview="stats"]');
   check('Stats makes every pane with channels a Stats pane, an XY pane and a Values pane too', await until(() => window.__tlmApp.modes().join() === 'stats,stats,chart,stats'), await modes());
   await p.click('#b-more');

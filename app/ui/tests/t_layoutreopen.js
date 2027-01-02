@@ -66,7 +66,7 @@ run(
     await p.evaluate((b) => window.__tlmApp.addToTab(b), B);
     await until(() => document.querySelectorAll('#explorer .row.slot').length === 2);
     const lon = Math.max(...(await channels()).map((c) => c.ch));
-    await arrange([{ channels: [0, lon] }, { channels: [lon], mode: 'spectrum' }, { channels: [2] }]);
+    await arrange([{ channels: [0, lon], mode: 'spectrogram', spec: { channel: lon } }, { channels: [lon], mode: 'spectrum' }, { channels: [2] }]);
     const two = await state();
     check('the session is saved with both files', await sessionSaved(A, 1));
     await p.reload();
@@ -78,8 +78,9 @@ run(
     await p.evaluate(() => sessionStorage.setItem('fake.norecipes', '1'));
     await p.reload();
     await front('flight + gps');
-    const gone = JSON.stringify([[[0, lon - 1], [lon - 1], [2], [2]], ['chart', 'spectrum', 'chart', 'chart']]);
+    const gone = JSON.stringify([[[0, lon - 1], [lon - 1], [2], [2]], ['spectrogram', 'spectrum', 'chart', 'chart']]);
     check('a derived channel that is gone moves no other channel', await comesBack(gone), [await state(), gone]);
+    check('and a spectrogram still shows the channel picked for it', await until((c) => window.__tlmFake.spectrograms.at(-1)?.channel === c, lon - 1), await fake(() => window.__tlmFake.spectrograms.at(-1)));
   },
   {
     files,

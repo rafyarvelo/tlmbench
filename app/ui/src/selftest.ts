@@ -173,6 +173,12 @@ export async function runSelftest(api: GateApi, file: string): Promise<void> {
       return { ok: !!n, detail: { pixels: n } };
     });
   }
+  await check('a spectrogram draws', async () => {
+    if (!(await viewAs(second(), 'spectrogram'))) return { ok: false, detail: 'no spectrogram in the view menu' };
+    const line = () => $(`#stack [data-pane="${second()}"] [data-specline]`);
+    await until(() => line()?.dataset.state === 'shown');
+    return { ok: line()?.dataset.state === 'shown', detail: line()?.textContent };
+  });
   await check('Settings opens and closes', async () => {
     const shown = () => ($('#setPanel')?.getBoundingClientRect().width ?? 0) > 0;
     const was = shown();

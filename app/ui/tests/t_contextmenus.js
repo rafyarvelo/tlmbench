@@ -70,6 +70,13 @@ run('contextmenus', async ({ p, check, until, fake, plotAt }) => {
   check('a Spectrum pane\'s body: the pane\'s menu, with no cursors (no time there)', await until(() => !!document.querySelector('.panemenu')) && (await labels('.panemenu')).some((x) => /^Close pane/.test(x)) && !(await p.$('.panemenu [data-pc]')), await labels('.panemenu').catch(() => []));
   await p.keyboard.press('Escape');
 
+  // a Spectrogram has a time axis, so its plot has the charts' time menu
+  await view(1, 'spectrogram');
+  await until(() => !!document.querySelector('#stack [data-pane="1"] .plot'));
+  await p.click('#stack [data-pane="1"] .plot', { button: 'right' });
+  check('a Spectrogram pane\'s plot: the pane\'s menu, with the cursors', await until(() => !!document.querySelector('.panemenu [data-pc]')), await labels('.panemenu').catch(() => []));
+  await p.keyboard.press('Escape');
+
   // the desktop window: no menu of the webview's own, except in text fields
   const prevented = (sel) => p.evaluate((s) => { const e = new MouseEvent('contextmenu', { bubbles: true, cancelable: true }); document.querySelector(s).dispatchEvent(e); return e.defaultPrevented; }, sel);
   check('elsewhere the webview\'s own menu (Reload) doesn\'t show', (await prevented('#explorer')) && (await prevented('#stack')));

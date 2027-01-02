@@ -253,8 +253,8 @@ try {
   })(), await cp.evaluate(() => window.__tlmSettings?.get('gapLines')));
   check('without it the line breaks', JSON.parse(readFileSync(join(work, 'site/export.json'), 'utf8')).display.gap_lines === 'break' && JSON.parse(readFileSync(join(cg, 'export.json'), 'utf8')).display.gap_lines === 'connect');
 
-  // XY and the spectrum work in a viewer (they were stubs): the pairs and the window are held samples
-  writeFileSync(join(work, 'xy.json'), JSON.stringify({ schema: 1, name: 'XY and spectrum', panes: [{ channels: ['rpm'], view: 'xy', x: 'temp' }, { channels: ['rpm'], view: 'spectrum' }] }));
+  // XY, the spectrum and the spectrogram work in a viewer (they were stubs): the pairs and the window are held samples
+  writeFileSync(join(work, 'xy.json'), JSON.stringify({ schema: 1, name: 'XY and spectrum', panes: [{ channels: ['rpm'], view: 'xy', x: 'temp' }, { channels: ['rpm'], view: 'spectrum' }, { channels: ['rpm', 'temp'], view: 'spectrogram', spec: { channel: 'temp', window: 64 } }] }));
   const xyd = join(work, 'xy');
   spawnSync(CLI, ['export', 'html', csv, '--layout', join(work, 'xy.json'), '--cache', join(work, 'cache'), '--out', xyd, '--viewer', VIEWER], { encoding: 'utf8' });
   site = xyd;
@@ -269,6 +269,13 @@ try {
     }
     return false;
   })(), await xp.evaluate(() => [!!document.querySelector('[data-xy]'), !!document.querySelector('[data-spec]')]));
+  check('and a Spectrogram pane, as the layout has it', await (async () => {
+    for (let i = 0; i < 100; i++) {
+      if (await xp.evaluate(() => { const l = document.querySelector('[data-specline]'); return l?.dataset.state === 'shown' && /64 samples a column/.test(l.textContent); }).catch(() => false)) return true;
+      await xp.waitForTimeout(60);
+    }
+    return false;
+  })(), await xp.evaluate(() => document.querySelector('[data-specline]')?.textContent));
   check('and say nothing is unavailable', errs8.length === 0 && !(await xp.evaluate(() => /not available here/.test(document.body.textContent ?? ''))), errs8);
 
   // a link from a check report frames the violation: #show=<start>,<end> (the data runs 0..200 s; the violation is 100..101 s)

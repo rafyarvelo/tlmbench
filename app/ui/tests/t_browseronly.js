@@ -136,6 +136,8 @@ try {
   check('Gauges read their values (no "reading…")', await until(() => document.querySelectorAll('#stack [data-pane="0"] [data-gw]').length > 0 && !document.querySelector('#stack [data-pane="0"] .gpend')), await p.$eval('#stack [data-pane="0"]', (e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200)));
   await view('spectrum');
   check('Spectrum names a peak', await until(() => /peak/.test(document.querySelector('#stack [data-pane="0"] .specinfo')?.textContent ?? '')), await p.$eval('#stack [data-pane="0"]', (e) => e.textContent.replace(/\s+/g, ' ').slice(0, 200)));
+  await view('spectrogram');
+  check('Spectrogram is drawn, and names the strongest frequency', await until(() => /strongest .*Hz/.test(document.querySelector('#stack [data-pane="0"] [data-specline]')?.textContent ?? '')), await p.$eval('#stack [data-pane="0"]', (e) => e.textContent.replace(/\s+/g, ' ').slice(0, 300)));
   // XY keeps quiet when the core doesn't answer (it draws empty axes): watch what xy_points gives
   await p.evaluate(() => {
     const i = window.__TAURI_INTERNALS__;

@@ -760,6 +760,7 @@ export async function installBrowserOnly(): Promise<void> {
     // nothing (owner, on a phone, Nov 26)
     xy_points: (a) => core('xy_points', a),
     spectrum: (a) => core('spectrum', a),
+    spectrogram: (a) => core('spectrogram', a),
     widgets_frame: (a) => core('widgets_frame', a),
     // events: yours, kept in this browser by what the file holds; the folder's; and the ones its marked columns make
     events_list: (a) => eventsOf(fileKnown(a.file)),

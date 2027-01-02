@@ -52,6 +52,9 @@ import {
   axisOf,
   type AxisSettings,
   hasChart,
+  isSpec,
+  setSpec,
+  specChannelOf,
   labelled,
   normalize,
   note,
@@ -79,13 +82,14 @@ import { fileIn, relIn, sep } from './folderpath';
 import { applyProfile, type Profile, fmtRate, imp, prefixFor, profileOf, type Inspected, makeJob, type Job, toProfile } from './imports.svelte';
 import { type ExportContext, exp, FORMATS, html, img } from './exports.svelte';
 import { derive, type DerivedInfo, manager, type SavedProfile, exprNames, oneFileExpr, quoteName, type Recipe, recipes, TEMPLATES, TEMPLATES2 } from './derive.svelte';
+import { ampAt, bandOf, decodeSpectrogram, hzText, pixels, ramp, type Rgb, scaleOf, shows, SPAN_DB, type Spectrogram } from './spectrogram';
 import { SvgContext, svg } from './svgctx';
 import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
 import { cfg, choices, defaultPick, type Problem, rowKey, share as shareDlg, type ShareRow } from './share.svelte';
 import { choicesChanged, pluginSettingsToShare, pluginsState, readPlugins, useFolders } from './plugins.svelte';
 import { tabs, type TabInfo } from './tabs.svelte';
-import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, revOf, ruleFrom, sameRule, setLocked, ui, viewLocked } from './ui.svelte';
+import { actions, type AlignMethod, type AlignView, type FolderEntry, type SlotRow, isLocked, revOf, ruleFrom, sameRule, setLocked, type SpecInfo, ui, viewLocked } from './ui.svelte';
 import { showLine } from './ask.svelte';
 import { type Batch, decodeBatch, type Reply, type Trace } from './wire';
 import { LAYOUT_FILE, layoutOf, readLayouts, replaceQuestion } from './layoutfile';
@@ -305,6 +309,8 @@ const gapFactor = (ch: number): number => (state.file && settings.gapFactors[sta
 const panes = (): number[][] => stack.panes.map((p) => p.channels);
 const plotted = () => [...new Set(panes().flat())];
 const hasPlot = hasChart;
+/** Panes whose plot draws traces, which the core reduces for it (a spectrogram's picture is asked for as it is drawn). */
+const hasTraces = (i: number): boolean => hasPlot(i) && !isSpec(i);
 
 function samplesInView(): number {
   const f = state.file;
@@ -495,7 +501,7 @@ async function requestView(precision?: 'coarse' | 'exact'): Promise<void> {
   // only the panes on screen or about a screen away: one pane each of 773 channels asked the core for 773 views at once
   // (owner, Dec 3: ~5 s, where the same channels in one pane drew at once); the others are asked for as they come near
   const near = nearPanes();
-  const entries: (ReturnType<typeof entry> & { since?: string })[] = panes().flatMap((chans, i) => (hasPlot(i) && near(i) ? [entry(i, chans, state.t0, state.t1, widthPx(i), rawMax)] : []));
+  const entries: (ReturnType<typeof entry> & { since?: string })[] = panes().flatMap((chans, i) => (hasTraces(i) && near(i) ? [entry(i, chans, state.t0, state.t1, widthPx(i), rawMax)] : []));
   for (const e of entries) askedKey.set(e.id, viewKey(e));
   // following live at the zoom a pane already holds: ask only for what changed since its newest point
   const following = live.on && live.following && want === 'exact';
@@ -609,7 +615,7 @@ stackEl.addEventListener(
       if (!state.file) return;
       const near = nearPanes();
       const rawMax = Number(settings.drawRaw) || 0;
-      const stale = panes().some((chans, i) => hasPlot(i) && near(i) && askedKey.get(i) !== viewKey(entry(i, chans, state.t0, state.t1, widthPx(i), rawMax)));
+      const stale = panes().some((chans, i) => hasTraces(i) && near(i) && askedKey.get(i) !== viewKey(entry(i, chans, state.t0, state.t1, widthPx(i), rawMax)));
       if (stale) void requestView('exact');
     });
   },
@@ -1022,6 +1028,12 @@ function drawFrame(): void {
     ctx.beginPath();
     ctx.rect(clip.x, clip.y, clip.w, clip.h);
     ctx.clip();
+    if (isSpec(i)) {
+      gutter = Math.max(gutter, drawSpectrogram(ctx, r, i, tk, style));
+      drawBox(ctx, r, i, tk);
+      ctx.restore();
+      return;
+    }
     const main = state.layers[i];
     // each axis's range: what its traces hold in view, or what its settings say
     const keys: AxisKey[] = units(i).length > 1 ? ['u0', 'u1'] : ['u0'];
@@ -1076,13 +1088,7 @@ function drawFrame(): void {
     drawCursors(ctx, r, tk);
     drawPlayhead(ctx, r, tk);
     drawHover(ctx, r, i, chans, tk);
-    if (state.box?.pane === i) {
-      const [a, b] = [Math.min(state.box.x0, state.box.x1), Math.max(state.box.x0, state.box.x1)];
-      ctx.fillStyle = css(tk['--accent'], b - a >= 4 ? 0.16 : 0.07);
-      ctx.fillRect(a, r.y, b - a, r.h);
-      ctx.strokeStyle = css(tk['--accent'], b - a >= 4 ? 0.8 : 0.35);
-      ctx.strokeRect(Math.round(a) + 0.5, r.y + 0.5, Math.round(b - a), r.h - 1);
-    }
+    drawBox(ctx, r, i, tk);
     ctx.restore();
   });
   // "coarse" shows only when a coarse view stays up (a cold first paint), not when the exact one follows at once
@@ -1090,7 +1096,7 @@ function drawFrame(): void {
   const coarsePanes = panes().map((chans, i) => {
     // a pane with no plot (Values, Stats, a table) is never coarse: a coarse view its index once held stayed with it and
     // labelled it, since no exact view is asked for it (owner's macOS pass, Dec 21: an export's Stats and Values panes)
-    const coarse = hasPlot(i) && chans.some((ch) => state.layers[i]?.traces.get(ch)?.coarse);
+    const coarse = hasTraces(i) && chans.some((ch) => state.layers[i]?.traces.get(ch)?.coarse);
     state.coarseSince[i] = coarse ? (state.coarseSince[i] ?? now) : null;
     const since = state.coarseSince[i];
     if (since != null && now - since < COARSE_LABEL_AFTER_MS) setTimeout(scheduleDraw, COARSE_LABEL_AFTER_MS - (now - since) + 5);
@@ -1102,6 +1108,196 @@ function drawFrame(): void {
   glideHatch();
   drawOverview(ctx, tk);
   state.onPaint?.({ coarse, complete });
+}
+
+/** The box being dragged on pane `i`. */
+function drawBox(ctx: CanvasRenderingContext2D, r: Rect, i: number, tk: Record<string, string>): void {
+  if (state.box?.pane !== i) return;
+  const [a, b] = [Math.min(state.box.x0, state.box.x1), Math.max(state.box.x0, state.box.x1)];
+  ctx.fillStyle = css(tk['--accent'], b - a >= 4 ? 0.16 : 0.07);
+  ctx.fillRect(a, r.y, b - a, r.h);
+  ctx.strokeStyle = css(tk['--accent'], b - a >= 4 ? 0.8 : 0.35);
+  ctx.strokeRect(Math.round(a) + 0.5, r.y + 0.5, Math.round(b - a), r.h - 1);
+}
+
+// ---------- spectrograms ----------
+
+/** What a Spectrogram pane holds: the reply it draws, what it is of, and what was last asked for. */
+interface SpecHeld {
+  /** What the pane last asked for, and when; `busy` until it is answered. */
+  asked: string;
+  at: number;
+  busy: boolean;
+  /** The reply, the file and channel (with its values' count) it is of, and its picture for these colours and span. */
+  reply: Spectrogram | null;
+  of: string;
+  img: HTMLCanvasElement | null;
+  look: string;
+}
+const specHeld: SpecHeld[] = [];
+/** A spectrogram that follows a moving view is asked for no more often than this. */
+const SPEC_EVERY_MS = 120;
+let specTimer = 0;
+/** Counts changes of what the charts leave out (a table's Apply to charts): the same view is asked for again. */
+let specMasks = 0;
+
+const specOf = (i: number): SpecHeld => (specHeld[i] ??= { asked: '', at: -Infinity, busy: false, reply: null, of: '', img: null, look: '' });
+
+/** Asks for pane `i`'s spectrogram when what it holds isn't of this view: one ask at a time, then the newest view. Whether
+ *  it holds this view's already. */
+function askSpectrogram(h: SpecHeld, i: number, ch: number, r: Rect): boolean {
+  const f = state.file!;
+  const s = stack.panes[i].spec ?? {};
+  const of = `${f.id}|${ui.revs[f.id] ?? 0}|${ch}`;
+  if (h.of !== of) Object.assign(h, { reply: null, img: null, of });
+  const ask = { cols: Math.max(1, Math.round(r.w)), rows: Math.max(1, Math.round(r.h)), window: s.window ?? null, hz: s.hz ?? null };
+  // a view that reaches the end of a file that grows, or one still being read, can have a fuller answer later
+  const key = `${of}|${state.t0}|${state.t1}|${JSON.stringify(ask)}|${specMasks}|${state.t1 >= f.last ? f.last : ''}|${!state.building}`;
+  if (h.asked === key || h.busy) return !h.busy;
+  const wait = SPEC_EVERY_MS - (performance.now() - h.at);
+  if (wait > 0) {
+    specTimer ||= window.setTimeout(() => ((specTimer = 0), scheduleDraw()), wait);
+    return false;
+  }
+  Object.assign(h, { asked: key, at: performance.now(), busy: true });
+  invoke<ArrayBuffer>('spectrogram', { file: f.id, tab: tabs.active, channel: ch, t0: String(state.t0), t1: String(state.t1), ask })
+    .then(
+      (b) => decodeSpectrogram(b),
+      (e) => void (state.file === f && note(`Couldn't draw the spectrogram: ${e}`)),
+    )
+    .then((reply) => {
+      h.busy = false;
+      if (reply && h.of === of) Object.assign(h, { reply, img: null });
+      scheduleDraw();
+    });
+  return false;
+}
+
+/** Waits until each spectrogram among `list` is of this view, those scrolled out of sight too (an image shows them all); ten
+ *  seconds at most. */
+async function spectrogramsReady(list: number[]): Promise<void> {
+  const ready = (i: number) => {
+    const ch = isSpec(i) && state.file ? specChannelOf(i) : undefined;
+    return ch == null || askSpectrogram(specOf(i), i, ch, plotRect(i));
+  };
+  for (const end = performance.now() + 10_000; !list.map(ready).every(Boolean) && performance.now() < end; ) await new Promise((ok) => setTimeout(ok, 40));
+}
+
+/** A spectrogram's axis: the frequencies picked, else all there are. */
+function specAxis(i: number): YAxis {
+  const reply = specOf(i).reply;
+  const [min, max] = stack.panes[i].spec?.hz ?? [0, reply?.cols ? reply.rate / 2 : 1];
+  return { min, max, label: reply?.cols ? 'Hz' : undefined };
+}
+
+/** The colours of a spectrogram in this theme (weakest to strongest). */
+const specColours = (tk: Record<string, string>): Rgb[] => ramp(['--plot-bg', '--accent', '--fg'].map((t) => rgba(tk[t]).slice(0, 3).map((c) => Math.round(c * 255)) as Rgb));
+
+/** The picture of `h`'s reply, painted once for each look. */
+function specImage(h: SpecHeld, db: number, tk: Record<string, string>): HTMLCanvasElement | null {
+  const s = h.reply;
+  if (!s?.cols) return null;
+  const look = `${db}|${tk['--plot-bg']}|${tk['--accent']}|${tk['--fg']}`;
+  if (!h.img || h.look !== look) {
+    const cv = document.createElement('canvas');
+    [cv.width, cv.height] = [s.cols, s.rows];
+    cv.getContext('2d')!.putImageData(new ImageData(pixels(s, db, specColours(tk)), s.cols, s.rows), 0, 0);
+    Object.assign(h, { img: cv, look });
+  }
+  return h.img;
+}
+
+/** Where a spectrogram's picture goes in the plot `r`, whose axis shows `lo` to `hi` Hz. */
+function specPlace(s: Spectrogram, r: Rect, lo: number, hi: number): Rect {
+  const [x0, x1] = [xAt(r, s.t0), xAt(r, s.t1)];
+  const y = (hz: number) => r.y + r.h * (1 - (hz - lo) / (hi - lo));
+  return { x: x0, y: y(s.hi), w: x1 - x0, h: y(s.lo) - y(s.hi) };
+}
+
+/** Draws pane `i`'s spectrogram under the same events, cursors and pointer line as the charts; the left gutter it needs. */
+function drawSpectrogram(ctx: CanvasRenderingContext2D, r: Rect, i: number, tk: Record<string, string>, style: AxesStyle): number {
+  const h = specOf(i);
+  const ch = specChannelOf(i);
+  const s = stack.panes[i].spec;
+  if (ch == null) Object.assign(h, { reply: null, img: null, of: '', asked: '' });
+  else askSpectrogram(h, i, ch, r);
+  const reply = h.reply;
+  const axis = specAxis(i);
+  const [lo, hi] = [axis.min, axis.max];
+  paneY[i] = { u0: axis } as Record<AxisKey, YAxis>;
+  drawAxes(ctx, r, { t0: state.t0, t1: state.t1, left: axis }, { ...style, timeLabels: labelled(i) });
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.clip();
+  const img = specImage(h, s?.span ?? SPAN_DB, tk);
+  if (img && reply) {
+    const at = specPlace(reply, r, lo, hi);
+    // each cell as it is: smoothing would draw amplitudes between them that nothing measured
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, at.x, at.y, at.w, at.h);
+  }
+  ctx.restore();
+  evDrawn[i] = paneEvents(i) ? drawEvents(ctx, r, marked(true), tk) : 0;
+  drawMarks(ctx, r, tk);
+  // the cursors' and the pointer's lines are the theme's text colour, as the strongest cells: a dark edge keeps them apart
+  for (const t of [state.A, state.B, state.hoverT]) {
+    if (t == null || t < state.t0 || t > state.t1) continue;
+    ctx.fillStyle = css(tk['--plot-bg'], 0.6);
+    ctx.fillRect(Math.round(xAt(r, t)) - 1, r.y, 3, r.h);
+  }
+  drawCursors(ctx, r, tk);
+  drawPlayhead(ctx, r, tk);
+  drawHover(ctx, r, i, [], tk);
+  drawSpecReadout(ctx, r, i, ch, reply, lo, hi, tk);
+  showSpecInfo(i, ch, reply, s?.span ?? SPAN_DB, h.busy);
+  return gutterFor(ctx, axis, r.h, style.mono);
+}
+
+/** The frequency and amplitude under the pointer, beside it, with a line across at that frequency. */
+function drawSpecReadout(ctx: CanvasRenderingContext2D, r: Rect, i: number, ch: number | undefined, s: Spectrogram | null, lo: number, hi: number, tk: Record<string, string>): void {
+  const over = lastPointer && !drag ? paneAt(lastPointer) : null;
+  if (!over || over.i !== i || state.hoverT == null || !s?.cols || ch == null) return;
+  const y = lastPointer!.clientY - center.getBoundingClientRect().top;
+  if (y < r.y || y > r.y + r.h) return;
+  const hz = hi - ((y - r.y) / r.h) * (hi - lo);
+  const a = ampAt(s, state.hoverT, hz);
+  const unit = chUnit(ch);
+  const text = `${hzText(hz, (hi - lo) / r.h)}${a == null ? '' : ` · ${+a.toPrecision(3)}${unit ? ` ${unit}` : ''}`}`;
+  ctx.save();
+  ctx.strokeStyle = css(tk['--fg-muted'], 0.5);
+  ctx.beginPath();
+  ctx.moveTo(r.x, Math.round(y) + 0.5);
+  ctx.lineTo(r.x + r.w, Math.round(y) + 0.5);
+  ctx.stroke();
+  ctx.font = `11px ${tk['--font-data']}`;
+  const w = Math.ceil(ctx.measureText(text).width) + 10;
+  // above and right of the pointer, on the other side where there is no room
+  const x = over.x + 10 + w > r.x + r.w ? over.x - 10 - w : over.x + 10;
+  const ty = y - 22 < r.y ? y + 6 : y - 22;
+  ctx.fillStyle = css(tk['--plot-bg'], 0.85);
+  ctx.fillRect(x, ty, w, 16);
+  ctx.fillStyle = tk['--fg'];
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + 5, ty + 8.5);
+  ctx.restore();
+}
+
+/** What the line under a spectrogram says (SpectrogramInfo.svelte): written only when it changes. */
+function showSpecInfo(i: number, ch: number | undefined, s: Spectrogram | null, db: number, asking: boolean): void {
+  const scale = s?.cols ? scaleOf(s, db) : null;
+  const info: SpecInfo =
+    ch == null
+      ? { state: 'empty' }
+      : !s
+        ? { state: asking ? 'asking' : 'none' }
+        : !s.cols
+          ? { state: 'short' }
+          : !shows(s)
+            ? { state: 'none' }
+            : { state: 'shown', window: s.window, secs: s.window / s.rate, step: s.rate / s.window, top: s.rate / 2, read: s.read, scale, peak: s.peak && { hz: s.peak.hz, amp: s.peak.amp, at: readoutTime(s.peak.t, Number(state.t1 - state.t0)), t: String(s.peak.t) } };
+  if (JSON.stringify(info) !== JSON.stringify(ui.specs[i])) ui.specs[i] = info;
 }
 
 /** Where each pane's plot was when it was last drawn (tests: the canvases are over the panes, not in them). */
@@ -5667,6 +5863,11 @@ function remapPane(p: Pane, to: (n: number) => number | undefined): void {
     if (x == null) delete p.x;
     else p.x = x;
   }
+  if (p.spec?.channel != null) {
+    const { channel, ...rest } = p.spec;
+    const now = to(channel);
+    p.spec = now == null ? rest : { ...rest, channel: now };
+  }
   const col = (id: string) => {
     const m = /^c(\d+)$/.exec(id);
     if (!m) return id;
@@ -6557,7 +6758,7 @@ async function exportGo(): Promise<void> {
 
 // ---------- Export to HTML… ----------
 
-/** The channels the tab's panes show, and those shown as a table, values or XY (they keep raw samples in a Light export). */
+/** The channels the tab's panes show, and those shown in any view but a chart (they keep raw samples in a Light export). */
 function htmlChannels(): { layout: number[]; raw: number[] } {
   const f = state.file;
   const n = f?.info.channels.length ?? 0;
@@ -6821,13 +7022,19 @@ function imageSvg(g: ImageRegion): string {
     // the plot in the picture's coordinates
     const r: Rect = { x: plot.x + c.left - g.x, y: plot.y + c.top - g.y, w: plot.w, h: plot.h };
     const ctx = new SvgContext();
-    const ranges = paneY[i];
+    const ranges = isSpec(i) ? ({ u0: specAxis(i) } as Record<AxisKey, YAxis>) : paneY[i];
     if (!ranges) return;
     drawAxes(ctx as unknown as CanvasRenderingContext2D, r, { t0: state.t0, t1: state.t1, left: ranges.u0, right: ranges.u1 }, { ...style, timeLabels: labelled(i) });
-    const main = state.layers[i];
+    const main = isSpec(i) ? null : state.layers[i];
     const keys = ranges.u1 ? ['u0', 'u1'] : ['u0'];
     const keyOf = new Map(panes()[i].map((ch) => [ch, keys.length > 1 ? axisKey(i, ch) : 'u0']));
     inner.push(...ctx.out);
+    const spec = isSpec(i) ? specOf(i).reply : null;
+    const picture = spec && specImage(specOf(i), stack.panes[i].spec?.span ?? SPAN_DB, tk);
+    if (spec && picture) {
+      const at = specPlace(spec, r, ranges.u0.min, ranges.u0.max);
+      inner.push(svg.group(0, 0, [svg.image(picture.toDataURL('image/png'), at.x, at.y, at.w, at.h)], [r.x, r.y, r.w, r.h], `clip${k}`));
+    }
     if (main && span > 0) {
       const lines: string[] = [];
       for (const ch of panes()[i]) {
@@ -6883,6 +7090,7 @@ async function imageDownload(g: ImageRegion, name: string): Promise<void> {
   const o = settings.exportImage;
   img.busy = true;
   try {
+    await spectrogramsReady(g.panes);
     const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
     saveDownload(name, o.format === 'png' ? 'image/png' : 'image/svg+xml', bytes as BlobPart);
     const n = g.panes.length;
@@ -6916,6 +7124,7 @@ async function imageGo(): Promise<void> {
   img.busy = true;
   try {
     const g = region;
+    await spectrogramsReady(g.panes);
     const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
     const n = g.panes.length;
     await invoke('save_file', { path, bytes: Array.from(bytes) });
@@ -7001,6 +7210,11 @@ function zoomAxis(i: number, key: AxisKey, r: Rect, y: number, factor: number, f
   const v = from.max - (Math.min(r.h, Math.max(0, y - r.y)) / r.h) * (from.max - from.min);
   const [lo, hi] = [v - (v - from.min) * factor, v + (from.max - v) * factor];
   if (!(hi > lo)) return;
+  if (isSpec(i)) {
+    const top = (specHeld[i]?.reply?.rate ?? 0) / 2;
+    if (top > 0) setSpec(i, { hz: bandOf(lo, hi, top) });
+    return;
+  }
   const real = (u: number) => (from.log ? 10 ** u : u);
   setAxis(i, key, { range: 'fixed', min: +real(lo).toPrecision(6), max: +real(hi).toPrecision(6) });
 }
@@ -7106,7 +7320,8 @@ stackEl.addEventListener('dblclick', (e) => {
   const hit = paneAt(e);
   const key = hit && axisAt(hit);
   // on a y-axis: back to fitting what's in view
-  if (hit && key) setAxis(hit.i, key, { range: undefined, min: undefined, max: undefined });
+  if (hit && key && isSpec(hit.i)) setSpec(hit.i, { hz: undefined });
+  else if (hit && key) setAxis(hit.i, key, { range: undefined, min: undefined, max: undefined });
   // on the plot (by position too: a press there captures the pointer, so the double-click lands on the stack)
   else if (settings.dblFit && (hit || (e.target as HTMLElement).closest('.plot'))) fit();
 });
@@ -7742,6 +7957,7 @@ Object.assign(actions, {
     scheduleDraw();
   },
   refreshViews: () => {
+    specMasks++;
     state.ovStale = true;
     void requestView('exact');
     void refreshMeasure();
@@ -8175,8 +8391,8 @@ export const gateApi = {
   saveAs: (name: string) => saveAs(tabs.active, name),
   sharedView: (name: string) => JSON.parse(JSON.stringify(sharedView(name))),
   /** Replaces the panes of the tab in front (channel numbers each) and selects the first. */
-  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; checkTiles?: Pane['checkTiles']; beside?: boolean; under?: boolean; h?: number }[]) => {
-    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.checkTiles ? { checkTiles: p.checkTiles } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}), ...(p.h ? { h: p.h } : {}) }));
+  setPanes: (ps: { channels: number[]; mode?: Pane['mode']; widgets?: Pane['widgets']; checkTiles?: Pane['checkTiles']; spec?: Pane['spec']; beside?: boolean; under?: boolean; h?: number }[]) => {
+    stack.panes = ps.map((p) => ({ channels: [...p.channels], ...(p.mode ? { mode: p.mode } : {}), ...(p.widgets ? { widgets: p.widgets } : {}), ...(p.checkTiles ? { checkTiles: p.checkTiles } : {}), ...(p.spec ? { spec: p.spec } : {}), ...(p.beside ? { beside: true } : {}), ...(p.under ? { under: true } : {}), ...(p.h ? { h: p.h } : {}) }));
     stack.sel = 0;
     normalize();
     renderPanes();
@@ -8246,6 +8462,13 @@ export const gateApi = {
   marks: () => (ui.marks ? { pane: ui.marks.pane, hits: ui.marks.hits.length, excluded: ui.marks.excluded.length, overview: ui.marks.overview.length } : null),
   /** How many events each pane drew last. */
   eventsDrawn: () => [...evDrawn],
+  /** What pane `i`'s spectrogram was drawn from: the reply's size, frequencies and time, whether another is on its way, and
+   *  the axis and the plot it is on. Null before the first reply. */
+  spectrogram: (i: number) => {
+    const { reply: s, busy } = specOf(i);
+    const { min, max } = specAxis(i);
+    return s && { cols: s.cols, rows: s.rows, window: s.window, lo: s.lo, hi: s.hi, t0: String(s.t0), t1: String(s.t1), busy, axis: [min, max], plot: { ...plotRect(i), top: center.getBoundingClientRect().top, left: center.getBoundingClientRect().left } };
+  },
   /** How many sample markers each pane drew last. */
   markers: () => [...markers],
   /** The overview's channels as last drawn: columns with values and those with a band. */

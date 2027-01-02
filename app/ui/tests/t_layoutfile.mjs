@@ -26,6 +26,7 @@ const full = {
     { channels: ['lat', 'lon'], under: true, view: 'xy', x: 'lon', xyEqual: true, xyView: [0, 1, -2, 2] },
     { channels: ['volts'], view: 'gauges', widgets: { volts: { type: 'arc', min: 0, max: 30, size: '2x2', hold: false, tol: 5, trail: 10, inputs: { a: 'volts' }, params: { color: 'red' } } }, tileStat: { volts: { show: 'max', over: 'file' } }, checkTiles: [{ set: 'Limits', check: 'Volts' }] },
     { channels: [], view: 'stats', over: 'ab' },
+    { channels: ['volts', 'temp'], view: 'spectrogram', spec: { channel: 'temp', window: 1024, span: 80, hz: [0, 12.5] } },
   ],
 };
 check('all of it comes back as it was written', same(sorted(readLayout(JSON.stringify(full))), sorted(full)), readLayout(JSON.stringify(full)));
@@ -71,6 +72,10 @@ check('a mode, a size and a statistic it does not know are the defaults', same(o
 check('numbers no pane can have are left out', same(only({ h: -5, grow: 1e9, tableH: 1e300, xyView: [1, 0, 0, 1], widths: { n: 0, t: 1e6, 'c:a': 90 } }).panes[0], { channels: ['a'], widths: { 'c:a': 90 } }));
 check('a span that runs backwards, or for centuries, is none', only({}, { view: [5, 1] }).view === undefined && only({}, { view: [0, 1e300] }).view === undefined);
 check('a name keeps to one line of 60, with nothing that turns its text around', only({}, { name: ` a\u202Eb\u0000\n${'c'.repeat(99)}` }).name === `ab${'c'.repeat(58)}`);
+
+const spec = (s) => only({ view: 'spectrogram', spec: s }).panes[0].spec;
+check('a spectrogram keeps only a window and a span there are, and frequencies that go up from 0', [{ window: 1000 }, { span: 61 }, { hz: [5, 5] }, { hz: [-1, 5] }, { hz: [1, 2, 3] }, { hz: [1, 1e999] }, { window: '64' }].every((s) => spec(s) === undefined) && same(spec({ window: 64, span: 7, hz: [1, 2] }), { window: 64, hz: [1, 2] }), spec({ window: 64, span: 7, hz: [1, 2] }));
+check('and the channel it shows by name: one that is gone is the pane’s first again', same(fromWorkspace({ name: 'x', panes: [{ channels: ['volts', 'temp'], view: 'spectrogram', spec: { channel: 'temp' } }] }, names).panes[0].spec, { channel: 1 }) && fromWorkspace({ name: 'x', panes: [{ channels: ['volts'], view: 'spectrogram', spec: { channel: 'gone' } }] }, names).panes[0].spec === undefined);
 
 // ---------- its files and their alignment ----------
 const paths = ['../secret.csv', '/etc/passwd', 'a/../../b.csv', 'C:\\x.csv', 'file:///x', 'a//b.csv', './a.csv', '', 'a\u0000.csv'];

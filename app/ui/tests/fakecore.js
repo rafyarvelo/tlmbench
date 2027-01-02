@@ -438,6 +438,11 @@
     adjustFiles: [],
     checks: [],
     spectra: [],
+    /** Every spectrogram asked for. `spectrogramAs`: 'short' (too few samples), 'blank' (none in view) or 'fails';
+     *  `spectrogramRead`: the share of the view that was read. */
+    spectrograms: [],
+    spectrogramAs: null,
+    spectrogramRead: 1,
     /** What every widgets_frame and xy_points call asked for. */
     frames: [],
     xyAsks: [],
@@ -824,12 +829,12 @@
       return fake.events[fake.open.get(file).r.path] ?? [];
     },
     event_save({ file, event }) {
+      if (fake.eventSaveFails) throw fake.eventSaveFails;
       const path = fake.open.get(file).r.path;
       const all = (fake.events[path] ?? []).filter((e) => e.id !== event.id).concat({ source: 'user', channels: [], ...event });
       all.sort((a, b) => (BigInt(a.start) < BigInt(b.start) ? -1 : 1));
       fake.events[path] = all;
       fake.eventSaves.push(event);
-      if (fake.eventSaveFails) throw fake.eventSaveFails;
       return all;
     },
     event_delete({ file, id }) {
@@ -1012,6 +1017,55 @@
       if (fake.spectrumNone) return [];
       const n = 1024;
       return channels.map((channel) => ({ channel, df: o.r.rate / n, nyquist: o.r.rate / 2, peak_hz: 12.5 * (channel + 1), peak_amp: 1 + channel, n, mag: Array.from({ length: n / 2 + 1 }, (_, k) => 1 / (1 + k) + (k === 13 * (channel + 1) ? 1 + channel : 0)) }));
+    },
+    // a Spectrogram pane's picture as the core's bytes (crates/expr/src/spectrogram.rs, `encode`): a tone of amplitude 1 +
+    // the channel's number that rises from a tenth to seven tenths of the highest frequency over the recording
+    spectrogram({ file, channel, t0, t1, ask }) {
+      const o = fake.open.get(file);
+      if (!o) throw 'that file is not open';
+      fake.spectrograms.push({ file, channel, t0, t1, ask });
+      if (fake.spectrogramAs === 'fails') throw 'no such channel';
+      const r = o.r;
+      const [a, b] = [Number(t0), Number(t1)];
+      const n = Math.max(0, Math.round(((b - a) / 1e9) * r.rate));
+      const top = r.rate / 2;
+      const [lo, hi] = ask.hz ?? [0, top];
+      let window = ask.window ?? 16;
+      while (!ask.window && window < 4096 && window * window < 16 * n) window *= 2;
+      const short = fake.spectrogramAs === 'short' || n < 16;
+      const [cols, rows] = short ? [0, 0] : [Math.min(ask.cols, n), Math.min(ask.rows, 1024)];
+      const buf = new ArrayBuffer(104 + 4 * cols * rows);
+      const v = new DataView(buf);
+      [...'TLMG'].forEach((c, k) => v.setUint8(k, c.charCodeAt(0)));
+      v.setUint32(4, cols, true);
+      v.setUint32(8, rows, true);
+      v.setUint32(12, window, true);
+      v.setBigInt64(24, BigInt(t0), true);
+      v.setBigInt64(32, BigInt(t1), true);
+      v.setFloat64(40, r.rate, true);
+      v.setFloat64(48, lo, true);
+      v.setFloat64(56, hi, true);
+      v.setFloat64(64, fake.spectrogramRead, true);
+      const amp = new Float32Array(buf, 104);
+      const [f0, f1] = [Number(timeAt(r, 0)), Number(timeAt(r, r.samples - 1))];
+      let best = null;
+      for (let c = 0; c < cols; c++) {
+        const t = a + ((c + 0.5) / cols) * (b - a);
+        const tone = top * (0.1 + 0.6 * ((t - f0) / (f1 - f0)));
+        for (let q = 0; q < rows; q++) {
+          const hz = lo + ((q + 0.5) / rows) * (hi - lo);
+          const x = fake.spectrogramAs === 'blank' || t < f0 || t > f1 ? NaN : 1e-4 + (1 + channel) * Math.exp(-(((hz - tone) / (top * 0.02)) ** 2));
+          amp[c * rows + q] = x;
+          if (x > (best?.x ?? 0)) best = { x, t, hz };
+        }
+      }
+      if (best) {
+        v.setUint32(16, 1, true);
+        v.setBigInt64(72, BigInt(Math.round(best.t)), true);
+        v.setFloat64(80, best.hz, true);
+        v.setFloat64(88, best.x, true);
+      }
+      return buf;
     },
     // a Gauges pane's frame: the value at t, min and max from the start of the view to t, the run start and a trace
     widgets_frame({ file, t, view, widgets }) {
