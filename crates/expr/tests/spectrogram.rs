@@ -137,6 +137,28 @@ fn gaps_and_missing_samples_are_blank() {
 }
 
 #[test]
+fn a_tone_has_no_false_lines_beside_it() {
+    // 3 kHz stamped in whole nanoseconds, windows starting anywhere between two samples; then with every 50th sample lost
+    let whole = mem(60_000, 3000.0, |t| sine(700.0, t));
+    let mut lost = mem(60_000, 3000.0, |t| sine(700.0, t));
+    let keep: Vec<bool> = (0..60_000).map(|i| i % 50 != 7).collect();
+    let mut k = keep.iter();
+    lost.v.retain(|_| *k.next().unwrap());
+    let mut k = keep.iter();
+    lost.t.retain(|_| *k.next().unwrap());
+    for (m, most) in [(&whole, 1e-3), (&lost, 0.06)] {
+        for late in [0, 83_333, 166_666, 166_667, 250_000] {
+            let s = of(m, 3000.0, (2 * S + late, 18 * S + late), &ask(50, 200));
+            let df = (s.hz.1 - s.hz.0) / s.rows as f64;
+            for (at, a) in s.amp.iter().enumerate() {
+                let hz = s.hz.0 + ((at % s.rows) as f64 + 0.5) * df;
+                assert!((hz - 700.0).abs() < 80.0 || *a < most, "{late} ns late: {a} at {hz} Hz");
+            }
+        }
+    }
+}
+
+#[test]
 fn samples_that_are_not_held_are_never_drawn() {
     let mut m = mem(20_000, 1000.0, |t| sine(100.0, t));
     m.absent = 8_000..12_000;

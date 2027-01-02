@@ -61,14 +61,21 @@ pub fn may_stretch(n: usize, span_ns: i64, read: impl FnMut(usize, usize) -> Vec
     n >= 3 && middle(&a_few_steps(n, read)).is_some_and(|m| span_ns as f64 / (n - 1) as f64 > m * STRETCH)
 }
 
-/// The mean spacing in seconds without the long gaps, as [`GapIndex::step_without_gaps`] has it, from a few thousand
-/// intervals: for a file whose gap index isn't built yet, where [`may_stretch`] says that the plain mean is off. None
-/// when so many of them are long that it is how the file is sampled.
-pub fn step_from_a_few(n: usize, read: impl FnMut(usize, usize) -> Vec<i64>) -> Option<f64> {
+/// The spacing in seconds of `n` samples over `span_ns` that come at an even rate but for gaps of any length, from a few
+/// thousand intervals (`read` gives the times of samples `a..b`): what puts each sample on a grid of its own, where the mean
+/// would drift from it by a sample for every one the gaps lost. None when the samples don't come evenly.
+pub fn even_step(n: usize, span_ns: i64, read: impl FnMut(usize, usize) -> Vec<i64>) -> Option<f64> {
     let steps = a_few_steps(n, read);
-    let long = middle(&steps)? * LONG_FACTOR;
-    let (k, sum) = steps.iter().map(|&d| d as f64).filter(|&d| d <= long).fold((0, 0.0), |(k, s), d| (k + 1, s + d));
-    ((steps.len() - k) * RARE <= steps.len()).then(|| sum / k as f64 / 1e9)
+    let middle = middle(&steps)?;
+    let near: Vec<f64> = steps.iter().map(|&d| d as f64).filter(|d| (0.5..=1.5).contains(&(d / middle))).collect();
+    if (steps.len() - near.len()) * RARE > steps.len() {
+        return None;
+    }
+    let step = near.iter().sum::<f64>() / near.len() as f64;
+    // stamps that are rounded or jitter say it less well than the mean does, where no gap moved that
+    let mean = span_ns as f64 / (n - 1) as f64;
+    let jitter = near.iter().any(|d| (d / step - 1.0).abs() > 0.01);
+    Some(if jitter && (mean / step - 1.0).abs() < 0.005 { mean } else { step } / 1e9)
 }
 
 /// A jump in time: sample `index` comes `dt_ns` after sample `index - 1`.
@@ -278,12 +285,26 @@ mod tests {
         assert!(read.get() <= 64 * 65, "a few places of a long file, not all of it");
         let step = GapIndex::build(t).step_without_gaps(n, span);
         assert!(look || step.is_none(), "a gap that matters is always looked for");
-        // and a few places of the file say nearly the same before it is scanned
-        let few = step_from_a_few(n, |a, b| t[a..b].to_vec()).filter(|_| look);
-        if let Some(s) = step {
-            assert!((few.unwrap() / s - 1.0).abs() < 0.02, "{few:?} for {s}");
-        }
         step
+    }
+
+    #[test]
+    fn an_even_rate_is_found_whatever_the_gaps() {
+        let even = |t: &[i64]| even_step(t.len(), t[t.len() - 1] - t[0], |a, b| t[a..b].to_vec());
+        // 2 kHz: whole, without 2 s of its minute, and with every 50th sample lost
+        let t: Vec<i64> = (0..120_000).map(|i| i * 500_000).collect();
+        assert_eq!(even(&t), Some(0.0005));
+        let gap: Vec<i64> = t.iter().copied().filter(|t| !(40_000_000_000..42_000_000_000).contains(t)).collect();
+        assert!(mean(&gap) > 0.000517);
+        assert_eq!(even(&gap), Some(0.0005));
+        let lost: Vec<i64> = t.iter().copied().enumerate().filter(|(i, _)| i % 50 != 7).map(|(_, t)| t).collect();
+        assert_eq!(even(&lost), Some(0.0005));
+        // 600 Hz stamped in whole milliseconds: the mean knows it to the last digit
+        let round: Vec<i64> = (0..60_000i64).map(|i| i * 10 / 6 * 1_000_000).collect();
+        assert_eq!(even(&round), Some(mean(&round)));
+        // three at a time, and too few to say
+        let burst: Vec<i64> = (0..3000).map(|i| i / 3 * 3_000_000).collect();
+        assert_eq!((even(&burst), even(&[0]), even(&[5, 5, 5])), (None, None, None));
     }
 
     #[test]

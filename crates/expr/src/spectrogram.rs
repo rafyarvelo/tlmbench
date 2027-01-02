@@ -86,8 +86,7 @@ pub fn spectrogram(
         return None;
     }
     let total = total as usize;
-    let most = points(total, MAX_POINTS)?;
-    let n = points(ask.window.unwrap_or_else(|| auto_window(total)).max(MIN_POINTS), most)?;
+    let n = points(total, ask.window.unwrap_or_else(|| auto_window(total)).clamp(MIN_POINTS, MAX_POINTS))?;
     // columns closer than an eighth of a window show nothing more
     let cols = ask.cols.clamp(1, MAX_COLS).min(total.div_ceil(n / 8)).max(1);
     let a_col = total as f64 / cols as f64;
@@ -172,7 +171,12 @@ fn fill(src: &impl Source, mid: Timestamp, step_ns: f64, x: &mut [f64]) -> bool 
         return false;
     }
     let (t, Some(v)) = (src.times(lo, hi), src.values(lo, hi)) else { return false };
-    let away = |k: usize, at: f64| (nanos_between(start, t[k]) - at).abs();
+    // the places asked for are moved onto the samples' own, by half a step at most: halfway between two samples, a
+    // rounding would take one twice and leave the next out
+    let near = t.partition_point(|&t| t < mid).min(t.len() - 1);
+    let off = nanos_between(start, t[near]) / step_ns;
+    let shift = (off - off.round()) * step_ns;
+    let away = |k: usize, at: f64| (nanos_between(start, t[k]) - shift - at).abs();
     let mut k = 0;
     for (i, x) in x.iter_mut().enumerate() {
         let at = i as f64 * step_ns;

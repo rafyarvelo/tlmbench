@@ -615,21 +615,17 @@ impl Opened {
         if channel >= info.channels.len() {
             return None;
         }
-        // a recording whose gaps aren't known yet isn't scanned for them at each ask: a few places of it tell
-        let step = match self.with_gaps(|_| ()) {
-            Some(()) => RecEnv::of(self).step()?,
-            None => {
-                let few = match (&info.time, info.t_first, info.t_last) {
-                    (TimeSource::Column { .. }, Some(a), Some(b))
-                        if gaps::may_stretch(info.samples, b.saturating_sub(a), |x, y| rec.read_times(x, y)) =>
-                    {
-                        gaps::step_from_a_few(info.samples, |x, y| rec.read_times(x, y))
-                    }
-                    _ => None,
-                };
-                few.unwrap_or_else(|| 1.0 / RecEnv::of(self).hz().filter(|h| *h > 0.0).unwrap_or(1.0))
+        let even = match (&info.time, info.t_first, info.t_last) {
+            (TimeSource::Column { .. }, Some(a), Some(b)) => {
+                gaps::even_step(info.samples, b.saturating_sub(a), |x, y| rec.read_times(x, y))
             }
+            _ => None,
         };
+        // (a recording whose gaps aren't known yet isn't scanned for them at each ask)
+        let env = RecEnv::of(self);
+        let step = even
+            .or_else(|| self.with_gaps(|_| ()).and_then(|()| env.step()))
+            .unwrap_or_else(|| 1.0 / env.hz().filter(|h| *h > 0.0).unwrap_or(1.0));
         tlmbench_expr::spectrogram::spectrogram(&ChannelOf(rec, channel, mask), step, span, own, ask)
     }
 }

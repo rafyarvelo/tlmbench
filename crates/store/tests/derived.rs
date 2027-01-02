@@ -266,6 +266,40 @@ fn a_spectrogram_of_a_channel_with_a_gap_and_rows_left_out() {
     assert!(get(9, &Mask::default()).is_none(), "no such channel");
 }
 
+/// 2 s lost of a minute stretch the mean spacing by 3%: a spectrogram read at that rate took samples twice or not at all, and
+/// drew lines beside the tone that aren't in the data.
+#[test]
+fn a_spectrogram_has_no_false_lines_after_a_short_gap() {
+    use tlmbench_expr::spectrogram::Ask;
+    const S: i64 = 1_000_000_000;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("p.csv");
+    let mut text = String::from("time,v\n");
+    for i in (0..30_000).filter(|i| !(20_000..21_000).contains(i)) {
+        let t = i as f64 / 500.0;
+        text.push_str(&format!("{t:.3},{}\n", (std::f64::consts::TAU * 110.0 * t).sin()));
+    }
+    std::fs::write(&src, text).unwrap();
+    let store = Store::new(Some(&tmp.path().join("cache")));
+    let o = store.open(&src, None).unwrap();
+    let ask = Ask { cols: 100, rows: 100, ..Ask::default() };
+    for built in [false, true] {
+        if built {
+            o.build(&mut |_, _| {}).unwrap();
+        }
+        let s = o.spectrogram(1, (0, 60 * S), |t| t, &ask, &Default::default()).unwrap();
+        assert!((s.rate - 500.0).abs() < 0.01, "{}", s.rate);
+        let df = (s.hz.1 - s.hz.0) / s.rows as f64;
+        // the columns at the recording's ends and the gap's edges are cut short, which spreads a tone
+        for (j, c) in s.amp.chunks(s.rows).enumerate().filter(|(j, _)| (2..64).contains(j) || (72..98).contains(j)) {
+            for (r, a) in c.iter().enumerate() {
+                let hz = s.hz.0 + (r as f64 + 0.5) * df;
+                assert!((hz - 110.0).abs() < 15.0 || *a < 2e-3, "built {built}, column {j}: {a} at {hz} Hz");
+            }
+        }
+    }
+}
+
 /// Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference: the span still has its spectrum.
 #[test]
 fn a_spectrum_of_times_too_far_apart_to_subtract() {

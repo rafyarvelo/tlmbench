@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tlmbench_core::chunks::Held;
-use tlmbench_core::gaps::{DEFAULT_FACTOR, MIN_FACTOR};
+use tlmbench_core::gaps::{self, DEFAULT_FACTOR, MIN_FACTOR};
 use tlmbench_core::mask::Mask;
 use tlmbench_core::pyramid::{MIN_BUCKET_SAMPLES, Stats, Summary, span};
 use tlmbench_core::recording::{ChannelInfo, ChannelOp, Channels, TimeSource};
@@ -1054,7 +1054,13 @@ fn spectrogram(st: &State, a: &Value) -> Result<Reply, String> {
     let found = route(&sl, arg::<u32>(a, "channel")? as usize).and_then(|(si, local)| {
         let (d, m) = (sl[si].ds, &sl[si].map);
         let mask = slot_mask(&sl, si, tab_of(a));
-        let step = tlmbench_expr::Env::step(&crate::derive::DsEnv::new(d, Vec::new()))?;
+        let even = match (&d.info.time, d.info.t_first, d.info.t_last) {
+            (TimeSource::Column { .. }, Some(a), Some(b)) => {
+                gaps::even_step(d.info.samples, b.saturating_sub(a), |x, y| d.read_times(x, y))
+            }
+            _ => None,
+        };
+        let step = even.or_else(|| tlmbench_expr::Env::step(&crate::derive::DsEnv::new(d, Vec::new())))?;
         let src = ChannelOf(d, local, mask.as_deref());
         tlmbench_expr::spectrogram::spectrogram(&src, step, span, |t| m.inverse(t), &ask)
     });
