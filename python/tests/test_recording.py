@@ -179,7 +179,8 @@ def test_events_are_kept_in_the_cache_and_come_back(csv: Path, tmp_path: Path):
     assert (e["start"], e["duration"]) == (1_000_000_000, 500_000_000)
     again = tlmbench.open(csv, cache=cache, config=[]).events()
     assert [(x["name"], x["start"], x["duration"], x["category"], x["channels"]) for x in again] == [("Spike", 1_000_000_000, 500_000_000, "alarm", ["rpm"])]
-    rec.add_event("Early", 0.25)
+    early = rec.add_event("Early", 0.25, note="Hand launch.\nSecond try. ")
+    assert early["note"] == "Hand launch.\nSecond try." and "note" not in e
     assert [x["name"] for x in rec.events()] == ["Early", "Spike"]
     rec.delete_event(e["id"])
     assert [x["name"] for x in rec.events()] == ["Early"]

@@ -9,7 +9,7 @@ needsCore('browsereventsdrive');
 const { check, failure, done } = checker('browsereventsdrive');
 
 const csv = (n) => `t,v,mode\n${Array.from({ length: n }, (_, i) => `${i / 10},${i * 2},${i < 20 ? 1 : i < 50 ? 3 : 2}`).join('\n')}\n`;
-const shared = 'schema = 1\nrecording = "day 1/a.csv"\nidentity = "someone-elses"\n\n[[event]]\nid = "s1"\nname = "Takeoff"\nstart = 1500000001\nchannels = ["v"]\nby = "Ana"\n\n[[event]]\nid = "s2"\nname = "Turn"\nstart = 500000000\nduration = 1000000000\ncategory = "mode"\n';
+const shared = 'schema = 1\nrecording = "day 1/a.csv"\nidentity = "someone-elses"\n\n[[event]]\nid = "s1"\nname = "Takeoff"\nnote = "Gusts from the west.\\nSee run 12."\nstart = 1500000001\nchannels = ["v"]\nby = "Ana"\n\n[[event]]\nid = "s2"\nname = "Turn"\nstart = 500000000\nduration = 1000000000\ncategory = "mode"\n';
 const folder = new Dir('runs', { 'day 1': { 'a.csv': csv(100) }, 'b.csv': csv(80), '.tlmbench': { events: { 'a.toml': shared, 'old.toml': shared.replace('schema = 1', 'schema = 9').replace('day 1/a.csv', 'b.csv') } } });
 const p = await boot({ folder });
 const { path } = await p.openFolder();
@@ -34,6 +34,13 @@ check('saved again, it is changed and moves', ids(again) === 'm0,s2,s1,m1' && ag
 check("one of the folder's you change is yours from then on", (await save(a.id, ev('s1', '7', { name: 'Mine' }))).filter((e) => e.id === 's1').map((e) => e.source).join() === 'user');
 check('...and deleted, the folder’s is back', (await p.invoke('event_delete', { file: a.id, id: 's1' })).find((e) => e.id === 's1')?.name === 'Takeoff');
 check('an event that lasts a negative time is refused, and nothing changes', /can't last a negative time/.test(await failure(() => save(a.id, ev('x', '5', { duration: '-1' })))) && (await list(a.id)).length === 4);
+const noted = (await save(a.id, ev('m2', '4000000000', { note: '  Pump on.\r\nCheck the seal.\n' }))).find((e) => e.id === 'm2');
+check('a note is kept with its line breaks, without the blank ends', noted.note === 'Pump on.\nCheck the seal.', noted);
+check("the folder's notes are read too, and an event without one has none", (await list(a.id)).find((e) => e.id === 's1').note === 'Gusts from the west.\nSee run 12.' && !('note' in (await list(a.id)).find((e) => e.id === 'm1')));
+check('a note past 10,000 characters is refused', /10,?000 characters/.test(await failure(() => save(a.id, ev('m3', '5', { note: 'x'.repeat(10_001) })))) && !(await list(a.id)).some((e) => e.id === 'm3'), await failure(() => save(a.id, ev('m3', '5', { note: 'x'.repeat(10_001) }))));
+const asFile = (await p.invoke('events_text', { file: a.id })).text;
+check('a note is in the file you save', /Pump on\.\\nCheck the seal\.|Pump on\.\nCheck the seal\./.test(asFile), asFile);
+await p.invoke('event_delete', { file: a.id, id: 'm2' });
 check('another file has its own', (await list(b.id)).length === 0);
 await p.invoke('event_delete', { file: a.id, id: 'm0' });
 check('nothing was written to the folder', folder.all.get('.tlmbench').all.get('events').all.size === 2 && folder.all.size === 3);

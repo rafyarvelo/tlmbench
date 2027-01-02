@@ -1545,6 +1545,7 @@ pub fn events_of(set: &CheckSet, res: &SetResult) -> Vec<Event> {
                 source: if rule { "rule" } else { "check" }.into(),
                 channels: o.channels.clone(),
                 by: None,
+                note: None,
             });
         }
     }

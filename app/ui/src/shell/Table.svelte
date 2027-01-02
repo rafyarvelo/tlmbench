@@ -21,7 +21,7 @@
   import { isCopy } from '../dnd';
   import { ICON } from '../icons';
   import { chCss, chName, chUnit } from '../display.svelte';
-  import { catColor, catName, events, marked, type TlmEvent } from '../events.svelte';
+  import { catColor, catName, events, marked, noteStart, type TlmEvent } from '../events.svelte';
   import { fmtMeasure, learnDecimals, moveChannel, newPaneBelowSelected, newPaneEach, note, paneEvents, setTable, sortLocked, stack } from '../stack.svelte';
   import { actions, revOf, ui } from '../ui.svelte';
   import { tabs } from '../tabs.svelte';
@@ -1097,7 +1097,7 @@
                   class:evch={!!ev && col.ch != null && concerns(ev.e, col.ch)}
                   class:held={c >= 2 && heldCol(col.ch) && x != null && r > 0 && v != null && row(r - 1)?.v(col.ch) === v}
                   style="width: {h.getSize()}px{c < 2 ? `; left: ${leftOf(col.id)}px` : ''}"
-                  role="gridcell">{x == null ? '' : cellText(x, col)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}">{ev.tag}</button>{/if}</span
+                  role="gridcell">{x == null ? '' : cellText(x, col)}{#if ev?.tag && col.id === 't'}<button type="button" class="evtag" data-evtag tabindex="-1" onclick={(e) => (e.stopPropagation(), revealEvent(ev.e.id))} data-tip="{ev.e.name} · {catName(ev.e.category)}{ev.tag === '◂' ? ' (end)' : ''}{ev.e.note ? ` · ${noteStart(ev.e)}` : ''}">{ev.tag}</button>{/if}</span
                 >
               {/each}
               {#if span.padR > 0}<span class="tpad" style="width: {span.padR}px" aria-hidden="true"></span>{/if}

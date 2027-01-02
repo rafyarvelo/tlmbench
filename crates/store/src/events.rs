@@ -1,12 +1,12 @@
 //! Events you add (markers and ranges), kept per recording in the app cache by the recording's identity: nothing is
 //! written beside the data. An event is a name, a start, a duration (0 is an instant), a category and a source; it may
-//! list the channels it concerns. Times are decimal strings on the wire: JSON numbers lose i64 nanoseconds.
+//! list the channels it concerns and hold a note. Times are decimal strings on the wire: JSON numbers lose i64 nanoseconds.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::events_core::put;
-pub use crate::events_core::{Event, MAX_FILE_EVENTS, from_channels};
+pub use crate::events_core::{Event, MAX_FILE_EVENTS, MAX_NOTE, from_channels};
 use crate::{Error, Opened, Result};
 
 fn path(root: &Path, fingerprint: &str) -> PathBuf {

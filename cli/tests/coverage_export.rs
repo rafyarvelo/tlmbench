@@ -261,6 +261,7 @@ fn events_saved_in_the_app_cache_travel_with_the_file() {
             source: "user".into(),
             channels: vec!["volts".into()],
             by: None,
+            note: Some("Battery sagged.\nSwap the pack.".into()),
         },
     )
     .unwrap();
@@ -271,4 +272,5 @@ fn events_saved_in_the_app_cache_travel_with_the_file() {
     assert_eq!(events.as_array().unwrap().len(), 1, "{events}");
     assert_eq!((events[0]["name"].as_str(), events[0]["start"].as_str()), (Some("Brownout"), Some("500000000")));
     assert_eq!(events[0]["channels"], serde_json::json!(["volts"]));
+    assert_eq!(events[0]["note"], "Battery sagged.\nSwap the pack.");
 }

@@ -1,10 +1,10 @@
 <!-- The Events panel: the markers and ranges you added to the open recording, sorted by start. Add a marker at cursor A
-     or a range A–B; edit a name or category inline; filter by text and by category chips (click hides one, double-click
+     or a range A–B; edit a name, category or note inline (an icon on the row opens the note of an event that has one); filter by text and by category chips (click hides one, double-click
      shows only it); group by category, name, channel, source or file; click an event to frame it. Categories are in Settings. -->
 <script lang="ts">
   import { duration, readoutTime } from '../axes';
   import { checks } from '../checks.svelte';
-  import { catColor, catName, catOf, events, listed, type TlmEvent } from '../events.svelte';
+  import { catColor, catName, catOf, events, listed, MAX_NOTE, type TlmEvent } from '../events.svelte';
   import { ICON, userIcon } from '../icons';
   import { endPanelDrag, startPanelDrag } from '../panels.svelte';
   import { movePanel, setPanelOpen, settings, sideOf } from '../settings.svelte';
@@ -79,7 +79,20 @@
     if (!events.group) events.group = 'cat';
     events.closed = [...new Set(events.list.map(keyOf))];
   }
-  /** A rule's or check's event opens its row in the editor. */
+  /** Opens an event's fields, at its note when that is what was asked for. */
+  let atNote = $state(false);
+  function edit(id: string | null, note = false) {
+    atNote = note;
+    events.editing = id;
+  }
+  const focusNote = (el: HTMLTextAreaElement) => void (atNote && el.focus());
+  const toggleNote = (id: string) => (events.notes = events.notes.includes(id) ? events.notes.filter((x) => x !== id) : [...events.notes, id]);
+  /** A note is saved when its field is left; ⌘ or Ctrl + Enter leaves it and closes the form (Enter is a new line). */
+  function noteKey(ev: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
+    if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey)) return;
+    ev.currentTarget.blur();
+    events.editing = null;
+  }
   /** A right-click on an event: what its row does (show it), and edit or delete where it can be changed here. */
   let evMenu = $state<null | { e: TlmEvent; at: { x: number; y: number } }>(null);
   const evItems = (e: TlmEvent): MenuItem[] => {
@@ -88,7 +101,8 @@
       { label: 'Show on the charts', data: { em: 'show' }, run: () => actions.eventShow(e.id) },
       ...(edits && e.source === 'user'
         ? [
-            { label: 'Edit…', data: { em: 'edit' }, run: () => (events.editing = e.id) },
+            { label: 'Edit…', data: { em: 'edit' }, run: () => edit(e.id) },
+            { label: e.note ? 'Edit note…' : 'Add a note…', data: { em: 'note' }, run: () => edit(e.id, true) },
             { label: 'Delete', data: { em: 'delete' }, run: () => actions.eventDelete(e.id) },
           ]
         : edits && (e.source === 'rule' || e.source === 'check')
@@ -96,6 +110,7 @@
           : []),
     ];
   };
+  /** A rule's or check's event opens its row in the editor. */
   function editRow(e: TlmEvent) {
     for (const s of checks.sets) {
       const i = s.check.findIndex((k) => k.name === e.name && k.kind === (e.source === 'rule' ? 'rule' : 'check'));
@@ -134,7 +149,7 @@
       {/if}
       {#if events.msg}<p class="evnote" id="evMsg" role="status">{events.msg}</p>{/if}
       <div class="evfilter">
-        <input class="sel" id="evQ" type="search" placeholder="Filter" aria-label="Filter events by name, category or channel" bind:value={events.q} />
+        <input class="sel" id="evQ" type="search" placeholder="Filter" aria-label="Filter events by name, category, channel or note" bind:value={events.q} />
         <select class="sel" id="evGroup" aria-label="Group events" bind:value={events.group}>
           <option value="">No groups</option><option value="cat">By category</option><option value="name">By name</option><option value="channel">By channel</option><option value="source">By source</option><option value="file">By file</option>
         </select>
@@ -165,20 +180,22 @@
           <button class="ev" class:revealed={events.reveal === e.id} data-ev={e.id} style="--c: {catColor(e.category)}" data-tip="{catName(e.category)}{e.source === 'user' ? (e.by ? ` · added by ${e.by}` : ' · added by you') : e.source === 'shared' ? ` · shared${e.by ? ` by ${e.by}` : ''}` : e.source === 'rule' ? ' · from a rule' : e.source === 'check' ? ' · a check failed' : ''}" onclick={() => actions.eventShow(e.id)}>
             <i></i><span class="evname">{e.name}</span>{#if e.file && ui.slots.length > 1}<span class="evfilelbl" data-evfilelbl>{e.file}</span>{/if}<span class="evwhen num">{when(e)}<small>{lasts(e)}</small></span>
           </button>
+          {#if e.note}<button class="evnotebtn" data-evnote={e.id} aria-label="Note on {e.name}" aria-expanded={events.notes.includes(e.id)} data-tip={events.notes.includes(e.id) ? 'Hide the note' : 'Show the note'} onclick={() => toggleNote(e.id)}>{@html ICON.note}</button>{/if}
           {#if RO[e.source]}<span class="evro" data-evro={e.source} tabindex="-1" data-tip={RO[e.source][1]}>{RO[e.source][0]}</span>{/if}
           {#if e.source === 'user'}
-            <button class="evedit" data-evedit={e.id} aria-label="Edit {e.name}" aria-expanded={events.editing === e.id} data-tip="Edit" onclick={() => (events.editing = events.editing === e.id ? null : e.id)}>{@html ICON.edit}</button>
+            <button class="evedit" data-evedit={e.id} aria-label="Edit {e.name}" aria-expanded={events.editing === e.id} data-tip="Edit" onclick={() => edit(events.editing === e.id ? null : e.id)}>{@html ICON.edit}</button>
           {:else if e.source === 'rule' || e.source === 'check'}
             <button class="evedit" data-evedit={e.id} aria-label="Edit the {e.source} {e.name}" data-tip="Edit its {e.source}" onclick={() => editRow(e)}>{@html ICON.edit}</button>
           {/if}
         </div>
         {#if events.editing === e.id && editing}
           <div class="evform">
-            <label>Name<!-- svelte-ignore a11y_autofocus --><input class="sel" data-evf="name" value={editing.name} spellcheck="false" autofocus onchange={(ev) => actions.eventSave({ ...editing, name: ev.currentTarget.value.trim() || 'Untitled event' })} onkeydown={(ev) => ev.key === 'Enter' && (events.editing = null)} /></label>
+            <label>Name<!-- svelte-ignore a11y_autofocus --><input class="sel" data-evf="name" value={editing.name} spellcheck="false" autofocus={!atNote} onchange={(ev) => actions.eventSave({ ...editing, name: ev.currentTarget.value.trim() || 'Untitled event' })} onkeydown={(ev) => ev.key === 'Enter' && (events.editing = null)} /></label>
             <label>Category
               <select class="sel" data-evf="cat" value={editing.category} onchange={(ev) => actions.eventSave({ ...editing, category: ev.currentTarget.value })}>
                 {#each settings.eventCats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}<option value="">Uncategorized</option>
               </select></label>
+            <label>Note<textarea class="sel evnotefield" data-evf="note" rows="3" maxlength={MAX_NOTE} placeholder="What happened, what to check next" value={editing.note ?? ''} use:focusNote onchange={(ev) => actions.eventSave({ ...editing, note: ev.currentTarget.value.trim() || undefined })} onkeydown={noteKey}></textarea></label>
             {#if ui.slots.length > 1}
               <label>File
                 <select class="sel" data-evf="file" value={editing.slot ?? 1} onchange={(ev) => actions.eventMove(editing.id, +ev.currentTarget.value)}>
@@ -187,6 +204,8 @@
             {/if}
             <div class="evformbtns"><button class="tbtn" data-evdel={e.id} onclick={() => actions.eventDelete(e.id)}>Delete</button><button class="tbtn" data-evdone onclick={() => (events.editing = null)}>Done</button></div>
           </div>
+        {:else if e.note && events.notes.includes(e.id)}
+          <p class="evnotetext" data-evnotetext={e.id}>{e.note}</p>
         {/if}
       {/snippet}
       {#if !events.list.length}
@@ -428,6 +447,50 @@
   .evedit :global(svg) {
     width: 12px;
     height: 12px;
+  }
+  /* a note's icon stays in view, since it says that there is one */
+  .evnotebtn {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--fg-muted);
+    cursor: pointer;
+  }
+  .evnotebtn:hover,
+  .evnotebtn[aria-expanded='true'] {
+    background: var(--raised);
+    color: var(--fg);
+  }
+  .evnotebtn :global(svg) {
+    width: 12px;
+    height: 12px;
+  }
+  .evnotetext {
+    max-height: 240px;
+    margin: 0 12px 6px 22px;
+    overflow-y: auto;
+    color: var(--fg);
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    user-select: text;
+  }
+  .evnotefield {
+    height: auto;
+    min-height: 56px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--fg);
+    font: 12px/1.45 var(--font-ui);
+    resize: vertical;
   }
   .evform {
     display: flex;

@@ -1316,6 +1316,14 @@ mod tests {
         assert_eq!(v.len(), 1, "file 2 holds nothing at its 45 s: {v:?}");
         assert_eq!(v[0]["channel"], 0);
         // shared 32 s is 22 s in file 2: held, and reported at 32 s
+        // a note goes with its event, into the file too
+        let mut noted = ev("n", "7", "0");
+        noted["note"] = json!(" Loose\nconnector ");
+        let l = ask("event_put", json!({ "events": [], "event": noted })).unwrap();
+        assert_eq!(l[0]["note"], "Loose\nconnector");
+        let out = ask("events_to_toml", json!({ "recording": "a.csv", "events": l })).unwrap();
+        let back = crate::config_core::events_from_toml(out["text"].as_str().unwrap()).unwrap();
+        assert_eq!(crate::config_core::events_of(&back.events, "shared")[0].note.as_deref(), Some("Loose\nconnector"));
         let v = at(32);
         assert_eq!(v.len(), 2);
         assert_eq!(v[1]["value"].as_f64(), Some(value(22_000)));

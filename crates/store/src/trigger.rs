@@ -220,6 +220,7 @@ impl Trigger {
                 source: "rule".into(),
                 channels: expr_channels(&self.expr),
                 by: None,
+                note: None,
             });
             if !self.spec.repeat {
                 self.armed = false;

@@ -403,6 +403,8 @@
     /** Events by file path, and every event saved. */
     events: {},
     eventSaves: [],
+    /** What saving an event fails with, when set. */
+    eventSaveFails: null,
     /** The core's check sets, what each check gets on a file (by check name: { verdict, runs: [[from, to] seconds after the start], worst, value, function, limit, message, channels }), the runs and previews it was asked for. */
     fileStatReads: [],
     fileStatsHeld: [],
@@ -827,6 +829,7 @@
       all.sort((a, b) => (BigInt(a.start) < BigInt(b.start) ? -1 : 1));
       fake.events[path] = all;
       fake.eventSaves.push(event);
+      if (fake.eventSaveFails) throw fake.eventSaveFails;
       return all;
     },
     event_delete({ file, id }) {

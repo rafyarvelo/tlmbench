@@ -28,6 +28,36 @@ fn an_event_is_added_changed_by_its_id_and_refused_with_times_that_arent() {
 }
 
 #[test]
+fn a_note_is_kept_tidied_and_has_a_longest_length() {
+    let cache = tempfile::tempdir().unwrap();
+    let save = |note: Option<&str>| {
+        let e = events::Event {
+            id: "a".into(),
+            start: "5".into(),
+            duration: "0".into(),
+            note: note.map(Into::into),
+            ..Default::default()
+        };
+        events::save(cache.path(), "f00d", e).map(|l| l[0].note.clone())
+    };
+    assert_eq!(
+        save(Some("  Rotor 2 hit a branch.\r\n\r\nSwapped it.\n")).unwrap().unwrap(),
+        "Rotor 2 hit a branch.\n\nSwapped it."
+    );
+    let kept = || events::list(cache.path(), "f00d").unwrap()[0].note.clone();
+    assert_eq!(kept().unwrap(), "Rotor 2 hit a branch.\n\nSwapped it.", "read again from the disk");
+    // as long as it may be, in characters; one more is refused and what was kept stays
+    let most = "é".repeat(events::MAX_NOTE);
+    assert_eq!(save(Some(&most)).unwrap().as_deref(), Some(&most[..]));
+    assert_eq!(save(Some(&format!("{most}!"))).unwrap_err().to_string(), "An event's note is at most 10000 characters");
+    assert_eq!(kept().as_deref(), Some(&most[..]));
+    // one of nothing but spaces is none, and the file doesn't mention it
+    assert_eq!(save(Some(" \n ")).unwrap(), None);
+    let text = fs::read_to_string(cache.path().join("events/f00d.json")).unwrap();
+    assert!(!text.contains("note"), "{text}");
+}
+
+#[test]
 fn a_marked_column_makes_an_event_at_each_change() {
     let data = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();

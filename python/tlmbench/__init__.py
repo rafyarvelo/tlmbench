@@ -342,16 +342,17 @@ class Recording:
     def events(self) -> list[dict[str, Any]]:
         """The events of this recording in start order: the ones you added (in the app's cache) and the ones shared in the
         nearest `.tlmbench/events/`. Each is `{id, name, start, duration, category, source, channels}` with `start` and
-        `duration` as nanosecond integers."""
+        `duration` as nanosecond integers, and with `by` (who added it) and `note` (a longer comment) where it has them."""
         out = json.loads(self._rec.events())
         for e in out:
             e["start"], e["duration"] = int(e["start"]), int(e["duration"])
         return out
 
-    def add_event(self, name: str, start: Any, duration: Any = 0, category: str = "", channels: Sequence[str] | None = None) -> dict[str, Any]:
+    def add_event(self, name: str, start: Any, duration: Any = 0, category: str = "", channels: Sequence[str] | None = None, note: str | None = None) -> dict[str, Any]:
         """Adds an event: a marker at `start`, or a range when `duration` isn't 0. Times are as for `read` (seconds from the
-        first sample, "10 s" text or ISO 8601); `duration` is a length ("2 s", "250 ms" or seconds). Kept in the app's cache for
-        this recording, so the app shows it too; nothing is written beside the data. Returns the event."""
+        first sample, "10 s" text or ISO 8601); `duration` is a length ("2 s", "250 ms" or seconds). `note` is a longer comment,
+        in as many lines as it takes. Kept in the app's cache for this recording, so the app shows it too; nothing is written
+        beside the data. Returns the event."""
         if isinstance(duration, str):
             m = _SECONDS.match(duration)
             if not m:
@@ -359,7 +360,7 @@ class Recording:
             length = round(float(m.group(1)) * _UNIT[m.group(2)])
         else:
             length = round(float(duration) * 1e9)
-        e = json.loads(self._rec.add_event(name, self.ns(start), length, category, None if channels is None else list(channels)))
+        e = json.loads(self._rec.add_event(name, self.ns(start), length, category, None if channels is None else list(channels), note))
         e["start"], e["duration"] = int(e["start"]), int(e["duration"])
         return e
 

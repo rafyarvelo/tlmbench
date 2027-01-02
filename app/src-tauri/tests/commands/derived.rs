@@ -125,6 +125,9 @@ fn events_are_kept_with_the_file_and_signed() {
     let l = d.ok("event_save", event("early", 1.0));
     assert_eq!((&l[0]["id"], &l[1]["id"]), (&json!("early"), &json!("late")), "in start order");
     assert_eq!(l[0]["by"], "tester");
+    let mut noted = event("early", 1.0);
+    noted["event"]["note"] = json!("Checked:\nfine");
+    assert_eq!(d.ok("event_save", noted)[0]["note"], "Checked:\nfine");
     let l = d.ok("event_delete", json!({ "file": o["id"], "id": "late" }));
     assert_eq!(l.as_array().unwrap().len(), 1);
     // the file closed and opened again still has it

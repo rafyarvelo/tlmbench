@@ -67,6 +67,7 @@ export const ICON = {
   layout: s('<rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M3.5 11h17M12 11v8.5"/>', 'fill="none" stroke="currentColor" stroke-width="2"'),
   pin: s('<path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"'),
   edit: s('<path d="M4 20h4L19 9l-4-4L4 16z"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"'),
+  note: s('<path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'),
   plus: s('<path d="M12 5v14M5 12h14"/>', 'fill="none" stroke="currentColor" stroke-width="2.2"'),
   /** Explorer's add-the-shown-channels */
   add: s('<path d="M12 5v14M5 12h14"/>', 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"'),

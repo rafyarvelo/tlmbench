@@ -29,7 +29,7 @@ import { COMMANDS, matches, menuLabel } from './commands';
 import { toggleAllPanels, applyTheme, DEFAULT_DETAIL, type AlignRule, type ChannelDisplay, type ChannelShared, type ConnectForm, type Pin, type TriggerForm, type StarterPanes, shownTheme, type Mode, onSetting, onUnsaved, REMEMBERED, resetAllSettings, saveSettings, type Session, setSetting, settings, WINDOW, type WindowSaved } from './settings.svelte';
 import { type ConnectArgs, type Health, live, liveActions, type SourceCard, type TriggerStatus } from './live.svelte';
 import { play, playActions, SPEEDS, stopCats } from './play.svelte';
-import { catColor, catName, events, marked, newId, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
+import { catColor, catName, events, marked, newId, noteStart, onFiltersChange, onMarksChange, setAuto, setFileEvents, setMine, type TlmEvent } from './events.svelte';
 import { fileStatsEnv, fileStatsLibrary, fileStatsStale, recordingsIn, statsFiles, statsKey, statsName, type StatsSpec, stopFileStats } from './filestats.svelte';
 import { type Check, type CheckSet, checks, folderRun, EVENT_RULES, isFor, keyText, places, newCheck, newSet, outcomeOf, reportKey, reportSets, type SetResult, setsFor } from './checks.svelte';
 import { adjustList, chBase, chColor, chDisp, chUnit, editor, chLevel, chLimits, folderWins, hasLimits, labelsOf, lineOf, type Limits, limitsOf, openChannelEditor, twinIn } from './display.svelte';
@@ -4703,7 +4703,7 @@ function showEventTip(hit: TlmEvent | null): void {
   const len = BigInt(hit.duration);
   // in a tab of several files a marker says whose event it is (S5.6-12)
   const whose = hit.file && severalOf(state.file) ? `${esc(hit.file)} · ` : '';
-  evTip.innerHTML = `<b>${esc(hit.name)}</b><br>${whose}${esc(catName(hit.category))} · ${esc(readoutTime(BigInt(hit.start), span))} · ${len > 0n ? esc(duration(Number(len))) : 'instant'}`;
+  evTip.innerHTML = `<b>${esc(hit.name)}</b><br>${whose}${esc(catName(hit.category))} · ${esc(readoutTime(BigInt(hit.start), span))} · ${len > 0n ? esc(duration(Number(len))) : 'instant'}${hit.note ? `<div class="evtipnote">${esc(noteStart(hit, 240, 6))}</div>` : ''}`;
   const [w, h] = [evTip.offsetWidth, evTip.offsetHeight];
   evTip.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, pointerAt.x + 12))}px`;
   evTip.style.top = `${Math.max(8, Math.min(window.innerHeight - h - 8, pointerAt.y + 18))}px`;

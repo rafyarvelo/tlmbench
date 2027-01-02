@@ -10,7 +10,7 @@ const csv = (n, more) => `t,v,mode,${more}\n${Array.from({ length: n }, (_, i) =
 const files = {
   'a.csv': csv(1200, 'rpm'),
   'b.csv': csv(1000, 'volts'),
-  '.tlmbench/events/a.toml': 'schema = 1\nrecording = "a.csv"\nidentity = "someone-elses"\n\n[[event]]\nid = "s1"\nname = "Takeoff"\nstart = 1000000000\nby = "Ana"\n',
+  '.tlmbench/events/a.toml': 'schema = 1\nrecording = "a.csv"\nidentity = "someone-elses"\n\n[[event]]\nid = "s1"\nname = "Takeoff"\nnote = "Gusts from the west"\nstart = 1000000000\nby = "Ana"\n',
 };
 
 await runTab('browserevents', { files }, async ({ p, check, until, text, rail, row, openFolder, folder, reload, imports, settings }) => {
@@ -49,6 +49,13 @@ await runTab('browserevents', { files }, async ({ p, check, until, text, rail, r
   check('both cursors are placed', await cursors(5, 6));
   await p.click('#evMarker');
   check('Marker at A adds one, named and kept', (await rename('Liftoff')) && (await kept()).some((e) => e.name === 'Liftoff' && e.start === '5000000000' && e.duration === '0'), await kept());
+  await p.click('#eventsPanel .evitem:has(.evname:text-is("Liftoff"))', { button: 'right' });
+  await p.click('.evmenu [data-em="note"]');
+  await p.fill('#eventsPanel [data-evf="note"]', 'Line one\nline two');
+  await p.click('#eventsPanel [data-evdone]');
+  check('a note on it is kept too', await until(() => Object.values(JSON.parse(localStorage.getItem('tlmbench.events') ?? '{}')).flat().some((e) => e.note === 'Line one\nline two')), await kept());
+  await p.click('#eventsPanel [data-evnote="s1"]');
+  check('the folder’s note opens under its event', await until(() => document.querySelector('#eventsPanel [data-evnotetext="s1"]')?.textContent === 'Gusts from the west'), await text('#eventsPanel'));
   await p.click('#evRange');
   check('Range A–B adds one that lasts', (await rename('Climb')) && (await kept()).some((e) => e.name === 'Climb' && e.duration === '1000000000'), await kept());
   check('every event is marked on the charts', await until(() => window.__tlmApp.eventsDrawn()[0] === 5), await p.evaluate(() => window.__tlmApp.eventsDrawn()));

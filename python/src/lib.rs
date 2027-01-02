@@ -391,7 +391,7 @@ impl Rec {
 
     /// Adds an event (a marker when `duration_ns` is 0, else a range) to this recording's own events in the app's cache:
     /// nothing is written beside the data. Returns the event as JSON.
-    #[pyo3(signature = (name, start_ns, duration_ns=0, category="", channels=None))]
+    #[pyo3(signature = (name, start_ns, duration_ns=0, category="", channels=None, note=None))]
     fn add_event(
         &self,
         name: &str,
@@ -399,6 +399,7 @@ impl Rec {
         duration_ns: i64,
         category: &str,
         channels: Option<Vec<String>>,
+        note: Option<String>,
     ) -> PyResult<String> {
         if name.trim().is_empty() {
             return Err(PyValueError::new_err("an event needs a name"));
@@ -414,9 +415,11 @@ impl Rec {
             source: "user".into(),
             channels: channels.unwrap_or_default(),
             by: None,
+            note,
         };
-        tlmbench_store::events::save(o.store().root(), o.identity(), ev.clone()).map_err(err)?;
-        serde_json::to_string(&ev).map_err(err)
+        let id = ev.id.clone();
+        let all = tlmbench_store::events::save(o.store().root(), o.identity(), ev).map_err(err)?;
+        serde_json::to_string(&all.iter().find(|e| e.id == id)).map_err(err)
     }
 
     /// Removes one of the events you added, by id.

@@ -282,6 +282,9 @@ pub(crate) struct EventRow {
     /// Who added it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) by: Option<String>,
+    /// A longer comment on it, in as many lines as it takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) note: Option<String>,
 }
 
 /// A file's events, as events of `source` (`shared`: read-only; `user`: taken into yours).
@@ -296,6 +299,7 @@ pub(crate) fn events_of(rows: &[EventRow], source: &str) -> Vec<Event> {
             source: source.into(),
             channels: r.channels.clone(),
             by: r.by.clone(),
+            note: r.note.clone(),
         })
         .collect()
 }
@@ -313,6 +317,7 @@ fn event_rows(events: &[Event]) -> Vec<EventRow> {
             category: e.category.clone(),
             channels: e.channels.clone(),
             by: e.by.clone(),
+            note: e.note.clone(),
         })
         .collect();
     v.sort_by(|a, b| a.start.cmp(&b.start).then_with(|| a.id.cmp(&b.id)));

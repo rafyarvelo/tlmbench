@@ -18,11 +18,16 @@ export interface TlmEvent {
   /** Who added it (the account name), when known. */
   by?: string;
   channels: string[];
+  /** A longer comment on it, when it has one: plain text, kept as typed (line breaks too). Only on events people add. */
+  note?: string;
   /** The file it belongs to (its name), for grouping by file. */
   file?: string;
   /** In a tab of several files, the file's slot (1 is the primary); its times are then on the tab's timeline. */
   slot?: number;
 }
+
+/** The most characters a note holds (the core's MAX_NOTE). */
+export const MAX_NOTE = 10_000;
 
 export const UNCATEGORIZED = '#8A94A3';
 
@@ -45,6 +50,8 @@ export const events = $state({
   follow: true,
   closed: [] as string[],
   editing: null as string | null,
+  /** The events whose note is open under their row. */
+  notes: [] as string[],
   /** An event a table tag pointed at: the panel opens on it and scrolls to it (cleared when shown). */
   reveal: null as string | null,
   /** A line under the panel's buttons ("Place cursor A first"). */
@@ -80,8 +87,18 @@ export const catColor = (id: string): string => catOf(id)?.color ?? UNCATEGORIZE
 export function listed(): TlmEvent[] {
   const q = events.q.trim().toLowerCase();
   return events.list.filter(
-    (e) => !events.hidden.includes(e.category) && !(e.file && events.hiddenFiles.includes(e.file)) && (!q || e.name.toLowerCase().includes(q) || catName(e.category).toLowerCase().includes(q) || e.channels.some((c) => c.toLowerCase().includes(q))),
+    (e) => !events.hidden.includes(e.category) && !(e.file && events.hiddenFiles.includes(e.file)) && (!q || e.name.toLowerCase().includes(q) || catName(e.category).toLowerCase().includes(q) || !!e.note?.toLowerCase().includes(q) || e.channels.some((c) => c.toLowerCase().includes(q))),
   );
+}
+
+/** The start of an event's note for a tooltip: at most `max` characters, and `lines` lines of it (one: run together). */
+export function noteStart(e: TlmEvent, max = 160, lines = 1): string {
+  if (!e.note) return '';
+  const all = e.note.split('\n');
+  const text = lines > 1 ? all.slice(0, lines).join('\n').trimEnd() : e.note.replace(/\s+/g, ' ');
+  const chars = [...text];
+  if (chars.length > max) return `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+  return lines > 1 && all.length > lines ? `${text}…` : text;
 }
 
 /** A fresh id for an event. */

@@ -1324,6 +1324,7 @@ mod tests {
             source: "user".into(),
             channels: vec![],
             by: None,
+            note: None,
         }];
         std::fs::write(dir.join("events/a.toml"), event_file(&old, &e)).unwrap();
         // same name: nothing to offer; another name with the same identity: offered; another identity: not

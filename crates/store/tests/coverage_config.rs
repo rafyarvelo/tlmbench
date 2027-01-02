@@ -479,6 +479,33 @@ fn events_at_one_moment_are_written_in_id_order_and_merge_over_a_damaged_file() 
     assert_eq!(fs::read_to_string(out.path().join("events/a-csv.toml")).unwrap(), text);
 }
 
+/// An event's note is shared with it as text a person can read and edit, in lines; a file with none has no key for it (as
+/// 1.1.0 wrote them, and reads them), and a note that changed is a change to share.
+#[test]
+fn a_note_travels_in_the_folders_event_file() {
+    let cache = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let own = Own {
+        recordings: vec![Recording { name: "a.csv".into(), identity: "aaaa".into(), ..Default::default() }],
+        ..Default::default()
+    };
+    let save = |note: Option<&str>| {
+        events::save(cache.path(), "aaaa", Event { note: note.map(Into::into), ..user("e1", 5) }).unwrap();
+        config::cache_items(cache.path(), &own)
+    };
+    config::share(out.path(), &save(None)).unwrap();
+    let read = || fs::read_to_string(out.path().join("events/a-csv.toml")).unwrap();
+    assert!(!read().contains("note"), "{}", read());
+    let note = "Prop strike.\n\n\"Loud\" bang at 12 s \\ see video";
+    let mine = save(Some(note));
+    let rows = config::compare(&mine, &config::read_folder(out.path()).0);
+    assert_eq!(rows[0].state, State::Changed, "{rows:?}");
+    config::share(out.path(), &mine).unwrap();
+    assert!(read().contains("Prop strike.\n\n"), "its lines are lines in the file too: {}", read());
+    let theirs = config::shared_events(&[out.path().to_owned()], "aaaa", "");
+    assert_eq!((theirs[0].source.as_str(), theirs[0].note.as_deref()), ("shared", Some(note)));
+}
+
 /// A file with different recording identity but the same events is the same to the Share dialog.
 #[test]
 fn event_files_that_differ_only_in_identity_are_the_same_rows() {

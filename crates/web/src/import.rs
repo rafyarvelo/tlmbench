@@ -1114,7 +1114,7 @@ unit = "V"
         let files = json!({
             "timemaps/a--b.toml": "schema = 1\nprimary = \"a.csv\"\nfile = \"b.csv\"\nmethod = \"manual\"\nseconds = 2.5\nknots = [[0, 9007199254740993]]\n",
             "timemaps/newer.toml": "schema = 9\nprimary = \"a.csv\"\nfile = \"b.csv\"\nmethod = \"manual\"\nknots = []\n",
-            "events/a.toml": "schema = 1\nrecording = \"day 1/a.csv\"\nidentity = \"x\"\n[[event]]\nid = \"t\"\nname = \"Takeoff\"\nstart = 9007199254740993\nby = \"Ana\"\nchannels = [\"v\"]\n",
+            "events/a.toml": "schema = 1\nrecording = \"day 1/a.csv\"\nidentity = \"x\"\n[[event]]\nid = \"t\"\nname = \"Takeoff\"\nstart = 9007199254740993\nby = \"Ana\"\nnote = \"Wind 5 kt\"\nchannels = [\"v\"]\n",
             "events/newer.toml": "schema = 9\nrecording = \"b.csv\"\nidentity = \"x\"\n",
             "events/broken.toml": "not toml [",
         });
@@ -1127,6 +1127,7 @@ unit = "V"
         assert_eq!((of.len(), &of[0]["recording"]), (1, &json!("day 1/a.csv")), "{of:?}");
         let e = &of[0]["events"][0];
         assert_eq!((&e["start"], &e["duration"]), (&json!("9007199254740993"), &json!("0")));
+        assert_eq!(e["note"], "Wind 5 kt");
         assert_eq!((&e["source"], &e["by"], &e["channels"]), (&json!("shared"), &json!("Ana"), &json!(["v"])));
     }
 
