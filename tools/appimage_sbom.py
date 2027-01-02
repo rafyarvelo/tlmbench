@@ -205,7 +205,8 @@ def classify(appdir: Path, installed: dict, root: Path = Path("/")) -> tuple[dic
     """Package (as dpkg writes it) -> its files in the AppImage, and the files that are nobody's."""
     held: dict[str, list[str]] = {}
     nobody = []
-    for path in sorted(appdir.rglob("*")):
+    # in the order of their names as written here: a path's own order differs between systems
+    for path in sorted(appdir.rglob("*"), key=lambda p: p.relative_to(appdir).as_posix()):
         if path.is_symlink() or not path.is_file():
             continue
         rel = path.relative_to(appdir).as_posix()
