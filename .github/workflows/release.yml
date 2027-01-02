@@ -77,6 +77,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
+          # Ubuntu's updates first: the AppImage takes the libraries that are here, and the runner's image can be weeks behind
+          # (trial run 53234803127: 11 of its packages had a security fix out)
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get upgrade -y
           sudo apt-get install -y build-essential cmake pkg-config file libssl-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev patchelf
           # the AppImage takes the picture loaders of the system it is built on. The one for TIFF, which the app never reads,
           # brings JBIG-KIT, the only library in there under the GPL alone (audit, Dec 24)
