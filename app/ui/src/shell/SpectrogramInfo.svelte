@@ -33,6 +33,7 @@
   const WHY = {
     empty: 'Tick channels on the left to see a spectrogram',
     asking: 'Computing the spectrogram…',
+    failed: "Couldn't draw the spectrogram",
     short: 'Zoom out: the time view needs at least 16 samples',
     none: 'No samples in view',
   };

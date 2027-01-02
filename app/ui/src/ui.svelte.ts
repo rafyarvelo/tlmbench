@@ -85,7 +85,7 @@ export interface SlotRow {
 
 /** What the line under a Spectrogram pane says: nothing to show and why, or how what is shown was made. */
 export type SpecInfo =
-  | { state: 'empty' | 'asking' | 'short' | 'none' }
+  | { state: 'empty' | 'asking' | 'failed' | 'short' | 'none' }
   | {
       state: 'shown';
       /** Samples in a window, how long that is (s), how far apart its frequencies are and the highest one there is (Hz). */

@@ -1128,6 +1128,8 @@ interface SpecHeld {
   asked: string;
   at: number;
   busy: boolean;
+  /** The last ask went wrong (the note says how). */
+  failed: boolean;
   /** The reply, the file and channel (with its values' count) it is of, and its picture for these colours and span. */
   reply: Spectrogram | null;
   of: string;
@@ -1141,7 +1143,7 @@ let specTimer = 0;
 /** Counts changes of what the charts leave out (a table's Apply to charts): the same view is asked for again. */
 let specMasks = 0;
 
-const specOf = (i: number): SpecHeld => (specHeld[i] ??= { asked: '', at: -Infinity, busy: false, reply: null, of: '', img: null, look: '' });
+const specOf = (i: number): SpecHeld => (specHeld[i] ??= { asked: '', at: -Infinity, busy: false, failed: false, reply: null, of: '', img: null, look: '' });
 
 /** Asks for pane `i`'s spectrogram when what it holds isn't of this view: one ask at a time, then the newest view. Whether
  *  it holds this view's already. */
@@ -1149,7 +1151,7 @@ function askSpectrogram(h: SpecHeld, i: number, ch: number, r: Rect): boolean {
   const f = state.file!;
   const s = stack.panes[i].spec ?? {};
   const of = `${f.id}|${ui.revs[f.id] ?? 0}|${ch}`;
-  if (h.of !== of) Object.assign(h, { reply: null, img: null, of });
+  if (h.of !== of) Object.assign(h, { reply: null, img: null, failed: false, of });
   const ask = { cols: Math.max(1, Math.round(r.w)), rows: Math.max(1, Math.round(r.h)), window: s.window ?? null, hz: s.hz ?? null };
   // a view that reaches the end of a file that grows, or one still being read, can have a fuller answer later
   const key = `${of}|${state.t0}|${state.t1}|${JSON.stringify(ask)}|${specMasks}|${state.t1 >= f.last ? f.last : ''}|${!state.building}`;
@@ -1167,6 +1169,7 @@ function askSpectrogram(h: SpecHeld, i: number, ch: number, r: Rect): boolean {
     )
     .then((reply) => {
       h.busy = false;
+      h.failed = !reply;
       if (reply && h.of === of) Object.assign(h, { reply, img: null });
       scheduleDraw();
     });
@@ -1250,7 +1253,7 @@ function drawSpectrogram(ctx: CanvasRenderingContext2D, r: Rect, i: number, tk: 
   drawPlayhead(ctx, r, tk);
   drawHover(ctx, r, i, [], tk);
   drawSpecReadout(ctx, r, i, ch, reply, lo, hi, tk);
-  showSpecInfo(i, ch, reply, s?.span ?? SPAN_DB, h.busy);
+  showSpecInfo(i, ch, reply, s?.span ?? SPAN_DB, h.failed);
   return gutterFor(ctx, axis, r.h, style.mono);
 }
 
@@ -1285,13 +1288,13 @@ function drawSpecReadout(ctx: CanvasRenderingContext2D, r: Rect, i: number, ch: 
 }
 
 /** What the line under a spectrogram says (SpectrogramInfo.svelte): written only when it changes. */
-function showSpecInfo(i: number, ch: number | undefined, s: Spectrogram | null, db: number, asking: boolean): void {
+function showSpecInfo(i: number, ch: number | undefined, s: Spectrogram | null, db: number, failed: boolean): void {
   const scale = s?.cols ? scaleOf(s, db) : null;
   const info: SpecInfo =
     ch == null
       ? { state: 'empty' }
       : !s
-        ? { state: asking ? 'asking' : 'none' }
+        ? { state: failed ? 'failed' : 'asking' }
         : !s.cols
           ? { state: 'short' }
           : !shows(s)

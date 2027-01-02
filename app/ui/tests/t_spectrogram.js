@@ -191,6 +191,8 @@ run(
     const n1 = (await asked()).length;
     await wait(800);
     check('and not asked for again and again', (await asked()).length === n1, [(await asked()).length, n1]);
+    await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [3], mode: 'spectrogram' }]));
+    check('with nothing drawn before, the line says so too', (await is('failed')) && /Couldn't draw/.test(await text(line)), await text(line));
     await fake(() => (window.__tlmFake.spectrogramAs = null));
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'spectrogram' }, { channels: [2], mode: 'spectrogram' }]));
     check('a pane with no channels says to tick some', (await is('empty')) && /Tick channels/.test(await text(line)), await text(line));
