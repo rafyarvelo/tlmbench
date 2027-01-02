@@ -25,7 +25,7 @@ If cursor A isn't placed, the panel tells you to place it first.
 
 A note is room for a longer comment: what happened, what you tried, what to check next. Write it in **Note** in an event's editor, or right-click the event and choose **Add a note…**. Enter starts a new line; ⌘Enter (Ctrl+Enter) saves and closes the editor. A note holds up to 10,000 characters of plain text.
 
-<!-- shot: event-note — An event's note open under its row, and the same note in the tooltip of its marker on the chart. -->
+![An event's note open under its row, and the same note in the tooltip of its marker on the chart.](../images/manual/event-note.png)
 
 An event with a note has a page icon on its row. Click it to read the note there. Pointing at the event's marker on a chart shows the start of it, and so does a table's event tag. **Filter** finds words in notes.
 

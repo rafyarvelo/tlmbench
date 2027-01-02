@@ -17,6 +17,8 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [cursors-measure.png](cursors-measure.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [table-pane.png](table-pane.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [table-summary.png](table-summary.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
+| [spectrogram-pane.png](spectrogram-pane.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
+| [spectrogram-settings.png](spectrogram-settings.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [transport.png](transport.png) | [04-reading-data.md](../../manual/04-reading-data.md) |
 | [channel-editor.png](channel-editor.png) | [05-channels.md](../../manual/05-channels.md) |
 | [derive-dialog.png](derive-dialog.png) | [05-channels.md](../../manual/05-channels.md) |
@@ -24,6 +26,7 @@ Written by `node app/ui/tests/shots.js OUTDIR --manual` (`app/ui/tests/shots-man
 | [alignment-section.png](alignment-section.png) | [06-several-files.md](../../manual/06-several-files.md) |
 | [file-stats.png](file-stats.png) | [06-several-files.md](../../manual/06-several-files.md) |
 | [events-panel.png](events-panel.png) | [07-events.md](../../manual/07-events.md) |
+| [event-note.png](event-note.png) | [07-events.md](../../manual/07-events.md) |
 | [check-editor.png](check-editor.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
 | [check-report.png](check-report.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
 | [report-tab.png](report-tab.png) | [08-rules-and-checks.md](../../manual/08-rules-and-checks.md) |
