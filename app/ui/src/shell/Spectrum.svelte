@@ -138,7 +138,7 @@
       {/each}
     </div>
   {:else if asked}
-    <p class="mnote" id="specNone">{chans.length ? 'Zoom out: the time view needs at least 16 samples' : 'Tick channels on the left to see their spectrum'}</p>
+    <p class="mnote" id="specNone">{chans.length ? 'Zoom out, or move off a gap: too few even samples in the middle of the view' : 'Tick channels on the left to see their spectrum'}</p>
   {/if}
 </div>
 

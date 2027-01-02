@@ -71,7 +71,15 @@ run(
     await fake(() => (window.__tlmFake.spectrogramRead = 0.001));
     await p.keyboard.press('-');
     check('under a hundredth too', await until((l) => /reads <1% of the view/.test(document.querySelector(`${l} [data-specread]`)?.textContent ?? ''), line), await text(line));
-    await fake(() => (window.__tlmFake.spectrogramRead = 1));
+    await fake(() => Object.assign(window.__tlmFake, { spectrogramRead: 1, spectrogramUneven: 0.254 }));
+    await p.keyboard.press('+');
+    check('and how much is left out for how its samples come', await until((l) => /25% left out as unevenly sampled/.test(document.querySelector(`${l} [data-specuneven]`)?.textContent ?? ''), line), await text(line));
+    await fake(() => (window.__tlmFake.spectrogramUneven = 0.002));
+    await p.keyboard.press('-');
+    check('under a hundredth too', await until((l) => /^<1%/.test(document.querySelector(`${l} [data-specuneven]`)?.textContent ?? ''), line), await text(line));
+    await fake(() => (window.__tlmFake.spectrogramUneven = 0));
+    await p.keyboard.press('+');
+    check('and nothing when it all comes evenly', await until((l) => !document.querySelector(`${l} [data-specuneven]`), line), await text(line));
 
     // ---------- the pointer, the time view ----------
     await p.keyboard.press('+');
@@ -142,6 +150,8 @@ run(
     check('a pane of two channels has a picker, on the first', (await p.$$eval('#stack [data-pane="0"] [data-specch] option', (e) => e.map((x) => x.textContent))).join() === 'accel_x,accel_y' && (await p.inputValue('#stack [data-pane="0"] [data-specch]')) === '0');
     await p.selectOption('#stack [data-pane="0"] [data-specch]', '1');
     check('another one is asked for and kept', (await until(() => window.__tlmFake.spectrograms.at(-1).channel === 1)) && (await kept()).spec?.channel === 1, await kept());
+    const ls = (await settingsLS()).layouts[FILE][0];
+    check('in the settings it is a chart with a mark beside it, as 1.1.0 can draw', !('mode' in ls) && ls.spectrogram === 'mode', ls);
     await p.reload();
     await wait(800);
     check('the view, the channel and its settings come back after a reload', (await is('shown')) && (await app('modes'))[0] === 'spectrogram' && (await until(() => window.__tlmFake.spectrograms.at(-1)?.channel === 1)) && (await kept()).spec?.span === 80, await kept());
@@ -182,8 +192,21 @@ run(
       await p.keyboard.press(key);
       check(`${state}: ${words}`, (await is(state)) && (await text(line)).includes(words), await text(line));
     };
-    await why('short', 'short', 'Zoom out: the time view needs at least 16 samples', '+');
-    await why('blank', 'none', 'No samples in view', '-');
+    await why('short', 'short', 'Zoom out: a spectrogram needs at least 16 values of the channel in view', '+');
+    await openSettings();
+    check('with no answer to go by, no frequencies can be typed', await p.isDisabled('.axdlg [data-sp="lo"]') && await p.isDisabled('.axdlg [data-sp="hi"]'));
+    await p.keyboard.press('Escape');
+    await why('blank', 'none', 'Too few values of the channel in view', '-');
+    await openSettings();
+    await p.fill('.axdlg [data-sp="hi"]', '400');
+    await p.press('.axdlg [data-sp="hi"]', 'Tab');
+    await p.fill('.axdlg [data-sp="lo"]', '100');
+    await p.press('.axdlg [data-sp="lo"]', 'Tab');
+    check('where nothing is drawn they can, up to half the rate', await until(() => { const y = window.__tlmApp.axes()[0].u0; return y.min === 100 && y.max === 400; }), (await app('axes'))[0]);
+    await p.click('.axdlg [data-axreset]');
+    await p.keyboard.press('Escape');
+    await why('uneven', 'uneven', 'The samples in view come too unevenly for a spectrogram', '+');
+    await why('absent', 'absent', "This export doesn't have the samples in view", '-');
     await why('flat', 'shown', 'The channel doesn\'t change in view', '+');
     check('with no scale and nothing strongest', !(await p.$(`${line} [data-specscale]`)) && !(await p.$(`${line} [data-specpeak]`)), await text(line));
     await fake(() => (window.__tlmFake.spectrogramAs = 'fails'));
@@ -196,7 +219,17 @@ run(
     check('and not asked for again and again', (await asked()).length === n1, [(await asked()).length, n1]);
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [3], mode: 'spectrogram' }]));
     check('with nothing drawn before, the line says so too', (await is('failed')) && /Couldn't draw/.test(await text(line)), await text(line));
-    await fake(() => (window.__tlmFake.spectrogramAs = null));
+    // a failure that comes late is the other channel's
+    await p.evaluate(() => { window.__tlmFake.slow = { spectrogram: 600 }; window.__tlmApp.setPanes([{ channels: [1], mode: 'spectrogram' }]); });
+    await until((n) => window.__tlmFake.spectrograms.length > n, (await asked()).length - 1);
+    await until(() => window.__tlmFake.spectrograms.at(-1).channel === 1);
+    await p.evaluate(() => { window.__tlmFake.spectrogramAs = null; window.__tlmFake.slow = {}; window.__states = []; new MutationObserver(() => window.__states.push(document.querySelector('#stack [data-pane="0"] [data-specline]')?.dataset.state)).observe(document.querySelector('#stack'), { subtree: true, childList: true, attributes: true }); window.__tlmApp.setPanes([{ channels: [2], mode: 'spectrogram' }]); });
+    check('a failure that comes late is not put on the next channel', (await is('shown')) && !(await p.evaluate(() => window.__states)).includes('failed'), await p.evaluate(() => window.__states));
+    // an image waits for the picture ten seconds, and says so when it had to go without
+    await p.evaluate(() => { window.__tlmFake.slow = { spectrogram: 12000 }; window.__tlmApp.setPanes([{ channels: [3], mode: 'spectrogram' }]); });
+    const before = await fake(() => window.__tlmFake.saved_files.length);
+    check('an image saved without its picture says so', (await image('svg', before + 1)) && (await until(() => /A spectrogram took too long/.test(document.querySelector('#wsNote')?.textContent ?? ''))), await text('#wsNote'));
+    await fake(() => (window.__tlmFake.slow = {}));
     await p.evaluate(() => window.__tlmApp.setPanes([{ channels: [], mode: 'spectrogram' }, { channels: [2], mode: 'spectrogram' }]));
     check('a pane with no channels says to tick some', (await is('empty')) && /Tick channels/.test(await text(line)), await text(line));
     check('one channel needs no picker', !(await p.$('#stack [data-pane="1"] [data-specch]')));

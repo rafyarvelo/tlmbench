@@ -297,7 +297,30 @@ fn a_spectrogram_has_no_false_lines_after_a_short_gap() {
                 assert!((hz - 110.0).abs() < 15.0 || *a < 2e-3, "built {built}, column {j}: {a} at {hz} Hz");
             }
         }
+        // the Spectrum view, with the gap in its window: one peak, and the axis ends at half the rate
+        let s = o.spectrum(1, 20 * S, 58 * S, 16384).unwrap();
+        assert!((s.nyquist - 250.0).abs() < 0.01 && (s.peak_hz - 110.0).abs() < 0.1, "{} {}", s.nyquist, s.peak_hz);
+        let beside = s.mag.iter().enumerate().skip(1).filter(|(k, _)| (*k as f64 * s.df - 110.0).abs() > 10.0);
+        assert!(beside.fold(0.0, |m: f64, (_, a)| m.max(*a)) < 2e-3);
     }
+}
+
+/// A file with no time column has a sample a second: its frequencies are per sample.
+#[test]
+fn a_spectrogram_of_a_file_with_no_time() {
+    use tlmbench_expr::spectrogram::Ask;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("n.csv");
+    let rows: String = (0..2000).map(|i| format!("{},{}\n", i % 10, (i * 7) % 3)).collect();
+    std::fs::write(&src, format!("a,b\n{rows}")).unwrap();
+    let o = Store::new(Some(&tmp.path().join("cache"))).open(&src, None).unwrap();
+    let info = o.recording().info();
+    assert!(matches!(info.time, tlmbench_core::TimeSource::Index), "{:?}", info.time);
+    let view = (info.t_first.unwrap(), info.t_last.unwrap());
+    let ask = Ask { cols: 50, rows: 65, window: Some(128), ..Ask::default() };
+    let s = o.spectrogram(0, view, |t| t, &ask, &Default::default()).unwrap();
+    assert!((s.rate - 1.0).abs() < 1e-9 && s.uneven == 0.0, "{} {}", s.rate, s.uneven);
+    assert!((s.peak.unwrap().1 - 0.1).abs() < 0.01, "{:?}", s.peak);
 }
 
 /// Times over 292 years apart (a damaged file) don't fit in 64 bits as a difference: the span still has its spectrum.

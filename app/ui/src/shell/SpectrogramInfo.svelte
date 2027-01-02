@@ -31,8 +31,10 @@
     empty: 'Tick channels on the left to see a spectrogram',
     asking: 'Computing the spectrogram…',
     failed: "Couldn't draw the spectrogram",
-    short: 'Zoom out: the time view needs at least 16 samples',
-    none: 'No samples in view',
+    short: 'Zoom out: a spectrogram needs at least 16 values of the channel in view',
+    none: 'Too few values of the channel in view',
+    uneven: 'The samples in view come too unevenly for a spectrogram',
+    absent: "This export doesn't have the samples in view",
   };
 </script>
 
@@ -49,6 +51,9 @@
     <span data-specwin data-tip="Each column is the spectrum of this many samples around its time. Change it in the pane's settings."><span class="num">{s.window.toLocaleString('en-US')}</span> samples a column (<span class="num">{duration(s.secs * 1e9)}</span>)</span>
     {#if s.read < 1}
       <span data-specread data-tip="The view holds more samples than one spectrogram reads, so each column is from a few windows spread over its time. Zoom in to read them all.">reads <span class="num">{s.read < 0.01 ? '<1' : Math.round(s.read * 100)}%</span> of the view</span>
+    {/if}
+    {#if s.uneven > 0}
+      <span data-specuneven data-tip="These samples come at another rate, or at none. Zoom in to them to see them at their own."><span class="num">{s.uneven < 0.01 ? '<1' : Math.round(s.uneven * 100)}%</span> left out as unevenly sampled</span>
     {/if}
   {:else}
     <span data-specwhy>{WHY[s?.state ?? 'asking']}</span>

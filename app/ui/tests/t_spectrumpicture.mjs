@@ -3,7 +3,7 @@
 import { checker } from './browserhost.mjs';
 
 const { check, done } = checker('spectrumpicture');
-const { ampAt, bandOf, decodeSpectrogram, hzText, pixels, ramp, rgbOf, scaleOf, shows } = await import('../src/spectrogram.ts');
+const { ampAt, bandOf, decodeSpectrogram, hzText, nextAsk, pixels, ramp, rgbOf, scaleOf, shows } = await import('../src/spectrogram.ts');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A reply of 2 columns by 3 rows, 0 to 30 Hz over 0 to 200 ns; `amp` column by column, lowest first. */
@@ -21,6 +21,8 @@ function reply(amp, { peak = null, cols = 2, rows = 3 } = {}) {
   v.setFloat64(48, 0, true);
   v.setFloat64(56, 30, true);
   v.setFloat64(64, 0.25, true);
+  v.setUint32(20, 1, true);
+  v.setFloat64(96, 0.5, true);
   if (peak) v.setBigInt64(72, peak.t, true), v.setFloat64(80, peak.hz, true), v.setFloat64(88, peak.amp, true);
   new Float32Array(b, 104).set(amp);
   return b;
@@ -49,10 +51,16 @@ check('half the amplitude is 6 dB down', at(1, 0)[0] === Math.round((1 + (20 * M
 check('zeros alone are drawn as the weakest', pixels(decodeSpectrogram(reply([0, 0, 0, 0, 0, 0])), 20, line).every((v, k) => v === (k % 4 === 3 ? 255 : 0)));
 check('whether there is anything to show', shows(s) && !shows(decodeSpectrogram(reply(Array(6).fill(NaN)))));
 
+check('what is left out, and why, is read from the reply', s.uneven === 0.5 && s.absent === true, [s.uneven, s.absent]);
+
 // ---------- under the pointer ----------
 check('the amplitude under a pointer', ampAt(s, 20n, 15) === 10 && ampAt(s, 150n, 25) === 5);
 check('none in a blank cell or outside the picture', [ampAt(s, 150n, 5), ampAt(s, 200n, 5), ampAt(s, -1n, 5), ampAt(s, 20n, 30), ampAt(s, 20n, -1)].every((x) => x === null));
 check('frequencies with the digits that tell them apart', same([hzText(12.3456, 0.5), hzText(12.3456), hzText(1234.6, 1), hzText(0), hzText(0.01234), hzText(250, 20)], ['12.3 Hz', '12.3 Hz', '1.235 kHz', '0 Hz', '0.0123 Hz', '250 Hz']), [hzText(12.3456, 0.5), hzText(12.3456), hzText(1234.6, 1), hzText(0), hzText(0.01234), hzText(250, 20)]);
+
+// ---------- asking ----------
+check('a moving view asks every 120 ms', nextAsk(1000, 1030, false) === 1120 && nextAsk(1000, 1900, false) === 1120);
+check('on the page’s own thread it leaves the page as long as the last one took', nextAsk(1000, 1030, true) === 1120 && nextAsk(1000, 1900, true) === 2800);
 
 // ---------- the axis ----------
 check('a band stays inside what there is', same(bandOf(-5, 10, 50), [0, 10]) && same(bandOf(20, 90, 50), [20, 50]));

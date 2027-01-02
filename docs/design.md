@@ -1320,11 +1320,12 @@ For the release after 1.1.0. The owner asked for both on Jan 2 (Accepted); how e
 - Proposed One colour, from the plot's background through the accent to the text colour, in decibels below the strongest amplitude in view (60 dB unless changed). A cell shows the strongest of what it covers, so a short burst isn't averaged away.
 - Proposed The window follows the zoom (16 to 4,096 samples) unless one is picked (64 to 16,384). Hann, half overlapping, the mean taken out. A view of over about four million samples is read in parts, and the line under the plot says how much was read.
 - Proposed Nothing is filled in: a gap in time, a window with fewer than half of its samples and the rows a table's filter leaves out are blank.
-- Proposed The channel, window, colours and frequencies are kept with the pane in its layout (`spec`). An older version opens such a pane as a chart.
+- Proposed The samples are read at the rate that most of the time in view goes by, not the recording's mean: gaps, lost samples and a stretch at another rate don't change it. A stretch at another rate is blank and the line under the plot says how much is; samples that share a stamp are spread up to the next one; a channel's own values count, not the recording's rows. The Spectrum view reads its window the same way (the mean gave it false peaks beside a gap in 1.1.0).
+- Proposed The channel, window, colours and frequencies are kept with the pane in its layout (`spec`). 1.1.0 opens such a layout's pane as a chart. In the app's own settings, which both versions share and 1.1.0 doesn't check, the pane is kept as a chart with a mark (`spectrogram`); a view this version doesn't know is read as a chart.
 
 ### Notes on events
 
 - Accepted Room for a longer comment on an event.
 - Proposed An optional `note` of plain text, up to 10,000 characters, on the events a person adds. Events from the file, rules and checks are made again each time, so they have none.
-- Proposed A Note field in the event's editor; an icon on the rows that have one opens it in place; its start is in the marker's tooltip and a table's tag; the panel's filter searches it.
+- Proposed A Note field in the event's editor, saved as it is left and a second after the last key; an icon on the rows that have one opens it in place; its start is in the marker's tooltip and a table's tag; the panel's filter searches it.
 - Proposed It goes with the event into `.tlmbench/events/`, HTML exports, browser-only mode and Python. The file's schema stays 1: 1.1.0 ignores the key, and drops it from a file it writes.

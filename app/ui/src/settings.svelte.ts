@@ -8,6 +8,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import type { TimeFormat } from './axes';
 import type { Limits } from './display.svelte';
+import { settingsFrom, settingsText } from './paneviews';
 import type { Arrange, Pane } from './stack.svelte';
 import type { Workspace } from './workspaces';
 import type { CustomWidget } from './widgets';
@@ -488,7 +489,7 @@ const WINDOW_KEY = `${KEY}.window.${WINDOW}`;
 
 function parse(text: string | null): Record<string, unknown> {
   try {
-    return JSON.parse(text ?? '{}');
+    return settingsFrom(text ?? '{}');
   } catch {
     return {};
   }
@@ -511,7 +512,7 @@ function load(): Settings {
 }
 
 export const settings: Settings = $state(load());
-sharedText = JSON.stringify(sharedPart(structuredClone($state.snapshot(settings)) as unknown as Record<string, unknown>));
+sharedText = settingsText(sharedPart(structuredClone($state.snapshot(settings)) as unknown as Record<string, unknown>));
 
 const listeners = new Set<(key: keyof Settings) => void>();
 
@@ -551,7 +552,7 @@ let unsaved: (() => void) | null = null;
 
 export function saveSettings(): void {
   const all = $state.snapshot(settings) as unknown as Record<string, unknown>;
-  const shared = JSON.stringify(sharedPart(all));
+  const shared = settingsText(sharedPart(all));
   try {
     localStorage.setItem(KEY, shared);
     localStorage.setItem(WINDOW_KEY, JSON.stringify(Object.fromEntries(WINDOW_KEYS.map((k) => [k, all[k]]))));
@@ -561,7 +562,7 @@ export function saveSettings(): void {
     unsaved = null;
   }
   if (shared !== sharedText) {
-    const was = parse(sharedText);
+    const was = JSON.parse(sharedText) as Record<string, unknown>;
     const now = JSON.parse(shared) as Record<string, unknown>;
     sharedText = shared;
     // only what changed: the core writes it over what it has (a setting another window changed a moment ago, whose

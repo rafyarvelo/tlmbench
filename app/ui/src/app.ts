@@ -82,7 +82,7 @@ import { fileIn, relIn, sep } from './folderpath';
 import { applyProfile, type Profile, fmtRate, imp, prefixFor, profileOf, type Inspected, makeJob, type Job, toProfile } from './imports.svelte';
 import { type ExportContext, exp, FORMATS, html, img } from './exports.svelte';
 import { derive, type DerivedInfo, manager, type SavedProfile, exprNames, oneFileExpr, quoteName, type Recipe, recipes, TEMPLATES, TEMPLATES2 } from './derive.svelte';
-import { ampAt, bandOf, decodeSpectrogram, hzText, pixels, ramp, type Rgb, scaleOf, shows, SPAN_DB, type Spectrogram } from './spectrogram';
+import { ampAt, bandOf, decodeSpectrogram, hzText, nextAsk, pixels, ramp, type Rgb, scaleOf, shows, SPAN_DB, type Spectrogram } from './spectrogram';
 import { SvgContext, svg } from './svgctx';
 import { CanvasPainter, paintDom, preloadSvg, SvgPainter } from './snapshot';
 import { type CustomWidget, sanitizeSvg } from './widgets';
@@ -1124,9 +1124,9 @@ function drawBox(ctx: CanvasRenderingContext2D, r: Rect, i: number, tk: Record<s
 
 /** What a Spectrogram pane holds: the reply it draws, what it is of, and what was last asked for. */
 interface SpecHeld {
-  /** What the pane last asked for, and when; `busy` until it is answered. */
+  /** What the pane last asked for, and when it may ask again; `busy` until it is answered. */
   asked: string;
-  at: number;
+  next: number;
   busy: boolean;
   /** The last ask went wrong (the note says how). */
   failed: boolean;
@@ -1137,31 +1137,31 @@ interface SpecHeld {
   look: string;
 }
 const specHeld: SpecHeld[] = [];
-/** A spectrogram that follows a moving view is asked for no more often than this. */
-const SPEC_EVERY_MS = 120;
 let specTimer = 0;
 /** Counts changes of what the charts leave out (a table's Apply to charts): the same view is asked for again. */
 let specMasks = 0;
 
-const specOf = (i: number): SpecHeld => (specHeld[i] ??= { asked: '', at: -Infinity, busy: false, failed: false, reply: null, of: '', img: null, look: '' });
+const specOf = (i: number): SpecHeld => (specHeld[i] ??= { asked: '', next: 0, busy: false, failed: false, reply: null, of: '', img: null, look: '' });
 
 /** Asks for pane `i`'s spectrogram when what it holds isn't of this view: one ask at a time, then the newest view. Whether
  *  it holds this view's already. */
 function askSpectrogram(h: SpecHeld, i: number, ch: number, r: Rect): boolean {
   const f = state.file!;
   const s = stack.panes[i].spec ?? {};
-  const of = `${f.id}|${ui.revs[f.id] ?? 0}|${ch}`;
+  // (a table's Apply to charts is its tab's: two tabs on one file have a picture each)
+  const of = `${f.id}|${ui.revs[f.id] ?? 0}|${ch}|${tabs.active}`;
   if (h.of !== of) Object.assign(h, { reply: null, img: null, failed: false, of });
   const ask = { cols: Math.max(1, Math.round(r.w)), rows: Math.max(1, Math.round(r.h)), window: s.window ?? null, hz: s.hz ?? null };
   // a view that reaches the end of a file that grows, or one still being read, can have a fuller answer later
   const key = `${of}|${state.t0}|${state.t1}|${JSON.stringify(ask)}|${specMasks}|${state.t1 >= f.last ? f.last : ''}|${!state.building}`;
   if (h.asked === key || h.busy) return !h.busy;
-  const wait = SPEC_EVERY_MS - (performance.now() - h.at);
+  const wait = h.next - performance.now();
   if (wait > 0) {
     specTimer ||= window.setTimeout(() => ((specTimer = 0), scheduleDraw()), wait);
     return false;
   }
-  Object.assign(h, { asked: key, at: performance.now(), busy: true });
+  const from = performance.now();
+  Object.assign(h, { asked: key, busy: true });
   invoke<ArrayBuffer>('spectrogram', { file: f.id, tab: tabs.active, channel: ch, t0: String(state.t0), t1: String(state.t1), ask })
     .then(
       (b) => decodeSpectrogram(b),
@@ -1169,21 +1169,24 @@ function askSpectrogram(h: SpecHeld, i: number, ch: number, r: Rect): boolean {
     )
     .then((reply) => {
       h.busy = false;
-      h.failed = !reply;
-      if (reply && h.of === of) Object.assign(h, { reply, img: null });
+      h.next = nextAsk(from, performance.now(), ui.viewer || ui.browserOnly);
+      // (a late answer says nothing of the channel that the pane shows by now)
+      if (h.of === of) Object.assign(h, reply ? { reply, img: null, failed: false } : { failed: true });
       scheduleDraw();
     });
   return false;
 }
 
 /** Waits until each spectrogram among `list` is of this view, those scrolled out of sight too (an image shows them all); ten
- *  seconds at most. */
-async function spectrogramsReady(list: number[]): Promise<void> {
+ *  seconds at most. What to add to the image's note when that wasn't enough. */
+async function spectrogramsReady(list: number[]): Promise<string> {
   const ready = (i: number) => {
     const ch = isSpec(i) && state.file ? specChannelOf(i) : undefined;
     return ch == null || askSpectrogram(specOf(i), i, ch, plotRect(i));
   };
-  for (const end = performance.now() + 10_000; !list.map(ready).every(Boolean) && performance.now() < end; ) await new Promise((ok) => setTimeout(ok, 40));
+  for (const end = performance.now() + 10_000; !list.map(ready).every(Boolean); await new Promise((ok) => setTimeout(ok, 40)))
+    if (performance.now() > end) return ' A spectrogram took too long, so the image has what its pane showed.';
+  return '';
 }
 
 /** A spectrogram's axis: the frequencies picked, else all there are. */
@@ -1297,9 +1300,7 @@ function showSpecInfo(i: number, ch: number | undefined, s: Spectrogram | null, 
         ? { state: failed ? 'failed' : 'asking' }
         : !s.cols
           ? { state: 'short' }
-          : !shows(s)
-            ? { state: 'none' }
-            : { state: 'shown', window: s.window, secs: s.window / s.rate, step: s.rate / s.window, top: s.rate / 2, read: s.read, scale, peak: s.peak && { hz: s.peak.hz, amp: s.peak.amp, at: readoutTime(s.peak.t, Number(state.t1 - state.t0)), t: String(s.peak.t) } };
+          : { state: shows(s) ? 'shown' : s.absent ? 'absent' : s.uneven > 0 ? 'uneven' : 'none', uneven: s.uneven, window: s.window, secs: s.window / s.rate, step: s.rate / s.window, top: s.rate / 2, read: s.read, scale, peak: s.peak && { hz: s.peak.hz, amp: s.peak.amp, at: readoutTime(s.peak.t, Number(state.t1 - state.t0)), t: String(s.peak.t) } };
   if (JSON.stringify(info) !== JSON.stringify(ui.specs[i])) ui.specs[i] = info;
 }
 
@@ -7093,11 +7094,11 @@ async function imageDownload(g: ImageRegion, name: string): Promise<void> {
   const o = settings.exportImage;
   img.busy = true;
   try {
-    await spectrogramsReady(g.panes);
+    const late = await spectrogramsReady(g.panes);
     const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
     saveDownload(name, o.format === 'png' ? 'image/png' : 'image/svg+xml', bytes as BlobPart);
     const n = g.panes.length;
-    img.result = `Saved ${name} (${n} pane${n === 1 ? '' : 's'}) to your downloads.`;
+    img.result = `Saved ${name} (${n} pane${n === 1 ? '' : 's'}) to your downloads.${late}`;
     img.open = false;
     note(img.result);
     ui.noteOk = true;
@@ -7127,11 +7128,11 @@ async function imageGo(): Promise<void> {
   img.busy = true;
   try {
     const g = region;
-    await spectrogramsReady(g.panes);
+    const late = await spectrogramsReady(g.panes);
     const bytes = o.format === 'png' ? await imagePng(g, o.scale) : new TextEncoder().encode(imageSvg(g));
     const n = g.panes.length;
     await invoke('save_file', { path, bytes: Array.from(bytes) });
-    img.result = `Saved ${nameOf(path)} (${n} pane${n === 1 ? '' : 's'}).`;
+    img.result = `Saved ${nameOf(path)} (${n} pane${n === 1 ? '' : 's'}).${late}`;
     img.open = false;
     note(img.result, () => void invoke('reveal_path', { path }).catch((e) => note(`Couldn't show it: ${e}`)), REVEAL);
     ui.noteOk = true;

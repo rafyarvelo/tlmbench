@@ -33,12 +33,16 @@ registerHooks({
     return { format: 'module', shortCircuit: true, source: compileModule(js, { filename: url, generate: 'client' }).js.code };
   },
 });
+store.set('tlmbench.settings', JSON.stringify({ layouts: { f: [{ channels: [0], spectrogram: 'mode' }, { channels: [1], mode: 'of a later version' }] } }));
 const { onUnsaved, setSetting, settings } = await import('../src/settings.svelte.ts');
 const kept = () => JSON.parse(store.get('tlmbench.settings'));
 let told = 0;
 onUnsaved(() => told++);
 
+check('a spectrogram in the settings is read as one, and a view not known here as a chart', settings.layouts.f[0].mode === 'spectrogram' && !('mode' in settings.layouts.f[1]), settings.layouts);
 setSetting('lineWidth', '2');
+check('only what changed is sent to the core', Object.keys(JSON.parse(sent.at(-1)[1].changes)).join() === 'lineWidth', sent.at(-1));
+check('and the spectrogram is kept as 1.1.0 can read it', kept().layouts.f[0].spectrogram === 'mode' && !kept().layouts.f[0].mode, kept().layouts);
 check('a setting is kept', kept().lineWidth === '2' && !told, told);
 setSetting('recordTo', 'x'.repeat(ROOM));
 check('settings with no room left are said', told === 1, told);

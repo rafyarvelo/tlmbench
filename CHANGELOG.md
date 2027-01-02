@@ -8,7 +8,7 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 - **Spectrogram.** A pane view that shows how the frequencies of a channel change over time, on the charts' own time axis, with
   their zoom, cursors and event markers. The line under it names the strongest frequency and when it is; the window, the colours'
   range and the frequencies shown are in the pane's settings and kept with the layout. On derived channels, every file of a tab, live
-  recordings, HTML exports and browser-only mode. 1.1.0 opens a layout with one as a chart.
+  recordings, HTML exports and browser-only mode. 1.1.0 shows a pane with one as a chart, in layouts and in its own settings.
 - **Notes on events.** An event you add can have a longer comment, with line breaks. An icon on its row opens it, the chart's
   tooltip shows its start, and the panel's filter searches it. Notes are shared, exported and read by Python
   (`add_event(..., note="…")`). 1.1.0 reads files with notes, but leaves the notes out of an events file it writes.
@@ -16,6 +16,11 @@ All notable changes, by release. Versions follow [Semantic Versioning](https://s
 ### Changed
 - `tlmbench export html` and Python's `show` keep the raw samples of channels in a Spectrum pane in a Light export, as the app
   does: without them the pane was empty.
+
+### Fixed
+- A Spectrum pane showed false peaks, and its axis ended too low, in a recording with a gap: it read samples at the recording's
+  mean rate. It now goes by the samples in view. Samples that share one time, a change of rate and a channel logged less
+  often than the others no longer give false peaks either.
 
 ## 1.1.0
 

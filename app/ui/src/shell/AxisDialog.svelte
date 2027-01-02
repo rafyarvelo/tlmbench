@@ -22,17 +22,16 @@
   }
 
   const spec = $derived(stack.panes[i]?.spec ?? {});
-  /** What the pane shows now: its window and rate, once it has an answer. */
+  /** The window and the rate of what the pane asked for last, once it has an answer. */
   const now = $derived.by(() => {
     const s = ui.specs[i];
-    return s?.state === 'shown' ? { window: s.window, rate: 2 * s.top, top: s.top } : null;
+    return s && 'window' in s ? { window: s.window, rate: 2 * s.top, top: s.top } : null;
   });
   /** What a window of `n` samples tells apart. */
   const tells = (n: number) => (now ? ` · ${duration((n / now.rate) * 1e9)}, ${hzText(now.rate / n)} apart` : '');
   /** The lowest or highest frequency typed: empty is all the way. */
   function band(end: 0 | 1, v: string) {
-    const top = now?.top ?? spec.hz?.[1];
-    if (!top) return;
+    const top = now!.top;
     const [lo, hi] = spec.hz ?? [0, top];
     const x = num(v);
     setSpec(i, { hz: end ? bandOf(lo, x ?? top, top) : bandOf(x ?? 0, hi, top) });
@@ -59,10 +58,10 @@
         >
         <div class="axrow">
           <label class="axf"
-            ><span>Lowest (Hz)</span><input class="sel" type="number" min="0" step="any" data-sp="lo" placeholder="0" value={spec.hz?.[0] ?? ''} onchange={(e) => band(0, e.currentTarget.value)} /></label
+            ><span>Lowest (Hz)</span><input class="sel" type="number" min="0" step="any" data-sp="lo" disabled={!now} placeholder="0" value={spec.hz?.[0] ?? ''} onchange={(e) => band(0, e.currentTarget.value)} /></label
           >
           <label class="axf"
-            ><span>Highest (Hz)</span><input class="sel" type="number" min="0" step="any" data-sp="hi" placeholder={now ? String(+now.top.toPrecision(6)) : ''} value={spec.hz?.[1] ?? ''} onchange={(e) => band(1, e.currentTarget.value)} /></label
+            ><span>Highest (Hz)</span><input class="sel" type="number" min="0" step="any" data-sp="hi" disabled={!now} placeholder={now ? String(+now.top.toPrecision(6)) : ''} value={spec.hz?.[1] ?? ''} onchange={(e) => band(1, e.currentTarget.value)} /></label
           >
         </div>
       </section>

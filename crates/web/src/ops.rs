@@ -1517,7 +1517,7 @@ mod tests {
         assert!(spectrogram(&st, &ask(9, 0, 0, s)).is_err(), "no such file");
         // where nothing is held, the reply says that it isn't
         let Reply::Bytes(b) = spectrogram(&st, &ask(0, 0, 50 * s, 60 * s)).unwrap() else { unreachable!() };
-        assert!(b[20] == 1 && drawn(&spectrogram_of(&st, ask(0, 0, 50 * s, 60 * s)).3, 1).is_empty());
+        assert!(b[20] == 1 && spectrogram_of(&st, ask(0, 0, 50 * s, 60 * s)).3.iter().all(|a| a.is_nan()));
         // file 2 is logged 10 s after file 1 starts, and holds its own 20 to 30 s: 30 to 40 s of the tab
         let (st, g) = two_files();
         let (_, rows, _, amp) = spectrogram_of(&st, ask(g, 1, 0, 90 * s));

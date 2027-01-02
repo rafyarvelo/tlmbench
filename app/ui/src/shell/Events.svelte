@@ -83,11 +83,30 @@
   let atNote = $state(false);
   function edit(id: string | null, note = false) {
     atNote = note;
+    // (its fields are open already: the note is there to go to)
+    if (note && events.editing === id) document.querySelector<HTMLElement>('#eventsPanel [data-evf="note"]')?.focus();
     events.editing = id;
   }
-  const focusNote = (el: HTMLTextAreaElement) => void (atNote && el.focus());
+  /** The note's field. What is typed stays as typed while it is saved: only a change from elsewhere, with the field left, shows. */
+  function noteField(el: HTMLTextAreaElement, note: string) {
+    el.value = note;
+    if (atNote) el.focus();
+    return { update: (v: string) => void (document.activeElement !== el && (el.value = v)) };
+  }
+  let noteTimer = 0;
+  /** Saves event `id`'s note as its field is left, and a second after the last key: a quit loses no more than that. */
+  function saveNote(id: string, text: string) {
+    clearTimeout(noteTimer);
+    const e = events.list.find((x) => x.id === id);
+    const note = text.trim() || undefined;
+    if (e && note !== e.note) actions.eventSave({ ...e, note });
+  }
+  function saveNoteSoon(id: string, text: string) {
+    clearTimeout(noteTimer);
+    noteTimer = window.setTimeout(() => saveNote(id, text), 1000);
+  }
   const toggleNote = (id: string) => (events.notes = events.notes.includes(id) ? events.notes.filter((x) => x !== id) : [...events.notes, id]);
-  /** A note is saved when its field is left; ⌘ or Ctrl + Enter leaves it and closes the form (Enter is a new line). */
+  /** ⌘ or Ctrl + Enter leaves it and closes the form (Enter is a new line). */
   function noteKey(ev: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
     if (ev.key !== 'Enter' || !(ev.metaKey || ev.ctrlKey)) return;
     ev.currentTarget.blur();
@@ -195,7 +214,7 @@
               <select class="sel" data-evf="cat" value={editing.category} onchange={(ev) => actions.eventSave({ ...editing, category: ev.currentTarget.value })}>
                 {#each settings.eventCats as c (c.id)}<option value={c.id}>{c.name}</option>{/each}<option value="">Uncategorized</option>
               </select></label>
-            <label>Note<textarea class="sel evnotefield" data-evf="note" rows="3" maxlength={MAX_NOTE} placeholder="What happened, what to check next" value={editing.note ?? ''} use:focusNote onchange={(ev) => actions.eventSave({ ...editing, note: ev.currentTarget.value.trim() || undefined })} onkeydown={noteKey}></textarea></label>
+            <label>Note<textarea class="sel evnotefield" data-evf="note" rows="3" maxlength={MAX_NOTE} placeholder="What happened, what to check next" use:noteField={editing.note ?? ''} oninput={(ev) => saveNoteSoon(editing.id, ev.currentTarget.value)} onchange={(ev) => saveNote(editing.id, ev.currentTarget.value)} onkeydown={noteKey}></textarea></label>
             {#if ui.slots.length > 1}
               <label>File
                 <select class="sel" data-evf="file" value={editing.slot ?? 1} onchange={(ev) => actions.eventMove(editing.id, +ev.currentTarget.value)}>

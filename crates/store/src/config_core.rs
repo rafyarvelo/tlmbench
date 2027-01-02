@@ -299,7 +299,8 @@ pub(crate) fn events_of(rows: &[EventRow], source: &str) -> Vec<Event> {
             source: source.into(),
             channels: r.channels.clone(),
             by: r.by.clone(),
-            note: r.note.clone(),
+            // (the file is anyone's: a note is cut at what one may hold)
+            note: r.note.as_ref().map(|n| n.chars().take(crate::events_core::MAX_NOTE).collect()),
         })
         .collect()
 }

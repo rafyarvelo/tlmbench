@@ -25,11 +25,16 @@ run(
     await p.click(field);
     await p.keyboard.type('  Wind from the west.');
     await p.keyboard.press('Enter');
+    check('Enter is a new line, and nothing is saved while you type', (await p.inputValue(field)) === '  Wind from the west.\n' && !(await saves()).length, await p.inputValue(field));
+    check('a second after the last key it is saved, without the blank ends', await until(() => window.__tlmFake.eventSaves.length === 1 && window.__tlmFake.eventSaves[0].note === 'Wind from the west.'), await saves());
+    await wait(100);
+    check('and the field stays as typed', (await p.inputValue(field)) === '  Wind from the west.\n' && (await p.evaluate(() => document.activeElement?.dataset.evf)) === 'note', await p.inputValue(field));
     await p.keyboard.type('Check the vane. ');
-    check('Enter is a new line, and nothing is saved while you type', (await p.inputValue(field)) === '  Wind from the west.\nCheck the vane. ' && !(await saves()).length, await p.inputValue(field));
     await p.keyboard.press('ControlOrMeta+Enter');
-    check('⌘ or Ctrl + Enter saves it and closes the fields', await until(() => window.__tlmFake.eventSaves.length === 1 && !document.querySelector('#eventsPanel .evform')), await saves());
-    check('without the blank ends, the rest of the event as it was', (await saves())[0].note === 'Wind from the west.\nCheck the vane.' && (await saves())[0].name === 'Liftoff' && (await saves())[0].category === 'mode', await saves());
+    check('⌘ or Ctrl + Enter saves it at once and closes the fields', await until(() => window.__tlmFake.eventSaves.length === 2 && !document.querySelector('#eventsPanel .evform')), await saves());
+    check('the rest of the event as it was', (await saves())[1].note === 'Wind from the west.\nCheck the vane.' && (await saves())[1].name === 'Liftoff' && (await saves())[1].category === 'mode', await saves());
+    await wait(1200);
+    check('and not once more later', (await saves()).length === 2, await saves());
 
     // ---------- reading it ----------
     const icon = `${row('Liftoff')} [data-evnote]`;
@@ -72,6 +77,10 @@ run(
     check('the menu of one with a note says Edit note…', /Edit note…/.test(await text('.evmenu')), await text('.evmenu'));
     await p.click('.evmenu [data-em="note"]');
     check('and goes straight to it', await until(() => document.activeElement?.dataset.evf === 'note'));
+    await p.click('#eventsPanel [data-evf="name"]');
+    await p.click(row('Liftoff'), { button: 'right' });
+    await p.click('.evmenu [data-em="note"]');
+    check('with the fields open already, too', await until(() => document.activeElement?.dataset.evf === 'note'), await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)));
     await p.fill(field, LONG);
     await p.click('#eventsPanel [data-evdone]');
     check('Done saves what is in the field', await until((n) => window.__tlmFake.eventSaves.at(-1).note === n, LONG));

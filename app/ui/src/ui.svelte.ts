@@ -85,9 +85,10 @@ export interface SlotRow {
 
 /** What the line under a Spectrogram pane says: nothing to show and why, or how what is shown was made. */
 export type SpecInfo =
-  | { state: 'empty' | 'asking' | 'failed' | 'short' | 'none' }
+  | { state: 'empty' | 'asking' | 'failed' | 'short' }
   | {
-      state: 'shown';
+      /** `none`, `uneven` and `absent`: blank, for want of values, for how they come, or as the export left them out. */
+      state: 'shown' | 'none' | 'uneven' | 'absent';
       /** Samples in a window, how long that is (s), how far apart its frequencies are and the highest one there is (Hz). */
       window: number;
       secs: number;
@@ -95,6 +96,8 @@ export type SpecInfo =
       top: number;
       /** How much of the view was read (1: every sample). */
       read: number;
+      /** How much of the view is blank as its samples come at another rate. */
+      uneven: number;
       /** The amplitudes the colours run between. */
       scale: { lo: number; hi: number } | null;
       /** The strongest cell: its time as text and in ns. */

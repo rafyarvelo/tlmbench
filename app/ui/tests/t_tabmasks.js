@@ -100,6 +100,19 @@ run('tabmasks', async ({ p, check, text, until, settingsLS, fake, plotAt }) => {
   check('...and asks as tab 1', await fake((one) => window.__tlmFake.tabsAsked.every((a) => a.endsWith(`:${one}`)) && window.__tlmFake.tabsAsked.length > 0, one));
   check("tab 1's chip counts its own", await until((n) => document.querySelector('[data-fchip]')?.textContent.includes(n), `${(N - over).toLocaleString()} rows hidden`), await text('[data-fchip]'));
 
+  // a spectrogram is its tab's too: the same channel, place and view in both, each without the rows its own table hides
+  const spectrogram = async (tab) => {
+    await p.hover('#stack [data-pane="1"] .phead');
+    await p.click('#stack [data-pane="1"] [data-vmenu]');
+    await p.click('.viewmenu [data-vm="spectrogram"]');
+    return until((t) => document.querySelector('#stack [data-pane="1"] [data-specline]')?.dataset.state === 'shown' && window.__tlmFake.spectrograms.at(-1)?.tab === t, tab);
+  };
+  check("tab 1's spectrogram is asked for as tab 1", await spectrogram(one), await fake(() => window.__tlmFake.spectrograms.at(-1)));
+  await p.click(`#wsTabs .wstab[data-tab="${two}"] .nm`);
+  check("tab 2's as tab 2", await spectrogram(two), await fake(() => window.__tlmFake.spectrograms.at(-1)));
+  await p.click(`#wsTabs .wstab[data-tab="${one}"] .nm`);
+  check('back in tab 1 its own is asked for again, not shown from tab 2', await until((t) => window.__tlmFake.spectrograms.at(-1)?.tab === t, one), await fake(() => window.__tlmFake.spectrograms.map((s) => s.tab)));
+
   // closing tab 2 drops its masks; tab 1's stays
   await p.click(`#wsTabs .wstab[data-tab="${two}"] .nm`, { button: 'middle' });
   check('a closed tab takes its masks with it', await until(([a]) => window.__tlmFake.masks.size === 1 && window.__tlmFake.masks.has(`${a}:0`), [one]), await masks());

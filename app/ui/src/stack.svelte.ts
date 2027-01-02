@@ -6,11 +6,12 @@ import { PAD, value } from './axes';
 import { setSetting, settings } from './settings.svelte';
 import { isLocked, setLocked, ui, viewLocked } from './ui.svelte';
 import { dispOf, labelsOf } from './display.svelte';
+import type { PaneMode } from './paneviews';
 import type { TableSum } from './tablesum';
 
 /** How a pane shows its channels: the chart (the default, left out of saved layouts), a table of the samples in
  * view, the chart with its table below, or value tiles. */
-export type PaneMode = 'chart' | 'table' | 'both' | 'values' | 'spectrum' | 'spectrogram' | 'checks' | 'gauges' | 'xy' | 'cv' | 'stats';
+export type { PaneMode };
 
 /** What a statistic is taken over: the whole file, the time view, or between cursors A and B. */
 export type StatOver = 'file' | 'view' | 'ab';

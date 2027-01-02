@@ -438,11 +438,12 @@
     adjustFiles: [],
     checks: [],
     spectra: [],
-    /** Every spectrogram asked for. `spectrogramAs`: 'short' (too few samples), 'blank' (none in view), 'flat' (a channel that never changes) or 'fails';
-     *  `spectrogramRead`: the share of the view that was read. */
+    /** Every spectrogram asked for. `spectrogramAs`: 'short' (too few samples), 'blank' (none in view), 'uneven' or 'absent' (blank for that), 'flat' (a channel that never changes) or 'fails';
+     *  `spectrogramRead`: the share of the view that was read; `spectrogramUneven`: the share left out as unevenly sampled. */
     spectrograms: [],
     spectrogramAs: null,
     spectrogramRead: 1,
+    spectrogramUneven: 0,
     /** What every widgets_frame and xy_points call asked for. */
     frames: [],
     xyAsks: [],
@@ -1020,10 +1021,10 @@
     },
     // a Spectrogram pane's picture as the core's bytes (crates/expr/src/spectrogram.rs, `encode`): a tone of amplitude 1 +
     // the channel's number that rises from a tenth to seven tenths of the highest frequency over the recording
-    spectrogram({ file, channel, t0, t1, ask }) {
+    spectrogram({ file, tab, channel, t0, t1, ask }) {
       const o = fake.open.get(file);
       if (!o) throw 'that file is not open';
-      fake.spectrograms.push({ file, channel, t0, t1, ask });
+      fake.spectrograms.push({ file, tab, channel, t0, t1, ask });
       if (fake.spectrogramAs === 'fails') throw 'no such channel';
       const r = o.r;
       const [a, b] = [Number(t0), Number(t1)];
@@ -1046,6 +1047,8 @@
       v.setFloat64(48, lo, true);
       v.setFloat64(56, hi, true);
       v.setFloat64(64, fake.spectrogramRead, true);
+      v.setUint32(20, fake.spectrogramAs === 'absent' ? 1 : 0, true);
+      v.setFloat64(96, fake.spectrogramAs === 'uneven' ? 1 : fake.spectrogramUneven, true);
       const amp = new Float32Array(buf, 104);
       const [f0, f1] = [Number(timeAt(r, 0)), Number(timeAt(r, r.samples - 1))];
       let best = null;
@@ -1054,7 +1057,7 @@
         const tone = top * (0.1 + 0.6 * ((t - f0) / (f1 - f0)));
         for (let q = 0; q < rows; q++) {
           const hz = lo + ((q + 0.5) / rows) * (hi - lo);
-          const x = fake.spectrogramAs === 'blank' || t < f0 || t > f1 ? NaN : fake.spectrogramAs === 'flat' ? 0 : 1e-4 + (1 + channel) * Math.exp(-(((hz - tone) / (top * 0.02)) ** 2));
+          const x = ['blank', 'uneven', 'absent'].includes(fake.spectrogramAs) || t < f0 || t > f1 ? NaN : fake.spectrogramAs === 'flat' ? 0 : 1e-4 + (1 + channel) * Math.exp(-(((hz - tone) / (top * 0.02)) ** 2));
           amp[c * rows + q] = x;
           if (x > (best?.x ?? 0)) best = { x, t, hz };
         }

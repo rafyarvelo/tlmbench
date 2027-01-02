@@ -3,7 +3,8 @@
 // The tables below name every field of the types in workspaces.ts and stack.svelte.ts: a field added there and not here
 // doesn't compile.
 
-import type { AxisKey, AxisSettings, CheckTile, PaneMode, StatOver, StatShow, TileStat, WidgetCfg } from './stack.svelte';
+import type { AxisKey, AxisSettings, CheckTile, StatOver, StatShow, TileStat, WidgetCfg } from './stack.svelte';
+import { PANE_MODES, type PaneMode } from './paneviews';
 import { SPANS_DB, WINDOWS } from './spectrogram';
 import { sumOf } from './tablesum';
 import { type SavedAlign, slotsUsed, type Workspace, type WsPane, type WsSpec } from './workspaces';
@@ -102,7 +103,7 @@ const pane: Fields<WsPane> = {
   name: title(60),
   beside: flag,
   under: flag,
-  view: one<PaneMode>('chart', 'table', 'both', 'values', 'spectrum', 'spectrogram', 'checks', 'gauges', 'xy', 'cv', 'stats'),
+  view: one<PaneMode>(...PANE_MODES),
   axis: (v) => some(v, axes),
   widths: byName(within(1, 10_000)),
   tableH: within(1, 10_000),

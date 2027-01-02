@@ -504,6 +504,13 @@ fn a_note_travels_in_the_folders_event_file() {
     assert!(read().contains("Prop strike.\n\n"), "its lines are lines in the file too: {}", read());
     let theirs = config::shared_events(&[out.path().to_owned()], "aaaa", "");
     assert_eq!((theirs[0].source.as_str(), theirs[0].note.as_deref()), ("shared", Some(note)));
+    // a file written by hand with more than a note holds: its start is shown
+    let path = out.path().join("events/a-csv.toml");
+    let long = "é".repeat(events::MAX_NOTE + 5);
+    let rest = read().split("note = ").next().unwrap().to_owned();
+    fs::write(&path, format!("{rest}note = \"{long}\"\n")).unwrap();
+    let theirs = config::shared_events(&[out.path().to_owned()], "aaaa", "");
+    assert_eq!(theirs[0].note.as_ref().map(|n| n.chars().count()), Some(events::MAX_NOTE));
 }
 
 /// A file with different recording identity but the same events is the same to the Share dialog.

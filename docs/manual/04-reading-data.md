@@ -132,6 +132,7 @@ A spectrogram shows one channel. With more in the pane, pick it in the drop-down
 - **The strongest** frequency in view, and when. Click it to put cursor A there.
 - **The window**: how many samples each column is worked out from, and how long that is.
 - **reads N% of the view**: only when the view holds more than about four million samples. Each column then comes from a few stretches of its time, so a short burst can be missed. Zoom in to read them all.
+- **N% left out as unevenly sampled**: that part comes at another rate than the rest, or at none. Zoom in to it to see it at its own.
 
 **Settings.** **Window, colours and frequencies…** in the pane's ⋯ menu has:
 
@@ -144,12 +145,17 @@ A spectrogram shows one channel. With more in the pane, pick it in the drop-down
 The settings and the channel are kept with the pane in its layout. Some things to know:
 
 - Stretches with no data stay blank, as does a column with fewer than half of its window's samples. Nothing is filled in.
-- The highest frequency is half the sample rate. Faster changes in the real signal show up as lower frequencies, as in any sampled recording.
+- It is read at the rate of the samples in view, whatever gaps are between them. When a recording changes its rate, the rate that most of the time in view has counts, and the rest is blank rather than wrong. Samples that share one time, as loggers that write a packet at a time give them, are spread evenly up to the next one.
+- A channel logged less often than the recording's other channels is read at its own rate.
+- The highest frequency is half that rate. Faster changes in the real signal show up as lower frequencies, as in any sampled recording.
 - The steady part of the signal (0 Hz) is taken out first, so an offset doesn't hide the rest.
 - A channel that never changes has no frequencies: the plot stays at its background, and the line says so.
-- The view needs at least 16 samples; below that the pane asks you to zoom out.
+- The view needs at least 16 values of the channel; below that the pane asks you to zoom out.
+- In a file with no time, each sample counts as one second, so 0.1 Hz is a pattern that repeats every 10 samples.
 
-It works on derived channels, on every file of a tab, on live recordings, in HTML exports and in browser-only mode, and it follows a table's **Apply to charts**.
+A **Spectrum** is worked out from up to 16,384 samples in the middle of the view, read the same way.
+
+A spectrogram works on derived channels, on every file of a tab, on live recordings, in HTML exports and in browser-only mode, and it follows a table's **Apply to charts**.
 
 ## Time modes and time display
 

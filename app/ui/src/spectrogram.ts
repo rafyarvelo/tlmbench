@@ -16,6 +16,10 @@ export interface Spectrogram {
   hi: number;
   /** How much of the view was read: 1 is every sample. */
   read: number;
+  /** How much of the view is blank because its samples come at another rate than the rest, or at none. */
+  uneven: number;
+  /** Whether some is blank because its samples aren't held (an export without the raw ones). */
+  absent: boolean;
   /** The strongest cell above 0 Hz. */
   peak: { t: bigint; hz: number; amp: number } | null;
   /** Column after column, lowest frequency first; NaN where there is nothing to show. */
@@ -39,6 +43,8 @@ export function decodeSpectrogram(buf: ArrayBuffer): Spectrogram {
     lo: v.getFloat64(48, true),
     hi: v.getFloat64(56, true),
     read: v.getFloat64(64, true),
+    uneven: v.getFloat64(96, true),
+    absent: v.getUint32(20, true) === 1,
     amp: new Float32Array(buf, HEADER, cols * rows),
   };
 }
@@ -119,6 +125,12 @@ export function bandOf(lo: number, hi: number, top: number): [number, number] | 
   if (!(b > a) || (a <= 0 && b >= top)) return undefined;
   return [+a.toPrecision(6), +b.toPrecision(6)];
 }
+
+/** A spectrogram that follows a moving view is asked for no more often than this (ms). */
+const EVERY_MS = 120;
+/** When the next one may be asked for, from when the last was and when its answer came. In a browser the core works on the
+ *  page's own thread (`onPage`): as long as it took is left to the page. */
+export const nextAsk = (asked: number, answered: number, onPage: boolean): number => Math.max(asked + EVERY_MS, onPage ? 2 * answered - asked : 0);
 
 /** The window sizes to pick from. */
 export const WINDOWS = [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
