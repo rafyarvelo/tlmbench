@@ -67,11 +67,12 @@ A tag is outward-facing and can't be taken back: the owner pushes it.
 
 ## The AppImage's own list
 
-The bundler copies about 100 Ubuntu packages' libraries from the build machine into the AppImage, and only that machine
-knows their versions. So `tools/appimage_sbom.py` runs there, right after the bundler, and writes
-`TelemetryBench-<version>-linux-appimage-sbom.cdx.json` (CycloneDX 1.6): each package with its version, source package, the
-licences its copyright file names and the files it brought, then the parts the bundler adds (the AppImage runtime, AppRun, the
-GTK start-up script) with their checksums. The `release` job publishes it with the other files, in `SHA256SUMS` and attested.
+The bundler copies files of about 125 Ubuntu packages from the build machine into the AppImage, and only that machine
+knows their versions. The job installs Ubuntu's updates first, since the runner's image can be weeks
+behind them. Right after the bundler, `tools/appimage_sbom.py` writes
+`TelemetryBench-<version>-linux-appimage-sbom.cdx.json` there (CycloneDX 1.6): each package with its version, source package,
+the licences its copyright file names and the files it brought, then the parts the bundler adds (the AppImage runtime, AppRun,
+the GTK start-up script) with their checksums. The `release` job publishes it with the other files, in `SHA256SUMS` and attested.
 
 Every file in the AppImage must be somebody's, or the build fails and names it. A library is matched to the installed file
 of its name by the build ID in it, which stays when the bundler strips it; any other file by its bytes. When it fails:

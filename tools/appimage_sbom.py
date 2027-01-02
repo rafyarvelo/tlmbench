@@ -227,6 +227,8 @@ def bom(appdir: Path, appimage: Path, version: str, held: dict, known: dict[str,
         p = known[shown]
         ref = purl(p, distro)
         text = root / f"usr/share/doc/{p.name}/copyright"
+        # without a name to give: where the text is
+        where = f"see usr/share/doc/{p.name}/copyright" + ("" if (appdir / f"usr/share/doc/{p.name}/copyright").is_file() else " in Ubuntu's package")
         named = licences(text.read_text(encoding="utf-8", errors="replace")) if text.is_file() else []
         comps.append({
             "type": "library",
@@ -234,7 +236,7 @@ def bom(appdir: Path, appimage: Path, version: str, held: dict, known: dict[str,
             "name": p.name,
             "version": p.version,
             "licenses": [{"license": {"id" if is_spdx(n) else "name": n}} for n in named]
-            or [{"license": {"name": f"see /usr/share/doc/{p.name}/copyright"}}],
+            or [{"license": {"name": where}}],
             "purl": ref,
             "externalReferences": [{"type": "source-distribution", "url": f"https://launchpad.net/ubuntu/+source/{quote(p.source)}/{quote(p.source_version, safe=':+~')}"}],
             "evidence": {"occurrences": [{"location": f} for f in files]},

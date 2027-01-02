@@ -171,10 +171,14 @@ def test_the_list(machine, tmp_path):
     # a source of another version is in the package URL with it; one without a revision has none
     assert u["purl"].endswith("&upstream=libudev-src%40237")
     assert {p["name"].rsplit(":", 1)[1]: p["value"] for p in u["properties"]} == {"SrcName": "libudev-src", "SrcVersion": "237"}
-    assert u["licenses"] == [{"license": {"name": "see /usr/share/doc/libudev/copyright"}}]
+    assert u["licenses"] == [{"license": {"name": "see usr/share/doc/libudev/copyright in Ubuntu's package"}}]
     assert (runtime["version"], runtime["purl"]) == ("fedfad5", "pkg:github/appimage/type2-runtime@fedfad5")
     assert runtime["hashes"][0]["content"] == tool.hashlib.sha256(program).hexdigest()
     assert apprun["hashes"][0]["content"] == tool.sha256(app / "AppRun.wrapped") and "version" not in apprun
+    # one whose text is in the AppImage points there
+    put(app, {"usr/share/doc/libudev/copyright": "Permission is granted"})
+    u = tool.bom(app, tmp_path / "a.AppImage", "1.2.3", {"libudev:amd64": ["usr/lib/u"]}, known, "ubuntu-22.04", root)["components"][1]
+    assert u["licenses"] == [{"license": {"name": "see usr/share/doc/libudev/copyright"}}]
     refs = [c["bom-ref"] for c in got["components"]]
     assert len(refs) == len(set(refs))
 
