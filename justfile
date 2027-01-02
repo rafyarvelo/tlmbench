@@ -188,6 +188,16 @@ advisories:
     cd app/ui && npm audit --omit=dev --package-lock-only
     for d in app/ui tools/manual prototype/tests; do echo "== $d"; (cd $d && npm audit --package-lock-only --audit-level=critical) || exit 1; done
 
+# What Ubuntu's security notices say of an AppImage's list of libraries (a release's TelemetryBench-<version>-linux-appimage-sbom.cdx.json),
+# read by Grype in its container: needs Docker. Reports only; the Advisories workflow runs it weekly on the latest release's
+appimage-advisories list:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+    cp "{{list}}" "$tmp/list.json"
+    docker run --rm -v "$tmp/list.json:/list.json:ro" "$GRYPE_IMAGE" -q sbom:/list.json -o json > "$tmp/found.json"
+    python3 tools/appimage_scan.py "$tmp/list.json" "$tmp/found.json"
+
 # Unused dependencies and files: cargo machete (a Rust crate's unused dependency), knip in app/ui (unused files, dependencies and
 # imports; `npx` fetches it). Run before a release; not part of CI.
 unused:

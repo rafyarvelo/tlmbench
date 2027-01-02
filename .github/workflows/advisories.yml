@@ -3,6 +3,11 @@
 # advisories` runs the same on the Mac). On every push and pull request, and weekly, since an advisory can appear with no
 # change here (security review, Dec 11: wasmtime 50.0.3 had fifteen, fixed in 50.0.4). A vulnerability fails the run;
 # warnings (unmaintained, unsound, yanked) are printed and justified in docs/developers/security.md.
+#
+# Weekly and by hand it also reads the latest release's list of what its Linux AppImage takes from Ubuntu, against Ubuntu's
+# security notices. That job reports, in the run's summary and as a warning, and doesn't fail on a finding: the next
+# AppImage takes Ubuntu's fixes by being built. By hand with a Release run's id, it reads that run's list instead, so a
+# trial run's can be looked at before the tag.
 name: Advisories
 
 on:
@@ -12,6 +17,11 @@ on:
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
+    inputs:
+      release_run:
+        description: "A Release run's id: read its AppImage's list, not the latest release's"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -30,3 +40,41 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: just advisories
+
+  appimage:
+    name: the AppImage's Ubuntu packages
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read # a Release run's files
+    steps:
+      - uses: actions/checkout@v7
+      - name: Pinned versions
+        run: grep -E '^[A-Z_]+=' ci/versions.env >> "$GITHUB_ENV"
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
+        with:
+          tool: just@${{ env.JUST_VERSION }}
+      - name: Read the list
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_RUN: ${{ inputs.release_run }}
+        run: |
+          mkdir list
+          if [ -n "$RELEASE_RUN" ]; then
+            from="run $RELEASE_RUN"
+            gh run download "$RELEASE_RUN" --name app-Linux --dir list
+          else
+            # the latest published release that isn't a pre-release
+            from=$(gh release view --json tagName --jq .tagName)
+            if [ "$(gh release view "$from" --json assets --jq '[.assets[].name | select(endswith("-linux-appimage-sbom.cdx.json"))] | length')" != 0 ]; then
+              gh release download "$from" --pattern '*-linux-appimage-sbom.cdx.json' --dir list
+            fi
+          fi
+          lists=(list/*-linux-appimage-sbom.cdx.json)
+          if [ ! -f "${lists[0]}" ]; then
+            # 1.1.0 and the releases before it have none
+            echo "$from has no list of its AppImage's packages: nothing to read." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          just appimage-advisories "${lists[0]}" | tee -a "$GITHUB_STEP_SUMMARY"

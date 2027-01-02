@@ -3,8 +3,8 @@ name: Release
 # A tag v<version> builds every artefact of a release and attaches them to a draft GitHub Release for the owner to read
 # and publish: the app's installers (macOS universal .dmg, Windows NSIS and MSI plus a portable zip, Linux AppImage and
 # .deb), the CLI archives (also Linux arm64) and its Docker image, the Python wheels (published to PyPI for a final tag, not a candidate),
-# the browser-only site, the software bill of materials (sbom.cdx.json), SHA256SUMS and a build-provenance attestation for
-# each file. Every installer is installed on a
+# the browser-only site, the software bills of materials (sbom.cdx.json, and the AppImage's own, written where it is built),
+# SHA256SUMS and a build-provenance attestation for each file. Every installer is installed on a
 # runner of its OS and smoke-tested from where it was installed (tools/smoke.mjs), never from the build tree.
 #
 # A tag v1.0.0-rc.N is a dry run of 1.0.0: the same build, a draft marked as a pre-release, nothing published to PyPI.
@@ -179,6 +179,10 @@ jobs:
               gpl=$(find "$RUNNER_TEMP/squashfs-root" -name 'libjbig*' -o -name 'libtiff*')
               [ -z "$gpl" ] || { echo "::error::the AppImage carries $gpl"; exit 1; }
               ls "$RUNNER_TEMP"/squashfs-root/usr/share/doc/*/copyright | wc -l
+              # the list of what it takes from Ubuntu, with the versions of this machine, where the bundler copied them from:
+              # fails on a library that is no package's, so none ships unlisted
+              python3 tools/appimage_sbom.py "$RUNNER_TEMP/squashfs-root" --appimage "$out/TelemetryBench-$v-linux-x86_64.AppImage" \
+                --version "$v" --out "$out/TelemetryBench-$v-linux-appimage-sbom.cdx.json"
               cp "$b"/deb/*.deb "$out/TelemetryBench-$v-linux-amd64.deb" ;;
           esac
           ls -la "$out"
