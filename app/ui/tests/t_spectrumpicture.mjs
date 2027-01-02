@@ -3,7 +3,7 @@
 import { checker } from './browserhost.mjs';
 
 const { check, done } = checker('spectrumpicture');
-const { ampAt, bandOf, decodeSpectrogram, hzText, pixels, ramp, scaleOf, shows } = await import('../src/spectrogram.ts');
+const { ampAt, bandOf, decodeSpectrogram, hzText, pixels, ramp, rgbOf, scaleOf, shows } = await import('../src/spectrogram.ts');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A reply of 2 columns by 3 rows, 0 to 30 Hz over 0 to 200 ns; `amp` column by column, lowest first. */
@@ -35,6 +35,7 @@ const bad = (b) => { try { decodeSpectrogram(b); return ''; } catch (e) { return
 check('other bytes are refused', /not a spectrogram/.test(bad(new ArrayBuffer(8))) && /not a spectrogram/.test(bad(new ArrayBuffer(200))));
 
 // ---------- colours ----------
+check('a theme colour is read in full and as the build shortens it', same(rgbOf(' #1a2b3c'), [26, 43, 60]) && same(rgbOf('#fff'), [255, 255, 255]) && same(rgbOf('#0af'), [0, 170, 255]), [rgbOf(' #1a2b3c'), rgbOf('#fff'), rgbOf('#0af')]);
 const line = ramp([[0, 0, 0], [100, 0, 0], [200, 200, 200]], 5);
 check('the ramp runs through its stops in even steps', same(line, [[0, 0, 0], [50, 0, 0], [100, 0, 0], [150, 100, 100], [200, 200, 200]]), line);
 check('the scale runs from the strongest down the decibels asked for', same(scaleOf(s, 20), { lo: 1, hi: 10 }) && Math.abs(scaleOf(s).lo - 0.01) < 1e-12);

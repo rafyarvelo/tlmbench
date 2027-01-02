@@ -92,6 +92,7 @@ run(
     await p.keyboard.press('t');
     await wait(300);
     check('the theme repaints it, the strongest still standing out', light(await colour(0.5, 0.9)) > 600 && light(await colour(0.5, 0.4)) < light(await colour(0.5, 0.9)) - 150, [await colour(0.5, 0.4), await colour(0.5, 0.9)]);
+    check('and its scale, from the light background down', await until((l) => { const d = document.querySelector(`${l} canvas`).getContext('2d').getImageData(0, 4, 64, 1).data; return d[0] + d[1] + d[2] > 740 && d[252] + d[253] + d[254] < 200; }, line));
     await p.keyboard.press('t');
 
     // ---------- the frequencies ----------

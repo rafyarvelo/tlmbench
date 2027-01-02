@@ -4,7 +4,7 @@
 <script lang="ts">
   import { duration, value } from '../axes';
   import { chUnit } from '../display.svelte';
-  import { hzText, ramp, type Rgb } from '../spectrogram';
+  import { hzText, ramp, rgbOf } from '../spectrogram';
   import { specChannelOf } from '../stack.svelte';
   import { actions, ui } from '../ui.svelte';
 
@@ -21,10 +21,7 @@
     const g = scale?.getContext('2d');
     if (!g) return;
     const css = getComputedStyle(document.documentElement);
-    const rgb = (name: string): Rgb => {
-      const n = parseInt(css.getPropertyValue(name).trim().slice(1), 16);
-      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-    };
+    const rgb = (name: string) => rgbOf(css.getPropertyValue(name));
     ramp([rgb('--plot-bg'), rgb('--accent'), rgb('--fg')], 64).forEach((c, x) => {
       g.fillStyle = `rgb(${c.join(',')})`;
       g.fillRect(x, 0, 1, 8);

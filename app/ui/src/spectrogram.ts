@@ -45,6 +45,13 @@ export function decodeSpectrogram(buf: ArrayBuffer): Spectrogram {
 
 export type Rgb = [number, number, number];
 
+/** A theme colour's parts, from #rrggbb or the #rgb that the build shortens it to. */
+export function rgbOf(hex: string): Rgb {
+  const h = hex.trim().slice(1);
+  const n = parseInt(h.length === 3 ? [...h].map((c) => c + c).join('') : h, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
 /** The colours from weakest to strongest: the plot's background, the accent, then the theme's text colour. One hue, and in
  *  both themes each step stands out more from the background than the one before. */
 export function ramp(stops: Rgb[], n = 256): Rgb[] {
