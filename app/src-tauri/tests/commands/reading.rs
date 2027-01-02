@@ -184,6 +184,8 @@ fn a_spectrogram_follows_the_tone_and_the_tabs_filter() {
     let path = d.write("sweep.csv", csv);
     let o = d.open(&path);
     let c = channel(&o, "tone");
+    let bad = d.refused("spectrogram", json!({ "file": o["id"], "channel": c, "t0": "0", "t1": "1" }));
+    assert!(bad.contains("ask"), "{bad}");
     let ask = |d: &mut Daemon, tab: u32, t1: f64| {
         let b = d.raw(
             "spectrogram",

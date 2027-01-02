@@ -186,6 +186,9 @@ def test_events_are_kept_in_the_cache_and_come_back(csv: Path, tmp_path: Path):
     assert [x["name"] for x in rec.events()] == ["Early"]
     with pytest.raises(ValueError):
         rec.add_event("  ", 1)
+    with pytest.raises(RuntimeError, match="10000 characters"):
+        rec.add_event("Long", 1, note="x" * 10_001)
+    assert [x["name"] for x in rec.events()] == ["Early"]
     # nothing was written beside the recording
     assert sorted(p.name for p in csv.parent.iterdir() if p.is_file()) == ["bench.csv"]
 
